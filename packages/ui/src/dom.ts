@@ -355,6 +355,14 @@ export class Document extends Node {
 		return '#document';
 	}
 
+	get activeElement(): Element | null {
+		return (
+			getActiveElement(this) ??
+			(this instanceof HTMLDocument ? this.body : null) ??
+			this.documentElement
+		);
+	}
+
 	get doctype(): DocumentType | null {
 		for (const child of this.childNodes) {
 			if (child instanceof DocumentType) {
@@ -539,10 +547,6 @@ export class DocumentType extends Node {
 	}
 }
 
-export interface EventListener {
-	(this: EventTarget, event: Event): void;
-}
-
 /** Mirrors the DOM spec's attribute change steps: https://dom.spec.whatwg.org/#concept-element-attributes-change-ext */
 function attributeChanged(attr: Attr, value: string | null): void {
 	const element = attr.ownerElement;
@@ -623,6 +627,18 @@ export class Element extends Node {
 
 	get attributes(): NamedNodeMap {
 		return exposeAttributes(this.#attributes);
+	}
+
+	override removeChild(node: Node): Node {
+		const result = super.removeChild(node);
+
+		// Removing the focused subtree clears focus without dispatching focus events.
+		const activeElement = this.ownerDocument.activeElement;
+		if (activeElement && findElement([node], (element) => element === activeElement)) {
+			setActiveElement(this.ownerDocument, null);
+		}
+
+		return result;
 	}
 
 	getAttribute(name: string): string | null {
@@ -864,10 +880,33 @@ interface ElementNamespace {
 	prefix: string | null;
 }
 
+/** Events */
+
+export interface EventListener {
+	(this: EventTarget, event: Event): void;
+}
+
 export interface EventOptions {
 	bubbles?: boolean;
 	cancelable?: boolean;
 	composed?: boolean;
+}
+
+export class FocusEvent extends Event {
+	override readonly type: 'focus' | 'focusin' | 'focusout' | 'blur';
+	readonly relatedTarget: Element | null;
+
+	constructor(
+		type: 'focus' | 'focusin' | 'focusout' | 'blur',
+		options: { relatedTarget: Element | null },
+	) {
+		super(type, {
+			bubbles: type === 'focusin' || type === 'focusout',
+			cancelable: false,
+		});
+		this.type = type;
+		this.relatedTarget = options.relatedTarget;
+	}
 }
 
 /* HTML */
@@ -938,9 +977,50 @@ export class HTMLDocument extends Document {
 
 export class HTMLElement extends Element {
 	#dataset = new DOMStringMap(this);
+	#onfocus: EventListener | undefined = undefined;
+	#onblur: EventListener | undefined = undefined;
 
 	get dataset(): DOMStringMap {
 		return this.#dataset;
+	}
+
+	focus(): void {
+		if (!this.isConnected) {
+			return;
+		}
+		transitionActiveElement(this.ownerDocument, this);
+	}
+
+	blur(): void {
+		if (!this.isConnected) {
+			return;
+		} else if (this === this.ownerDocument.activeElement) {
+			transitionActiveElement(this.ownerDocument, null);
+		}
+	}
+
+	get onfocus(): EventListener | undefined {
+		return this.#onfocus;
+	}
+
+	set onfocus(listener: EventListener) {
+		if (this.#onfocus) {
+			this.removeEventListener('focus', this.#onfocus);
+		}
+		this.#onfocus = listener;
+		this.addEventListener('focus', listener);
+	}
+
+	get onblur(): EventListener | undefined {
+		return this.#onblur;
+	}
+
+	set onblur(listener: EventListener) {
+		if (this.#onblur) {
+			this.removeEventListener('blur', this.#onblur);
+		}
+		this.#onblur = listener;
+		this.addEventListener('blur', listener);
 	}
 }
 
@@ -961,6 +1041,64 @@ export class HTMLUnknownElement extends HTMLElement {}
 /** XML */
 
 export class XMLDocument extends Document {}
+
+/** Focus */
+
+const focii = new WeakMap<Document, Element>();
+
+function setActiveElement(document: Document, element: Element | null): void {
+	if (element === null) {
+		focii.delete(document);
+	} else {
+		focii.set(document, element);
+	}
+}
+
+function getActiveElement(document: Document): Element | null {
+	return focii.get(document) ?? null;
+}
+
+function transitionActiveElement(document: Document, to: Element | null): void {
+	const current = getActiveElement(document);
+	if (to === current) {
+		return;
+	}
+
+	setActiveElement(document, null);
+
+	if (current !== null) {
+		dispatch(current, {
+			event: new FocusEvent('blur', {
+				relatedTarget: to,
+			}),
+			isTrusted: true,
+		});
+
+		dispatch(current, {
+			event: new FocusEvent('focusout', {
+				relatedTarget: to,
+			}),
+			isTrusted: true,
+		});
+	}
+
+	setActiveElement(document, to);
+
+	if (to !== null) {
+		dispatch(to, {
+			event: new FocusEvent('focus', {
+				relatedTarget: current,
+			}),
+			isTrusted: true,
+		});
+		dispatch(to, {
+			event: new FocusEvent('focusin', {
+				relatedTarget: current,
+			}),
+			isTrusted: true,
+		});
+	}
+}
 
 /** internal helpers **/
 
