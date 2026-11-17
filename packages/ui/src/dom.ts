@@ -29,6 +29,7 @@ const NODE_TYPE_NAMES = [
 	'ELEMENT_NODE',
 	'ATTRIBUTE_NODE',
 	'TEXT_NODE',
+	'CDATA_SECTION_NODE',
 	'PROCESSING_INSTRUCTION_NODE',
 	'COMMENT_NODE',
 	'DOCUMENT_NODE',
@@ -40,6 +41,7 @@ export abstract class Node implements EventTarget {
 	static readonly ELEMENT_NODE = 1;
 	static readonly ATTRIBUTE_NODE = 2;
 	static readonly TEXT_NODE = 3;
+	static readonly CDATA_SECTION_NODE = 4;
 	static readonly PROCESSING_INSTRUCTION_NODE = 7;
 	static readonly COMMENT_NODE = 8;
 	static readonly DOCUMENT_NODE = 9;
@@ -49,6 +51,7 @@ export abstract class Node implements EventTarget {
 	declare readonly ELEMENT_NODE: 1;
 	declare readonly ATTRIBUTE_NODE: 2;
 	declare readonly TEXT_NODE: 3;
+	declare readonly CDATA_SECTION_NODE: 4;
 	declare readonly PROCESSING_INSTRUCTION_NODE: 7;
 	declare readonly COMMENT_NODE: 8;
 	declare readonly DOCUMENT_NODE: 9;
@@ -110,6 +113,24 @@ export abstract class Node implements EventTarget {
 		return this.#childNodes.length > 0;
 	}
 
+	contains(node: Node | null): boolean {
+		if (arguments.length === 0) {
+			throw new TypeError('contains requires an argument');
+		}
+		if (node == null) {
+			return false;
+		}
+		if (!(node instanceof Node)) {
+			throw new TypeError('contains requires a Node or null');
+		}
+		for (let ancestor: Node | null = node; ancestor; ancestor = ancestor.parentNode) {
+			if (ancestor === this) {
+				return true;
+			}
+		}
+		return false;
+	}
+
 	get parentNode(): Node | null {
 		return this.#parentNode;
 	}
@@ -160,6 +181,16 @@ export abstract class Node implements EventTarget {
 
 	set textContent(_: string | null) {
 		//ignore
+	}
+
+	get isConnected(): boolean {
+		// oxlint-disable-next-line typescript/no-this-alias -- This cursor walks the node's ancestry.
+		for (let current: Node | null = this; current; current = current.parentNode) {
+			if (current instanceof Document) {
+				return true;
+			}
+		}
+		return false;
 	}
 
 	appendChild(node: Node): Node {
@@ -420,6 +451,20 @@ export class Document extends Node {
 		return new Text(this, String(data));
 	}
 
+	createCDATASection(data: string): CDATASection {
+		if (arguments.length === 0) {
+			throw new TypeError('createCDATASection requires data');
+		}
+		const content = `${data}`;
+		if (this instanceof HTMLDocument) {
+			throw new DOMException('HTML documents cannot create CDATA sections', 'NotSupportedError');
+		}
+		if (content.includes(']]>')) {
+			throw new DOMException('CDATA sections cannot contain ]]>', 'InvalidCharacterError');
+		}
+		return new CDATASection(this, content);
+	}
+
 	createDocumentFragment(): DocumentFragment {
 		return new DocumentFragment(this);
 	}
@@ -454,6 +499,10 @@ export class DocumentFragment extends Node {
 
 	get nodeName(): string {
 		return '#document-fragment';
+	}
+
+	append(...nodes: (Node | string)[]): void {
+		Element.prototype.append.call(this, ...nodes);
 	}
 
 	override get textContent(): string {
@@ -541,6 +590,21 @@ export class Element extends Node {
 
 	get tagName(): string {
 		return this.nodeName;
+	}
+
+	append(this: Element | DocumentFragment, ...nodes: (Node | string)[]): void {
+		const converted = nodes.map((node) =>
+			node instanceof Node ? node : this.ownerDocument.createTextNode(`${node}`),
+		);
+		if (converted.length === 1) {
+			this.appendChild(converted[0]!);
+			return;
+		}
+		const fragment = this.ownerDocument.createDocumentFragment();
+		for (const node of converted) {
+			fragment.appendChild(node);
+		}
+		this.appendChild(fragment);
 	}
 
 	override get textContent(): string {
@@ -753,6 +817,16 @@ export class Text extends CharacterData {
 
 	get nodeName(): string {
 		return '#text';
+	}
+}
+
+export class CDATASection extends Text {
+	override get nodeType(): number {
+		return Node.CDATA_SECTION_NODE;
+	}
+
+	override get nodeName(): string {
+		return '#cdata-section';
 	}
 }
 

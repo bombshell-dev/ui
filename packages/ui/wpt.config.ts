@@ -2,6 +2,7 @@ import type { WPTConfig } from '@bomb.sh/web-platform-tests/config';
 import {
 	createHTMLDocument,
 	Attr,
+	CDATASection,
 	CharacterData,
 	Comment,
 	Document,
@@ -38,6 +39,7 @@ const config: WPTConfig<Document> = {
 	globals: {
 		AbortController: globalThis.AbortController,
 		Attr,
+		CDATASection,
 		CharacterData,
 		Comment,
 		CSSStyleDeclaration: StyleDeclaration,
@@ -355,6 +357,9 @@ const config: WPTConfig<Document> = {
 			'Attribute with prefix in local name',
 			'getAttributeNames tests',
 		],
+		'dom/nodes/Document-createCDATASection.html': true,
+		'dom/nodes/Node-contains.html': true,
+		'dom/nodes/Node-isConnected.html': ['Test with ordinary child nodes'],
 		'dom/nodes/Node-nodeName.html': [
 			'For DocumentFragment nodes, nodeName should return "#document-fragment".',
 		],
