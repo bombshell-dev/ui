@@ -93,6 +93,24 @@ export abstract class Node extends EventTarget {
 		return this.#childNodes.length > 0;
 	}
 
+	contains(node: Node | null): boolean {
+		if (arguments.length === 0) {
+			throw new TypeError('contains requires an argument');
+		}
+		if (node == null) {
+			return false;
+		}
+		if (!(node instanceof Node)) {
+			throw new TypeError('contains requires a Node or null');
+		}
+		for (const ancestor of lineage(node)) {
+			if (ancestor === this) {
+				return true;
+			}
+		}
+		return false;
+	}
+
 	get parentNode(): Node | null {
 		return this.#parentNode;
 	}
@@ -143,6 +161,16 @@ export abstract class Node extends EventTarget {
 
 	set textContent(_: string | null) {
 		//ignore
+	}
+
+	get isConnected(): boolean {
+		// oxlint-disable-next-line typescript/no-this-alias -- This cursor walks the node's ancestry.
+		for (let current: Node | null = this; current; current = current.parentNode) {
+			if (current instanceof Document) {
+				return true;
+			}
+		}
+		return false;
 	}
 
 	appendChild(node: Node): Node {
