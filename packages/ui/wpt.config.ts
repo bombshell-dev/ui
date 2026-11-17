@@ -355,6 +355,8 @@ const config: WPTConfig<Document> = {
 		'html/editing/focus/focus-management/focusing-disconnected-noop.html': true,
 		// focusing-focused-noop.html requires the innerHTML setter for setup and cleanup.
 		'html/interaction/focus/focus-management/focus-events.html': true,
+		'inert/inert-node-is-unfocusable.html': true,
+		'inert/nested-inert-unfocusable.html': true,
 		'dom/nodes/Document-createEvent.https.html': [
 			/^(?:Event|Events|HTMLEvents|SVGEvents) should be an alias for Event\.$/i,
 			/^createEvent\('(?:Event|Events|HTMLEvents|SVGEvents)'\) should be initialized correctly\.$/i,
