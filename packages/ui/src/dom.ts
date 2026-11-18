@@ -903,9 +903,19 @@ export class HTMLDocument extends Document {
 		['head', HTMLHeadElement],
 		['title', HTMLTitleElement],
 		['body', HTMLBodyElement],
+		['a', HTMLAnchorElement],
 		['button', HTMLButtonElement],
+		['input', HTMLInputElement],
+		['select', HTMLSelectElement],
+		['textarea', HTMLTextAreaElement],
+		['option', HTMLOptionElement],
+		['optgroup', HTMLOptGroupElement],
+		['fieldset', HTMLFieldSetElement],
 		['span', HTMLSpanElement],
 		['div', HTMLDivElement],
+		['iframe', HTMLIFrameElement],
+		['details', HTMLDetailsElement],
+		['summary', HTMLSummaryElement],
 	]);
 	constructor(notify: Node['notify']) {
 		super(notify, (owner, localName, namespace) => {
@@ -963,8 +973,16 @@ export class HTMLElement extends Element {
 	}
 
 	get tabIndex(): number {
-		const attr = this.getAttributeNS(null, 'tabindex');
-		return attr === null ? -1 : Number.parseInt(attr, 10) || 0;
+		const attr = this.getAttributeNodeNS(null, 'tabindex');
+		if (!attr) {
+			return -1;
+		} else {
+			const value = Number.parseInt(attr.value, 10);
+			if (Number.isNaN(value)) {
+				return -1;
+			}
+			return value === 0 ? 0 : value;
+		}
 	}
 
 	set tabIndex(value: number) {
@@ -972,14 +990,8 @@ export class HTMLElement extends Element {
 	}
 
 	focus(): void {
-		if (!this.isConnected) {
+		if (!isFocusable(this)) {
 			return;
-		}
-		// inert nodes don't get focus
-		for (const node of lineage(this)) {
-			if (node instanceof HTMLElement && node.inert) {
-				return;
-			}
 		}
 		transitionActiveElement(this.ownerDocument, this);
 	}
@@ -1024,11 +1036,32 @@ export const Focusable = createMixin<Focusable, Constructor<HTMLElement>>(
 		class extends Base {
 			override get tabIndex(): number {
 				const attr = this.getAttributeNS(null, 'tabindex');
-				return attr ? super.tabIndex : 0;
+				return attr !== null && !Number.isNaN(Number.parseInt(attr, 10)) ? super.tabIndex : 0;
 			}
 
 			override set tabIndex(value: number) {
 				super.tabIndex = value;
+			}
+		},
+);
+
+export interface Disablable extends HTMLElement {
+	disabled: boolean;
+}
+
+export const Disablable = createMixin<Disablable, Constructor<HTMLElement>>(
+	(Base) =>
+		class extends Base implements Disablable {
+			get disabled(): boolean {
+				return this.hasAttributeNS(null, 'disabled');
+			}
+
+			set disabled(value: boolean) {
+				if (value) {
+					this.setAttributeNS(null, 'disabled', '');
+				} else {
+					this.removeAttributeNS(null, 'disabled');
+				}
 			}
 		},
 );
@@ -1045,7 +1078,27 @@ export class HTMLSpanElement extends HTMLElement {}
 
 export class HTMLDivElement extends HTMLElement {}
 
-export class HTMLButtonElement extends mixin(HTMLElement, [Focusable]) {}
+export class HTMLAnchorElement extends mixin(HTMLElement, [Focusable]) {}
+
+export class HTMLButtonElement extends mixin(HTMLElement, [Disablable, Focusable]) {}
+
+export class HTMLInputElement extends mixin(HTMLElement, [Disablable, Focusable]) {}
+
+export class HTMLSelectElement extends mixin(HTMLElement, [Disablable, Focusable]) {}
+
+export class HTMLTextAreaElement extends mixin(HTMLElement, [Disablable, Focusable]) {}
+
+export class HTMLFieldSetElement extends mixin(HTMLElement, [Disablable]) {}
+
+export class HTMLOptionElement extends mixin(HTMLElement, [Disablable]) {}
+
+export class HTMLOptGroupElement extends mixin(HTMLElement, [Disablable]) {}
+
+export class HTMLIFrameElement extends mixin(HTMLElement, [Focusable]) {}
+
+export class HTMLDetailsElement extends HTMLElement {}
+
+export class HTMLSummaryElement extends HTMLElement {}
 
 export class HTMLUnknownElement extends HTMLElement {}
 
@@ -1110,6 +1163,47 @@ function transitionActiveElement(document: Document, to: Element | null): void {
 			}),
 			isTrusted: true,
 		});
+	}
+}
+
+function isFocusable(element: HTMLElement): boolean {
+	if (!element.isConnected) {
+		return false;
+	}
+
+	for (const node of lineage(element)) {
+		if (node instanceof HTMLElement && node.inert) {
+			return false;
+		}
+		if (node instanceof Disablable && node.disabled) {
+			return false;
+		}
+	}
+
+	const hasTabIndex = (target: HTMLElement): boolean => {
+		const attr = target.getAttributeNode('tabindex');
+		return !!attr && !isNaN(Number(attr.value));
+	};
+
+	switch (element.localName) {
+		case 'a':
+			return !!element.getAttributeNodeNS(null, 'href') || hasTabIndex(element);
+		case 'input':
+			return element.getAttributeNS(null, 'type') !== 'hidden';
+		case 'summary':
+			return (
+				hasTabIndex(element) ||
+				(element.parentElement instanceof HTMLDetailsElement &&
+					element.parentElement.children[0] === element)
+			);
+		default: {
+			const editable = element.getAttribute('contenteditable');
+			return (
+				(editable && ['true', '', 'plaintext-only'].includes(editable)) ||
+				hasTabIndex(element) ||
+				element.tabIndex === 0
+			);
+		}
 	}
 }
 
