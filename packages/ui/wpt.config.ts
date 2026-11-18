@@ -265,6 +265,15 @@ const config: WPTConfig<Document> = {
 		'html/dom/reflection-misc.html': [/^html\.inert:/, /^html\.tabIndex:/],
 		'html/dom/reflection-forms.html': [/^button\.tabIndex:/],
 		'html/interaction/focus/sequential-focus-navigation-and-the-tabindex-attribute/focus-tabindex-default-value.html': true,
+		'dom/nodes/NodeList-Iterable.html': [/^NodeList /],
+		'dom/nodes/ParentNode-querySelector-All-comma-selector.html': [
+			'Basic comma-separated selector',
+		],
+		'dom/nodes/ParentNode-querySelector-invalid-comment-like.html': [
+			'querySelectorAll throws SyntaxError for comment-like selector',
+		],
+		'dom/nodes/ParentNode-querySelectorAll-case-insensitive-attribute-flag.html': true,
+		'dom/nodes/ParentNode-querySelectorAll-nested-not-has.html': true,
 		'dom/nodes/Document-createEvent.https.html': [
 			/^(?:Event|Events|HTMLEvents|SVGEvents) should be an alias for Event\.$/i,
 			/^createEvent\('(?:Event|Events|HTMLEvents|SVGEvents)'\) should be initialized correctly\.$/i,
