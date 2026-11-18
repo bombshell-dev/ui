@@ -25,6 +25,7 @@ import { HTMLCollection } from './src/html-collection.ts';
 import { StyleDeclaration } from './src/style.ts';
 import { dispatch } from './src/events.ts';
 import { Window } from './src/window.ts';
+import { DOMStringMap } from './src/dom-string-map.ts';
 
 const config: WPTConfig<Document> = {
 	createWindow(scope) {
@@ -46,6 +47,7 @@ const config: WPTConfig<Document> = {
 		DocumentFragment,
 		DocumentType,
 		DOMException: globalThis.DOMException,
+		DOMStringMap,
 		Element,
 		Event: globalThis.Event,
 		EventTarget: globalThis.EventTarget,
@@ -72,6 +74,31 @@ const config: WPTConfig<Document> = {
 			'Document created with createDocument',
 			'Document created with createHTMLDocument',
 			// DOMParser remains unsupported.
+		],
+		'html/dom/elements/global-attributes/dataset.html': [
+			'HTML elements should have a .dataset',
+			"Should return 'undefined' before setting an attribute",
+			"Should return 'value' if that's the value",
+			"Should return the empty string if that's the value",
+			"Should return 'undefined' after removing an attribute",
+			'Should not have a .dataset on random elements',
+			// SVG and MathML coverage awaits their element interfaces.
+		],
+		'html/dom/elements/global-attributes/dataset-get.html': true,
+		'html/dom/elements/global-attributes/dataset-get-invalid-names.html': true,
+		'html/dom/elements/global-attributes/dataset-set.html': true,
+		'html/dom/elements/global-attributes/dataset-delete.html': true,
+		'html/dom/elements/global-attributes/dataset-enumeration.html': true,
+		'html/dom/elements/global-attributes/dataset-prototype.html': true,
+		'html/dom/elements/global-attributes/dataset-binding.window.js': true,
+		'html/dom/elements/global-attributes/custom-attrs.html': true,
+		'html/dom/elements/global-attributes/data_unicode_attr.html': true,
+		'dom/collections/domstringmap-supported-property-names.html': true,
+		'webidl/ecmascript-binding/legacy-platform-object/GetOwnProperty.html': [
+			'[[GetOwnProperty]] with named property getters and setters',
+		],
+		'webidl/ecmascript-binding/legacy-platform-object/OwnPropertyKeys.html': [
+			'must enumerate property names in list order',
 		],
 		'html/dom/elements/global-attributes/id-name.html': true,
 		'html/dom/elements/global-attributes/id-attribute.html': [
