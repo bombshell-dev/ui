@@ -7,6 +7,8 @@ import { exposeAttributes, NamedNodeMap } from './named-node-map.ts';
 import { HTMLCollection } from './html-collection.ts';
 import { StyleDeclaration } from './style.ts';
 import type { Window } from './window.ts';
+import { createMixin, mixin, type Constructor } from './mixin.ts';
+import { parseTabIndex } from './parse-tab-index.ts';
 import {
 	addEventListener,
 	removeEventListener,
@@ -900,6 +902,7 @@ export class HTMLDocument extends Document {
 		['head', HTMLHeadElement],
 		['title', HTMLTitleElement],
 		['body', HTMLBodyElement],
+		['button', HTMLButtonElement],
 		['span', HTMLSpanElement],
 		['div', HTMLDivElement],
 	]);
@@ -942,7 +945,30 @@ export class HTMLElement extends Element {
 	get dataset(): DOMStringMap {
 		return this.#dataset;
 	}
+
+	get tabIndex(): number {
+		return parseTabIndex(this.getAttributeNS(null, 'tabindex')) ?? -1;
+	}
+
+	set tabIndex(value: number) {
+		this.setAttributeNS(null, 'tabindex', String(value | 0));
+	}
 }
+
+export interface Focusable extends HTMLElement {}
+
+export const Focusable = createMixin<Focusable, Constructor<HTMLElement>>(
+	(Base) =>
+		class extends Base {
+			override get tabIndex(): number {
+				return parseTabIndex(this.getAttributeNS(null, 'tabindex')) ?? 0;
+			}
+
+			override set tabIndex(value: number) {
+				super.tabIndex = value;
+			}
+		},
+);
 
 export class HTMLHtmlElement extends HTMLElement {}
 
@@ -955,6 +981,8 @@ export class HTMLBodyElement extends HTMLElement {}
 export class HTMLSpanElement extends HTMLElement {}
 
 export class HTMLDivElement extends HTMLElement {}
+
+export class HTMLButtonElement extends mixin(HTMLElement, [Focusable]) {}
 
 export class HTMLUnknownElement extends HTMLElement {}
 
