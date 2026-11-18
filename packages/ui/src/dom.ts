@@ -1,7 +1,7 @@
 /* oxlint-disable bombshell-dev/no-generic-error -- Web IDL requires TypeError for missing arguments. */
 /* oxlint-disable bombshell-dev/exported-function-async -- DOM apis are synchronous. */
 
-import { findElement, findElements, querySelector } from './css-select.ts';
+import { findElement, findElements, querySelector, querySelectorAll } from './css-select.ts';
 import { asciiUppercase, asciiLowercase } from './ascii.ts';
 import { exposeAttributes, NamedNodeMap } from './named-node-map.ts';
 import { HTMLCollection } from './html-collection.ts';
@@ -378,6 +378,13 @@ export class Document extends Node {
 		return querySelector(Array.from(this.childNodes), selector);
 	}
 
+	querySelectorAll(selector: string): Element[] {
+		if (arguments.length === 0) {
+			throw new TypeError('querySelectorAll requires a selector');
+		}
+		return querySelectorAll(this, { selector: `${selector}`, scope: this.documentElement });
+	}
+
 	getElementsByTagName(qualifiedName: string): HTMLCollection {
 		if (arguments.length === 0) {
 			throw new TypeError('getElementsByTagName requires a qualified name');
@@ -508,6 +515,13 @@ export class DocumentFragment extends Node {
 		Element.prototype.append.call(this, ...nodes);
 	}
 
+	querySelectorAll(selector: string): Element[] {
+		if (arguments.length === 0) {
+			throw new TypeError('querySelectorAll requires a selector');
+		}
+		return querySelectorAll(this, { selector: `${selector}` });
+	}
+
 	override get textContent(): string {
 		return getTextContent(this);
 	}
@@ -616,6 +630,13 @@ export class Element extends Node {
 
 	get outerHTML(): string {
 		return serializeOuter(this);
+	}
+
+	querySelectorAll(selector: string): Element[] {
+		if (arguments.length === 0) {
+			throw new TypeError('querySelectorAll requires a selector');
+		}
+		return querySelectorAll(this, { selector: `${selector}` });
 	}
 
 	override get textContent(): string {
