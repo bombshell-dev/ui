@@ -61,9 +61,9 @@ const adapter: Adapter = {
 	},
 };
 
-export function compile(selector: string): (node: Node) => boolean {
+export function compile(selector: string, context?: Node): (node: Node) => boolean {
 	try {
-		return compileSelector(selector, { adapter });
+		return compileSelector(selector, { adapter, context, relativeSelector: false });
 	} catch (error) {
 		throw new DOMException(
 			error instanceof Error ? error.message : 'Invalid selector',
@@ -88,7 +88,10 @@ export function querySelector(nodes: Node[], selector: string): Element | null {
 	return selectOne(query, nodes, { adapter });
 }
 
-export function querySelectorAll(nodes: Node[], selector: string): Element[] {
-	const query = compile(selector);
-	return selectAll(query, nodes, { adapter });
+export function querySelectorAll(
+	root: Node,
+	{ selector, scope }: { selector: string; scope?: Node | null },
+): Element[] {
+	const query = compile(selector, scope ?? root);
+	return selectAll(query, [...root.childNodes], { adapter });
 }
