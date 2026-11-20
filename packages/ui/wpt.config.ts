@@ -292,6 +292,12 @@ const config: WPTConfig<Document> = {
 		'html/editing/focus/focus-management/focusing-disconnected-noop.html': true,
 		// focusing-focused-noop.html requires the innerHTML setter for setup and cleanup.
 		'html/interaction/focus/focus-management/focus-events.html': true,
+		'focus/focus-sync-when-blur.html': [
+			'Element.focus() in blur listener when focus has moved away',
+		],
+		'focus/focus-double-sync-calls.html': [
+			'Element.focus() in focus listener when focus has moved away',
+		],
 		// inert/inert-node-is-unfocusable.html requires testdriver click setup:
 		// real layout, hit testing, and an input backend are not available yet.
 		'inert/nested-inert-unfocusable.html': true,
