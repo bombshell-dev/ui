@@ -1140,12 +1140,18 @@ function transitionActiveElement(document: Document, to: Element | null): void {
 			isTrusted: true,
 		});
 
+		const detected = getActiveElement(document);
+
 		dispatchEvent(current, {
 			event: new FocusEvent('focusout', {
-				relatedTarget: to,
+				relatedTarget: detected ? null : to,
 			}),
 			isTrusted: true,
 		});
+
+		if (detected || getActiveElement(document)) {
+			return;
+		}
 	}
 
 	setActiveElement(document, to);
@@ -1157,6 +1163,11 @@ function transitionActiveElement(document: Document, to: Element | null): void {
 			}),
 			isTrusted: true,
 		});
+
+		if (getActiveElement(document) !== to) {
+			return;
+		}
+
 		dispatchEvent(to, {
 			event: new FocusEvent('focusin', {
 				relatedTarget: current,
