@@ -676,6 +676,15 @@ export class Element extends Node {
 		return this.#attributes.toggleAttribute(name, force);
 	}
 
+	getRootNode(): Node {
+		for (const node of lineage(this)) {
+			if (!node.parentNode) {
+				return node;
+			}
+		}
+		return this;
+	}
+
 	get id(): string {
 		return this.#attributes.getNamedItemNS(null, 'id')?.value ?? '';
 	}
@@ -911,6 +920,7 @@ export class HTMLDocument extends Document {
 		['option', HTMLOptionElement],
 		['optgroup', HTMLOptGroupElement],
 		['fieldset', HTMLFieldSetElement],
+		['label', HTMLLabelElement],
 		['span', HTMLSpanElement],
 		['div', HTMLDivElement],
 		['iframe', HTMLIFrameElement],
@@ -1094,6 +1104,35 @@ export class HTMLOptionElement extends mixin(HTMLElement, [Disablable]) {}
 
 export class HTMLOptGroupElement extends mixin(HTMLElement, [Disablable]) {}
 
+export class HTMLLabelElement extends HTMLElement {
+	get control(): HTMLElement | null {
+		const id = this.getAttributeNodeNS(null, 'for');
+		if (id) {
+			if (id.value === '') {
+				return null;
+			}
+
+			const root = this.getRootNode();
+			const nodes = root instanceof Element ? [root] : [...root.childNodes];
+			const target = findElement(nodes, (element) => element.id === id.value);
+
+			return target instanceof HTMLElement && isLabelable(target) ? target : null;
+		} else {
+			return findElement([this], isLabelable) as HTMLElement;
+		}
+	}
+
+	override focus(): void {
+		const tabindex = this.getAttributeNodeNS(null, 'tabindex');
+
+		if (tabindex && !isNaN(Number.parseInt(tabindex.value, 10))) {
+			super.focus();
+		} else {
+			this.control?.focus();
+		}
+	}
+}
+
 export class HTMLIFrameElement extends mixin(HTMLElement, [Focusable]) {}
 
 export class HTMLDetailsElement extends HTMLElement {}
@@ -1216,6 +1255,21 @@ function isFocusable(element: HTMLElement): boolean {
 			);
 		}
 	}
+}
+
+function isLabelable(element: Element): element is HTMLElement {
+	if (element instanceof HTMLElement) {
+		if (
+			element.localName === 'input' &&
+			asciiLowercase(element.getAttributeNS(null, 'type') ?? '') === 'hidden'
+		) {
+			return false;
+		}
+		return ['button', 'input', 'meter', 'output', 'progress', 'select', 'textarea'].includes(
+			element.localName,
+		);
+	}
+	return false;
 }
 
 /** Connect a host window to the document's event path and listener machinery. */
