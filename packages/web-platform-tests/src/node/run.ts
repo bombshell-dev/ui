@@ -9,6 +9,7 @@ import { populateDocument } from './document.ts';
 import { installNamedProperties } from './named-properties.ts';
 import { loadSource, type SourceFile, type SourceScript } from './source.ts';
 import { createLocation } from './location.ts';
+import { installTestDriver } from './testdriver.ts';
 import { Window } from './window.ts';
 
 export interface WPTTestResult {
@@ -241,6 +242,8 @@ export async function runWPTFile({
 				status: { status: status.status, message: status.message, stack: status.stack },
 			});
 		});
+		const dispatch = config.createNativeDispatch?.(document);
+		const vendorFile = fileURLToPath(new URL('resources/testdriver-vendor.js', rootURL));
 		if (source.title !== undefined) {
 			scope.META_TITLE = source.title;
 		}
@@ -262,6 +265,13 @@ export async function runWPTFile({
 		);
 		for (const script of source.scripts) {
 			execute(script);
+			if (script.file === vendorFile && dispatch) {
+				installTestDriver(scope, {
+					dispatch,
+					isFocusable: config.isFocusable,
+					withoutLayout: config.sendKeysWithoutLayout?.includes(sourcePath),
+				});
+			}
 			await Promise.resolve();
 		}
 		readyState = 'interactive';

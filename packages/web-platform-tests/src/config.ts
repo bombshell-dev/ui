@@ -1,6 +1,18 @@
 /** Source globs select files; arrays select original WPT names within each file. */
 export type WPTSelectors = Readonly<Record<string, true | readonly (string | RegExp)[]>>;
 
+export interface WPTKeyboardEvent {
+	type: 'keydown' | 'keyup';
+	key: string;
+	code?: string;
+	location?: number;
+	repeat?: boolean;
+	altKey?: boolean;
+	ctrlKey?: boolean;
+	metaKey?: boolean;
+	shiftKey?: boolean;
+}
+
 export interface WPTConfig<TDocument = unknown> {
 	/** Create a fresh implementation document for each upstream source file and URL variant. */
 	createDocument(): TDocument;
@@ -11,6 +23,12 @@ export interface WPTConfig<TDocument = unknown> {
 		target: EventTarget,
 		options: { event: Event; isTrusted: boolean; target?: EventTarget },
 	): boolean;
+	/** Create the native input dispatcher used by testdriver Actions and send_keys. */
+	createNativeDispatch?(document: TDocument): (event: WPTKeyboardEvent) => void;
+	/** Determine focusability before send_keys focuses its target and runs focus handlers. */
+	isFocusable?(element: unknown): boolean;
+	/** Source paths whose keyboard tests may use send_keys without layout information. */
+	sendKeysWithoutLayout?: readonly string[];
 	/** DOM constructors and other implementation bindings exposed to upstream scripts. */
 	globals?: Record<string, unknown>;
 	include?: WPTSelectors;
