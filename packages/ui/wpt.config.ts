@@ -3,6 +3,7 @@ import {
 	createHTMLDocument,
 	connectWindow,
 	dispatchEvent,
+	isFocusable,
 	Attr,
 	CharacterData,
 	Comment,
@@ -18,6 +19,7 @@ import {
 	HTMLSpanElement,
 	HTMLTitleElement,
 	HTMLUnknownElement,
+	KeyboardEvent,
 	Node,
 	Text,
 	XMLDocument,
@@ -26,11 +28,18 @@ import { NamedNodeMap } from './src/named-node-map.ts';
 import { HTMLCollection } from './src/html-collection.ts';
 import { StyleDeclaration } from './src/style.ts';
 import { DOMStringMap } from './src/dom-string-map.ts';
+import { createNativeDispatch } from './src/dispatch.ts';
 
 const config: WPTConfig<Document> = {
 	createDocument: () => createHTMLDocument(() => {}),
 	connectWindow,
 	dispatchEvent,
+	createNativeDispatch,
+	isFocusable: (element) => element instanceof HTMLElement && isFocusable(element),
+	sendKeysWithoutLayout: [
+		'html/semantics/forms/the-select-element/select-tab-navigation.tentative.html',
+		'html/semantics/forms/the-select-element/customizable-select/select-tabindex-order.html',
+	],
 	globals: {
 		AbortController: globalThis.AbortController,
 		Attr,
@@ -55,6 +64,7 @@ const config: WPTConfig<Document> = {
 		HTMLSpanElement,
 		HTMLTitleElement,
 		HTMLUnknownElement,
+		KeyboardEvent,
 		NamedNodeMap,
 		Node,
 		Text,
@@ -71,6 +81,10 @@ const config: WPTConfig<Document> = {
 		],
 		'html/syntax/serializing-html-fragments/serializing-lt-gt.html': true,
 		'html/syntax/serializing-html-fragments/serializing.html': true,
+		'uievents/keyboard/keydown-input-events.html': [
+			'Canceling keydown suppresses its editing default action',
+			// Character insertion and beforeinput/input events are not implemented yet.
+		],
 		'html/dom/elements/global-attributes/dataset.html': [
 			'HTML elements should have a .dataset',
 			"Should return 'undefined' before setting an attribute",
@@ -183,12 +197,21 @@ const config: WPTConfig<Document> = {
 			/^(?:Event|SubclassedEvent) constructor /,
 			// Other event classes and inherited UIEvent properties remain unsupported.
 		],
+		'dom/events/Event-timestamp-high-resolution.html': [
+			'Constructed KeyboardEvent timestamp should be high resolution and have the same time origin as performance.now()',
+			// Other event constructors are not exposed by this fixture.
+		],
 		'dom/events/Event-type-empty.html': true,
 		'dom/events/Event-type.html': true,
 		'dom/events/EventTarget-this-of-listener.html': true,
 		'dom/events/EventTarget-constructible.any.js': true,
 		'dom/events/EventTarget-removeEventListener.any.js': true,
 		'dom/events/passive-by-default-non-node.html': true,
+		'dom/events/KeyEvent-initKeyEvent.html': [
+			"KeyboardEvent.initKeyEvent shouldn't be defined (created by constructor)",
+			"KeyboardEvent.prototype.initKeyEvent shouldn't be defined",
+			// The legacy construction case requires KeyboardEvent factory support.
+		],
 		'dom/events/event-global-replaceable.html': true,
 		'dom/events/event-src-element-nullable.html': true,
 		'dom/events/window-composed-path.html': true,
@@ -196,6 +219,14 @@ const config: WPTConfig<Document> = {
 		'dom/events/non-cancelable-when-passive/synthetic-events-cancelable.html': [
 			/ with interface Event is not cancelable$/,
 			// WheelEvent and TouchEvent constructors remain unsupported.
+		],
+		'uievents/constructors/event-getmodifierstate.html': [
+			'KeyboardEvent.getModifierState() returns false for every modifier when none are set',
+			"KeyboardEvent.getModifierState('Control') reflects ctrlKey in isolation",
+			"KeyboardEvent.getModifierState('Shift') reflects shiftKey in isolation",
+			"KeyboardEvent.getModifierState('Alt') reflects altKey in isolation",
+			"KeyboardEvent.getModifierState('Meta') reflects metaKey in isolation",
+			// Other cases require AltGraph/CapsLock modifiers or MouseEvent.
 		],
 		'uievents/focusevents/blur-relatedTarget.html': true,
 		'dom/events/Event-constructors.any.js': true,
