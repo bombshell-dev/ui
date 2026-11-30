@@ -2,8 +2,12 @@
 
 import {
 	dispatchEvent,
+	getActiveElement,
+	getFocusOrder,
+	incrementFocus,
 	KeyboardEvent,
 	nativeKeyCode,
+	transitionActiveElement,
 	type Document,
 	type KeyboardEventInit,
 } from './dom.ts';
@@ -15,7 +19,7 @@ export interface NativeEventDispatch {
 export function createNativeDispatch(document: Document): NativeEventDispatch {
 	return (event: NativeEvent): void => {
 		if (document.activeElement) {
-			dispatchEvent(document.activeElement, {
+			const performDefaultAction = dispatchEvent(document.activeElement, {
 				event: new KeyboardEvent(event.type, {
 					...event,
 					keyCode: nativeKeyCode(event),
@@ -25,6 +29,17 @@ export function createNativeDispatch(document: Document): NativeEventDispatch {
 				}),
 				isTrusted: true,
 			});
+
+			if (performDefaultAction && event.type === 'keydown' && event.key === 'Tab') {
+				const current = getActiveElement(document);
+				const next = current
+					? incrementFocus(current, event.shiftKey ? -1 : 1)
+					: getFocusOrder(document).at(event.shiftKey ? -1 : 0);
+
+				if (next) {
+					transitionActiveElement(document, next);
+				}
+			}
 		}
 	};
 }
