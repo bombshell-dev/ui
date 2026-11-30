@@ -6,6 +6,7 @@ import { asciiUppercase, asciiLowercase } from './ascii.ts';
 import { NamedNodeMap } from './named-node-map.ts';
 import { HTMLCollection } from './html-collection.ts';
 import { StyleDeclaration } from './style.ts';
+import { serialize, serializeOuter } from './serialize.ts';
 import {
 	addEventListener,
 	removeEventListener,
@@ -516,6 +517,14 @@ export class Element extends Node {
 
 	get tagName(): string {
 		return this.nodeName;
+	}
+
+	get innerHTML(): string {
+		return serialize(this);
+	}
+
+	get outerHTML(): string {
+		return serializeOuter(this);
 	}
 
 	override get textContent(): string {
