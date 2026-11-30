@@ -24,6 +24,7 @@ import {
 	validateDocumentTypeName,
 } from './validation.ts';
 import { DOMStringMap } from './dom-string-map.ts';
+import { traverse } from './traverse.ts';
 
 const HTML_NS = 'http://www.w3.org/1999/xhtml';
 
@@ -1242,11 +1243,58 @@ function setActiveElement(document: Document, element: Element | null): void {
 	}
 }
 
-function getActiveElement(document: Document): Element | null {
+export function getActiveElement(document: Document): Element | null {
 	return focii.get(document) ?? null;
 }
 
-function transitionActiveElement(document: Document, to: Element | null): void {
+export function incrementFocus(from: Element, direction: 1 | -1): Element | null {
+	const focusOrder = getFocusOrder(from.ownerDocument);
+	const start = focusOrder.indexOf(from as HTMLElement);
+
+	if (start >= 0) {
+		const index = (start + direction + focusOrder.length) % focusOrder.length;
+		return focusOrder[index] ?? null;
+	}
+
+	const backward = direction < 0;
+	for (const node of traverse(from, { backward })) {
+		if (node instanceof HTMLElement && focusOrder.indexOf(node) >= 0) {
+			return node;
+		}
+	}
+
+	return null;
+}
+
+export function getFocusOrder(document: Document): HTMLElement[] {
+	return document
+		.querySelectorAll('*')
+		.filter(
+			(element): element is HTMLElement => element instanceof HTMLElement && isFocusable(element),
+		)
+		.map((element) => {
+			const value = Number.parseInt(element.getAttribute('tabindex') ?? '', 10);
+			return {
+				element,
+				tabIndex: Number.isNaN(value) ? 0 : value,
+			};
+		})
+		.filter(({ tabIndex }) => tabIndex >= 0)
+		.toSorted((a, b) => {
+			if (a.tabIndex === b.tabIndex) {
+				return 0;
+			}
+			if (a.tabIndex === 0) {
+				return 1;
+			}
+			if (b.tabIndex === 0) {
+				return -1;
+			}
+			return a.tabIndex - b.tabIndex;
+		})
+		.map(({ element }) => element);
+}
+export function transitionActiveElement(document: Document, to: Element | null): void {
 	const current = getActiveElement(document);
 	if (to === current) {
 		return;
