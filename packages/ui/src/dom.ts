@@ -7,6 +7,7 @@ import { exposeAttributes, NamedNodeMap } from './named-node-map.ts';
 import { HTMLCollection } from './html-collection.ts';
 import { StyleDeclaration } from './style.ts';
 import type { Window } from './window.ts';
+import { serialize, serializeOuter } from './serialize.ts';
 import {
 	addEventListener,
 	removeEventListener,
@@ -607,6 +608,14 @@ export class Element extends Node {
 			fragment.appendChild(node);
 		}
 		this.appendChild(fragment);
+	}
+
+	get innerHTML(): string {
+		return serialize(this);
+	}
+
+	get outerHTML(): string {
+		return serializeOuter(this);
 	}
 
 	override get textContent(): string {
