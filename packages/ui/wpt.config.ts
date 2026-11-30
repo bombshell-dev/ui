@@ -229,6 +229,12 @@ const config: WPTConfig<Document> = {
 			// Four other cases require innerHTML or outerHTML mutation.
 		],
 		'html/dom/documents/dom-tree-accessors/Document.body.html': ["existing document's body"],
+		'html/dom/documents/dom-tree-accessors/document.forms.html': [
+			'document.forms',
+			'document.forms.item with string arg',
+			'document.forms with empty string',
+			'Document.forms should be a live collection',
+		],
 		'dom/nodes/Document-getElementsByTagName.html': [
 			'Caching is allowed',
 			"Shouldn't be able to set unsigned properties on a HTMLCollection (non-strict mode)",
