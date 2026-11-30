@@ -450,6 +450,8 @@ const config: WPTConfig<Document> = {
 		'html/interaction/focus/focus-file-input.html': true,
 		'html/interaction/focus/focus-management/focus-events.html': true,
 		'html/interaction/focus/focus-management/focus-event-targets-simple.html': true,
+		'html/interaction/focus/tab-table-caption.html': true,
+		// Other send_keys navigation tests require layout APIs.
 		'focus/focus-sync-when-blur.html': [
 			'Element.focus() in blur listener when focus has moved away',
 		],

@@ -1,6 +1,14 @@
 /* oxlint-disable bombshell-dev/exported-function-async -- DOM event dispatch is synchronous. */
 
-import { KeyboardEvent, type Document, type KeyboardEventInit } from './dom.ts';
+import {
+	getActiveElement,
+	getFocusOrder,
+	incrementFocus,
+	KeyboardEvent,
+	transitionActiveElement,
+	type Document,
+	type KeyboardEventInit,
+} from './dom.ts';
 import { dispatch } from './events.ts';
 
 export interface NativeEventDispatch {
@@ -10,7 +18,7 @@ export interface NativeEventDispatch {
 export function createNativeDispatch(document: Document): NativeEventDispatch {
 	return (event: NativeEvent): void => {
 		if (document.activeElement) {
-			dispatch(document.activeElement, {
+			const performDefaultAction = dispatch(document.activeElement, {
 				event: new KeyboardEvent(event.type, {
 					...event,
 					keyCode: nativeKeyCode(event),
@@ -20,6 +28,17 @@ export function createNativeDispatch(document: Document): NativeEventDispatch {
 				}),
 				isTrusted: true,
 			});
+
+			if (performDefaultAction && event.type === 'keydown' && event.key === 'Tab') {
+				const current = getActiveElement(document);
+				const next = current
+					? incrementFocus(current, event.shiftKey ? -1 : 1)
+					: getFocusOrder(document).at(event.shiftKey ? -1 : 0);
+
+				if (next) {
+					transitionActiveElement(document, next);
+				}
+			}
 		}
 	};
 }
