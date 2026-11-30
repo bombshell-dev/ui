@@ -12,6 +12,7 @@ export interface SourceScript {
 export interface SourceFile {
 	html: string;
 	scripts: SourceScript[];
+	variants: string[];
 	title?: string;
 }
 
@@ -51,10 +52,13 @@ export async function loadSource(file: string, sourceRoot: string): Promise<Sour
 	}
 	const code = await readFile(filename, 'utf8');
 	const source = { path, root };
+	const variants: string[] = [];
 	if (path.endsWith('.any.js') || path.endsWith('.window.js')) {
 		const scripts: SourceScript[] = [];
 		let title: string | undefined;
-		for (const [, key, value] of code.matchAll(/^\/\/\s*META:\s*(\w+)\s*=\s*(.*?)\s*$/gm)) {
+		for (const [, key, value] of code.matchAll(
+			/^\/\/[ \t]*META:[ \t]*(\w+)[ \t]*=[ \t]*(.*?)[ \t]*$/gm,
+		)) {
 			if (key === 'script') {
 				const script = await loadHelper(value!, source);
 				if (script) {
@@ -63,7 +67,7 @@ export async function loadSource(file: string, sourceRoot: string): Promise<Sour
 			} else if (key === 'title') {
 				title = value;
 			} else if (key === 'variant') {
-				throw new UnsupportedSourceError(`WPT URL variants are not supported: ${path}`);
+				variants.push(value!);
 			} else if (key === 'global' && !value!.split(',').some((name) => name.trim() === 'window')) {
 				throw new UnsupportedSourceError(
 					`Only the window variant of JavaScript WPT files is supported: ${path}`,
@@ -71,7 +75,7 @@ export async function loadSource(file: string, sourceRoot: string): Promise<Sour
 			}
 		}
 		scripts.push({ file: filename, code });
-		return { html: '', scripts, title };
+		return { html: '', scripts, variants: checkedVariants(variants, path), title };
 	}
 	if (!path.endsWith('.html')) {
 		throw new UnsupportedSourceError(`Unsupported WPT source type: ${path}`);
@@ -95,6 +99,15 @@ export async function loadSource(file: string, sourceRoot: string): Promise<Sour
 					.filter(tree.isTextNode)
 					.map((child) => child.value)
 					.join('');
+			} else if (
+				node.tagName === 'meta' &&
+				node.namespaceURI === 'http://www.w3.org/1999/xhtml' &&
+				node.attrs.some(({ name, value }) => name === 'name' && value === 'variant')
+			) {
+				const content = node.attrs.find(({ name }) => name === 'content');
+				if (content) {
+					variants.push(content.value);
+				}
 			}
 		}
 		if ('childNodes' in node) {
@@ -133,7 +146,21 @@ export async function loadSource(file: string, sourceRoot: string): Promise<Sour
 			});
 		}
 	}
-	return { html: code, scripts, title };
+	return { html: code, scripts, variants: checkedVariants(variants, path), title };
+}
+
+function checkedVariants(variants: string[], path: string): string[] {
+	for (const variant of variants) {
+		if (
+			variant !== '' &&
+			(!/^[?#]/.test(variant) || variant.length === 1 || variant.startsWith('?#'))
+		) {
+			throw new UnsupportedSourceError(
+				`Invalid WPT URL variant ${JSON.stringify(variant)}: ${path}`,
+			);
+		}
+	}
+	return variants.length === 0 ? [''] : variants;
 }
 
 async function loadHelper(
