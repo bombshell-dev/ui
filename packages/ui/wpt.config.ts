@@ -127,7 +127,7 @@ const config: WPTConfig = {
 			"Inline style declaration without whitespace between '!' and 'important'.",
 			"Style set dynamically via cssText without whitespace between '!' and 'important'.",
 			"Style set dynamically via cssText with whitespace between '!' and 'important'.",
-			// The remaining case uses the unsupported background-color property.
+			// The remaining case unlocks once we support background-color.
 		],
 		'css/cssom/cssstyledeclaration-setter-attr.html': true,
 		'dom/events/Event-constructors.any.js': true,
