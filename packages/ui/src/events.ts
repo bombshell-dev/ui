@@ -121,7 +121,8 @@ export function dispatch(
 		event,
 		isTrusted,
 		path = [node],
-	}: { event: Event; isTrusted: boolean; path?: Iterable<EventTarget> },
+		target = node,
+	}: { event: Event; isTrusted: boolean; path?: Iterable<EventTarget>; target?: EventTarget },
 ): boolean {
 	assertEventTarget(node);
 	if (!(event instanceof Event)) {
@@ -135,7 +136,7 @@ export function dispatch(
 		throw new DOMException('Event is not initialized', 'InvalidStateError');
 	}
 	state.dispatching = true;
-	state.target = node;
+	state.target = target;
 	state.isTrusted = isTrusted;
 	state.path = [...path];
 

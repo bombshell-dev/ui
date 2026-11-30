@@ -1,4 +1,5 @@
 /* oxlint-disable bombshell-dev/no-generic-error -- Web IDL requires TypeError for missing arguments. */
+/* oxlint-disable bombshell-dev/exported-function-async -- DOM apis are synchronous. */
 
 import { findElement, findElements, querySelector } from './css-select.ts';
 import { asciiUppercase, asciiLowercase } from './ascii.ts';
@@ -84,11 +85,7 @@ export abstract class Node extends EventTarget {
 	}
 
 	override dispatchEvent(this: EventTarget, event: Event): boolean {
-		return dispatch(this, {
-			event,
-			isTrusted: false,
-			path: this instanceof Node ? lineage(this) : [this],
-		});
+		return dispatchEvent(this, { event, isTrusted: false });
 	}
 
 	hasChildNodes(): boolean {
@@ -857,6 +854,28 @@ export class HTMLUnknownElement extends HTMLElement {}
 /** XML */
 
 export class XMLDocument extends Document {}
+
+const eventHosts = new WeakMap<Document, EventTarget>();
+
+export function connectWindow(document: Document, window: EventTarget): void {
+	Object.assign(window, {
+		addEventListener: Node.prototype.addEventListener.bind(window),
+		removeEventListener: Node.prototype.removeEventListener.bind(window),
+		dispatchEvent: Node.prototype.dispatchEvent.bind(window),
+	});
+	eventHosts.set(document, window);
+}
+
+export function dispatchEvent(
+	node: EventTarget,
+	{ event, isTrusted, target = node }: { event: Event; isTrusted: boolean; target?: EventTarget },
+): boolean {
+	const path: EventTarget[] = node instanceof Node ? [...lineage(node)] : [node];
+	const root = path.at(-1);
+	const host = root instanceof Document ? eventHosts.get(root) : undefined;
+	if (host && event.type !== 'load') path.push(host);
+	return dispatch(node, { event, isTrusted, target, path });
+}
 
 function* lineage(node: Node): Iterable<Node> {
 	for (let current: Node | null = node; current; current = current.parentNode) {
