@@ -1,0 +1,374 @@
+/* oxlint-disable bombshell-dev/no-generic-error -- Web IDL requires TypeError for missing arguments. */
+
+import { asciiLowercase } from './ascii.ts';
+
+const NONE = 0;
+const CAPTURING_PHASE = 1;
+const AT_TARGET = 2;
+const BUBBLING_PHASE = 3;
+
+export function addEventListener(
+	target: EventTarget,
+	{
+		type,
+		listener,
+		options = false,
+	}: {
+		type: string;
+		listener: ListenerCallback | null;
+		options?: ListenerOptions | boolean;
+	},
+): void {
+	assertEventTarget(target);
+	type = `${type}`;
+	if (listener != null && typeof listener !== 'function' && typeof listener !== 'object') {
+		throw new TypeError('Event listener must be a function or an object');
+	}
+	const dictionary =
+		options !== null && (typeof options === 'object' || typeof options === 'function')
+			? options
+			: undefined;
+	const capture = dictionary ? Boolean(dictionary.capture) : Boolean(options);
+	const once = Boolean(dictionary?.once);
+	const passive = Boolean(dictionary?.passive);
+	const signal = dictionary?.signal;
+	if (signal !== undefined && !(signal instanceof AbortSignal)) {
+		throw new TypeError('signal must be an AbortSignal');
+	}
+	if (listener == null || signal?.aborted) {
+		return;
+	}
+
+	let registry = eventRegistries.get(target);
+	if (!registry) {
+		registry = new Map();
+		eventRegistries.set(target, registry);
+	}
+	let listeners = registry.get(type);
+	if (!listeners) {
+		listeners = { capture: new Map(), bubble: new Map() };
+		registry.set(type, listeners);
+	}
+	const map = capture ? listeners.capture : listeners.bubble;
+	const existing = map.get(listener);
+	if (existing) {
+		if (!existing.signal?.aborted) {
+			return;
+		}
+		removeRegistration(map, existing);
+	}
+	const registration: EventRegistration = {
+		listener,
+		once,
+		passive,
+		removed: false,
+		signal: signal ? AbortSignal.any([signal]) : undefined,
+		abort: undefined,
+	};
+	map.set(listener, registration);
+	if (registration.signal) {
+		// A private dependent signal is unaffected by public abort event listeners.
+		registration.abort = () => removeRegistration(map, registration);
+		registration.signal.addEventListener('abort', registration.abort, { once: true });
+	}
+}
+
+export function removeEventListener(
+	target: EventTarget,
+	{
+		type,
+		listener,
+		options = false,
+	}: {
+		type: string;
+		listener: ListenerCallback | null;
+		options?: EventListenerOptions | boolean;
+	},
+): void {
+	assertEventTarget(target);
+	type = `${type}`;
+	if (listener != null && typeof listener !== 'function' && typeof listener !== 'object') {
+		throw new TypeError('Event listener must be a function or an object');
+	}
+	const capture =
+		options !== null && (typeof options === 'object' || typeof options === 'function')
+			? Boolean(options.capture)
+			: Boolean(options);
+	if (listener == null) {
+		return;
+	}
+	const listeners = eventRegistries.get(target)?.get(type);
+	const map = capture ? listeners?.capture : listeners?.bubble;
+	const registration = map?.get(listener);
+	if (map && registration) {
+		removeRegistration(map, registration);
+	}
+}
+
+export function createEvent(eventInterface: string): Event {
+	const name = `${eventInterface}`;
+	if (!['event', 'events', 'htmlevents', 'svgevents'].includes(asciiLowercase(name))) {
+		throw new DOMException(`Unsupported event interface: ${name}`, 'NotSupportedError');
+	}
+	const event = new Event('');
+	stateFor(event).initialized = false;
+	return event;
+}
+
+export function dispatch(
+	node: EventTarget,
+	{
+		event,
+		isTrusted,
+		path = [node],
+	}: { event: Event; isTrusted: boolean; path?: Iterable<EventTarget> },
+): boolean {
+	assertEventTarget(node);
+	if (!(event instanceof Event)) {
+		throw new TypeError('dispatchEvent requires an Event');
+	}
+	if (event.eventPhase !== NONE || eventStates.get(event)?.dispatching) {
+		throw new DOMException('Event is already dispatching', 'InvalidStateError');
+	}
+	const state = stateFor(event);
+	if (!state.initialized) {
+		throw new DOMException('Event is not initialized', 'InvalidStateError');
+	}
+	state.dispatching = true;
+	state.target = node;
+	state.isTrusted = isTrusted;
+	state.path = [...path];
+
+	const invoke = (currentTarget: EventTarget, capture: boolean): void => {
+		if (state.stopped) {
+			return;
+		}
+		state.currentTarget = currentTarget;
+		state.eventPhase =
+			currentTarget === node ? AT_TARGET : capture ? CAPTURING_PHASE : BUBBLING_PHASE;
+
+		const listeners = eventRegistries.get(currentTarget)?.get(event.type);
+		const map = capture ? listeners?.capture : listeners?.bubble;
+		if (!map) {
+			return;
+		}
+		const registrations = [...map.values()];
+		for (const registration of registrations) {
+			if (registration.removed) {
+				continue;
+			}
+			if (registration.signal?.aborted) {
+				removeRegistration(map, registration);
+				continue;
+			}
+			if (registration.once) {
+				removeRegistration(map, registration);
+			}
+			state.passive = registration.passive;
+			try {
+				if (typeof registration.listener === 'function') {
+					registration.listener.call(currentTarget, event);
+				} else {
+					registration.listener.handleEvent(event);
+				}
+			} catch (error) {
+				queueMicrotask(() => {
+					throw error;
+				});
+			} finally {
+				state.passive = false;
+			}
+			if (state.immediatelyStopped) {
+				break;
+			}
+		}
+	};
+
+	try {
+		for (const currentTarget of state.path.toReversed()) {
+			invoke(currentTarget, true);
+		}
+		for (const currentTarget of state.path) {
+			invoke(currentTarget, false);
+			if (!event.bubbles) {
+				break;
+			}
+		}
+		return !event.defaultPrevented;
+	} finally {
+		state.currentTarget = null;
+		state.eventPhase = NONE;
+		state.path = [];
+		state.dispatching = false;
+		state.stopped = false;
+		state.immediatelyStopped = false;
+		state.passive = false;
+	}
+}
+
+function assertEventTarget(target: EventTarget): void {
+	if (!(target instanceof EventTarget)) {
+		throw new TypeError('Event listener methods require an EventTarget');
+	}
+}
+
+function stateFor(event: Event): DispatchState {
+	const existing = eventStates.get(event);
+	if (existing) {
+		return existing;
+	}
+	const state: DispatchState = {
+		target: null,
+		currentTarget: null,
+		eventPhase: NONE,
+		isTrusted: event.isTrusted,
+		defaultPrevented: event.defaultPrevented,
+		path: [],
+		initialized: true,
+		dispatching: false,
+		stopped: event.cancelBubble,
+		immediatelyStopped: false,
+		passive: false,
+	};
+	for (const name of [
+		'target',
+		'currentTarget',
+		'eventPhase',
+		'isTrusted',
+		'defaultPrevented',
+	] as const) {
+		Object.defineProperty(event, name, {
+			configurable: true,
+			get: () => state[name],
+		});
+	}
+	Object.defineProperties(event, {
+		srcElement: {
+			configurable: true,
+			get: () => state.target,
+		},
+		composedPath: {
+			configurable: true,
+			writable: true,
+			value: () => [...state.path],
+		},
+		cancelBubble: {
+			configurable: true,
+			get: () => state.stopped,
+			set: (value: boolean) => {
+				if (value) {
+					state.stopped = true;
+				}
+			},
+		},
+		stopPropagation: {
+			configurable: true,
+			writable: true,
+			value: () => {
+				state.stopped = true;
+			},
+		},
+		stopImmediatePropagation: {
+			configurable: true,
+			writable: true,
+			value: () => {
+				state.stopped = true;
+				state.immediatelyStopped = true;
+			},
+		},
+		preventDefault: {
+			configurable: true,
+			writable: true,
+			value: () => {
+				if (event.cancelable && !state.passive) {
+					state.defaultPrevented = true;
+				}
+			},
+		},
+		returnValue: {
+			configurable: true,
+			get: () => !event.defaultPrevented,
+			set: (value: boolean) => {
+				if (!value && event.cancelable && !state.passive) {
+					state.defaultPrevented = true;
+				}
+			},
+		},
+		initEvent: {
+			configurable: true,
+			writable: true,
+			value(type: string, bubbles = false, cancelable = false): void {
+				if (arguments.length === 0) {
+					throw new TypeError('initEvent requires an event type');
+				}
+				type = `${type}`;
+				if (state.dispatching) {
+					return;
+				}
+				Event.prototype.initEvent.call(event, type, bubbles, cancelable);
+				state.target = null;
+				state.isTrusted = false;
+				state.defaultPrevented = false;
+				state.initialized = true;
+				state.stopped = false;
+				state.immediatelyStopped = false;
+			},
+		},
+	});
+	eventStates.set(event, state);
+	return state;
+}
+
+function removeRegistration(
+	map: Map<ListenerCallback, EventRegistration>,
+	registration: EventRegistration,
+): void {
+	if (registration.removed) {
+		return;
+	}
+	registration.removed = true;
+	map.delete(registration.listener);
+	if (registration.abort) {
+		registration.signal?.removeEventListener('abort', registration.abort);
+	}
+}
+
+export type ListenerCallback = Parameters<EventTarget['addEventListener']>[1];
+export type ListenerOptions = Exclude<
+	Parameters<EventTarget['addEventListener']>[2],
+	boolean | undefined
+>;
+
+type ListenerRegistry = Map<
+	string,
+	{
+		capture: Map<ListenerCallback, EventRegistration>;
+		bubble: Map<ListenerCallback, EventRegistration>;
+	}
+>;
+
+interface EventRegistration {
+	listener: ListenerCallback;
+	once: boolean;
+	passive: boolean;
+	removed: boolean;
+	signal: AbortSignal | undefined;
+	abort: (() => void) | undefined;
+}
+
+interface DispatchState {
+	target: EventTarget | null;
+	currentTarget: EventTarget | null;
+	eventPhase: number;
+	isTrusted: boolean;
+	defaultPrevented: boolean;
+	path: EventTarget[];
+	initialized: boolean;
+	dispatching: boolean;
+	stopped: boolean;
+	immediatelyStopped: boolean;
+	passive: boolean;
+}
+
+const eventStates = new WeakMap<Event, DispatchState>();
+const eventRegistries = new WeakMap<EventTarget, ListenerRegistry>();
