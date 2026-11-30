@@ -130,19 +130,63 @@ const config: WPTConfig = {
 			// The remaining case unlocks once we support background-color.
 		],
 		'css/cssom/cssstyledeclaration-setter-attr.html': true,
+		'dom/events/Event-cancelBubble.html': true,
+		'dom/events/Event-defaultPrevented.html': true,
+		'dom/events/Event-defaultPrevented-after-dispatch.html': true,
+		'dom/events/Event-dispatch-detached-click.html': true,
+		'dom/events/Event-dispatch-other-document.html': true,
+		'dom/events/Event-initEvent.html': true,
+		'dom/events/Event-propagation.html': true,
+		'dom/events/Event-returnValue.html': true,
+		'dom/events/Event-subclasses-constructors.html': [
+			/^(?:Event|SubclassedEvent) constructor /,
+			// Other event classes and inherited UIEvent properties remain unsupported.
+		],
+		'dom/events/Event-type-empty.html': true,
+		'dom/events/Event-type.html': true,
+		'dom/events/EventTarget-this-of-listener.html': true,
+		'dom/events/EventTarget-constructible.any.js': true,
+		'dom/events/EventTarget-removeEventListener.any.js': true,
+		'dom/events/passive-by-default-non-node.html': true,
+		'dom/events/event-global-replaceable.html': true,
+		'dom/events/event-src-element-nullable.html': true,
+		'dom/events/window-composed-path.html': true,
+		'dom/events/non-cancelable-when-passive/generic-events-stay-cancelable.html': true,
+		'dom/events/non-cancelable-when-passive/synthetic-events-cancelable.html': [
+			/ with interface Event is not cancelable$/,
+			// WheelEvent and TouchEvent constructors remain unsupported.
+		],
 		'dom/events/Event-constructors.any.js': true,
+		'dom/events/Event-dispatch-order-at-target.html': true,
+		'dom/events/Event-init-while-dispatching.html': [
+			'Calling initEvent while dispatching.',
+			// Legacy initialization methods on specialized event classes remain unsupported.
+		],
+		'dom/events/Event-stopImmediatePropagation.html': true,
+		'dom/events/EventListenerOptions-capture.html': true,
 		'dom/events/EventTarget-addEventListener.any.js': true,
 		'dom/events/EventTarget-add-remove-listener.any.js': true,
+		'dom/events/EventTarget-dispatchEvent.html': [
+			'Calling dispatchEvent(null).',
+			/^If the event's initialized flag is not set, an InvalidStateError must be thrown \((?:Event|Events|HTMLEvents|SVGEvents)\)\.$/,
+			"If the event's dispatch flag is set, an InvalidStateError must be thrown.",
+			'Exceptions from event listeners must not be propagated.',
+			'Event listeners added during dispatch should be called',
+			'Capturing event listeners should be called before non-capturing ones',
+			// Other initialized-flag cases require specialized event factories.
+		],
+		'dom/events/EventTarget-dispatchEvent-returnvalue.html': true,
 		'dom/events/AddEventListenerOptions-once.any.js': true,
 		'dom/events/AddEventListenerOptions-signal.any.js': true,
 		'dom/events/AddEventListenerOptions-passive.any.js': true,
-		'dom/events/remove-all-listeners.html': true,
-		'dom/events/EventListener-handleEvent.html': [
-			'calls `handleEvent` method of `EventListener`',
-			"doesn't call `handleEvent` method on callable `EventListener`",
-			// Native EventTarget reads handleEvent at registration; the getter-timing
-			// case remains excluded until that behavior is implemented.
+		'dom/events/passive-by-default.html': [
+			/ for HTMLDivElement$/,
+			/ with \{passive:(?:true|false)\} for /,
+			/^touchend listener /,
+			// Root/window passive defaults for touchstart, touchmove, wheel, and mousewheel remain unsupported.
 		],
+		'dom/events/remove-all-listeners.html': true,
+		'dom/events/EventListener-handleEvent.html': true,
 		'dom/collections/HTMLCollection-iterator.html': true,
 		'dom/collections/HTMLCollection-supported-property-indices.html': true,
 		'dom/collections/HTMLCollection-supported-property-names.html': [
@@ -187,6 +231,12 @@ const config: WPTConfig = {
 			'Element in non-HTML namespace, prefix, non-ascii characters in name',
 			'getElementsByTagName() should be a live collection',
 			// Preserve the existing selection; interface and named own-property coverage remains deferred.
+		],
+		'dom/nodes/Document-createEvent.https.html': [
+			/^(?:Event|Events|HTMLEvents|SVGEvents) should be an alias for Event\.$/i,
+			/^createEvent\('(?:Event|Events|HTMLEvents|SVGEvents)'\) should be initialized correctly\.$/i,
+			/^Should throw NOT_SUPPORTED_ERR for (?:unrecognized arguments|(?:pluralized )?(?:non-)?legacy event interface "[^"]+")$/,
+			// Other aliases require specialized event factories.
 		],
 		'dom/nodes/Document-createTextNode.html': true,
 		'dom/nodes/Document-createElement.html': [/^createElement\(.*\) in HTML document$/],
