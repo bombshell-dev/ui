@@ -71,6 +71,9 @@ const config: WPTConfig<Document> = {
 		XMLDocument,
 	},
 	include: {
+		'css/selectors/focus-in-focus-event-001.html': true,
+		'css/selectors/focus-in-focusin-event-001.html': true,
+		'dom/nodes/ParentNode-querySelector-matches.html': true,
 		'html/syntax/parsing/the-end.html': ['DOMContentLoaded', 'load'],
 		'html/browsers/the-window-object/Document-defaultView.html': [
 			'Document in a browsing context',

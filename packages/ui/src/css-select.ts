@@ -1,6 +1,6 @@
 import type { Options } from 'css-select';
 import { compile as compileSelector, selectAll, selectOne } from 'css-select';
-import { Element, Node } from './dom.ts';
+import { Element, getActiveElement, Node } from './dom.ts';
 
 type Adapter = NonNullable<Options<Node, Element>['adapter']>;
 
@@ -62,8 +62,22 @@ const adapter: Adapter = {
 };
 
 export function compile(selector: string, context?: Node): (node: Node) => boolean {
+	if (selector.trim() === '') {
+		throw new DOMException('A selector must not be empty', 'SyntaxError');
+	}
 	try {
-		return compileSelector(selector, { adapter, context, relativeSelector: false });
+		return compileSelector(selector, {
+			adapter,
+			context,
+			relativeSelector: false,
+			cacheResults: false,
+			pseudos: {
+				focus: (element) => getActiveElement(element.ownerDocument) === element,
+				// Focused elements always indicate focus in the terminal.
+				'focus-visible': ':focus',
+				'focus-within': (element) => element.contains(getActiveElement(element.ownerDocument)),
+			},
+		});
 	} catch (error) {
 		throw new DOMException(
 			error instanceof Error ? error.message : 'Invalid selector',
