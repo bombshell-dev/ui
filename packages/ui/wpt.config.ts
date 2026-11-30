@@ -60,6 +60,15 @@ const config: WPTConfig<Document> = {
 	},
 	include: {
 		'html/syntax/parsing/the-end.html': ['DOMContentLoaded', 'load'],
+		'domparsing/Comment-serialization-double-hyphen.html': true,
+		'domparsing/innerhtml-06.html': true,
+		'html/syntax/serializing-html-fragments/initial-linefeed-pre.html': true,
+		'html/syntax/serializing-html-fragments/outerHTML.html': [
+			/^(?!Node for template$)/,
+			// Template contents are not implemented yet.
+		],
+		'html/syntax/serializing-html-fragments/serializing-lt-gt.html': true,
+		'html/syntax/serializing-html-fragments/serializing.html': true,
 		'html/dom/elements/global-attributes/id-name.html': true,
 		'html/dom/elements/global-attributes/id-attribute.html': [
 			'After setting id via id attribute, getElementById find the element by the new id.',
