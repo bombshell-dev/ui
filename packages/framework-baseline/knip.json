@@ -1,5 +1,5 @@
 {
   "$schema": "https://unpkg.com/knip@6/schema.json",
-  "entry": ["src/audit.ts", "src/run.ts", "src/drivers/*.ts"],
+  "entry": ["src/audit.ts", "src/resolve.ts", "src/run.ts", "src/drivers/*.ts"],
   "project": ["src/**/*.ts"]
 }
