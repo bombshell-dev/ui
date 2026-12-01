@@ -1,30 +1,43 @@
 /* oxlint-disable bombshell-dev/max-params -- Layout helpers pass the element and rendering context explicitly. */
-import { close, open, rgba, text, type Op } from '@bomb.sh/tty';
+import { close, open, rgba, text, type Op, type RenderInfo } from '@bomb.sh/tty';
 import { convert } from 'hueful';
-import { Element, Text } from './dom.ts';
+import { Element, Text, type Node } from './dom.ts';
 import type { StyleValues } from './style.ts';
 
 type TTYContainerOptions = NonNullable<Parameters<typeof open>[1]>;
 type TTYTextOptions = NonNullable<Parameters<typeof text>[1]>;
 
+interface LayoutOptions {
+	changes?: ReadonlySet<Node>;
+	info?: RenderInfo;
+}
+
 export class Layout {
 	#lastIdNumber = 0;
 	#stableIds = new WeakMap<Element, string>();
+	#colors = new WeakMap<Element, number | undefined>();
 	#root: Element;
 
 	constructor(root: Element) {
 		this.#root = root;
 	}
 
-	/** Serialize an element to TTY Ops. */
-	*layout(element: Element = this.#root, inheritedColor?: number): IterableIterator<Op> {
+	/** Serialize the root to TTY Ops, replaying subtrees absent from changes. */
+	*layout(options: LayoutOptions = {}): IterableIterator<Op> {
+		const element = this.#root;
 		const style = computeStyle(element);
-		const color = resolveColorValue(style.color.value, inheritedColor);
+		const color = resolveColorValue(style.color.value);
 		if (style.display.value === 'inline') {
 			const content = collectInlineText(element);
 			if (content !== '') {
 				yield text(content, ttyTextOptions(color));
 			}
+			return;
+		}
+
+		const replay = this.#replay(element, options, color);
+		if (replay) {
+			yield replay;
 			return;
 		}
 
@@ -60,8 +73,13 @@ export class Layout {
 							yield text(inlineContent, ttyTextOptions(childColor));
 						}
 					} else {
-						stack.push({ children: child.childNodes[Symbol.iterator](), color: childColor });
-						yield this.#open(child, childStyle, childColor);
+						const childReplay = this.#replay(child, options, childColor);
+						if (childReplay) {
+							yield childReplay;
+						} else {
+							stack.push({ children: child.childNodes[Symbol.iterator](), color: childColor });
+							yield this.#open(child, childStyle, childColor);
+						}
 					}
 				}
 			}
@@ -73,12 +91,21 @@ export class Layout {
 		}
 	}
 
+	#replay(element: Element, { changes, info }: LayoutOptions, color?: number): Op | undefined {
+		if (!changes || changes.has(element) || !info) return;
+		// An unchanged subtree can inherit a different color from a changed ancestor.
+		if (this.#colors.get(element) !== color) return;
+		const id = this.#stableIds.get(element);
+		return id ? info.get(id)?.replay : undefined;
+	}
+
 	#open(element: Element, style: StyleValues, color?: number): Op {
 		let stableId = this.#stableIds.get(element);
 		if (!stableId) {
 			stableId = `${element.nodeName}: ${this.#lastIdNumber++}`;
 			this.#stableIds.set(element, stableId);
 		}
+		this.#colors.set(element, color);
 		return open(stableId, ttyContainerOptions(style, color));
 	}
 }

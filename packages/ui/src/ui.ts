@@ -1,4 +1,4 @@
-import { alternateBuffer, createTerm, cursor, settings } from '@bomb.sh/tty';
+import { alternateBuffer, createTerm, cursor, settings, type RenderInfo } from '@bomb.sh/tty';
 import type { Readable, Writable } from 'node:stream';
 import { createHTMLDocument, type HTMLDocument } from './dom.ts';
 import { RenderApi } from './render.ts';
@@ -25,7 +25,7 @@ export async function createUI(options: UIOptions): Promise<UI> {
 	const term = await createTerm({ width, height });
 	const render = new RenderApi(signal);
 
-	const document = createHTMLDocument(() => render.request());
+	const document = createHTMLDocument((nodes) => render.request(nodes));
 
 	const layout = new Layout(document.documentElement!);
 
@@ -35,9 +35,11 @@ export async function createUI(options: UIOptions): Promise<UI> {
 		await write(output, setup.apply);
 
 		try {
-			for await (const _ of render) {
-				const ops = [...layout.layout()];
+			let info: RenderInfo | undefined;
+			for await (const changes of render) {
+				const ops = [...layout.layout({ changes, info })];
 				const result = term.render(ops);
+				info = result.info;
 				await write(output, result.output);
 			}
 		} finally {

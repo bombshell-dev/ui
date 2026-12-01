@@ -1,9 +1,142 @@
-import { close, open, rgba, snapshot, text, type Op } from '@bomb.sh/tty';
-import { assert, describe, expect, it } from 'vitest';
+import { close, createTerm, open, pack, rgba, text, type Op } from '@bomb.sh/tty';
+import { assert, describe, expect, it, vi } from 'vitest';
 import { createHTMLDocument } from './dom.ts';
 import { Layout } from './layout.ts';
 
 describe('Layout', () => {
+	it('replays unchanged subtrees without reading their children', async () => {
+		const document = createHTMLDocument(() => {});
+		const root = document.createElement('document');
+		document.body!.appendChild(root);
+		const unchanged = document.createElement('document');
+		const changed = document.createElement('document');
+		const value = document.createTextNode('before');
+		unchanged.appendChild(document.createTextNode('unchanged'));
+		changed.appendChild(value);
+		root.appendChild(unchanged);
+		root.appendChild(changed);
+		const layout = new Layout(root);
+		const term = await createTerm({ width: 80, height: 24 });
+		const reference = await createTerm({ width: 80, height: 24 });
+		const initial = [...layout.layout()];
+		let result = term.render(initial);
+		reference.render(initial);
+		const children = vi.spyOn(unchanged.childNodes, Symbol.iterator);
+
+		for (const data of ['after', 'again']) {
+			value.data = data;
+			const ops = [
+				...layout.layout({ changes: new Set([value, changed, root]), info: result.info }),
+			];
+			expect(children).not.toHaveBeenCalled();
+			expect(ops).toEqual([
+				open('DOCUMENT: 0'),
+				result.info.get('DOCUMENT: 1')!.replay,
+				open('DOCUMENT: 2'),
+				text(data),
+				close(),
+				close(),
+			]);
+			result = term.render(ops);
+			const expected = reference.render([...layout.layout()]);
+			expect(result.errors).toEqual([]);
+			expect(result.output).toEqual(expected.output);
+			for (const id of ['DOCUMENT: 0', 'DOCUMENT: 1', 'DOCUMENT: 2']) {
+				expect(result.info.get(id)?.bounds).toEqual(expected.info.get(id)?.bounds);
+			}
+			children.mockClear();
+		}
+		children.mockRestore();
+		const ops = [...layout.layout({ changes: new Set(), info: result.info })];
+		expect(ops).toEqual([result.info.get('DOCUMENT: 0')!.replay]);
+		expect(term.render(ops).errors).toEqual([]);
+	});
+
+	it('lays out uncached elements and falls back when render info is missing', async () => {
+		const document = createHTMLDocument(() => {});
+		const root = document.createElement('document');
+		document.body!.appendChild(root);
+		const layout = new Layout(root);
+		const term = await createTerm({ width: 80, height: 24 });
+		const first = term.render([...layout.layout()]);
+		const child = document.createElement('document');
+		child.appendChild(document.createTextNode('new'));
+		root.appendChild(child);
+		const expected = [open('DOCUMENT: 0'), open('DOCUMENT: 1'), text('new'), close(), close()];
+
+		expect([...layout.layout({ changes: new Set([root]), info: first.info })]).toEqual(expected);
+		expect([...layout.layout({ changes: new Set(), info: { get: () => undefined } })]).toEqual(
+			expected,
+		);
+	});
+
+	it('refreshes inherited text and border colors while replaying explicit-color subtrees', async () => {
+		const document = createHTMLDocument(() => {});
+		const root = document.createElement('document');
+		document.body!.appendChild(root);
+		root.style.color = 'red';
+		const inherited = document.createElement('document');
+		inherited.style.borderStyle = 'solid';
+		const span = document.createElement('span');
+		span.appendChild(document.createTextNode('inherited'));
+		inherited.appendChild(span);
+		const explicit = document.createElement('document');
+		explicit.style.color = 'lime';
+		explicit.appendChild(document.createTextNode('explicit'));
+		root.appendChild(inherited);
+		root.appendChild(explicit);
+		const layout = new Layout(root);
+		const term = await createTerm({ width: 80, height: 24 });
+		const reference = await createTerm({ width: 80, height: 24 });
+		const initial = [...layout.layout()];
+		let result = term.render(initial);
+		reference.render(initial);
+
+		for (const [value, color] of [
+			['transparent', 0],
+			['blue', rgba(0, 0, 255)],
+		] as const) {
+			root.style.color = value;
+			const ops = [...layout.layout({ changes: new Set([root]), info: result.info })];
+			expect(ops).toEqual([
+				open('DOCUMENT: 0'),
+				open('DOCUMENT: 1', { border: { color, top: 1, right: 1, bottom: 1, left: 1 } }),
+				text('inherited', { color }),
+				close(),
+				result.info.get('DOCUMENT: 2')!.replay,
+				close(),
+			]);
+			result = term.render(ops);
+			const expected = reference.render([...layout.layout()]);
+			expect(result.errors).toEqual([]);
+			expect(result.output).toEqual(expected.output);
+		}
+	});
+
+	it('rebuilds elements when switching between flex and inline display', async () => {
+		const document = createHTMLDocument(() => {});
+		const root = document.createElement('document');
+		const child = document.createElement('document');
+		child.appendChild(document.createTextNode('content'));
+		root.appendChild(child);
+		const layout = new Layout(root);
+		const term = await createTerm({ width: 80, height: 24 });
+		const flex = [open('DOCUMENT: 0'), open('DOCUMENT: 1'), text('content'), close(), close()];
+		let result = term.render([...layout.layout()]);
+
+		child.style.display = 'inline';
+		let ops = [...layout.layout({ changes: new Set([root, child]), info: result.info })];
+		expect(ops).toEqual([open('DOCUMENT: 0'), text('content'), close()]);
+		result = term.render(ops);
+		expect(result.errors).toEqual([]);
+		expect(result.info.get('DOCUMENT: 1')).toBeUndefined();
+
+		child.style.display = 'flex';
+		ops = [...layout.layout({ changes: new Set([root, child]), info: result.info })];
+		expect(ops).toEqual(flex);
+		expect(term.render(ops).errors).toEqual([]);
+	});
+
 	it('groups adjacent text around nested and empty elements and keeps IDs stable', () => {
 		const document = createHTMLDocument(() => {});
 		const root = document.createElement('document');
@@ -31,7 +164,6 @@ describe('Layout', () => {
 
 		expect([...layout.layout()]).toEqual(expected);
 		expect([...layout.layout()]).toEqual(expected);
-		expect([...layout.layout(child)]).toEqual([open('DOCUMENT: 1'), text('inside'), close()]);
 	});
 
 	it('lays out a deeply nested tree without recursive traversal', () => {
@@ -162,6 +294,6 @@ function rootId(ops: Op[]): string {
 }
 
 function packed(ops: Op[]): Uint8Array {
-	const result = snapshot(ops) as { data: Uint8Array };
-	return result.data;
+	const buffer = new ArrayBuffer(4096);
+	return new Uint8Array(buffer, 0, pack(ops, buffer, 0) * 4);
 }
