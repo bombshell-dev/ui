@@ -84,6 +84,7 @@ export const features = {
 			'Only lowercase attributes are returned on HTML elements (mixed case attribute)',
 		],
 	},
+	'Element#hasAttribute': { 'dom/nodes/Element-hasAttribute.html': true },
 	'Element#namespaceURI': { 'dom/nodes/Document-createElementNS.html': true },
 	'Element#localName': {
 		'dom/nodes/Document-createElement.html': true,
