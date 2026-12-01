@@ -39,6 +39,10 @@ const config: WPTConfig<Document> = {
 	createNativeDispatch,
 	isFocusable: (element) => element instanceof HTMLElement && isFocusable(element),
 	sendKeysWithoutLayout: [
+		'uievents/textInput/backspace.html',
+		'uievents/textInput/delete.html',
+		'uievents/textInput/delete-selection.html',
+		'html/semantics/forms/the-input-element/password-delete-space.html',
 		'html/semantics/forms/the-select-element/select-tab-navigation.tentative.html',
 		'html/semantics/forms/the-select-element/customizable-select/select-tabindex-order.html',
 		'html/interaction/focus/sequential-focus-navigation-and-the-tabindex-attribute/focus-tabindex-negative.html',
@@ -94,6 +98,10 @@ const config: WPTConfig<Document> = {
 		'html/syntax/serializing-html-fragments/serializing.html': true,
 		'uievents/constructors/inputevent-constructor.html': true,
 		'uievents/keyboard/keydown-input-events.html': true,
+		'uievents/textInput/backspace.html': ['textInput: backspace, <input>'],
+		'uievents/textInput/delete.html': ['textInput: delete, <input>'],
+		'uievents/textInput/delete-selection.html': ['textInput: delete selection, <input>'],
+		'html/semantics/forms/the-input-element/password-delete-space.html': true,
 		'html/semantics/forms/the-input-element/input-value-dirty-flag.html': [
 			'Input value/defaultValue dirty value flag semantics',
 			"Input type defaults to 'text' on the property despite no attribute",

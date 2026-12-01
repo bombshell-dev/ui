@@ -5,7 +5,7 @@ import {
 	getActiveElement,
 	getFocusOrder,
 	incrementFocus,
-	insertText,
+	editText,
 	KeyboardEvent,
 	nativeKeyCode,
 	transitionActiveElement,
@@ -42,7 +42,7 @@ export function createNativeDispatch(document: Document): NativeEventDispatch {
 					transitionActiveElement(document, next);
 				}
 			} else if (performDefaultAction && event.type === 'keydown') {
-				insertText(document, event);
+				editText(document, event);
 			}
 		}
 	};
