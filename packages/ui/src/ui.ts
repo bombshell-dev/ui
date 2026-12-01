@@ -43,10 +43,8 @@ export async function startUI(platform: Platform, signal?: AbortSignal): Promise
 			platform.listen(
 				{
 					resize({ width, height }) {
-						platform.write(term.update([{ type: 'resize', width, height }])).then(
-							() => render.request(),
-							() => stop.abort(),
-						);
+						term.update([{ type: 'resize', width, height }]);
+						render.request();
 					},
 					interrupt: () => stop.abort(),
 				},
