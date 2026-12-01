@@ -1467,7 +1467,7 @@ function insertText(
 	Reflect.get(input, Symbol.for('insertText')).call(input, ...args);
 }
 
-function moveInputCaret(input: HTMLInputElement, ...args: [key: ArrowKey]): void {
+function moveInputCaret(input: HTMLInputElement, ...args: [key: ArrowKey, extend?: boolean]): void {
 	Reflect.get(input, Symbol.for('moveCaret')).call(input, ...args);
 }
 
@@ -1649,20 +1649,20 @@ export class HTMLInputElement extends mixin(HTMLElement, [Disablable, Focusable]
 		this.notify([this]);
 	}
 
-	[Symbol.for('moveCaret')](key: ArrowKey): void {
+	[Symbol.for('moveCaret')](key: ArrowKey, extend = false): void {
 		const start = this.selectionStart!;
 		const end = this.selectionEnd!;
-		let offset: number;
+		const direction = this.selectionDirection!;
+		const backward = key === 'ArrowLeft' || key === 'ArrowUp';
+		const anchor = direction === 'backward' || (direction === 'none' && backward) ? end : start;
+		const focus = anchor === start ? end : start;
+		let offset = extend ? focus : backward ? start : end;
 		switch (key) {
 			case 'ArrowLeft':
-				offset =
-					start === end
-						? adjacentGraphemeOffset(this.value, { offset: start, direction: -1 })
-						: start;
-				break;
 			case 'ArrowRight':
-				offset =
-					start === end ? adjacentGraphemeOffset(this.value, { offset: end, direction: 1 }) : end;
+				if (extend || start === end) {
+					offset = adjacentGraphemeOffset(this.value, { offset, direction: backward ? -1 : 1 });
+				}
 				break;
 			case 'ArrowUp':
 				offset = 0;
@@ -1671,7 +1671,16 @@ export class HTMLInputElement extends mixin(HTMLElement, [Disablable, Focusable]
 				offset = this.value.length;
 				break;
 		}
-		this.#setSelectionRange(offset, offset, 'none', false);
+		if (!extend) {
+			this.#setSelectionRange(offset, offset, 'none', false);
+		} else if (offset !== focus) {
+			this.#setSelectionRange(
+				Math.min(anchor, offset),
+				Math.max(anchor, offset),
+				offset < anchor ? 'backward' : offset > anchor ? 'forward' : direction,
+				offset !== anchor,
+			);
+		}
 	}
 
 	#requireTextSelection(): void {
@@ -1783,7 +1792,7 @@ export function editText(document: Document, event: KeyboardEvent): void {
 }
 
 export function moveCaret(document: Document, event: KeyboardEvent): void {
-	if (event.ctrlKey || event.metaKey || event.altKey || event.shiftKey || event.isComposing) {
+	if (event.ctrlKey || event.metaKey || event.altKey || event.isComposing) {
 		return;
 	}
 	const target = getActiveElement(document);
@@ -1799,7 +1808,7 @@ export function moveCaret(document: Document, event: KeyboardEvent): void {
 		case 'ArrowRight':
 		case 'ArrowUp':
 		case 'ArrowDown':
-			moveInputCaret(target, event.key);
+			moveInputCaret(target, event.key, event.shiftKey);
 			break;
 	}
 }
