@@ -15,8 +15,8 @@ The check fails when a framework uses a member whose feature is missing from its
 
 CI runs the check against the pinned versions on relevant changes, and daily against two releases ([workflow](../../.github/workflows/framework-baseline.yml)) that open an issue when they fail. [`resolve.ts`](src/resolve.ts) picks the versions, staying inside each pinned major:
 
-- `latest`: the newest stable release.
-- `edge`: the newest prerelease while its line is active (React canary, Vue release candidates), otherwise the newest stable release.
+- `stable`: the newest stable release.
+- `canary`: the newest prerelease while its line is active (React canary, Vue release candidates), otherwise the newest stable release.
 
 A newer major is reported in the job summary but not installed, because it can change the entry points a driver imports.
 

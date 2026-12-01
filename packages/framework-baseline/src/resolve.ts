@@ -4,21 +4,21 @@ import { readFileSync } from 'node:fs';
  * Resolves the versions a scheduled CI release installs, staying inside each pinned major.
  * Prints `name@version` specs on stdout and notices on stderr.
  *
- * - `latest`: the newest stable release.
- * - `edge`: the newest prerelease while its line is active (React canary, Vue release
+ * - `stable`: the newest stable release.
+ * - `canary`: the newest prerelease while its line is active (React canary, Vue release
  *   candidates), otherwise the newest stable release.
  *
  * A newer major is reported, never installed: it can change entry points the driver
  * imports, so moving to it is a deliberate driver change.
  */
 
-const Release = { latest: 'latest', edge: 'edge' } as const;
+const Release = { stable: 'stable', canary: 'canary' } as const;
 type Release = (typeof Release)[keyof typeof Release];
 
 /** A prerelease line with no publish in this window is treated as abandoned. */
 const ACTIVE_PRERELEASE_DAYS = 60;
 
-/** Frameworks follow the release; tooling always takes its latest stable release. */
+/** Frameworks follow the release; tooling always takes its newest stable release. */
 const frameworks = ['preact', 'react', 'solid-js', 'svelte', 'vue'];
 const tooling = ['@happy-dom/global-registrator'];
 /** Installed at the same version as their key. */
@@ -86,14 +86,14 @@ function select({ name, versions, major, release }: Selection): Version {
 		.at(-1);
 	const active =
 		prerelease && now - prerelease.published < ACTIVE_PRERELEASE_DAYS * 24 * 60 * 60 * 1000;
-	const chosen = release === Release.edge && active ? prerelease : (stable ?? prerelease);
+	const chosen = release === Release.canary && active ? prerelease : (stable ?? prerelease);
 	if (!chosen) throw new ResolveError(name, `no ${major}.x release found`);
 	return chosen;
 }
 
 const release = process.argv[2];
-if (release !== Release.latest && release !== Release.edge) {
-	process.stderr.write('usage: node src/resolve.ts <latest|edge>\n');
+if (release !== Release.stable && release !== Release.canary) {
+	process.stderr.write('usage: node src/resolve.ts <stable|canary>\n');
 	process.exit(2);
 }
 
@@ -112,7 +112,7 @@ await Promise.all(
 			name,
 			versions: all,
 			major,
-			release: frameworks.includes(name) ? release : Release.latest,
+			release: frameworks.includes(name) ? release : Release.stable,
 		});
 		resolved.set(name, chosen.raw);
 
