@@ -8,7 +8,9 @@ import {
 	type UIWorkloadFixture,
 } from './helpers.ts';
 
-const nodeCounts = [100, 500, 1_000, 2_000] as const;
+// Leave room for 100 inserted components and their text leaves within TTY's
+// 3,840-element capacity at the fixture's 80 × 24 viewport.
+const nodeCounts = [100, 500, 1_000, 1_500] as const;
 const benchmarkOptions = {
 	time: 300,
 	iterations: 10,
