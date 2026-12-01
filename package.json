@@ -31,7 +31,7 @@
 		"prepare": "pnpm --filter @bomb.sh/web-platform-tests exec playwright install --with-deps chromium",
 		"dev": "bsh dev",
 		"build": "pnpm -r --filter '@clack/*...' run build",
-		"bench": "vitest bench --project 'bench (bench)' --reporter=verbose",
+		"bench": "pnpm build && vitest bench --project 'bench (bench)' --reporter=verbose",
 		"format": "bsh format",
 		"format:check": "bsh format --check",
 		"lint": "bsh lint .",
