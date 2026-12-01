@@ -104,8 +104,9 @@ const config: WPTConfig<Document> = {
 		'html/semantics/forms/the-input-element/password-delete-space.html': true,
 		'html/semantics/forms/textfieldselection/selection-readonly-keyboard.tentative.html': [
 			'Arrow keys modify caret position in readonly input',
+			'Shift+Arrow keys modify selection range in readonly input',
 			'Typing and Backspace do not modify value in readonly input',
-			// Shift-selection is the next rung; textarea editing remains unsupported.
+			// Textarea editing remains unsupported.
 		],
 		'html/semantics/forms/the-input-element/input-value-dirty-flag.html': [
 			'Input value/defaultValue dirty value flag semantics',
