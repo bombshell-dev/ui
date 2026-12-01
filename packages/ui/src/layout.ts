@@ -2,6 +2,7 @@
 import { close, open, text, type Op, type RenderInfo } from '@bomb.sh/tty';
 import { Element, Text, type Node } from './dom.ts';
 import type { StyleValues } from './style.ts';
+import { userAgentStyles } from './user-agent.ts';
 
 type TTYContainerOptions = NonNullable<Parameters<typeof open>[1]>;
 type TTYTextOptions = NonNullable<Parameters<typeof text>[1]>;
@@ -212,40 +213,23 @@ function ttyTextOptions(style: StyleValues): TTYTextOptions {
 }
 
 function computeStyle(element: Element): StyleValues {
-	const defaults = computeDefaultStyles(element);
-	return applyInlineStyles(element, defaults);
+	return { ...DEFAULTS, ...userAgentStyles(element), ...element.style.values };
 }
-
-function computeDefaultStyles(element: Element): StyleValues {
-	return element.namespaceURI === 'http://www.w3.org/1999/xhtml' && element.localName === 'span'
-		? INLINE_DEFAULTS
-		: FLEX_DEFAULTS;
-}
-
-const FLEX_DEFAULTS = defaultStyles('flex');
-const INLINE_DEFAULTS = defaultStyles('inline');
 
 /** Defaults are shared, so they must never be mutated. */
-function defaultStyles(display: StyleValues['display']['value']): StyleValues {
-	const styles: StyleValues = {
-		color: { value: 'currentColor', representation: 'currentColor' },
-		display: { value: display, representation: display },
-		flexDirection: { value: 'row', representation: 'row' },
-		gap: { value: 0, representation: '0px' },
-		paddingTop: { value: 0, representation: '0px' },
-		paddingRight: { value: 0, representation: '0px' },
-		paddingBottom: { value: 0, representation: '0px' },
-		paddingLeft: { value: 0, representation: '0px' },
-		borderStyle: { value: 'none', representation: 'none' },
-		borderTopWidth: { value: 1, representation: '1px' },
-		borderRightWidth: { value: 1, representation: '1px' },
-		borderBottomWidth: { value: 1, representation: '1px' },
-		borderLeftWidth: { value: 1, representation: '1px' },
-		borderColor: { value: 'currentColor', representation: 'currentColor' },
-	};
-	return Object.freeze(styles);
-}
-
-function applyInlineStyles(element: Element, defaults: StyleValues): StyleValues {
-	return { ...defaults, ...element.style.values };
-}
+const DEFAULTS = Object.freeze<StyleValues>({
+	color: { value: 'currentColor', representation: 'currentColor' },
+	display: { value: 'flex', representation: 'flex' },
+	flexDirection: { value: 'row', representation: 'row' },
+	gap: { value: 0, representation: '0px' },
+	paddingTop: { value: 0, representation: '0px' },
+	paddingRight: { value: 0, representation: '0px' },
+	paddingBottom: { value: 0, representation: '0px' },
+	paddingLeft: { value: 0, representation: '0px' },
+	borderStyle: { value: 'none', representation: 'none' },
+	borderTopWidth: { value: 1, representation: '1px' },
+	borderRightWidth: { value: 1, representation: '1px' },
+	borderBottomWidth: { value: 1, representation: '1px' },
+	borderLeftWidth: { value: 1, representation: '1px' },
+	borderColor: { value: 'currentColor', representation: 'currentColor' },
+});
