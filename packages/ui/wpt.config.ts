@@ -17,10 +17,12 @@ import {
 	HTMLElement,
 	HTMLHeadElement,
 	HTMLHtmlElement,
+	HTMLInputElement,
 	HTMLLabelElement,
 	HTMLSpanElement,
 	HTMLTitleElement,
 	HTMLUnknownElement,
+	InputEvent,
 	Node,
 	Text,
 	XMLDocument,
@@ -67,10 +69,12 @@ const config: WPTConfig<Document> = {
 		HTMLElement,
 		HTMLHeadElement,
 		HTMLHtmlElement,
+		HTMLInputElement,
 		HTMLLabelElement,
 		HTMLSpanElement,
 		HTMLTitleElement,
 		HTMLUnknownElement,
+		InputEvent,
 		KeyboardEvent,
 		NamedNodeMap,
 		Node,
@@ -118,6 +122,44 @@ const config: WPTConfig<Document> = {
 			'Document created with createDocument',
 			'Document created with createHTMLDocument',
 			// DOMParser remains unsupported.
+		],
+		'uievents/constructors/inputevent-constructor.html': true,
+		'uievents/keyboard/keydown-input-events.html': true,
+		'html/semantics/forms/the-input-element/input-value-dirty-flag.html': [
+			'Input value/defaultValue dirty value flag semantics',
+			"Input type defaults to 'text' on the property despite no attribute",
+			'Setting input type property sets the attribute',
+			'Parsed input type attribute is reflected in both property and attribute',
+			// Checkedness remains unsupported.
+		],
+		'html/semantics/forms/the-input-element/text.html': [
+			/^Value returns the current value for (text|search)$/,
+			/^Setting value changes the current value for (text|search)$/,
+			/^Value sanitization algorithm should strip line breaks for (text|search)$/,
+		],
+		'selection/textcontrols/selectionchange-bubble.html': [
+			'selectionchange bubbles from input',
+			'selectionchange bubbles from input when focused',
+		],
+		// selection/textcontrols/selectionchange.html also needs cloneNode() and textarea selection.
+		'html/semantics/forms/textfieldselection/selection-not-application.html': true,
+		'html/semantics/forms/textfieldselection/textfieldselection-setSelectionRange.html': [
+			/^input /,
+			'test of input.setSelectionRange',
+		],
+		'html/semantics/forms/textfieldselection/textfieldselection-setRangeText.html': [
+			/^(?!textarea )/,
+			// Textarea selection remains unsupported.
+		],
+		'html/semantics/forms/textfieldselection/selection-value-interactions.html': [
+			'value dirty flag behavior after setRangeText on input not in body',
+			'value dirty flag behavior after setRangeText on input in body',
+			'value dirty flag behavior after setRangeText on input in body with parsed default value',
+			'value dirty flag behavior after setRangeText on focused input',
+			'value dirty flag behavior after setRangeText on focused then blurred input',
+			'selection is collapsed to the end after changing values on input',
+			'selection is not collapsed to the end when value is set to its existing value on input',
+			// Textarea selection remains unsupported.
 		],
 		'html/dom/elements/global-attributes/dataset.html': [
 			'HTML elements should have a .dataset',
