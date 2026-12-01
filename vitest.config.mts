@@ -6,12 +6,12 @@ const toolsRequire = createRequire(import.meta.resolve('@bomb.sh/tools/package.j
 const ansiSerializer = toolsRequire.resolve('vitest-ansi-serializer');
 
 export default defineConfig({
-	plugins: [codspeedPlugin()],
 	test: {
 		exclude: [...configDefaults.exclude, 'dist/**'],
 		projects: [
 			{ test: { name: 'unit' } },
 			{
+				plugins: [codspeedPlugin()],
 				test: {
 					name: 'bench',
 					benchmark: { enabled: true, include: ['**/*.bench.ts'] },
