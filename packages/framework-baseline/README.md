@@ -13,7 +13,7 @@ pnpm --filter @bomb.sh/framework-baseline run check --json
 
 The check fails when a framework uses a member whose feature is missing from its profile, or a member that has no feature at all. Add the feature to [`features.ts`](../web-platform-tests/src/frameworks/features.ts) with the WPT cases covering it, or an empty map when none are adapted yet. Required features the scenario never observes are reported for information only: frameworks rely on event propagation without calling `dispatchEvent`, and some paths, such as hydration, are outside the scenario.
 
-CI runs the check against the pinned versions on relevant changes, and daily in two lanes ([workflow](../../.github/workflows/framework-baseline.yml)) that open an issue when they fail. [`resolve.ts`](src/resolve.ts) picks the versions, staying inside each pinned major:
+CI runs the check against the pinned versions on relevant changes, and daily against two releases ([workflow](../../.github/workflows/framework-baseline.yml)) that open an issue when they fail. [`resolve.ts`](src/resolve.ts) picks the versions, staying inside each pinned major:
 
 - `latest`: the newest stable release.
 - `edge`: the newest prerelease while its line is active (React canary, Vue release candidates), otherwise the newest stable release.

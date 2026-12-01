@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 
 /**
- * Resolves the versions a scheduled CI lane installs, staying inside each pinned major.
+ * Resolves the versions a scheduled CI release installs, staying inside each pinned major.
  * Prints `name@version` specs on stdout and notices on stderr.
  *
  * - `latest`: the newest stable release.
@@ -12,13 +12,13 @@ import { readFileSync } from 'node:fs';
  * imports, so moving to it is a deliberate driver change.
  */
 
-const Lane = { latest: 'latest', edge: 'edge' } as const;
-type Lane = (typeof Lane)[keyof typeof Lane];
+const Release = { latest: 'latest', edge: 'edge' } as const;
+type Release = (typeof Release)[keyof typeof Release];
 
 /** A prerelease line with no publish in this window is treated as abandoned. */
 const ACTIVE_PRERELEASE_DAYS = 60;
 
-/** Frameworks follow the lane; tooling always takes its latest stable release. */
+/** Frameworks follow the release; tooling always takes its latest stable release. */
 const frameworks = ['preact', 'react', 'solid-js', 'svelte', 'vue'];
 const tooling = ['@happy-dom/global-registrator'];
 /** Installed at the same version as their key. */
@@ -69,12 +69,12 @@ interface Selection {
 	name: string;
 	versions: Version[];
 	major: number;
-	lane: Lane;
+	release: Release;
 }
 
 const now = Date.now();
 
-function select({ name, versions, major, lane }: Selection): Version {
+function select({ name, versions, major, release }: Selection): Version {
 	const line = versions.filter((version) => version.major === major);
 	const stable = line
 		.filter((version) => !version.prerelease)
@@ -86,13 +86,13 @@ function select({ name, versions, major, lane }: Selection): Version {
 		.at(-1);
 	const active =
 		prerelease && now - prerelease.published < ACTIVE_PRERELEASE_DAYS * 24 * 60 * 60 * 1000;
-	const chosen = lane === Lane.edge && active ? prerelease : (stable ?? prerelease);
+	const chosen = release === Release.edge && active ? prerelease : (stable ?? prerelease);
 	if (!chosen) throw new ResolveError(name, `no ${major}.x release found`);
 	return chosen;
 }
 
-const lane = process.argv[2];
-if (lane !== Lane.latest && lane !== Lane.edge) {
+const release = process.argv[2];
+if (release !== Release.latest && release !== Release.edge) {
 	process.stderr.write('usage: node src/resolve.ts <latest|edge>\n');
 	process.exit(2);
 }
@@ -112,7 +112,7 @@ await Promise.all(
 			name,
 			versions: all,
 			major,
-			lane: frameworks.includes(name) ? lane : Lane.latest,
+			release: frameworks.includes(name) ? release : Release.latest,
 		});
 		resolved.set(name, chosen.raw);
 

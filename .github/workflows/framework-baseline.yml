@@ -44,20 +44,20 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        lane: [latest, edge]
+        release: [latest, edge]
     env:
-      LANE: ${{ matrix.lane }}
+      RELEASE: ${{ matrix.release }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - uses: jdx/mise-action@c2a87611a18de5b3828c5652fe268e992400cb5c # v4.3.0
       - run: pnpm install --frozen-lockfile
-      - name: Install ${{ matrix.lane }} framework versions
+      - name: Install ${{ matrix.release }} framework versions
         shell: bash
         run: |
           notices="$RUNNER_TEMP/notices.txt"
-          resolved=$(node packages/framework-baseline/src/resolve.ts "$LANE" 2> "$notices") || { cat "$notices" >&2; exit 1; }
+          resolved=$(node packages/framework-baseline/src/resolve.ts "$RELEASE" 2> "$notices") || { cat "$notices" >&2; exit 1; }
           if [ -s "$notices" ]; then
             cat "$notices"
             { echo '```'; cat "$notices"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
@@ -66,7 +66,7 @@ jobs:
           echo "${specs[@]}"
           pnpm --filter @bomb.sh/framework-baseline add --save-dev "${specs[@]}"
       - run: pnpm --filter @bomb.sh/web-platform-tests build
-      - name: Audit ${{ matrix.lane }} framework versions
+      - name: Audit ${{ matrix.release }} framework versions
         shell: bash
         run: |
           set -o pipefail
@@ -83,8 +83,8 @@ jobs:
           GH_REPO: ${{ github.repository }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
-          title="framework-baseline: $LANE lane failing"
+          title="framework-baseline: $RELEASE release failing"
           open=$(gh issue list --state open --search "\"$title\" in:title" --json number --jq 'length')
           if [ "$open" = 0 ]; then
-            gh issue create --title "$title" --body "The scheduled \`$LANE\` lane failed: $RUN_URL"
+            gh issue create --title "$title" --body "The scheduled \`$RELEASE\` release failed: $RUN_URL"
           fi
