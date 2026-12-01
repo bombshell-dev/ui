@@ -34,6 +34,73 @@ describe('Layout', () => {
 		expect([...layout.layout(child)]).toEqual([open('DOCUMENT: 1'), text('inside'), close()]);
 	});
 
+	it('lays out an all-inline block exactly like a flex row', () => {
+		const document = createHTMLDocument(() => {});
+		const root = document.createElement('document');
+		document.body!.appendChild(root);
+		const inline = document.createElement('document');
+		inline.style.display = 'inline';
+		inline.appendChild(document.createTextNode('world'));
+		root.appendChild(document.createTextNode('hello '));
+		root.appendChild(inline);
+		const layout = new Layout(root);
+		const flex = [...layout.layout()];
+		root.style.display = 'block';
+
+		expect(flex).toEqual([open('DOCUMENT: 0'), text('hello '), text('world'), close()]);
+		expect([...layout.layout()]).toEqual(flex);
+	});
+
+	it('wraps runs of inline children between blocks in anonymous rows with stable ids', () => {
+		const document = createHTMLDocument(() => {});
+		const root = document.createElement('document');
+		document.body!.appendChild(root);
+		root.style.display = 'block';
+		root.style.color = 'transparent';
+		const block = document.createElement('document');
+		const inline = document.createElement('document');
+		inline.style.display = 'inline';
+		inline.appendChild(document.createTextNode('b'));
+		root.appendChild(document.createTextNode('a'));
+		root.appendChild(inline);
+		root.appendChild(block);
+		root.appendChild(document.createTextNode('c'));
+		const layout = new Layout(root);
+		const expected = [
+			open('DOCUMENT: 0', { layout: { direction: 'ttb' } }),
+			open('DOCUMENT: 0 > anonymous 0'),
+			text('a', { color: 0 }),
+			text('b', { color: 0 }),
+			close(),
+			open('DOCUMENT: 1'),
+			close(),
+			open('DOCUMENT: 0 > anonymous 1'),
+			text('c', { color: 0 }),
+			close(),
+			close(),
+		];
+
+		expect([...layout.layout()]).toEqual(expected);
+		expect([...layout.layout()]).toEqual(expected);
+	});
+
+	it('closes an open anonymous row when iteration is returned early', () => {
+		const document = createHTMLDocument(() => {});
+		const root = document.createElement('document');
+		document.body!.appendChild(root);
+		root.style.display = 'block';
+		root.appendChild(document.createTextNode('a'));
+		root.appendChild(document.createElement('document'));
+		const iterator = new Layout(root).layout();
+		iterator.next();
+		iterator.next();
+		iterator.next();
+
+		expect(iterator.return!()).toEqual({ value: close(), done: false });
+		expect(iterator.next()).toEqual({ value: close(), done: false });
+		expect(iterator.next().done).toBe(true);
+	});
+
 	it('lays out a deeply nested tree without recursive traversal', () => {
 		const document = createHTMLDocument(() => {});
 		const root = document.createElement('document');

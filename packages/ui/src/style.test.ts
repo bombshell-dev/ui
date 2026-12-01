@@ -189,6 +189,9 @@ describe('inline style declarations', () => {
 		expect(style.display).toBe('inline');
 		expect(style.flexDirection).toBe('column');
 
+		style.display = 'block';
+		expect(style.display).toBe('block');
+
 		style.display = 'flex';
 		style.flexDirection = 'row';
 		expect(style.display).toBe('flex');
