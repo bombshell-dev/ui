@@ -150,6 +150,11 @@ const config: WPTConfig<Document> = {
 		'uievents/keyboard/keydown-input-events.html': true,
 		// The textInput deletion cases and password-delete-space.html need layout for send_keys.
 		// The textInput fixtures also read document.title to name their cases.
+		'html/semantics/forms/textfieldselection/selection-readonly-keyboard.tentative.html': [
+			'Arrow keys modify caret position in readonly input',
+			'Typing and Backspace do not modify value in readonly input',
+			// Shift-selection is the next rung; textarea editing remains unsupported.
+		],
 		'html/semantics/forms/the-input-element/input-value-dirty-flag.html': [
 			'Input value/defaultValue dirty value flag semantics',
 			"Input type defaults to 'text' on the property despite no attribute",
@@ -913,7 +918,6 @@ const config: WPTConfig<Document> = {
 		'html/browsers/the-window-object/named-access-on-the-window-object/window-null-names.html': true,
 		'html/dom/documents/dom-tree-accessors/document.head-01.html': true,
 		'html/dom/documents/dom-tree-accessors/document.head-02.html': true,
-		'html/dom/documents/dom-tree-accessors/document.title-05.html': true,
 		'html/dom/documents/dom-tree-accessors/nameditem-03.html': true,
 		'html/editing/focus/focus-management/focus-on-all-elements.html': true,
 		'html/interaction/focus/processing-model/legend.html': true,

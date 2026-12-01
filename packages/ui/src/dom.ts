@@ -1467,6 +1467,10 @@ function insertText(
 	Reflect.get(input, Symbol.for('insertText')).call(input, ...args);
 }
 
+function moveInputCaret(input: HTMLInputElement, ...args: [key: ArrowKey]): void {
+	Reflect.get(input, Symbol.for('moveCaret')).call(input, ...args);
+}
+
 export class HTMLInputElement extends mixin(HTMLElement, [Disablable, Focusable]) {
 	#value: string | null = null;
 	#selectionStart = 0;
@@ -1645,6 +1649,31 @@ export class HTMLInputElement extends mixin(HTMLElement, [Disablable, Focusable]
 		this.notify([this]);
 	}
 
+	[Symbol.for('moveCaret')](key: ArrowKey): void {
+		const start = this.selectionStart!;
+		const end = this.selectionEnd!;
+		let offset: number;
+		switch (key) {
+			case 'ArrowLeft':
+				offset =
+					start === end
+						? adjacentGraphemeOffset(this.value, { offset: start, direction: -1 })
+						: start;
+				break;
+			case 'ArrowRight':
+				offset =
+					start === end ? adjacentGraphemeOffset(this.value, { offset: end, direction: 1 }) : end;
+				break;
+			case 'ArrowUp':
+				offset = 0;
+				break;
+			case 'ArrowDown':
+				offset = this.value.length;
+				break;
+		}
+		this.#setSelectionRange(offset, offset, 'none', false);
+	}
+
 	#requireTextSelection(): void {
 		if (!textInputTypes.has(this.type)) {
 			throw new DOMException(
@@ -1751,6 +1780,28 @@ export function editText(document: Document, event: KeyboardEvent): void {
 	}
 	insertText(target, init.data ?? '', { start, end });
 	dispatch(target, { event: new InputEvent('input', init), isTrusted: true });
+}
+
+export function moveCaret(document: Document, event: KeyboardEvent): void {
+	if (event.ctrlKey || event.metaKey || event.altKey || event.shiftKey || event.isComposing) {
+		return;
+	}
+	const target = getActiveElement(document);
+	if (
+		!(target instanceof HTMLInputElement) ||
+		!isFocusable(target) ||
+		target.selectionStart === null
+	) {
+		return;
+	}
+	switch (event.key) {
+		case 'ArrowLeft':
+		case 'ArrowRight':
+		case 'ArrowUp':
+		case 'ArrowDown':
+			moveInputCaret(target, event.key);
+			break;
+	}
 }
 
 function adjacentGraphemeOffset(
@@ -2112,6 +2163,7 @@ function replaceAll(parent: Element | DocumentFragment, node: Node | null): void
 
 type SelectionDirection = 'none' | 'forward' | 'backward';
 type SelectionMode = 'select' | 'start' | 'end' | 'preserve';
+type ArrowKey = 'ArrowLeft' | 'ArrowRight' | 'ArrowUp' | 'ArrowDown';
 
 const textInputTypes = new Set(['text', 'search', 'tel', 'url', 'password']);
 const graphemes = new Intl.Segmenter(undefined, { granularity: 'grapheme' });
