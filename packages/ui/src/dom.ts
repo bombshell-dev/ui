@@ -13,7 +13,7 @@ import {
 	validateDocumentTypeName,
 } from './validation.ts';
 
-const HTML_NS = 'http://www.w3.org/1999/xhtml';
+export const HTML_NS = 'http://www.w3.org/1999/xhtml';
 
 export abstract class Node extends EventTarget {
 	static readonly ELEMENT_NODE = 1;

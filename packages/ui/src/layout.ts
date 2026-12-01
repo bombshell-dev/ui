@@ -3,6 +3,7 @@ import { close, open, rgba, text, type Op } from '@bomb.sh/tty';
 import { convert } from 'hueful';
 import { Element, Text } from './dom.ts';
 import type { StyleValues } from './style.ts';
+import { userAgentStyles } from './user-agent.ts';
 
 type TTYContainerOptions = NonNullable<Parameters<typeof open>[1]>;
 type TTYTextOptions = NonNullable<Parameters<typeof text>[1]>;
@@ -197,18 +198,13 @@ function ttyTextOptions(color?: number): TTYTextOptions {
 }
 
 function computeStyle(element: Element): StyleValues {
-	const defaults = computeDefaultStyles(element);
-	return applyInlineStyles(element, defaults);
+	return { ...computeDefaultStyles(), ...userAgentStyles(element), ...element.style.values };
 }
 
-function computeDefaultStyles(element: Element): StyleValues {
-	const display =
-		element.namespaceURI === 'http://www.w3.org/1999/xhtml' && element.localName === 'span'
-			? 'inline'
-			: 'flex';
+function computeDefaultStyles(): StyleValues {
 	return {
 		color: { value: 'currentColor', representation: 'currentColor' },
-		display: { value: display, representation: display },
+		display: { value: 'flex', representation: 'flex' },
 		flexDirection: { value: 'row', representation: 'row' },
 		gap: { value: 0, representation: '0px' },
 		paddingTop: { value: 0, representation: '0px' },
@@ -222,8 +218,4 @@ function computeDefaultStyles(element: Element): StyleValues {
 		borderLeftWidth: { value: 1, representation: '1px' },
 		borderColor: { value: 'currentColor', representation: 'currentColor' },
 	};
-}
-
-function applyInlineStyles(element: Element, defaults: StyleValues): StyleValues {
-	return { ...defaults, ...element.style.values };
 }
