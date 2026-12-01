@@ -114,7 +114,8 @@ export async function setupUI(
 			started = true;
 			running = ui.main();
 			void running.catch(() => {});
-			await waitFor(() => writes > initialWrites);
+			// main() writes terminal setup before it renders the first frame.
+			await waitFor(() => writes >= initialWrites + 2);
 		},
 		async close() {
 			controller.abort();
