@@ -5,6 +5,7 @@ import {
 	getActiveElement,
 	getFocusOrder,
 	incrementFocus,
+	insertText,
 	KeyboardEvent,
 	nativeKeyCode,
 	transitionActiveElement,
@@ -17,16 +18,17 @@ export interface NativeEventDispatch {
 }
 
 export function createNativeDispatch(document: Document): NativeEventDispatch {
-	return (event: NativeEvent): void => {
+	return (nativeEvent: NativeEvent): void => {
 		if (document.activeElement) {
+			const event = new KeyboardEvent(nativeEvent.type, {
+				...nativeEvent,
+				keyCode: nativeKeyCode(nativeEvent),
+				bubbles: true,
+				cancelable: true,
+				composed: true,
+			});
 			const performDefaultAction = dispatchEvent(document.activeElement, {
-				event: new KeyboardEvent(event.type, {
-					...event,
-					keyCode: nativeKeyCode(event),
-					bubbles: true,
-					cancelable: true,
-					composed: true,
-				}),
+				event,
 				isTrusted: true,
 			});
 
@@ -39,6 +41,8 @@ export function createNativeDispatch(document: Document): NativeEventDispatch {
 				if (next) {
 					transitionActiveElement(document, next);
 				}
+			} else if (performDefaultAction && event.type === 'keydown') {
+				insertText(document, event);
 			}
 		}
 	};
