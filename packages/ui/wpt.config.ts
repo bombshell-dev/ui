@@ -102,6 +102,11 @@ const config: WPTConfig<Document> = {
 		'uievents/textInput/delete.html': ['textInput: delete, <input>'],
 		'uievents/textInput/delete-selection.html': ['textInput: delete selection, <input>'],
 		'html/semantics/forms/the-input-element/password-delete-space.html': true,
+		'html/semantics/forms/textfieldselection/selection-readonly-keyboard.tentative.html': [
+			'Arrow keys modify caret position in readonly input',
+			'Typing and Backspace do not modify value in readonly input',
+			// Shift-selection is the next rung; textarea editing remains unsupported.
+		],
 		'html/semantics/forms/the-input-element/input-value-dirty-flag.html': [
 			'Input value/defaultValue dirty value flag semantics',
 			"Input type defaults to 'text' on the property despite no attribute",
