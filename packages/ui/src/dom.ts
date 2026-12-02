@@ -23,7 +23,7 @@ import {
 
 const HTML_NS = 'http://www.w3.org/1999/xhtml';
 
-export abstract class Node extends EventTarget {
+export abstract class Node implements EventTarget {
 	static readonly ELEMENT_NODE = 1;
 	static readonly ATTRIBUTE_NODE = 2;
 	static readonly TEXT_NODE = 3;
@@ -51,7 +51,6 @@ export abstract class Node extends EventTarget {
 	#parentNode: Node | null = null;
 
 	constructor(owner: Document | null) {
-		super();
 		this.ownerDocument = owner;
 	}
 
@@ -59,7 +58,7 @@ export abstract class Node extends EventTarget {
 		this.ownerDocument?.notify();
 	}
 
-	override addEventListener(
+	addEventListener(
 		this: EventTarget,
 		type: string,
 		listener: ListenerCallback | null,
@@ -71,7 +70,7 @@ export abstract class Node extends EventTarget {
 		addEventListener(this, { type, listener, options });
 	}
 
-	override removeEventListener(
+	removeEventListener(
 		this: EventTarget,
 		type: string,
 		listener: ListenerCallback | null,
@@ -83,7 +82,7 @@ export abstract class Node extends EventTarget {
 		removeEventListener(this, { type, listener, options });
 	}
 
-	override dispatchEvent(this: EventTarget, event: Event): boolean {
+	dispatchEvent(this: EventTarget, event: Event): boolean {
 		return dispatch(this, {
 			event,
 			isTrusted: false,
@@ -217,6 +216,9 @@ export abstract class Node extends EventTarget {
 		return node;
 	}
 }
+
+Object.setPrototypeOf(Node, EventTarget);
+Object.setPrototypeOf(Node.prototype, EventTarget.prototype);
 
 export class DOMImplementation {
 	#document: Document;
