@@ -225,8 +225,8 @@ export abstract class Node implements EventTarget {
 				node.parentNode.removeChild(node);
 			}
 		}
-		const anchorIndex = anchor ? this.childNodes.indexOf(anchor) : this.childNodes.length;
-		this.#childNodes.splice(anchorIndex, 0, node);
+		if (anchor) this.#childNodes.splice(this.#childNodes.indexOf(anchor), 0, node);
+		else this.#childNodes.push(node);
 
 		node.#parentNode = this;
 		this.notify();
