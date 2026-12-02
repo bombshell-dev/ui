@@ -7,7 +7,8 @@ import type { WPTConfig } from '../config.ts';
 import { selectsTest } from '../vitest/selection.ts';
 import { populateDocument } from './document.ts';
 import { installNamedProperties } from './named-properties.ts';
-import { loadSource, type SourceScript } from './source.ts';
+import { loadSource, type SourceFile, type SourceScript } from './source.ts';
+import { createLocation } from './location.ts';
 import { Window } from './window.ts';
 
 export interface WPTTestResult {
@@ -49,11 +50,15 @@ export async function runWPTFile({
 	file,
 	sourceRoot,
 	config,
+	source: providedSource,
+	variant = '',
 	deadline = Date.now() + (config.timeout ?? 15_000),
 }: {
 	file: string;
 	sourceRoot: string;
 	config: WPTConfig;
+	source?: SourceFile;
+	variant?: string;
 	deadline?: number;
 }): Promise<WPTFileResult> {
 	const results: WPTTestResult[] = [];
@@ -78,9 +83,12 @@ export async function runWPTFile({
 		if (!Number.isFinite(timeout) || timeout <= 0) {
 			throw new WPTExecutionError('The WPT timeout must be a positive number of milliseconds');
 		}
-		const source = await loadSource(file, sourceRoot);
+		const source = providedSource ?? (await loadSource(file, sourceRoot));
 		const rootURL = pathToFileURL(sourceRoot.endsWith('/') ? sourceRoot : `${sourceRoot}/`);
 		const sourcePath = decodeURIComponent(pathToFileURL(file).href.slice(rootURL.href.length));
+		const wrapperPath = sourcePath.replace(/\.(any|window)\.js$/, '.$1.html');
+		const url = new URL(variant, new URL(wrapperPath, 'https://web-platform.test/'));
+		const location = createLocation(url);
 		const harnessFile = fileURLToPath(new URL('resources/testharness.js', rootURL));
 		const harnessCode = await readFile(harnessFile, 'utf8');
 		const scope = globalThis as unknown as Record<string, unknown>;
@@ -104,6 +112,9 @@ export async function runWPTFile({
 			...config.globals,
 			window: scope,
 			self: scope,
+			parent: scope,
+			top: scope,
+			opener: null,
 			console,
 			// Delegate events to the fixture window while exposing the worker global to listeners.
 			addEventListener: window.addEventListener.bind(window),
@@ -140,21 +151,47 @@ export async function runWPTFile({
 			});
 		}
 		scope.clearInterval = scope.clearTimeout;
-		// Upstream supplies its shell environment, assertions, scheduling, and cleanup.
-		// Keep its environment view in shell mode, including later title/stack lookups.
-		// Test scripts still see the actual window and document through self.
-		scope.self = new Proxy(
-			{},
-			{
-				get: (_, key) => Reflect.get(scope, key),
-				set: (_, key, value) => Reflect.set(scope, key, value),
-				has: (_, key) => key !== 'document' && Reflect.has(scope, key),
+		const document = config.createDocument() as Document;
+		Object.defineProperty(scope, 'document', { value: document, enumerable: true });
+		const locationDescriptor = {
+			get: () => location,
+			set: () => {
+				throw new WPTExecutionError('WPT document navigation is not supported');
 			},
-		);
+			enumerable: true,
+			configurable: true,
+		};
+		Object.defineProperty(scope, 'location', locationDescriptor);
+		Object.defineProperties(document, {
+			defaultView: { get: () => scope, enumerable: true, configurable: true },
+			location: locationDescriptor,
+			URL: { get: () => url.href, enumerable: true, configurable: true },
+			documentURI: { get: () => url.href, enumerable: true, configurable: true },
+		});
+		config.connectWindow?.(document, scope as unknown as EventTarget);
+		const fire = (
+			target: EventTarget,
+			{ event, target: legacyTarget }: { event: Event; target?: EventTarget },
+		): void => {
+			if (config.dispatchEvent) {
+				config.dispatchEvent(target, { event, isTrusted: true, target: legacyTarget });
+			} else {
+				Object.defineProperty(event, 'isTrusted', { value: true, configurable: true });
+				if (legacyTarget) {
+					Object.defineProperty(event, 'target', { value: legacyTarget, configurable: true });
+				}
+				target.dispatchEvent(event);
+			}
+		};
+		let readyState: DocumentReadyState = 'loading';
+		Object.defineProperty(document, 'readyState', {
+			get: () => readyState,
+			enumerable: true,
+			configurable: true,
+		});
 		execute({ file: harnessFile, code: harnessCode });
-		scope.self = scope;
 		const harness = scope as unknown as Harness;
-		harness.setup({ output: false });
+		harness.setup({ output: false, message_events: [], explicit_timeout: true });
 		onError = (error): void => {
 			const event = new Event('error', { cancelable: true });
 			Object.defineProperties(event, {
@@ -163,12 +200,12 @@ export async function runWPTFile({
 			});
 			// Let upstream's error handler honor allow_uncaught_exception and let
 			// EventWatcher observe native listener errors just as window errors.
-			window.dispatchEvent(event);
+			fire(scope as unknown as EventTarget, { event });
 		};
 		onRejection = (reason): void => {
 			const event = new Event('unhandledrejection', { cancelable: true });
 			Object.defineProperty(event, 'reason', { value: reason });
-			window.dispatchEvent(event);
+			fire(scope as unknown as EventTarget, { event });
 		};
 		process.on('uncaughtException', onError);
 		process.on('unhandledRejection', onRejection);
@@ -204,13 +241,6 @@ export async function runWPTFile({
 				status: { status: status.status, message: status.message, stack: status.stack },
 			});
 		});
-		const document = config.createDocument() as Document;
-		Object.defineProperty(scope, 'document', { value: document, enumerable: true });
-		Object.defineProperty(document, 'defaultView', {
-			get: () => scope,
-			enumerable: true,
-			configurable: true,
-		});
 		if (source.title !== undefined) {
 			scope.META_TITLE = source.title;
 		}
@@ -232,15 +262,16 @@ export async function runWPTFile({
 		);
 		for (const script of source.scripts) {
 			execute(script);
+			await Promise.resolve();
 		}
-		execute({
-			file: 'wpt:load',
-			code: `{
-				const event = new Event('load');
-				Object.defineProperty(event, 'target', { value: document, configurable: true });
-				window.dispatchEvent(event);
-			}`,
-		});
+		readyState = 'interactive';
+		fire(document, { event: new Event('readystatechange') });
+		await setImmediate();
+		fire(document, { event: new Event('DOMContentLoaded', { bubbles: true }) });
+		await setImmediate();
+		readyState = 'complete';
+		fire(document, { event: new Event('readystatechange') });
+		fire(scope as unknown as EventTarget, { event: new Event('load'), target: document });
 		loaded = true;
 		finishUnselected();
 		const result = await completion.promise;

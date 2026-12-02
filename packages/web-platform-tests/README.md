@@ -68,10 +68,17 @@ export default {
 } satisfies WPTConfig;
 ```
 
-`createDocument()` returns a fresh document for each upstream file. The harness
-populates it with that file's HTML and installs `document.defaultView`.
+`createDocument()` returns a fresh document for each upstream file and URL variant.
+The harness populates it with that file's HTML and installs `document.defaultView`,
+`document.location`, `document.URL`, and `document.documentURI`. Window and document
+share the fixture's location. URL reads are supported; navigation fails explicitly.
+Optional `connectWindow(document, window)` connects the host to the consumer's event
+path before any scripts register listeners. Optional `dispatchEvent(target, options)`
+dispatches trusted host events; options contain `event`, `isTrusted`, and an optional
+legacy `target` override used for window load. The UI configuration supplies both
+hooks using its DOM event dispatcher.
 `globals` supplies the constructors and other bindings the tests use. `timeout`
-sets the maximum execution time per file in milliseconds; the default is 15,000.
+sets the maximum execution time per variant in milliseconds; the default is 15,000.
 
 Source keys support `*` within a path segment and `**` across directories. Values
 are `true` for every subtest in a source or arrays of exact names and regular
@@ -127,17 +134,23 @@ fail the checks. These tests run with `pnpm test` and in CI.
 
 The harness parses HTML with parse5, populates the implementation's document,
 and executes the original inline scripts and static local helpers in source
-order within one fresh Node worker per file. It loads upstream `testharness.js` in
-its shell environment and delivers window `load` after the scripts finish.
+order within one fresh Node worker per URL variant. HTML `meta name="variant"`
+and JavaScript `META: variant` declarations select query/fragment variants; each
+gets a separate result group while selectors continue to match original case names.
+It loads upstream `testharness.js` in its Window environment with rendering and
+cross-window reporting disabled. After the scripts
+finish, document readiness changes from `loading` to `interactive`, the harness
+dispatches bubbling `DOMContentLoaded` at the document, readiness becomes
+`complete`, and window `load` follows with the legacy document target.
 Script elements are fixture nodes; parsing them does not execute their contents.
 
 The worker loads the consumer configuration before installing its fixture globals,
 then executes the harness and test scripts in that same JavaScript realm. Consumer
 methods, native Node APIs, and fixture scripts therefore share the built-in error
 constructors and prototypes; no error-prototype patches or error-constructor
-bindings in `globals` are needed. Each worker is terminated after its file, so
+bindings in `globals` are needed. Each worker is terminated after its variant, so
 script globals, top-level lexical declarations, and module state cannot leak into
-the next file. The file's `timeout` includes worker startup and configuration
+the next variant. The variant's `timeout` includes worker startup and configuration
 loading. The harness reports ordinary timeouts at that shared deadline; a parent
 watchdog allows 250 ms for those results to arrive before terminating an
 unresponsive worker, including one blocked in an asynchronous callback.
