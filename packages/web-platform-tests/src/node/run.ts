@@ -1,3 +1,4 @@
+import { setMaxListeners } from 'node:events';
 import { readFile } from 'node:fs/promises';
 import { clearTimeout, setInterval, setTimeout } from 'node:timers';
 import { setImmediate } from 'node:timers/promises';
@@ -94,6 +95,8 @@ export async function runWPTFile({
 		const scope = globalThis as unknown as Record<string, unknown>;
 		const document = config.createDocument() as Document;
 		const window = config.createWindow?.(document) ?? new Window(scope);
+		// Whole WPT files register hundreds of load listeners on the same window.
+		setMaxListeners(0, window);
 		const execute = (script: SourceScript): unknown =>
 			new Script(script.code, {
 				filename: script.file,

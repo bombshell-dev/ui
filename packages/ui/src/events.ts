@@ -20,56 +20,25 @@ export function addEventListener(
 	},
 ): void {
 	assertEventTarget(target);
-	type = `${type}`;
 	if (listener != null && typeof listener !== 'function' && typeof listener !== 'object') {
 		throw new TypeError('Event listener must be a function or an object');
 	}
-	const dictionary =
-		options !== null && (typeof options === 'object' || typeof options === 'function')
-			? options
-			: undefined;
+	const dictionary = isOptionsObject(options) ? options : undefined;
 	const capture = dictionary ? Boolean(dictionary.capture) : Boolean(options);
-	const once = Boolean(dictionary?.once);
-	const passive = Boolean(dictionary?.passive);
-	const signal = dictionary?.signal;
-	if (signal !== undefined && !(signal instanceof AbortSignal)) {
-		throw new TypeError('signal must be an AbortSignal');
-	}
-	if (listener == null || signal?.aborted) {
-		return;
-	}
-
-	let registry = eventRegistries.get(target);
-	if (!registry) {
-		registry = new Map();
-		eventRegistries.set(target, registry);
-	}
-	let listeners = registry.get(type);
-	if (!listeners) {
-		listeners = { capture: new Map(), bubble: new Map() };
-		registry.set(type, listeners);
-	}
-	const map = capture ? listeners.capture : listeners.bubble;
-	const existing = map.get(listener);
-	if (existing) {
-		if (!existing.signal?.aborted) {
-			return;
-		}
-		removeRegistration(map, existing);
-	}
-	const registration: EventRegistration = {
-		listener,
-		once,
-		passive,
-		removed: false,
-		signal: signal ? AbortSignal.any([signal]) : undefined,
-		abort: undefined,
+	// Native storage handles duplicates, once, passive and signal; capture
+	// listeners live on a separate target so each phase can be dispatched alone.
+	const native = {
+		once: dictionary?.once,
+		passive: dictionary?.passive,
+		signal: dictionary?.signal,
 	};
-	map.set(listener, registration);
-	if (registration.signal) {
-		// A private dependent signal is unaffected by public abort event listeners.
-		registration.abort = () => removeRegistration(map, registration);
-		registration.signal.addEventListener('abort', registration.abort, { once: true });
+	if (listener != null) {
+		nativeAddEventListener.call(
+			listenerTarget(target, capture),
+			`${type}`,
+			wrapListener(listener),
+			native,
+		);
 	}
 }
 
@@ -86,22 +55,13 @@ export function removeEventListener(
 	},
 ): void {
 	assertEventTarget(target);
-	type = `${type}`;
 	if (listener != null && typeof listener !== 'function' && typeof listener !== 'object') {
 		throw new TypeError('Event listener must be a function or an object');
 	}
-	const capture =
-		options !== null && (typeof options === 'object' || typeof options === 'function')
-			? Boolean(options.capture)
-			: Boolean(options);
-	if (listener == null) {
-		return;
-	}
-	const listeners = eventRegistries.get(target)?.get(type);
-	const map = capture ? listeners?.capture : listeners?.bubble;
-	const registration = map?.get(listener);
-	if (map && registration) {
-		removeRegistration(map, registration);
+	const capture = isOptionsObject(options) ? Boolean(options.capture) : Boolean(options);
+	const wrapper = listener == null ? undefined : wrappers.get(listener);
+	if (wrapper) {
+		nativeRemoveEventListener.call(listenerTarget(target, capture), `${type}`, wrapper);
 	}
 }
 
@@ -147,42 +107,7 @@ export function dispatch(
 		state.currentTarget = currentTarget;
 		state.eventPhase =
 			currentTarget === node ? AT_TARGET : capture ? CAPTURING_PHASE : BUBBLING_PHASE;
-
-		const listeners = eventRegistries.get(currentTarget)?.get(event.type);
-		const map = capture ? listeners?.capture : listeners?.bubble;
-		if (!map) {
-			return;
-		}
-		const registrations = [...map.values()];
-		for (const registration of registrations) {
-			if (registration.removed) {
-				continue;
-			}
-			if (registration.signal?.aborted) {
-				removeRegistration(map, registration);
-				continue;
-			}
-			if (registration.once) {
-				removeRegistration(map, registration);
-			}
-			state.passive = registration.passive;
-			try {
-				if (typeof registration.listener === 'function') {
-					registration.listener.call(currentTarget, event);
-				} else {
-					registration.listener.handleEvent(event);
-				}
-			} catch (error) {
-				queueMicrotask(() => {
-					throw error;
-				});
-			} finally {
-				state.passive = false;
-			}
-			if (state.immediatelyStopped) {
-				break;
-			}
-		}
+		nativeDispatchEvent.call(listenerTarget(currentTarget, capture), event);
 	};
 
 	try {
@@ -203,8 +128,55 @@ export function dispatch(
 		state.dispatching = false;
 		state.stopped = false;
 		state.immediatelyStopped = false;
-		state.passive = false;
 	}
+}
+
+const nativeAddEventListener = EventTarget.prototype.addEventListener;
+const nativeRemoveEventListener = EventTarget.prototype.removeEventListener;
+const nativeDispatchEvent = EventTarget.prototype.dispatchEvent;
+const nativePreventDefault = Event.prototype.preventDefault;
+const nativeDefaultPrevented = Object.getOwnPropertyDescriptor(
+	Event.prototype,
+	'defaultPrevented',
+)!.get!;
+
+const captureTargets = new WeakMap<EventTarget, EventTarget>();
+
+function listenerTarget(target: EventTarget, capture: boolean): EventTarget {
+	if (!capture) {
+		return target;
+	}
+	let captureTarget = captureTargets.get(target);
+	if (!captureTarget) {
+		captureTarget = new EventTarget();
+		captureTargets.set(target, captureTarget);
+	}
+	return captureTarget;
+}
+
+const wrappers = new WeakMap<object, (event: Event) => void>();
+
+function wrapListener(listener: NonNullable<ListenerCallback>): (event: Event) => void {
+	let wrapper = wrappers.get(listener);
+	if (!wrapper) {
+		wrapper = (event) => {
+			const state = eventStates.get(event);
+			if (state?.immediatelyStopped) {
+				return;
+			}
+			if (typeof listener === 'function') {
+				listener.call(state?.currentTarget, event);
+			} else {
+				listener.handleEvent(event);
+			}
+		};
+		wrappers.set(listener, wrapper);
+	}
+	return wrapper;
+}
+
+function isOptionsObject<T>(options: T | boolean): options is T {
+	return options !== null && (typeof options === 'object' || typeof options === 'function');
 }
 
 function assertEventTarget(target: EventTarget): void {
@@ -229,7 +201,6 @@ function stateFor(event: Event): DispatchState {
 		dispatching: false,
 		stopped: event.cancelBubble,
 		immediatelyStopped: false,
-		passive: false,
 	};
 	for (const name of [
 		'target',
@@ -281,7 +252,9 @@ function stateFor(event: Event): DispatchState {
 			configurable: true,
 			writable: true,
 			value: () => {
-				if (event.cancelable && !state.passive) {
+				// Native ignores this for non-cancelable events and inside passive listeners.
+				nativePreventDefault.call(event);
+				if (nativeDefaultPrevented.call(event)) {
 					state.defaultPrevented = true;
 				}
 			},
@@ -290,8 +263,8 @@ function stateFor(event: Event): DispatchState {
 			configurable: true,
 			get: () => !event.defaultPrevented,
 			set: (value: boolean) => {
-				if (!value && event.cancelable && !state.passive) {
-					state.defaultPrevented = true;
+				if (!value) {
+					event.preventDefault();
 				}
 			},
 		},
@@ -320,42 +293,11 @@ function stateFor(event: Event): DispatchState {
 	return state;
 }
 
-function removeRegistration(
-	map: Map<ListenerCallback, EventRegistration>,
-	registration: EventRegistration,
-): void {
-	if (registration.removed) {
-		return;
-	}
-	registration.removed = true;
-	map.delete(registration.listener);
-	if (registration.abort) {
-		registration.signal?.removeEventListener('abort', registration.abort);
-	}
-}
-
 export type ListenerCallback = Parameters<EventTarget['addEventListener']>[1];
 export type ListenerOptions = Exclude<
 	Parameters<EventTarget['addEventListener']>[2],
 	boolean | undefined
 >;
-
-type ListenerRegistry = Map<
-	string,
-	{
-		capture: Map<ListenerCallback, EventRegistration>;
-		bubble: Map<ListenerCallback, EventRegistration>;
-	}
->;
-
-interface EventRegistration {
-	listener: ListenerCallback;
-	once: boolean;
-	passive: boolean;
-	removed: boolean;
-	signal: AbortSignal | undefined;
-	abort: (() => void) | undefined;
-}
 
 interface DispatchState {
 	target: EventTarget | null;
@@ -368,8 +310,6 @@ interface DispatchState {
 	dispatching: boolean;
 	stopped: boolean;
 	immediatelyStopped: boolean;
-	passive: boolean;
 }
 
 const eventStates = new WeakMap<Event, DispatchState>();
-const eventRegistries = new WeakMap<EventTarget, ListenerRegistry>();
