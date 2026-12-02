@@ -39,6 +39,10 @@ const config: WPTConfig<Document> = {
 	sendKeysWithoutLayout: [
 		'html/semantics/forms/the-select-element/select-tab-navigation.tentative.html',
 		'html/semantics/forms/the-select-element/customizable-select/select-tabindex-order.html',
+		'html/interaction/focus/sequential-focus-navigation-and-the-tabindex-attribute/focus-tabindex-negative.html',
+		'html/interaction/focus/sequential-focus-navigation-and-the-tabindex-attribute/focus-tabindex-zero.html',
+		'html/interaction/focus/sequential-focus-navigation-and-the-tabindex-attribute/focus-tabindex-positive.html',
+		'html/interaction/focus/sequential-focus-navigation-and-the-tabindex-attribute/focus-tabindex-order.html',
 	],
 	globals: {
 		AbortController: globalThis.AbortController,
@@ -323,6 +327,13 @@ const config: WPTConfig<Document> = {
 		'html/editing/focus/focus-management/focusing-disconnected-noop.html': true,
 		// focusing-focused-noop.html requires the innerHTML setter for setup and cleanup.
 		'html/interaction/focus/focus-management/focus-events.html': true,
+		'html/interaction/focus/tab-table-caption.html': true,
+		'html/interaction/focus/sequential-focus-navigation-and-the-tabindex-attribute/focus-tabindex-negative.html': true,
+		'html/interaction/focus/sequential-focus-navigation-and-the-tabindex-attribute/focus-tabindex-zero.html': true,
+		'html/interaction/focus/sequential-focus-navigation-and-the-tabindex-attribute/focus-tabindex-positive.html': true,
+		'html/interaction/focus/sequential-focus-navigation-and-the-tabindex-attribute/focus-tabindex-order.html': true,
+		'html/semantics/forms/the-select-element/select-tab-navigation.tentative.html': true,
+		'html/semantics/forms/the-select-element/customizable-select/select-tabindex-order.html': true,
 		'focus/focus-sync-when-blur.html': [
 			'Element.focus() in blur listener when focus has moved away',
 		],
