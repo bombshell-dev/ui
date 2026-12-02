@@ -6,6 +6,14 @@ import { NamedNodeMap } from './named-node-map.ts';
 import { HTMLCollection } from './html-collection.ts';
 import { StyleDeclaration } from './style.ts';
 import {
+	addEventListener,
+	removeEventListener,
+	createEvent,
+	dispatch,
+	type ListenerCallback,
+	type ListenerOptions,
+} from './events.ts';
+import {
 	validateElementName,
 	validateElementNamespace,
 	validateAttributeName,
@@ -15,7 +23,7 @@ import {
 
 const HTML_NS = 'http://www.w3.org/1999/xhtml';
 
-export abstract class Node extends EventTarget {
+export abstract class Node implements EventTarget {
 	static readonly ELEMENT_NODE = 1;
 	static readonly ATTRIBUTE_NODE = 2;
 	static readonly TEXT_NODE = 3;
@@ -43,7 +51,6 @@ export abstract class Node extends EventTarget {
 	#parentNode: Node | null = null;
 
 	constructor(owner: Document | null) {
-		super();
 		this.ownerDocument = owner;
 	}
 
@@ -51,53 +58,36 @@ export abstract class Node extends EventTarget {
 		this.ownerDocument?.notify();
 	}
 
-	// Adds bubbling to the host EventTarget. Capture traversal and resetting the
-	// host's propagation flags after dispatch are not implemented here.
-	override dispatchEvent(event: Event): boolean {
-		if (event.eventPhase !== Event.NONE) {
-			throw new DOMException('Cannot redispatch an active event', 'InvalidStateError');
+	addEventListener(
+		this: EventTarget,
+		type: string,
+		listener: ListenerCallback | null,
+		options: ListenerOptions | boolean = false,
+	): void {
+		if (arguments.length < 2) {
+			throw new TypeError('addEventListener requires two arguments');
 		}
+		addEventListener(this, { type, listener, options });
+	}
 
-		const path: Node[] = [this];
-		for (let current = this.parentNode; current; current = current.parentNode) {
-			path.push(current);
+	removeEventListener(
+		this: EventTarget,
+		type: string,
+		listener: ListenerCallback | null,
+		options: EventListenerOptions | boolean = false,
+	): void {
+		if (arguments.length < 2) {
+			throw new TypeError('removeEventListener requires two arguments');
 		}
+		removeEventListener(this, { type, listener, options });
+	}
 
-		// Native dispatch retargets on each node. Keep the tree's original target
-		// and expose its current node and phase while each native dispatch runs.
-		Object.defineProperty(event, 'target', { configurable: true, value: this });
-		const originals = Object.getOwnPropertyDescriptors(event);
-
-		try {
-			Object.defineProperty(event, 'composedPath', {
-				value: () => [...path],
-				configurable: true,
-			});
-			const end = event.bubbles ? path.length : 1;
-			for (let i = 0; i < end; i++) {
-				Object.defineProperties(event, {
-					currentTarget: { value: path[i], configurable: true },
-					eventPhase: {
-						value: i === 0 ? Event.AT_TARGET : Event.BUBBLING_PHASE,
-						configurable: true,
-					},
-				});
-				super.dispatchEvent.call(path[i], event);
-				if (event.cancelBubble) {
-					break;
-				}
-			}
-			return !event.defaultPrevented;
-		} finally {
-			for (const name of ['currentTarget', 'eventPhase', 'composedPath']) {
-				const original = originals[name];
-				if (original) {
-					Object.defineProperty(event, name, original);
-				} else {
-					Reflect.deleteProperty(event, name);
-				}
-			}
-		}
+	dispatchEvent(this: EventTarget, event: Event): boolean {
+		return dispatch(this, {
+			event,
+			isTrusted: false,
+			path: this instanceof Node ? lineage(this) : [this],
+		});
 	}
 
 	hasChildNodes(): boolean {
@@ -226,6 +216,9 @@ export abstract class Node extends EventTarget {
 		return node;
 	}
 }
+
+Object.setPrototypeOf(Node, EventTarget);
+Object.setPrototypeOf(Node.prototype, EventTarget.prototype);
 
 export class DOMImplementation {
 	#document: Document;
@@ -368,6 +361,13 @@ export class Document extends Node {
 		const localName = `${tagName}`;
 		validateElementName(localName);
 		return this.#createElement(asciiLowercase(localName), { namespaceURI: HTML_NS, prefix: null });
+	}
+
+	createEvent(eventInterface: string): Event {
+		if (arguments.length === 0) {
+			throw new TypeError('createEvent requires an event interface');
+		}
+		return createEvent(eventInterface);
 	}
 
 	createElementNS(namespace: string | null, qualifiedName: string): Element {
@@ -774,14 +774,6 @@ export interface EventOptions {
 	composed?: boolean;
 }
 
-// Node exposes these constants at runtime, but its type declarations omit them.
-const Event = globalThis.Event as typeof globalThis.Event & {
-	readonly NONE: 0;
-	readonly CAPTURING_PHASE: 1;
-	readonly AT_TARGET: 2;
-	readonly BUBBLING_PHASE: 3;
-};
-
 /* HTML */
 
 export function createHTMLDocument(notify: Node['notify'], title?: string): HTMLDocument {
@@ -867,6 +859,12 @@ export class HTMLUnknownElement extends HTMLElement {}
 /** XML */
 
 export class XMLDocument extends Document {}
+
+function* lineage(node: Node): Iterable<Node> {
+	for (let current: Node | null = node; current; current = current.parentNode) {
+		yield current;
+	}
+}
 
 /** internal helpers **/
 
