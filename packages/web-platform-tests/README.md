@@ -72,8 +72,9 @@ export default {
 The harness populates it with that file's HTML and installs `document.defaultView`,
 `document.location`, `document.URL`, and `document.documentURI`. Window and document
 share the fixture's location. URL reads are supported; navigation fails explicitly.
-Optional `connectWindow(document, window)` connects the host to the consumer's event
-path before any scripts register listeners. Optional `dispatchEvent(target, options)`
+Optional `createWindow(document)` returns the consumer's window for that document; the
+harness routes global event listeners to it so it sits on the consumer's event path.
+Optional `dispatchEvent(target, options)`
 dispatches trusted host events; options contain `event`, `isTrusted`, and an optional
 legacy `target` override used for window load. The UI configuration supplies both
 hooks using its DOM event dispatcher.

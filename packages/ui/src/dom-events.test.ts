@@ -1,11 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { connectWindow, createHTMLDocument, dispatchEvent } from './dom.ts';
+import { createHTMLDocument, createWindow, dispatchEvent } from './dom.ts';
 
 describe('document host events', () => {
 	it('uses one document-to-window path for capture, target, and bubbling', () => {
 		const document = createHTMLDocument(() => {});
-		const window = new EventTarget();
-		connectWindow(document, window);
+		const window = createWindow(document);
 		const calls: unknown[] = [];
 		for (const [target, capture] of [
 			[window, true],
@@ -42,8 +41,7 @@ describe('document host events', () => {
 
 	it('honors propagation stops and cancellation across the host boundary', () => {
 		const document = createHTMLDocument(() => {});
-		const window = new EventTarget();
-		connectWindow(document, window);
+		const window = createWindow(document);
 		const calls: string[] = [];
 		window.addEventListener(
 			'test',
@@ -69,8 +67,7 @@ describe('document host events', () => {
 
 	it('keeps load on the window path while exposing its legacy document target', () => {
 		const document = createHTMLDocument(() => {});
-		const window = new EventTarget();
-		connectWindow(document, window);
+		const window = createWindow(document);
 		const calls: unknown[] = [];
 		document.addEventListener('load', () => calls.push('document'));
 		window.addEventListener('load', (event) => {
@@ -82,8 +79,7 @@ describe('document host events', () => {
 
 	it('only propagates descendant events to the host while connected to its document', () => {
 		const document = createHTMLDocument(() => {});
-		const window = new EventTarget();
-		connectWindow(document, window);
+		const window = createWindow(document);
 		const element = document.createElement('div');
 		document.body!.appendChild(element);
 		let count = 0;

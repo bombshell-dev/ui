@@ -4,8 +4,8 @@ export type WPTSelectors = Readonly<Record<string, true | readonly (string | Reg
 export interface WPTConfig<TDocument = unknown> {
 	/** Create a fresh implementation document for each upstream source file and URL variant. */
 	createDocument(): TDocument;
-	/** Attach the fixture window to the document's event path before scripts run. */
-	connectWindow?(document: TDocument, window: EventTarget): void;
+	/** Create the window whose event path the document propagates to. */
+	createWindow?(document: TDocument): EventTarget;
 	/** Dispatch host events, including trusted lifecycle events and load's document target. */
 	dispatchEvent?(
 		target: EventTarget,

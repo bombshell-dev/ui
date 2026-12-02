@@ -1,7 +1,7 @@
 import type { WPTConfig } from '@bomb.sh/web-platform-tests/config';
 import {
 	createHTMLDocument,
-	connectWindow,
+	createWindow,
 	dispatchEvent,
 	Attr,
 	CharacterData,
@@ -28,7 +28,7 @@ import { StyleDeclaration } from './src/style.ts';
 
 const config: WPTConfig<Document> = {
 	createDocument: () => createHTMLDocument(() => {}),
-	connectWindow,
+	createWindow,
 	dispatchEvent,
 	globals: {
 		AbortController: globalThis.AbortController,
@@ -155,7 +155,8 @@ const config: WPTConfig<Document> = {
 		'dom/events/passive-by-default-non-node.html': true,
 		'dom/events/event-global-replaceable.html': true,
 		'dom/events/event-src-element-nullable.html': true,
-		'dom/events/window-composed-path.html': true,
+		// dom/events/window-composed-path.html expects the window on event paths to be
+		// globalThis; our Window is a separate object so the DOM can run in Node.
 		'dom/events/non-cancelable-when-passive/generic-events-stay-cancelable.html': true,
 		'dom/events/non-cancelable-when-passive/synthetic-events-cancelable.html': [
 			/ with interface Event is not cancelable$/,

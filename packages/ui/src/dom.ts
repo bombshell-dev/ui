@@ -289,6 +289,10 @@ export class Document extends Node {
 		this.#notify();
 	}
 
+	get defaultView(): Window | null {
+		return windows.get(this) ?? null;
+	}
+
 	get nodeType(): number {
 		return Node.DOCUMENT_NODE;
 	}
@@ -855,15 +859,30 @@ export class HTMLUnknownElement extends HTMLElement {}
 
 export class XMLDocument extends Document {}
 
-const eventHosts = new WeakMap<Document, EventTarget>();
+export class Window extends EventTarget {
+	readonly document: Document;
 
-export function connectWindow(document: Document, window: EventTarget): void {
-	Object.assign(window, {
-		addEventListener: Node.prototype.addEventListener.bind(window),
-		removeEventListener: Node.prototype.removeEventListener.bind(window),
-		dispatchEvent: Node.prototype.dispatchEvent.bind(window),
-	});
-	eventHosts.set(document, window);
+	constructor(document: Document) {
+		super();
+		this.document = document;
+	}
+}
+
+// Window shares Node's event methods; it is the parent of its document in event paths.
+for (const name of ['addEventListener', 'removeEventListener', 'dispatchEvent'] as const) {
+	Object.defineProperty(
+		Window.prototype,
+		name,
+		Object.getOwnPropertyDescriptor(Node.prototype, name)!,
+	);
+}
+
+const windows = new WeakMap<Document, Window>();
+
+export function createWindow(document: Document): Window {
+	const window = new Window(document);
+	windows.set(document, window);
+	return window;
 }
 
 export function dispatchEvent(
@@ -872,8 +891,8 @@ export function dispatchEvent(
 ): boolean {
 	const path: EventTarget[] = node instanceof Node ? [...lineage(node)] : [node];
 	const root = path.at(-1);
-	const host = root instanceof Document ? eventHosts.get(root) : undefined;
-	if (host && event.type !== 'load') path.push(host);
+	const window = root instanceof Document ? windows.get(root) : undefined;
+	if (window && event.type !== 'load') path.push(window);
 	return dispatch(node, { event, isTrusted, target, path });
 }
 

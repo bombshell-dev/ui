@@ -92,7 +92,8 @@ export async function runWPTFile({
 		const harnessFile = fileURLToPath(new URL('resources/testharness.js', rootURL));
 		const harnessCode = await readFile(harnessFile, 'utf8');
 		const scope = globalThis as unknown as Record<string, unknown>;
-		const window = new Window(scope);
+		const document = config.createDocument() as Document;
+		const window = config.createWindow?.(document) ?? new Window(scope);
 		const execute = (script: SourceScript): unknown =>
 			new Script(script.code, {
 				filename: script.file,
@@ -151,7 +152,6 @@ export async function runWPTFile({
 			});
 		}
 		scope.clearInterval = scope.clearTimeout;
-		const document = config.createDocument() as Document;
 		Object.defineProperty(scope, 'document', { value: document, enumerable: true });
 		const locationDescriptor = {
 			get: () => location,
@@ -168,7 +168,6 @@ export async function runWPTFile({
 			URL: { get: () => url.href, enumerable: true, configurable: true },
 			documentURI: { get: () => url.href, enumerable: true, configurable: true },
 		});
-		config.connectWindow?.(document, scope as unknown as EventTarget);
 		const fire = (
 			target: EventTarget,
 			{ event, target: legacyTarget }: { event: Event; target?: EventTarget },
@@ -200,12 +199,12 @@ export async function runWPTFile({
 			});
 			// Let upstream's error handler honor allow_uncaught_exception and let
 			// EventWatcher observe native listener errors just as window errors.
-			fire(scope as unknown as EventTarget, { event });
+			fire(window, { event });
 		};
 		onRejection = (reason): void => {
 			const event = new Event('unhandledrejection', { cancelable: true });
 			Object.defineProperty(event, 'reason', { value: reason });
-			fire(scope as unknown as EventTarget, { event });
+			fire(window, { event });
 		};
 		process.on('uncaughtException', onError);
 		process.on('unhandledRejection', onRejection);
@@ -271,7 +270,7 @@ export async function runWPTFile({
 		await setImmediate();
 		readyState = 'complete';
 		fire(document, { event: new Event('readystatechange') });
-		fire(scope as unknown as EventTarget, { event: new Event('load'), target: document });
+		fire(window, { event: new Event('load'), target: document });
 		loaded = true;
 		finishUnselected();
 		const result = await completion.promise;
