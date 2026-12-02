@@ -1,6 +1,6 @@
 import type { Options } from 'css-select';
 import { compile as compileSelector, selectAll, selectOne } from 'css-select';
-import { Element, Node } from './dom.ts';
+import { Element, getActiveElement, Node } from './dom.ts';
 
 type Adapter = NonNullable<Options<Node, Element>['adapter']>;
 
@@ -61,9 +61,23 @@ const adapter: Adapter = {
 	},
 };
 
-export function compile(selector: string): (node: Node) => boolean {
+export function compile(selector: string, context?: Element): (node: Node) => boolean {
+	if (selector.trim() === '') {
+		throw new DOMException('A selector must not be empty', 'SyntaxError');
+	}
 	try {
-		return compileSelector(selector, { adapter });
+		return compileSelector(selector, {
+			adapter,
+			context,
+			relativeSelector: false,
+			cacheResults: false,
+			pseudos: {
+				focus: (element) => getActiveElement(element.ownerDocument) === element,
+				// Native input is keyboard-only, so focused elements always indicate focus.
+				'focus-visible': ':focus',
+				'focus-within': (element) => element.contains(getActiveElement(element.ownerDocument)),
+			},
+		});
 	} catch (error) {
 		throw new DOMException(
 			error instanceof Error ? error.message : 'Invalid selector',
