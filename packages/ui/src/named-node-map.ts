@@ -19,7 +19,6 @@ export class NamedNodeMap {
 	readonly [index: number]: Attr;
 	readonly #ownerElement: Element;
 	readonly #createAttribute: AttributeFactory;
-	readonly #notify: () => void;
 	readonly #attributeChanged: AttributeChanged;
 	readonly #attributes: Attr[] = [];
 	#properties: string[] = [];
@@ -27,17 +26,14 @@ export class NamedNodeMap {
 	constructor({
 		ownerElement,
 		createAttribute,
-		notify,
 		attributeChanged,
 	}: {
 		ownerElement: Element;
 		createAttribute: AttributeFactory;
-		notify: () => void;
 		attributeChanged: AttributeChanged;
 	}) {
 		this.#ownerElement = ownerElement;
 		this.#createAttribute = createAttribute;
-		this.#notify = notify;
 		this.#attributeChanged = attributeChanged;
 	}
 
@@ -199,6 +195,6 @@ export class NamedNodeMap {
 			Object.defineProperty(this, name, { value: attr, configurable: true });
 			this.#properties.push(name);
 		}
-		this.#notify();
+		this.#ownerElement.ownerDocument.notify();
 	}
 }

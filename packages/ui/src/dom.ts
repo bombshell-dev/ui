@@ -40,14 +40,15 @@ export abstract class Node extends EventTarget {
 	abstract readonly nodeType: number;
 	abstract readonly nodeName: string;
 
-	protected readonly notify: () => void;
-
 	#parentNode: Node | null = null;
 
-	constructor(owner: Document | null, notify: Node['notify']) {
+	constructor(owner: Document | null) {
 		super();
-		this.notify = notify;
 		this.ownerDocument = owner;
+	}
+
+	protected notify(): void {
+		this.ownerDocument?.notify();
 	}
 
 	// Adds bubbling to the host EventTarget. Capture traversal and resetting the
@@ -228,10 +229,8 @@ export abstract class Node extends EventTarget {
 
 export class DOMImplementation {
 	#document: Document;
-	#notify: Node['notify'];
-	constructor(document: Document, notify: Node['notify']) {
+	constructor(document: Document) {
 		this.#document = document;
-		this.#notify = notify;
 	}
 
 	// oxlint-disable-next-line bombshell-dev/max-params -- DOMImplementation.createDocument uses three positional arguments.
@@ -249,7 +248,7 @@ export class DOMImplementation {
 			throw new TypeError('createDocument requires a DocumentType or null for its doctype');
 		}
 
-		const document = new XMLDocument(this.#notify);
+		const document = new XMLDocument(() => this.#document.notify());
 		const element = name === '' ? null : document.createElementNS(namespaceURI, name);
 		if (doctype !== null) {
 			document.appendChild(doctype);
@@ -261,7 +260,7 @@ export class DOMImplementation {
 	}
 
 	createHTMLDocument(title?: string): HTMLDocument {
-		return createHTMLDocument(this.#notify, title);
+		return createHTMLDocument(() => this.#document.notify(), title);
 	}
 
 	// oxlint-disable-next-line bombshell-dev/max-params -- DOMImplementation.createDocumentType requires three positional arguments.
@@ -274,7 +273,6 @@ export class DOMImplementation {
 			name: `${name}`,
 			publicId: `${publicId}`,
 			systemId: `${systemId}`,
-			notify: this.#notify,
 		};
 		validateDocumentTypeName(options.name);
 		return new DocumentType(options);
@@ -286,15 +284,21 @@ export class Document extends Node {
 
 	readonly implementation: DOMImplementation;
 
+	readonly #notify: () => void;
 	#factory: (...params: ConstructorParameters<typeof Element>) => Element;
 
 	constructor(
 		notify: () => void,
 		factory?: (...params: ConstructorParameters<typeof Element>) => Element,
 	) {
-		super(null, notify);
+		super(null);
+		this.#notify = notify;
 		this.#factory = factory ?? ((...params) => new Element(...params));
-		this.implementation = new DOMImplementation(this, notify);
+		this.implementation = new DOMImplementation(this);
+	}
+
+	override notify(): void {
+		this.#notify();
 	}
 
 	get nodeType(): number {
@@ -379,7 +383,7 @@ export class Document extends Node {
 	createAttribute(localName: string): Attr {
 		const name = `${localName}`;
 		validateAttributeName(name);
-		return new Attr(this, asciiLowercase(name), this.notify);
+		return new Attr(this, asciiLowercase(name));
 	}
 
 	createAttributeNS(namespace: string | null, qualifiedName: string): Attr {
@@ -389,30 +393,30 @@ export class Document extends Node {
 		const namespaceURI = namespace == null ? null : `${namespace}` || null;
 		const name = `${qualifiedName}`;
 		const { prefix, localName } = validateAttributeNamespace(namespaceURI, name);
-		return new Attr(this, localName, this.notify, { namespaceURI, prefix });
+		return new Attr(this, localName, { namespaceURI, prefix });
 	}
 
 	createTextNode(data: string): Text {
-		return new Text(this, String(data), this.notify);
+		return new Text(this, String(data));
 	}
 
 	createDocumentFragment(): DocumentFragment {
-		return new DocumentFragment(this, this.notify);
+		return new DocumentFragment(this);
 	}
 
 	createComment(data: string): Text {
-		return new Comment(this, String(data), this.notify);
+		return new Comment(this, String(data));
 	}
 
 	createProcessingInstruction(target: string, data: string): ProcessingInstruction {
-		return new ProcessingInstruction(this, target, data, this.notify);
+		return new ProcessingInstruction(this, target, data);
 	}
 
 	#createElement(localName: string, namespace: ElementNamespace): Element {
 		if (namespace.namespaceURI !== HTML_NS) {
-			return new Element(this, localName, this.notify, namespace);
+			return new Element(this, localName, namespace);
 		} else {
-			return this.#factory(this, localName, this.notify, namespace);
+			return this.#factory(this, localName, namespace);
 		}
 	}
 }
@@ -420,8 +424,8 @@ export class Document extends Node {
 export class DocumentFragment extends Node {
 	declare readonly ownerDocument: Document;
 
-	constructor(owner: Document, notify: Node['notify']) {
-		super(owner, notify);
+	constructor(owner: Document) {
+		super(owner);
 	}
 
 	get nodeType(): number {
@@ -448,14 +452,8 @@ export class DocumentType extends Node {
 	readonly publicId: string;
 	readonly systemId: string;
 
-	constructor(options: {
-		owner: Document;
-		name: string;
-		publicId: string;
-		systemId: string;
-		notify: Node['notify'];
-	}) {
-		super(options.owner, options.notify);
+	constructor(options: { owner: Document; name: string; publicId: string; systemId: string }) {
+		super(options.owner);
 		this.name = options.name;
 		this.publicId = options.publicId;
 		this.systemId = options.systemId;
@@ -501,11 +499,10 @@ export class Element extends Node {
 	constructor(
 		owner: Document,
 		localName: string,
-		notify: Node['notify'],
 		{ namespaceURI = HTML_NS, prefix = null }: Partial<ElementNamespace> = {},
 	) {
-		super(owner, notify);
-		this.style = new StyleDeclaration(this.notify);
+		super(owner);
+		this.style = new StyleDeclaration(() => this.notify());
 		this.localName = localName;
 		this.namespaceURI = namespaceURI;
 		this.prefix = prefix;
@@ -513,8 +510,7 @@ export class Element extends Node {
 		this.nodeName = namespaceURI === HTML_NS ? asciiUppercase(qualifiedName) : qualifiedName;
 		this.#attributes = new NamedNodeMap({
 			ownerElement: this,
-			createAttribute: (name, namespace) => new Attr(owner, name, notify, namespace),
-			notify,
+			createAttribute: (name, namespace) => new Attr(this.ownerDocument, name, namespace),
 			attributeChanged,
 		});
 	}
@@ -635,7 +631,6 @@ export class Attr extends Node {
 	constructor(
 		owner: Document,
 		localName: string,
-		notify: Node['notify'],
 		{
 			namespaceURI = null,
 			prefix = null,
@@ -643,12 +638,16 @@ export class Attr extends Node {
 			value = '',
 		}: Partial<ElementNamespace> & { ownerElement?: Element | null; value?: string } = {},
 	) {
-		super(owner, notify);
+		super(owner);
 		this.localName = localName;
 		this.namespaceURI = namespaceURI;
 		this.prefix = prefix;
 		this.ownerElement = ownerElement;
 		this.#value = value;
+	}
+
+	protected override notify(): void {
+		this.ownerElement?.ownerDocument.notify();
 	}
 
 	get nodeType(): number {
@@ -689,8 +688,8 @@ export abstract class CharacterData extends Node {
 	declare readonly ownerDocument: Document;
 
 	#data: string;
-	constructor(owner: Document, data: string, notify: Node['notify']) {
-		super(owner, notify);
+	constructor(owner: Document, data: string) {
+		super(owner);
 		this.#data = data;
 	}
 
@@ -750,8 +749,8 @@ export class Comment extends CharacterData {
 export class ProcessingInstruction extends CharacterData {
 	readonly target: string;
 
-	constructor(owner: Document, target: string, data: string, notify: Node['notify']) {
-		super(owner, data, notify);
+	constructor(owner: Document, target: string, data: string) {
+		super(owner, data);
 		this.target = target;
 	}
 
@@ -817,10 +816,10 @@ export class HTMLDocument extends Document {
 		['div', HTMLDivElement],
 	]);
 	constructor(notify: Node['notify']) {
-		super(notify, (owner, localName, notifyElement, namespace) => {
+		super(notify, (owner, localName, namespace) => {
 			const ElementConstructor = this.#elements.get(localName) ?? HTMLUnknownElement;
 
-			return new ElementConstructor(owner, localName, notifyElement, namespace);
+			return new ElementConstructor(owner, localName, namespace);
 		});
 	}
 
