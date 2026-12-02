@@ -2,7 +2,7 @@
 
 import { findElement, findElements, querySelector } from './css-select.ts';
 import { asciiUppercase, asciiLowercase } from './ascii.ts';
-import { NamedNodeMap } from './named-node-map.ts';
+import { exposeAttributes, NamedNodeMap } from './named-node-map.ts';
 import { HTMLCollection } from './html-collection.ts';
 import { StyleDeclaration } from './style.ts';
 import {
@@ -554,7 +554,7 @@ export class Element extends Node {
 	}
 
 	get attributes(): NamedNodeMap {
-		return this.#attributes;
+		return exposeAttributes(this.#attributes);
 	}
 
 	getAttribute(name: string): string | null {

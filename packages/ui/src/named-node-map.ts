@@ -10,6 +10,12 @@ type AttributeFactory = (localName: string, namespace: AttributeNamespace) => At
 export type AttributeChanged = (attr: Attr, value: string | null) => void;
 
 /**
+ * Marks the map as reachable from script, as Element.attributes hands it out. Only then does it keep its indexed and
+ * named properties, so maps nothing has read cost nothing to change.
+ */
+export let exposeAttributes: (map: NamedNodeMap) => NamedNodeMap;
+
+/**
  * Holds Element attributes: https://dom.spec.whatwg.org/#interface-namednodemap
  *
  * Full NamedNodeMap Web IDL behavior (such as intercepting property deletion
@@ -22,6 +28,17 @@ export class NamedNodeMap {
 	readonly #attributeChanged: AttributeChanged;
 	readonly #attributes: Attr[] = [];
 	#properties: string[] = [];
+	#exposed = false;
+
+	static {
+		exposeAttributes = (map) => {
+			if (!map.#exposed) {
+				map.#exposed = true;
+				map.#reflect();
+			}
+			return map;
+		};
+	}
 
 	constructor({
 		ownerElement,
@@ -179,7 +196,12 @@ export class NamedNodeMap {
 	}
 
 	#changed(): void {
-		// Rebuild the indexed and named views when the ordered list changes.
+		if (this.#exposed) this.#reflect();
+		this.#ownerElement.ownerDocument.notify();
+	}
+
+	/** Rebuilds the indexed and named views from the ordered list. */
+	#reflect(): void {
 		for (const key of this.#properties) Reflect.deleteProperty(this, key);
 		this.#properties = [];
 		for (const [index, attr] of this.#attributes.entries()) {
@@ -195,6 +217,5 @@ export class NamedNodeMap {
 			Object.defineProperty(this, name, { value: attr, configurable: true });
 			this.#properties.push(name);
 		}
-		this.#ownerElement.ownerDocument.notify();
 	}
 }
