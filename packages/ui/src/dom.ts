@@ -882,6 +882,87 @@ export class FocusEvent extends Event {
 	}
 }
 
+export interface KeyboardEventInit extends EventOptions {
+	key?: string;
+	code?: string;
+	keyCode?: number;
+	location?: number;
+	repeat?: boolean;
+	isComposing?: boolean;
+	altKey?: boolean;
+	ctrlKey?: boolean;
+	metaKey?: boolean;
+	shiftKey?: boolean;
+}
+
+export class KeyboardEvent extends Event {
+	static readonly DOM_KEY_LOCATION_STANDARD = 0;
+	static readonly DOM_KEY_LOCATION_LEFT = 1;
+	static readonly DOM_KEY_LOCATION_RIGHT = 2;
+	static readonly DOM_KEY_LOCATION_NUMPAD = 3;
+
+	readonly DOM_KEY_LOCATION_STANDARD = KeyboardEvent.DOM_KEY_LOCATION_STANDARD;
+	readonly DOM_KEY_LOCATION_LEFT = KeyboardEvent.DOM_KEY_LOCATION_LEFT;
+	readonly DOM_KEY_LOCATION_RIGHT = KeyboardEvent.DOM_KEY_LOCATION_RIGHT;
+	readonly DOM_KEY_LOCATION_NUMPAD = KeyboardEvent.DOM_KEY_LOCATION_NUMPAD;
+
+	readonly #keyCode: number;
+	readonly key: string;
+	readonly code: string;
+	readonly location: number;
+	readonly repeat: boolean;
+	readonly isComposing: boolean;
+	readonly altKey: boolean;
+	readonly ctrlKey: boolean;
+	readonly metaKey: boolean;
+	readonly shiftKey: boolean;
+
+	constructor(type: string, options: KeyboardEventInit = {}) {
+		super(type, options);
+		this.key = options.key ?? '';
+		this.code = options.code ?? '';
+		this.#keyCode = (options.keyCode ?? 0) >>> 0;
+		this.location = options.location ?? 0;
+		this.repeat = options.repeat ?? false;
+		this.isComposing = options.isComposing ?? false;
+		this.altKey = options.altKey ?? false;
+		this.ctrlKey = options.ctrlKey ?? false;
+		this.metaKey = options.metaKey ?? false;
+		this.shiftKey = options.shiftKey ?? false;
+	}
+
+	get keyCode(): number {
+		return this.#keyCode;
+	}
+
+	getModifierState(key: string): boolean {
+		switch (key) {
+			case 'Alt':
+				return this.altKey;
+			case 'Control':
+				return this.ctrlKey;
+			case 'Meta':
+				return this.metaKey;
+			case 'Shift':
+				return this.shiftKey;
+			default:
+				return false;
+		}
+	}
+}
+
+export function nativeKeyCode(event: { key: string; code?: string }): number {
+	if (/^[a-z]$/i.test(event.key)) {
+		return event.key.toUpperCase().charCodeAt(0);
+	}
+	if (/^[0-9]$/.test(event.key)) {
+		return event.key.charCodeAt(0);
+	}
+	if (event.code && /^Digit[0-9]$/.test(event.code)) {
+		return event.code.charCodeAt(5);
+	}
+	return fixedKeyCodes.get(event.key) ?? 0;
+}
 /* HTML */
 
 export function createHTMLDocument(notify: Node['notify'], title?: string): HTMLDocument {
@@ -1092,7 +1173,9 @@ export class HTMLAnchorElement extends mixin(HTMLElement, [Focusable]) {}
 
 export class HTMLButtonElement extends mixin(HTMLElement, [Disablable, Focusable]) {}
 
-export class HTMLInputElement extends mixin(HTMLElement, [Disablable, Focusable]) {}
+export class HTMLInputElement extends mixin(HTMLElement, [Disablable, Focusable]) {
+	value = '';
+}
 
 export class HTMLSelectElement extends mixin(HTMLElement, [Disablable, Focusable]) {}
 
@@ -1216,7 +1299,7 @@ function transitionActiveElement(document: Document, to: Element | null): void {
 	}
 }
 
-function isFocusable(element: HTMLElement): boolean {
+export function isFocusable(element: HTMLElement): boolean {
 	if (!element.isConnected) {
 		return false;
 	}
@@ -1324,3 +1407,23 @@ function setTextContent(node: Element | DocumentFragment, content: string): void
 		node.appendChild(node.ownerDocument.createTextNode(content));
 	}
 }
+const fixedKeyCodes = new Map<string, number>([
+	['Backspace', 8],
+	['Tab', 9],
+	['Enter', 13],
+	['Shift', 16],
+	['Control', 17],
+	['Alt', 18],
+	['CapsLock', 20],
+	['Escape', 27],
+	[' ', 32],
+	['PageUp', 33],
+	['PageDown', 34],
+	['End', 35],
+	['Home', 36],
+	['ArrowLeft', 37],
+	['ArrowUp', 38],
+	['ArrowRight', 39],
+	['ArrowDown', 40],
+	['Delete', 46],
+]);
