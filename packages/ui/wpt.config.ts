@@ -102,6 +102,7 @@ const config: WPTConfig = {
 		'css/css-display/parsing/display-invalid.html': true,
 		'css/css-display/parsing/display-valid.html': [
 			'e.style[\'display\'] = "inline" should set the property value',
+			'e.style[\'display\'] = "block" should set the property value',
 			'e.style[\'display\'] = "flex" should set the property value',
 			// Other cases need additional display modes or multi-keyword parsing.
 		],

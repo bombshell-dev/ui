@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { createTestUI } from '../test/ui.ts';
 import type { UI } from './ui.ts';
-import type { Element } from './dom.ts';
+import type { Element, Node } from './dom.ts';
 
 const green = { r: 0, g: 205, b: 0 };
 const blue = { r: 0, g: 0, b: 238 };
@@ -55,6 +55,63 @@ describe('style rendering', () => {
 		document.body!.appendChild(label(document, 'C'));
 
 		await expect.poll(() => terminal.screen.getLines()).toEqual(['AB', '', 'C', '']);
+	});
+
+	describe('display: block', () => {
+		it('stacks block children vertically and ignores flexDirection and gap', async () => {
+			await using ui = await createTestUI({ cols: 12, rows: 4 });
+			const { document, terminal } = ui;
+			const block = blockWith(document, blockWith(document, 'A'), blockWith(document, 'B'));
+			block.style.flexDirection = 'row';
+			block.style.gap = '1px';
+			document.body!.appendChild(block);
+
+			await expect.poll(() => terminal.screen.getLines()).toEqual(['A', 'B', '', '']);
+		});
+
+		it('keeps inline text next to an inline element on one line', async () => {
+			await using ui = await createTestUI({ cols: 12, rows: 3 });
+			const { document, terminal } = ui;
+			const bold = label(document, 'world');
+			document.body!.appendChild(blockWith(document, 'hello ', bold));
+
+			await expect.poll(() => terminal.screen.getLines()).toEqual(['hello world', '', '']);
+		});
+
+		it('puts text between two block children on its own line', async () => {
+			await using ui = await createTestUI({ cols: 12, rows: 5 });
+			const { document, terminal } = ui;
+			const first = blockWith(document, 'A');
+			const second = blockWith(document, 'C');
+			document.body!.appendChild(
+				blockWith(document, first, 'before ', label(document, 'B'), second, 'after'),
+			);
+
+			await expect
+				.poll(() => terminal.screen.getLines())
+				.toEqual(['A', 'before B', 'C', 'after', '']);
+		});
+
+		it('applies padding to the block and not to its anonymous rows', async () => {
+			await using ui = await createTestUI({ cols: 12, rows: 4 });
+			const { document, terminal } = ui;
+			const block = blockWith(document, 'A', blockWith(document, 'B'));
+			block.style.paddingLeft = '2px';
+			document.body!.appendChild(block);
+
+			await expect.poll(() => terminal.screen.getLines()).toEqual(['  A', '  B', '', '']);
+		});
+
+		it('colors anonymous row text with the block color', async () => {
+			await using ui = await createTestUI({ cols: 12, rows: 3 });
+			const { document, terminal } = ui;
+			const block = blockWith(document, 'A', blockWith(document, 'B'));
+			block.style.color = 'rgb(0 205 0)';
+			document.body!.appendChild(block);
+
+			await expect.poll(() => terminal.screen.getLines()).toEqual(['A', 'B', '']);
+			expect(terminal.getCell(0, 0).fg).toMatchObject(green);
+		});
 	});
 
 	it('uses gap and individual padding as whole terminal cells without inheriting them', async () => {
@@ -322,6 +379,15 @@ describe('style rendering', () => {
 		expect(terminal.getCell(0, 0).fg).toBeNull();
 	});
 });
+
+function blockWith(document: UI['document'], ...children: (Node | string)[]): Element {
+	const block = document.createElement('div');
+	block.style.display = 'block';
+	for (const child of children) {
+		block.appendChild(typeof child === 'string' ? document.createTextNode(child) : child);
+	}
+	return block;
+}
 
 function label(document: UI['document'], content: string): Element {
 	const element = document.createElement('span');

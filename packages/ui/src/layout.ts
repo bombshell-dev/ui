@@ -1,7 +1,7 @@
 /* oxlint-disable bombshell-dev/max-params -- Layout helpers pass the element and rendering context explicitly. */
 import { close, open, rgba, text, type Op } from '@bomb.sh/tty';
 import { convert } from 'hueful';
-import { Element, Text } from './dom.ts';
+import { Element, Text, type Node } from './dom.ts';
 import type { StyleValues } from './style.ts';
 import { userAgentStyles } from './user-agent.ts';
 
@@ -29,9 +29,9 @@ export class Layout {
 			return;
 		}
 
-		const stack = [{ children: element.childNodes[Symbol.iterator](), color }];
+		const stack: Frame[] = [];
 		try {
-			yield this.#open(element, style, color);
+			yield this.#enter(stack, element, style, color);
 			let content = '';
 			while (stack.length > 0) {
 				const frame = stack[stack.length - 1]!;
@@ -41,47 +41,106 @@ export class Layout {
 						yield text(content, ttyTextOptions(frame.color));
 						content = '';
 					}
-					stack.pop();
-					yield close();
+					for (stack.pop(); frame.opens > 0; frame.opens--) {
+						yield close();
+					}
 					continue;
 				}
 				const child = next.value;
 				if (child instanceof Text) {
+					if (frame.anonymous && frame.opens === 1) {
+						yield this.#openRow(frame);
+					}
 					content += child.data;
 				} else if (child instanceof Element) {
 					if (content !== '') {
 						yield text(content, ttyTextOptions(frame.color));
 						content = '';
 					}
-					const childStyle = computeStyle(child);
+					const childStyle = frame.styles ? frame.styles[frame.index++]! : computeStyle(child);
 					const childColor = resolveColorValue(childStyle.color.value, frame.color);
 					if (childStyle.display.value === 'inline') {
+						if (frame.anonymous && frame.opens === 1) {
+							yield this.#openRow(frame);
+						}
 						const inlineContent = collectInlineText(child);
 						if (inlineContent !== '') {
 							yield text(inlineContent, ttyTextOptions(childColor));
 						}
 					} else {
-						stack.push({ children: child.childNodes[Symbol.iterator](), color: childColor });
-						yield this.#open(child, childStyle, childColor);
+						if (frame.opens > 1) {
+							frame.opens--;
+							yield close();
+						}
+						yield this.#enter(stack, child, childStyle, childColor);
 					}
 				}
 			}
 		} finally {
 			while (stack.length > 0) {
-				stack.pop();
-				yield close();
+				for (const frame = stack.pop()!; frame.opens > 0; frame.opens--) {
+					yield close();
+				}
 			}
 		}
 	}
 
-	#open(element: Element, style: StyleValues, color?: number): Op {
+	/** Push a frame for a container and return its open op. */
+	#enter(stack: Frame[], element: Element, style: StyleValues, color?: number): Op {
+		const id = this.#stableId(element);
+		const frame: Frame = {
+			children: element.childNodes[Symbol.iterator](),
+			color,
+			index: 0,
+			opens: 1,
+		};
+		let column = style.flexDirection.value === 'column';
+		if (style.display.value === 'block') {
+			// A block with any block-level child stacks its children, and each run of inline-level
+			// children between them goes in an anonymous row.
+			frame.styles = [];
+			column = false;
+			for (const node of element.childNodes) {
+				if (node instanceof Element) {
+					const childStyle = computeStyle(node);
+					frame.styles.push(childStyle);
+					column ||= childStyle.display.value !== 'inline';
+				}
+			}
+			if (column) {
+				frame.anonymous = { id, rows: 0 };
+			}
+		}
+		stack.push(frame);
+		return open(id, ttyContainerOptions(style, color, column));
+	}
+
+	#openRow(frame: Frame): Op {
+		frame.opens++;
+		return open(`${frame.anonymous!.id} > anonymous ${frame.anonymous!.rows++}`);
+	}
+
+	#stableId(element: Element): string {
 		let stableId = this.#stableIds.get(element);
 		if (!stableId) {
 			stableId = `${element.nodeName}: ${this.#lastIdNumber++}`;
 			this.#stableIds.set(element, stableId);
 		}
-		return open(stableId, ttyContainerOptions(style, color));
+		return stableId;
 	}
+}
+
+interface Frame {
+	children: Iterator<Node>;
+	color?: number;
+	/** Child element styles in order, from a block container's look-ahead. Flex frames compute them as they go. */
+	styles?: StyleValues[];
+	/** How many of `styles` the frame has consumed. */
+	index: number;
+	/** Open ops to close with this frame: the container plus any open anonymous row. */
+	opens: number;
+	/** Set on a block container that wraps its inline-level children in anonymous rows. */
+	anonymous?: { id: string; rows: number };
 }
 
 /** Inline elements collect descendant text using the outer element's styles. */
@@ -122,13 +181,17 @@ function resolveColorValue(
  * sparse so that even though we have a completely known computed style,
  * we only send through to WASM enough information to render.
  */
-function ttyContainerOptions(style: StyleValues, color?: number): TTYContainerOptions {
+function ttyContainerOptions(
+	style: StyleValues,
+	color: number | undefined,
+	column: boolean,
+): TTYContainerOptions {
 	const props: TTYContainerOptions = {};
 	const layout: NonNullable<typeof props.layout> = {};
-	if (style.flexDirection.value === 'column') {
+	if (column) {
 		layout.direction = 'ttb';
 	}
-	if (style.gap.value !== 0) {
+	if (style.display.value !== 'block' && style.gap.value !== 0) {
 		layout.gap = style.gap.value;
 	}
 
