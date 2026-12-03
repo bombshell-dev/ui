@@ -1,6 +1,7 @@
 import { test } from 'vitest';
 import {
 	applyWorkload,
+	collectGarbage,
 	setupUI,
 	shapes,
 	waitFor,
@@ -29,6 +30,7 @@ test('initial render', { timeout: 300_000 }, async ({ bench }) => {
 			{
 				async beforeEach() {
 					fixture = await setupUI(benchmarkCase.nodeCount, benchmarkCase.shape);
+					collectGarbage();
 				},
 				async afterEach() {
 					await fixture.close();
@@ -52,6 +54,7 @@ test.for(workloads)('%s', { timeout: 300_000 }, async (workload, { bench }) => {
 					fixture = await setupUI(benchmarkCase.nodeCount, benchmarkCase.shape);
 					await fixture.start();
 					iteration = 0;
+					collectGarbage();
 				},
 				async afterEach() {
 					await fixture.close();

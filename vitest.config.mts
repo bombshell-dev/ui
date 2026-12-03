@@ -16,6 +16,8 @@ export default defineConfig({
 					name: 'bench',
 					benchmark: { enabled: true, include: ['**/*.bench.ts'] },
 					experimental: { viteModuleRunner: false },
+					// lets beforeEach hooks collect setup garbage outside timed samples
+					execArgv: ['--expose-gc'],
 				},
 			},
 		],

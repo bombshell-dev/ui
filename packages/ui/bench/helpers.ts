@@ -12,6 +12,14 @@ export async function waitFor(predicate: () => boolean): Promise<void> {
 	}
 }
 
+/**
+ * Collect fixture setup garbage before a timed sample so its GC pause is not
+ * charged to the sample. Requires `--expose-gc`, which the bench project sets.
+ */
+export function collectGarbage(): void {
+	globalThis.gc?.();
+}
+
 // see the readme for explanation of tree shapes
 export const shapes = ['grass', 'bamboo', 'bush', 'evergreen', 'maple', 'sequoia'] as const;
 export type TreeShape = (typeof shapes)[number];

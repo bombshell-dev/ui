@@ -11,7 +11,8 @@ walltime for elapsed time, including async frame output, then runs the benchmark
 again with memory tracking to report allocations and peak memory.
 
 `createUI()` and fixture construction are outside the timed
-sample. The initial-render comparison measures starting `ui.main()` through the first
+sample, and each `beforeEach` forces a garbage collection afterwards so setup
+garbage is not collected during a timed sample. The initial-render comparison measures starting `ui.main()` through the first
 frame's output callback, after the terminal setup write. Each update workload compares
 six tree shapes at 100, 500, 1,000, and 1,500 component elements:
 
