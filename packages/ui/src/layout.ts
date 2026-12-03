@@ -1,6 +1,5 @@
 /* oxlint-disable bombshell-dev/max-params -- Layout helpers pass the element and rendering context explicitly. */
-import { close, open, rgba, text, type Op, type RenderInfo } from '@bomb.sh/tty';
-import { convert } from 'hueful';
+import { close, open, text, type Op, type RenderInfo } from '@bomb.sh/tty';
 import { Element, Text, type Node } from './dom.ts';
 import type { StyleValues } from './style.ts';
 
@@ -15,7 +14,6 @@ interface LayoutOptions {
 export class Layout {
 	#lastIdNumber = 0;
 	#stableIds = new WeakMap<Element, string>();
-	#colors = new WeakMap<Element, number | undefined>();
 	#root: Element;
 
 	constructor(root: Element) {
@@ -26,31 +24,29 @@ export class Layout {
 	*layout(options: LayoutOptions = {}): IterableIterator<Op> {
 		const element = this.#root;
 		const style = computeStyle(element);
-		const color = resolveColorValue(style.color.value);
 		if (style.display.value === 'inline') {
 			const content = collectInlineText(element);
 			if (content !== '') {
-				yield text(content, ttyTextOptions(color));
+				yield text(content, ttyTextOptions(style));
 			}
 			return;
 		}
 
-		const replay = this.#replay(element, options, color);
+		const replay = this.#replay(element, options);
 		if (replay) {
 			yield replay;
 			return;
 		}
 
-		const stack = [{ children: element.childNodes[Symbol.iterator](), color }];
+		const stack = [element.childNodes[Symbol.iterator]()];
 		try {
-			yield this.#open(element, style, color);
+			yield this.#open(element, style);
 			let content = '';
 			while (stack.length > 0) {
-				const frame = stack[stack.length - 1]!;
-				const next = frame.children.next();
+				const next = stack[stack.length - 1]!.next();
 				if (next.done) {
 					if (content !== '') {
-						yield text(content, ttyTextOptions(frame.color));
+						yield text(content);
 						content = '';
 					}
 					stack.pop();
@@ -62,23 +58,22 @@ export class Layout {
 					content += child.data;
 				} else if (child instanceof Element) {
 					if (content !== '') {
-						yield text(content, ttyTextOptions(frame.color));
+						yield text(content);
 						content = '';
 					}
 					const childStyle = computeStyle(child);
-					const childColor = resolveColorValue(childStyle.color.value, frame.color);
 					if (childStyle.display.value === 'inline') {
 						const inlineContent = collectInlineText(child);
 						if (inlineContent !== '') {
-							yield text(inlineContent, ttyTextOptions(childColor));
+							yield text(inlineContent, ttyTextOptions(childStyle));
 						}
 					} else {
-						const childReplay = this.#replay(child, options, childColor);
+						const childReplay = this.#replay(child, options);
 						if (childReplay) {
 							yield childReplay;
 						} else {
-							stack.push({ children: child.childNodes[Symbol.iterator](), color: childColor });
-							yield this.#open(child, childStyle, childColor);
+							stack.push(child.childNodes[Symbol.iterator]());
+							yield this.#open(child, childStyle);
 						}
 					}
 				}
@@ -91,22 +86,19 @@ export class Layout {
 		}
 	}
 
-	#replay(element: Element, { changes, info }: LayoutOptions, color?: number): Op | undefined {
+	#replay(element: Element, { changes, info }: LayoutOptions): Op | undefined {
 		if (!changes || changes.has(element) || !info) return;
-		// An unchanged subtree can inherit a different color from a changed ancestor.
-		if (this.#colors.get(element) !== color) return;
 		const id = this.#stableIds.get(element);
 		return id ? info.get(id)?.replay : undefined;
 	}
 
-	#open(element: Element, style: StyleValues, color?: number): Op {
+	#open(element: Element, style: StyleValues): Op {
 		let stableId = this.#stableIds.get(element);
 		if (!stableId) {
 			stableId = `${element.nodeName}: ${this.#lastIdNumber++}`;
 			this.#stableIds.set(element, stableId);
 		}
-		this.#colors.set(element, color);
-		return open(stableId, ttyContainerOptions(style, color));
+		return open(stableId, ttyContainerOptions(style));
 	}
 }
 
@@ -128,28 +120,15 @@ function collectInlineText(element: Element): string {
 }
 
 /**
- * Convert a color which is stored internally as a hueful `ParseResult` into
- * an RGB numeric value which is what TTY speaks natively.
- */
-function resolveColorValue(
-	value: StyleValues['color']['value'],
-	inheritedColor?: number,
-): number | undefined {
-	if (value === 'currentColor') {
-		return inheritedColor;
-	}
-	const [r, g, b, alpha = 1] = convert(value.space, 'rgb', value.value);
-	const channel = (component: number): number => Math.round(Math.max(0, Math.min(255, component)));
-	return rgba(channel(r), channel(g), channel(b), channel(alpha * 255));
-}
-
-/**
  * Map a layout container element's styles to TTY options. The mapping is
  * sparse so that even though we have a completely known computed style,
  * we only send through to WASM enough information to render.
  */
-function ttyContainerOptions(style: StyleValues, color?: number): TTYContainerOptions {
+function ttyContainerOptions(style: StyleValues): TTYContainerOptions {
 	const props: TTYContainerOptions = {};
+	if (style.color.value !== 'currentColor') {
+		props.color = style.color.representation;
+	}
 	const layout: NonNullable<typeof props.layout> = {};
 	if (style.flexDirection.value === 'column') {
 		layout.direction = 'ttb';
@@ -158,10 +137,10 @@ function ttyContainerOptions(style: StyleValues, color?: number): TTYContainerOp
 		layout.gap = style.gap.value;
 	}
 
-	let top = style.paddingTop.value;
-	let right = style.paddingRight.value;
-	let bottom = style.paddingBottom.value;
-	let left = style.paddingLeft.value;
+	const top = style.paddingTop.value;
+	const right = style.paddingRight.value;
+	const bottom = style.paddingBottom.value;
+	const left = style.paddingLeft.value;
 	const borderTop = style.borderTopWidth.value;
 	const borderRight = style.borderRightWidth.value;
 	const borderBottom = style.borderBottomWidth.value;
@@ -170,30 +149,21 @@ function ttyContainerOptions(style: StyleValues, color?: number): TTYContainerOp
 		style.borderStyle.value === 'solid' &&
 		(borderTop || borderRight || borderBottom || borderLeft)
 	) {
-		const borderColor = resolveColorValue(style.borderColor.value, color);
-		// TTY requires an explicit border color. Keep the space when it cannot draw the border.
-		if (borderColor !== undefined) {
-			props.border = { color: borderColor };
-			if (borderTop !== 0) {
-				props.border.top = borderTop;
-			}
-			if (borderRight !== 0) {
-				props.border.right = borderRight;
-			}
-			if (borderBottom !== 0) {
-				props.border.bottom = borderBottom;
-			}
-			if (borderLeft !== 0) {
-				props.border.left = borderLeft;
-			}
-		} else {
-			// TTY cannot draw borders with the terminal-default foreground yet.
-			// Reserve their space with padding until https://github.com/bombshell-dev/tty/issues/155
-			// is implemented; then emit the border and remove this fallback.
-			top += borderTop;
-			right += borderRight;
-			bottom += borderBottom;
-			left += borderLeft;
+		props.border = {};
+		if (style.borderColor.value !== 'currentColor') {
+			props.border.color = style.borderColor.representation;
+		}
+		if (borderTop !== 0) {
+			props.border.top = borderTop;
+		}
+		if (borderRight !== 0) {
+			props.border.right = borderRight;
+		}
+		if (borderBottom !== 0) {
+			props.border.bottom = borderBottom;
+		}
+		if (borderLeft !== 0) {
+			props.border.left = borderLeft;
 		}
 	}
 
@@ -219,8 +189,8 @@ function ttyContainerOptions(style: StyleValues, color?: number): TTYContainerOp
 	return props;
 }
 
-function ttyTextOptions(color?: number): TTYTextOptions {
-	return color === undefined ? {} : { color };
+function ttyTextOptions(style: StyleValues): TTYTextOptions {
+	return style.color.value === 'currentColor' ? {} : { color: style.color.representation };
 }
 
 function computeStyle(element: Element): StyleValues {
