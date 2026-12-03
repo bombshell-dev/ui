@@ -1,4 +1,11 @@
-import { alternateBuffer, createTerm, cursor, settings, type RenderInfo } from '@bomb.sh/tty';
+import {
+	alternateBuffer,
+	createTerm,
+	cursor,
+	detectTerminal,
+	settings,
+	type RenderInfo,
+} from '@bomb.sh/tty';
 import type { Readable, Writable } from 'node:stream';
 import { createHTMLDocument, type HTMLDocument } from './dom.ts';
 import { RenderApi } from './render.ts';
@@ -22,7 +29,8 @@ export async function createUI(options: UIOptions): Promise<UI> {
 
 	const setup = settings(cursor(false), alternateBuffer());
 
-	const term = await createTerm({ width, height });
+	const terminfo = await detectTerminal({ signal });
+	const term = await createTerm({ width, height, terminfo });
 	const render = new RenderApi(signal);
 
 	const document = createHTMLDocument((nodes) => render.request(nodes));
