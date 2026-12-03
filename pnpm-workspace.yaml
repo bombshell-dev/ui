@@ -2,7 +2,7 @@ packages:
   - packages/*
   - examples/*
 catalog:
-  '@bomb.sh/tty': ^0.11.0
+  '@bomb.sh/tty': ^0.12.0
 allowBuilds:
   node-pty: true
 publicHoistPattern:
@@ -16,4 +16,4 @@ tasks:
     dependsOn:
       - ^build
 minimumReleaseAgeExclude:
-  - '@bomb.sh/tty@0.11.0'
+  - '@bomb.sh/tty@0.12.0'
