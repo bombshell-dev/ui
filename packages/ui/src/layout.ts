@@ -14,6 +14,7 @@ interface LayoutOptions {
 export class Layout {
 	#lastIdNumber = 0;
 	#stableIds = new WeakMap<Element, string>();
+	#styles = new WeakMap<Element, StyleValues>();
 	#root: Element;
 
 	constructor(root: Element) {
@@ -61,7 +62,7 @@ export class Layout {
 						yield text(content);
 						content = '';
 					}
-					const childStyle = computeStyle(child);
+					const childStyle = this.#style(child, options);
 					if (childStyle.display.value === 'inline') {
 						const inlineContent = collectInlineText(child);
 						if (inlineContent !== '') {
@@ -92,12 +93,19 @@ export class Layout {
 		return id ? info.get(id)?.replay : undefined;
 	}
 
+	/** Unchanged elements keep the style they were last opened with. */
+	#style(element: Element, { changes }: LayoutOptions): StyleValues {
+		const cached = changes?.has(element) ? undefined : this.#styles.get(element);
+		return cached ?? computeStyle(element);
+	}
+
 	#open(element: Element, style: StyleValues): Op {
 		let stableId = this.#stableIds.get(element);
 		if (!stableId) {
 			stableId = `${element.nodeName}: ${this.#lastIdNumber++}`;
 			this.#stableIds.set(element, stableId);
 		}
+		this.#styles.set(element, style);
 		return open(stableId, ttyContainerOptions(style));
 	}
 }
@@ -199,11 +207,17 @@ function computeStyle(element: Element): StyleValues {
 }
 
 function computeDefaultStyles(element: Element): StyleValues {
-	const display =
-		element.namespaceURI === 'http://www.w3.org/1999/xhtml' && element.localName === 'span'
-			? 'inline'
-			: 'flex';
-	return {
+	return element.namespaceURI === 'http://www.w3.org/1999/xhtml' && element.localName === 'span'
+		? INLINE_DEFAULTS
+		: FLEX_DEFAULTS;
+}
+
+const FLEX_DEFAULTS = defaultStyles('flex');
+const INLINE_DEFAULTS = defaultStyles('inline');
+
+/** Defaults are shared, so they must never be mutated. */
+function defaultStyles(display: StyleValues['display']['value']): StyleValues {
+	const styles: StyleValues = {
 		color: { value: 'currentColor', representation: 'currentColor' },
 		display: { value: display, representation: display },
 		flexDirection: { value: 'row', representation: 'row' },
@@ -219,6 +233,7 @@ function computeDefaultStyles(element: Element): StyleValues {
 		borderLeftWidth: { value: 1, representation: '1px' },
 		borderColor: { value: 'currentColor', representation: 'currentColor' },
 	};
+	return Object.freeze(styles);
 }
 
 function applyInlineStyles(element: Element, defaults: StyleValues): StyleValues {
