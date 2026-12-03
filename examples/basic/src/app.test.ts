@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createTestUI } from '../../../packages/ui/test/ui.ts';
 import { createApp } from './app.ts';
 
@@ -13,6 +13,14 @@ const panel = [
 ];
 
 describe('basic example', () => {
+	beforeEach(() => {
+		vi.stubEnv('COLORTERM', 'truecolor');
+	});
+
+	afterEach(() => {
+		vi.unstubAllEnvs();
+	});
+
 	it('renders the original panel with styled labels and inherited value colors', async () => {
 		await using ui = await createTestUI({ cols: 32, rows: 9 });
 		const { document, terminal } = ui;
