@@ -1,6 +1,7 @@
 /* oxlint-disable bombshell-dev/no-generic-error -- Web IDL requires TypeError for missing arguments. */
 
 import { asciiLowercase } from './ascii.ts';
+import { Document, Node } from './dom.ts';
 
 const NONE = 0;
 const CAPTURING_PHASE = 1;
@@ -19,7 +20,6 @@ export function addEventListener(
 		options?: ListenerOptions | boolean;
 	},
 ): void {
-	assertEventTarget(target);
 	type = `${type}`;
 	if (listener != null && typeof listener !== 'function' && typeof listener !== 'object') {
 		throw new TypeError('Event listener must be a function or an object');
@@ -85,7 +85,6 @@ export function removeEventListener(
 		options?: EventListenerOptions | boolean;
 	},
 ): void {
-	assertEventTarget(target);
 	type = `${type}`;
 	if (listener != null && typeof listener !== 'function' && typeof listener !== 'object') {
 		throw new TypeError('Event listener must be a function or an object');
@@ -117,13 +116,8 @@ export function createEvent(eventInterface: string): Event {
 
 export function dispatch(
 	node: EventTarget,
-	{
-		event,
-		isTrusted,
-		path = [node],
-	}: { event: Event; isTrusted: boolean; path?: Iterable<EventTarget> },
+	{ event, isTrusted, target = node }: { event: Event; isTrusted: boolean; target?: EventTarget },
 ): boolean {
-	assertEventTarget(node);
 	if (!(event instanceof Event)) {
 		throw new TypeError('dispatchEvent requires an Event');
 	}
@@ -134,10 +128,23 @@ export function dispatch(
 	if (!state.initialized) {
 		throw new DOMException('Event is not initialized', 'InvalidStateError');
 	}
+	const path: EventTarget[] = [node];
+	if (node instanceof Node) {
+		let root = node;
+		while (root.parentNode) {
+			root = root.parentNode;
+			path.push(root);
+		}
+		// A document's event parent is null for "load", so its path stops at the document.
+		// https://dom.spec.whatwg.org/#interface-document
+		if (root instanceof Document && root.defaultView && event.type !== 'load') {
+			path.push(root.defaultView);
+		}
+	}
 	state.dispatching = true;
-	state.target = node;
+	state.target = target;
 	state.isTrusted = isTrusted;
-	state.path = [...path];
+	state.path = path;
 
 	const invoke = (currentTarget: EventTarget, capture: boolean): void => {
 		if (state.stopped) {
@@ -203,12 +210,6 @@ export function dispatch(
 		state.stopped = false;
 		state.immediatelyStopped = false;
 		state.passive = false;
-	}
-}
-
-function assertEventTarget(target: EventTarget): void {
-	if (!(target instanceof EventTarget)) {
-		throw new TypeError('Event listener methods require an EventTarget');
 	}
 }
 

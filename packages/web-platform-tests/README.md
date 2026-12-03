@@ -45,16 +45,20 @@ implementation tests, and run the configured WPT cases.
 
 ## Configuration
 
-A consumer needs only a `wpt.config.ts`. It supplies a document factory and the
+A consumer needs only a `wpt.config.ts`. It supplies a window factory and the
 implementation's global bindings, then selects upstream source paths and original
 case names. See the [UI configuration](../ui/wpt.config.ts).
 
 ```ts
 import type { WPTConfig } from "@bomb.sh/web-platform-tests/config";
 import { createHTMLDocument, Node, Document, Element } from "./dom.ts";
+import { Window } from "./window.ts";
 
 export default {
-  createDocument: () => createHTMLDocument(),
+  createWindow(scope) {
+    Object.setPrototypeOf(scope, Window.prototype);
+    return Window.init(scope as Window, createHTMLDocument());
+  },
   globals: { Node, Document, Element },
   include: {
     "dom/nodes/Node-parentNode.html": ["Document", "Root element"],
@@ -68,10 +72,22 @@ export default {
 } satisfies WPTConfig;
 ```
 
-`createDocument()` returns a fresh document for each upstream file. The harness
-populates it with that file's HTML and installs `document.defaultView`.
+`createWindow(scope)` initializes the supplied worker global as the implementation's
+window and returns that same object, with a fresh `document` for each upstream file
+and URL variant. The factory establishes `window.document` and
+`document.defaultView`; the harness preserves those associations. This keeps
+`globalThis === window` and `window === document.defaultView` in upstream scripts.
+The harness binds the window's event methods to support bare `addEventListener`,
+`removeEventListener`, and `dispatchEvent` calls.
+It populates the document with that file's HTML and installs `document.location`,
+`document.URL`, and `document.documentURI`. Window and document
+share the fixture's location. URL reads are supported; navigation fails explicitly.
+Optional `dispatchEvent(target, options)`
+dispatches trusted host events; options contain `event`, `isTrusted`, and an optional
+legacy `target` override used for window load. The UI configuration supplies this
+hook using its shared event dispatcher.
 `globals` supplies the constructors and other bindings the tests use. `timeout`
-sets the maximum execution time per file in milliseconds; the default is 15,000.
+sets the maximum execution time per variant in milliseconds; the default is 15,000.
 
 Source keys support `*` within a path segment and `**` across directories. Values
 are `true` for every subtest in a source or arrays of exact names and regular
@@ -88,14 +104,14 @@ whose unfinished work isn't needed by the selected tests.
 
 `framework()` returns selectors for the DOM features used by React, Preact, Vue,
 Solid, or Svelte. Pass them to `include` with `exclude: { '**': true }` to run
-that profile against the consumer's document factory and globals:
+that profile against the consumer's window factory and globals:
 
 ```ts
 import { framework, type WPTConfig } from "@bomb.sh/web-platform-tests";
-import { createDocument, globals } from "./dom.ts";
+import { createWindow, globals } from "./fixture.ts";
 
 export default {
-  createDocument,
+  createWindow,
   globals,
   include: framework("preact"),
   exclude: { "**": true },
@@ -127,17 +143,23 @@ fail the checks. These tests run with `pnpm test` and in CI.
 
 The harness parses HTML with parse5, populates the implementation's document,
 and executes the original inline scripts and static local helpers in source
-order within one fresh Node worker per file. It loads upstream `testharness.js` in
-its shell environment and delivers window `load` after the scripts finish.
+order within one fresh Node worker per URL variant. HTML `meta name="variant"`
+and JavaScript `META: variant` declarations select query/fragment variants; each
+gets a separate result group while selectors continue to match original case names.
+It loads upstream `testharness.js` in its Window environment with rendering and
+cross-window reporting disabled. After the scripts
+finish, document readiness changes from `loading` to `interactive`, the harness
+dispatches bubbling `DOMContentLoaded` at the document, readiness becomes
+`complete`, and window `load` follows with the legacy document target.
 Script elements are fixture nodes; parsing them does not execute their contents.
 
 The worker loads the consumer configuration before installing its fixture globals,
 then executes the harness and test scripts in that same JavaScript realm. Consumer
 methods, native Node APIs, and fixture scripts therefore share the built-in error
 constructors and prototypes; no error-prototype patches or error-constructor
-bindings in `globals` are needed. Each worker is terminated after its file, so
+bindings in `globals` are needed. Each worker is terminated after its variant, so
 script globals, top-level lexical declarations, and module state cannot leak into
-the next file. The file's `timeout` includes worker startup and configuration
+the next variant. The variant's `timeout` includes worker startup and configuration
 loading. The harness reports ordinary timeouts at that shared deadline; a parent
 watchdog allows 250 ms for those results to arrive before terminating an
 unresponsive worker, including one blocked in an asynchronous callback.
@@ -155,7 +177,6 @@ the runner waits for it normally. The UI lists `Removed iframe` in
 The runner supports HTML sources and window `.any.js`/`.window.js` sources with
 static helpers. It does not implement iframe navigation, parser-driven script
 timing, module/async/defer scripts, server substitutions, or remote helpers.
-Window event delegation currently requires extensible event objects.
 Unsupported source features fail explicitly. Selecting part of a file does not
 claim coverage of its remaining subtests or complete standards conformance.
 

@@ -23,9 +23,18 @@ import {
 import { NamedNodeMap } from './src/named-node-map.ts';
 import { HTMLCollection } from './src/html-collection.ts';
 import { StyleDeclaration } from './src/style.ts';
+import { dispatch } from './src/events.ts';
+import { Window } from './src/window.ts';
 
-const config: WPTConfig = {
-	createDocument: () => createHTMLDocument(() => {}),
+const config: WPTConfig<Document> = {
+	createWindow(scope) {
+		const window = Object.setPrototypeOf(scope, Window.prototype) as Window;
+		return Window.init(
+			window,
+			createHTMLDocument(() => {}),
+		);
+	},
+	dispatchEvent: dispatch,
 	globals: {
 		AbortController: globalThis.AbortController,
 		Attr,
@@ -52,9 +61,18 @@ const config: WPTConfig = {
 		NamedNodeMap,
 		Node,
 		Text,
+		Window,
 		XMLDocument,
 	},
 	include: {
+		'html/syntax/parsing/the-end.html': ['DOMContentLoaded', 'load'],
+		'html/browsers/the-window-object/Document-defaultView.html': [
+			'Document in a browsing context',
+			'Document created with the Document constructor',
+			'Document created with createDocument',
+			'Document created with createHTMLDocument',
+			// DOMParser remains unsupported.
+		],
 		'html/dom/elements/global-attributes/id-name.html': true,
 		'html/dom/elements/global-attributes/id-attribute.html': [
 			'After setting id via id attribute, getElementById find the element by the new id.',
@@ -400,6 +418,8 @@ const config: WPTConfig = {
 	exclude: { '**': true },
 	// excluded cases that run for their shared state, but we don't wait for
 	forceTimeout: {
+		// PageTransitionEvent and pageshow remain unsupported.
+		'html/syntax/parsing/the-end.html': ['pageshow', 'order'],
 		// Waits on an iframe load the fixture cannot deliver.
 		'dom/nodes/Node-parentNode.html': ['Removed iframe'],
 	},
