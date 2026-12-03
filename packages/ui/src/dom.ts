@@ -2,7 +2,7 @@
 
 import { findElement, findElements, querySelector } from './css-select.ts';
 import { asciiUppercase, asciiLowercase } from './ascii.ts';
-import { NamedNodeMap } from './named-node-map.ts';
+import { exposeAttributes, NamedNodeMap } from './named-node-map.ts';
 import { HTMLCollection } from './html-collection.ts';
 import { StyleDeclaration } from './style.ts';
 import {
@@ -23,6 +23,17 @@ import {
 
 const HTML_NS = 'http://www.w3.org/1999/xhtml';
 
+const NODE_TYPE_NAMES = [
+	'ELEMENT_NODE',
+	'ATTRIBUTE_NODE',
+	'TEXT_NODE',
+	'PROCESSING_INSTRUCTION_NODE',
+	'COMMENT_NODE',
+	'DOCUMENT_NODE',
+	'DOCUMENT_TYPE_NODE',
+	'DOCUMENT_FRAGMENT_NODE',
+] as const;
+
 export abstract class Node implements EventTarget {
 	static readonly ELEMENT_NODE = 1;
 	static readonly ATTRIBUTE_NODE = 2;
@@ -33,14 +44,14 @@ export abstract class Node implements EventTarget {
 	static readonly DOCUMENT_TYPE_NODE = 10;
 	static readonly DOCUMENT_FRAGMENT_NODE = 11;
 
-	readonly ELEMENT_NODE = Node.ELEMENT_NODE;
-	readonly ATTRIBUTE_NODE = Node.ATTRIBUTE_NODE;
-	readonly TEXT_NODE = Node.TEXT_NODE;
-	readonly PROCESSING_INSTRUCTION_NODE = Node.PROCESSING_INSTRUCTION_NODE;
-	readonly COMMENT_NODE = Node.COMMENT_NODE;
-	readonly DOCUMENT_NODE = Node.DOCUMENT_NODE;
-	readonly DOCUMENT_TYPE_NODE = Node.DOCUMENT_TYPE_NODE;
-	readonly DOCUMENT_FRAGMENT_NODE = Node.DOCUMENT_FRAGMENT_NODE;
+	declare readonly ELEMENT_NODE: 1;
+	declare readonly ATTRIBUTE_NODE: 2;
+	declare readonly TEXT_NODE: 3;
+	declare readonly PROCESSING_INSTRUCTION_NODE: 7;
+	declare readonly COMMENT_NODE: 8;
+	declare readonly DOCUMENT_NODE: 9;
+	declare readonly DOCUMENT_TYPE_NODE: 10;
+	declare readonly DOCUMENT_FRAGMENT_NODE: 11;
 
 	readonly #childNodes: Node[] = [];
 	readonly ownerDocument: Document | null;
@@ -52,6 +63,13 @@ export abstract class Node implements EventTarget {
 
 	constructor(owner: Document | null) {
 		this.ownerDocument = owner;
+	}
+
+	static {
+		// Web IDL constants live on the interface object and its prototype, not on each instance.
+		for (const name of NODE_TYPE_NAMES) {
+			Object.defineProperty(Node.prototype, name, { value: Node[name], enumerable: true });
+		}
 	}
 
 	protected notify(): void {
@@ -207,8 +225,8 @@ export abstract class Node implements EventTarget {
 				node.parentNode.removeChild(node);
 			}
 		}
-		const anchorIndex = anchor ? this.childNodes.indexOf(anchor) : this.childNodes.length;
-		this.#childNodes.splice(anchorIndex, 0, node);
+		if (anchor) this.#childNodes.splice(this.#childNodes.indexOf(anchor), 0, node);
+		else this.#childNodes.push(node);
 
 		node.#parentNode = this;
 		this.notify();
@@ -536,7 +554,7 @@ export class Element extends Node {
 	}
 
 	get attributes(): NamedNodeMap {
-		return this.#attributes;
+		return exposeAttributes(this.#attributes);
 	}
 
 	getAttribute(name: string): string | null {
