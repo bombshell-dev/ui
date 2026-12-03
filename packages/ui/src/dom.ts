@@ -1,10 +1,12 @@
 /* oxlint-disable bombshell-dev/no-generic-error -- Web IDL requires TypeError for missing arguments. */
+/* oxlint-disable bombshell-dev/exported-function-async -- DOM apis are synchronous. */
 
 import { findElement, findElements, querySelector } from './css-select.ts';
 import { asciiUppercase, asciiLowercase } from './ascii.ts';
 import { exposeAttributes, NamedNodeMap } from './named-node-map.ts';
 import { HTMLCollection } from './html-collection.ts';
 import { StyleDeclaration } from './style.ts';
+import type { Window } from './window.ts';
 import {
 	addEventListener,
 	removeEventListener,
@@ -101,11 +103,7 @@ export abstract class Node implements EventTarget {
 	}
 
 	dispatchEvent(this: EventTarget, event: Event): boolean {
-		return dispatch(this, {
-			event,
-			isTrusted: false,
-			path: this instanceof Node ? lineage(this) : [this],
-		});
+		return dispatch(this, { event, isTrusted: false });
 	}
 
 	hasChildNodes(): boolean {
@@ -294,6 +292,10 @@ export class Document extends Node {
 	declare readonly ownerDocument: null;
 
 	readonly implementation: DOMImplementation;
+
+	get defaultView(): Window | null {
+		return null;
+	}
 
 	readonly #notify: () => void;
 	#factory: (...params: ConstructorParameters<typeof Element>) => Element;
@@ -877,12 +879,6 @@ export class HTMLUnknownElement extends HTMLElement {}
 /** XML */
 
 export class XMLDocument extends Document {}
-
-function* lineage(node: Node): Iterable<Node> {
-	for (let current: Node | null = node; current; current = current.parentNode) {
-		yield current;
-	}
-}
 
 /** internal helpers **/
 
