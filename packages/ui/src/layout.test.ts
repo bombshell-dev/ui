@@ -1,4 +1,4 @@
-import { close, createTerm, open, pack, rgba, text, type Op } from '@bomb.sh/tty';
+import { close, createTerm, open, pack, text, type Op } from '@bomb.sh/tty';
 import { assert, describe, expect, it, vi } from 'vitest';
 import { createHTMLDocument } from './dom.ts';
 import { Layout } from './layout.ts';
@@ -70,7 +70,7 @@ describe('Layout', () => {
 		);
 	});
 
-	it('refreshes inherited text and border colors while replaying explicit-color subtrees', async () => {
+	it('replays unchanged subtrees that inherit a changed ancestor color', async () => {
 		const document = createHTMLDocument(() => {});
 		const root = document.createElement('document');
 		document.body!.appendChild(root);
@@ -92,17 +92,12 @@ describe('Layout', () => {
 		let result = term.render(initial);
 		reference.render(initial);
 
-		for (const [value, color] of [
-			['transparent', 0],
-			['blue', rgba(0, 0, 255)],
-		] as const) {
-			root.style.color = value;
+		for (const color of ['transparent', 'blue'] as const) {
+			root.style.color = color;
 			const ops = [...layout.layout({ changes: new Set([root]), info: result.info })];
 			expect(ops).toEqual([
-				open('DOCUMENT: 0'),
-				open('DOCUMENT: 1', { border: { color, top: 1, right: 1, bottom: 1, left: 1 } }),
-				text('inherited', { color }),
-				close(),
+				open('DOCUMENT: 0', { color }),
+				result.info.get('DOCUMENT: 1')!.replay,
 				result.info.get('DOCUMENT: 2')!.replay,
 				close(),
 			]);
@@ -251,7 +246,7 @@ describe('sparse layout options', () => {
 		expect(ops).toEqual([
 			open(id, {
 				layout: { direction: 'ttb', gap: 2, padding: { left: 2 } },
-				border: { color: rgba(0, 0, 255), left: 1 },
+				border: { color: 'blue', left: 1 },
 			}),
 			close(),
 		]);
@@ -259,14 +254,14 @@ describe('sparse layout options', () => {
 			packed([
 				open(id, {
 					layout: { direction: 'ttb', gap: 2, padding: { top: 0, right: 0, bottom: 0, left: 2 } },
-					border: { color: rgba(0, 0, 255), top: 0, right: 0, bottom: 0, left: 1 },
+					border: { color: 'blue', top: 0, right: 0, bottom: 0, left: 1 },
 				}),
 				close(),
 			]),
 		);
 	});
 
-	it('omits terminal-default text color but preserves inherited packed zero', () => {
+	it('leaves text color to inheritance from the containing element', () => {
 		const document = createHTMLDocument(() => {});
 		const body = document.body!;
 		const span = document.createElement('span');
@@ -279,9 +274,9 @@ describe('sparse layout options', () => {
 		expect(ops).toEqual([open(id), text('direct'), text('inline'), close()]);
 		body.style.color = 'transparent';
 		expect([...layout.layout()]).toEqual([
-			open(id),
-			text('direct', { color: 0 }),
-			text('inline', { color: 0 }),
+			open(id, { color: 'transparent' }),
+			text('direct'),
+			text('inline'),
 			close(),
 		]);
 	});

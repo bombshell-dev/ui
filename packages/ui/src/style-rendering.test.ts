@@ -294,7 +294,7 @@ describe('style rendering', () => {
 		},
 	);
 
-	it('preserves border space and keeps rendering when the border color is terminal-default', async () => {
+	it('draws borders in the terminal-default foreground when no color is set', async () => {
 		await using ui = await createTestUI({ cols: 8, rows: 4 });
 		const { document, terminal } = ui;
 		const box = document.createElement('div');
@@ -302,8 +302,8 @@ describe('style rendering', () => {
 		box.appendChild(document.createTextNode('X'));
 		document.body!.appendChild(box);
 
-		await expect.poll(() => terminal.screen.getLines()).toEqual(['', ' X', '', '']);
-		expect(terminal.getCell(1, 1).fg).toBeNull();
+		await expect.poll(() => terminal.screen.getLines()).toEqual(['┌─┐', '│X│', '└─┘', '']);
+		expect(terminal.getCell(0, 0).fg).toBeNull();
 
 		box.style.borderColor = 'rgb(0 0 238)';
 		await expect.poll(() => terminal.screen.getLines()).toEqual(['┌─┐', '│X│', '└─┘', '']);
@@ -311,7 +311,8 @@ describe('style rendering', () => {
 
 		box.style.borderColor = '';
 		document.body!.appendChild(label(document, '!'));
-		await expect.poll(() => terminal.screen.getLines()).toEqual(['   !', ' X', '', '']);
+		await expect.poll(() => terminal.screen.getLines()).toEqual(['┌─┐!', '│X│', '└─┘', '']);
+		expect(terminal.getCell(0, 0).fg).toBeNull();
 	});
 
 	it('allows terminal-default foreground when every border side has zero width', async () => {
