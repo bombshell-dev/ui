@@ -21,7 +21,7 @@ import {
 	validateDocumentTypeName,
 } from './validation.ts';
 
-const HTML_NS = 'http://www.w3.org/1999/xhtml';
+export const HTML_NS = 'http://www.w3.org/1999/xhtml';
 
 const NODE_TYPE_NAMES = [
 	'ELEMENT_NODE',
