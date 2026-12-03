@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createTestUI } from '../test/ui.ts';
 import type { UI } from './ui.ts';
 import type { Element } from './dom.ts';
@@ -7,6 +7,14 @@ const green = { r: 0, g: 205, b: 0 };
 const blue = { r: 0, g: 0, b: 238 };
 
 describe('style rendering', () => {
+	beforeEach(() => {
+		vi.stubEnv('COLORTERM', 'truecolor');
+	});
+
+	afterEach(() => {
+		vi.unstubAllEnvs();
+	});
+
 	it('defaults div to a row with no gap or padding, and repaints when direction changes', async () => {
 		await using ui = await createTestUI({ cols: 12, rows: 4 });
 		const { document, terminal } = ui;
