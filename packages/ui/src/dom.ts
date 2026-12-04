@@ -325,6 +325,12 @@ export class Document extends Node {
 	declare readonly ownerDocument: null;
 
 	readonly implementation: DOMImplementation;
+	readonly #forms = new HTMLCollection(() =>
+		findElements(
+			Array.from(this.childNodes),
+			(element) => element.namespaceURI === HTML_NS && element.localName === 'form',
+		),
+	);
 
 	get defaultView(): Window | null {
 		return null;
@@ -371,6 +377,10 @@ export class Document extends Node {
 			}
 		}
 		return null;
+	}
+
+	get forms(): HTMLCollection {
+		return this.#forms;
 	}
 
 	querySelector(selector: string): Element | null {
