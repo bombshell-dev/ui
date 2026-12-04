@@ -22,6 +22,7 @@ import {
 	validateAttributeNamespace,
 	validateDocumentTypeName,
 } from './validation.ts';
+import { DOMStringMap } from './dom-string-map.ts';
 
 const HTML_NS = 'http://www.w3.org/1999/xhtml';
 
@@ -934,7 +935,13 @@ export class HTMLDocument extends Document {
 	}
 }
 
-export class HTMLElement extends Element {}
+export class HTMLElement extends Element {
+	#dataset = new DOMStringMap(this);
+
+	get dataset(): DOMStringMap {
+		return this.#dataset;
+	}
+}
 
 export class HTMLHtmlElement extends HTMLElement {}
 
