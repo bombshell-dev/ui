@@ -1,43 +1,53 @@
 /* oxlint-disable bombshell-dev/max-params -- Layout helpers pass the element and rendering context explicitly. */
-import { close, open, rgba, text, type Op } from '@bomb.sh/tty';
-import { convert } from 'hueful';
-import { Element, Text } from './dom.ts';
+import { close, open, text, type Op, type RenderInfo } from '@bomb.sh/tty';
+import { Element, Text, type Node } from './dom.ts';
 import type { StyleValues } from './style.ts';
 
 type TTYContainerOptions = NonNullable<Parameters<typeof open>[1]>;
 type TTYTextOptions = NonNullable<Parameters<typeof text>[1]>;
 
+interface LayoutOptions {
+	changes?: ReadonlySet<Node>;
+	info?: RenderInfo;
+}
+
 export class Layout {
 	#lastIdNumber = 0;
 	#stableIds = new WeakMap<Element, string>();
+	#styles = new WeakMap<Element, StyleValues>();
 	#root: Element;
 
 	constructor(root: Element) {
 		this.#root = root;
 	}
 
-	/** Serialize an element to TTY Ops. */
-	*layout(element: Element = this.#root, inheritedColor?: number): IterableIterator<Op> {
+	/** Serialize the root to TTY Ops, replaying subtrees absent from changes. */
+	*layout(options: LayoutOptions = {}): IterableIterator<Op> {
+		const element = this.#root;
 		const style = computeStyle(element);
-		const color = resolveColorValue(style.color.value, inheritedColor);
 		if (style.display.value === 'inline') {
 			const content = collectInlineText(element);
 			if (content !== '') {
-				yield text(content, ttyTextOptions(color));
+				yield text(content, ttyTextOptions(style));
 			}
 			return;
 		}
 
-		const stack = [{ children: element.childNodes[Symbol.iterator](), color }];
+		const replay = this.#replay(element, options);
+		if (replay) {
+			yield replay;
+			return;
+		}
+
+		const stack = [element.childNodes[Symbol.iterator]()];
 		try {
-			yield this.#open(element, style, color);
+			yield this.#open(element, style);
 			let content = '';
 			while (stack.length > 0) {
-				const frame = stack[stack.length - 1]!;
-				const next = frame.children.next();
+				const next = stack[stack.length - 1]!.next();
 				if (next.done) {
 					if (content !== '') {
-						yield text(content, ttyTextOptions(frame.color));
+						yield text(content);
 						content = '';
 					}
 					stack.pop();
@@ -49,19 +59,23 @@ export class Layout {
 					content += child.data;
 				} else if (child instanceof Element) {
 					if (content !== '') {
-						yield text(content, ttyTextOptions(frame.color));
+						yield text(content);
 						content = '';
 					}
-					const childStyle = computeStyle(child);
-					const childColor = resolveColorValue(childStyle.color.value, frame.color);
+					const childStyle = this.#style(child, options);
 					if (childStyle.display.value === 'inline') {
 						const inlineContent = collectInlineText(child);
 						if (inlineContent !== '') {
-							yield text(inlineContent, ttyTextOptions(childColor));
+							yield text(inlineContent, ttyTextOptions(childStyle));
 						}
 					} else {
-						stack.push({ children: child.childNodes[Symbol.iterator](), color: childColor });
-						yield this.#open(child, childStyle, childColor);
+						const childReplay = this.#replay(child, options);
+						if (childReplay) {
+							yield childReplay;
+						} else {
+							stack.push(child.childNodes[Symbol.iterator]());
+							yield this.#open(child, childStyle);
+						}
 					}
 				}
 			}
@@ -73,13 +87,26 @@ export class Layout {
 		}
 	}
 
-	#open(element: Element, style: StyleValues, color?: number): Op {
+	#replay(element: Element, { changes, info }: LayoutOptions): Op | undefined {
+		if (!changes || changes.has(element) || !info) return;
+		const id = this.#stableIds.get(element);
+		return id ? info.get(id)?.replay : undefined;
+	}
+
+	/** Unchanged elements keep the style they were last opened with. */
+	#style(element: Element, { changes }: LayoutOptions): StyleValues {
+		const cached = changes?.has(element) ? undefined : this.#styles.get(element);
+		return cached ?? computeStyle(element);
+	}
+
+	#open(element: Element, style: StyleValues): Op {
 		let stableId = this.#stableIds.get(element);
 		if (!stableId) {
 			stableId = `${element.nodeName}: ${this.#lastIdNumber++}`;
 			this.#stableIds.set(element, stableId);
 		}
-		return open(stableId, ttyContainerOptions(style, color));
+		this.#styles.set(element, style);
+		return open(stableId, ttyContainerOptions(style));
 	}
 }
 
@@ -101,28 +128,15 @@ function collectInlineText(element: Element): string {
 }
 
 /**
- * Convert a color which is stored internally as a hueful `ParseResult` into
- * an RGB numeric value which is what TTY speaks natively.
- */
-function resolveColorValue(
-	value: StyleValues['color']['value'],
-	inheritedColor?: number,
-): number | undefined {
-	if (value === 'currentColor') {
-		return inheritedColor;
-	}
-	const [r, g, b, alpha = 1] = convert(value.space, 'rgb', value.value);
-	const channel = (component: number): number => Math.round(Math.max(0, Math.min(255, component)));
-	return rgba(channel(r), channel(g), channel(b), channel(alpha * 255));
-}
-
-/**
  * Map a layout container element's styles to TTY options. The mapping is
  * sparse so that even though we have a completely known computed style,
  * we only send through to WASM enough information to render.
  */
-function ttyContainerOptions(style: StyleValues, color?: number): TTYContainerOptions {
+function ttyContainerOptions(style: StyleValues): TTYContainerOptions {
 	const props: TTYContainerOptions = {};
+	if (style.color.value !== 'currentColor') {
+		props.color = style.color.representation;
+	}
 	const layout: NonNullable<typeof props.layout> = {};
 	if (style.flexDirection.value === 'column') {
 		layout.direction = 'ttb';
@@ -131,10 +145,10 @@ function ttyContainerOptions(style: StyleValues, color?: number): TTYContainerOp
 		layout.gap = style.gap.value;
 	}
 
-	let top = style.paddingTop.value;
-	let right = style.paddingRight.value;
-	let bottom = style.paddingBottom.value;
-	let left = style.paddingLeft.value;
+	const top = style.paddingTop.value;
+	const right = style.paddingRight.value;
+	const bottom = style.paddingBottom.value;
+	const left = style.paddingLeft.value;
 	const borderTop = style.borderTopWidth.value;
 	const borderRight = style.borderRightWidth.value;
 	const borderBottom = style.borderBottomWidth.value;
@@ -143,30 +157,21 @@ function ttyContainerOptions(style: StyleValues, color?: number): TTYContainerOp
 		style.borderStyle.value === 'solid' &&
 		(borderTop || borderRight || borderBottom || borderLeft)
 	) {
-		const borderColor = resolveColorValue(style.borderColor.value, color);
-		// TTY requires an explicit border color. Keep the space when it cannot draw the border.
-		if (borderColor !== undefined) {
-			props.border = { color: borderColor };
-			if (borderTop !== 0) {
-				props.border.top = borderTop;
-			}
-			if (borderRight !== 0) {
-				props.border.right = borderRight;
-			}
-			if (borderBottom !== 0) {
-				props.border.bottom = borderBottom;
-			}
-			if (borderLeft !== 0) {
-				props.border.left = borderLeft;
-			}
-		} else {
-			// TTY cannot draw borders with the terminal-default foreground yet.
-			// Reserve their space with padding until https://github.com/bombshell-dev/tty/issues/155
-			// is implemented; then emit the border and remove this fallback.
-			top += borderTop;
-			right += borderRight;
-			bottom += borderBottom;
-			left += borderLeft;
+		props.border = {};
+		if (style.borderColor.value !== 'currentColor') {
+			props.border.color = style.borderColor.representation;
+		}
+		if (borderTop !== 0) {
+			props.border.top = borderTop;
+		}
+		if (borderRight !== 0) {
+			props.border.right = borderRight;
+		}
+		if (borderBottom !== 0) {
+			props.border.bottom = borderBottom;
+		}
+		if (borderLeft !== 0) {
+			props.border.left = borderLeft;
 		}
 	}
 
@@ -192,8 +197,8 @@ function ttyContainerOptions(style: StyleValues, color?: number): TTYContainerOp
 	return props;
 }
 
-function ttyTextOptions(color?: number): TTYTextOptions {
-	return color === undefined ? {} : { color };
+function ttyTextOptions(style: StyleValues): TTYTextOptions {
+	return style.color.value === 'currentColor' ? {} : { color: style.color.representation };
 }
 
 function computeStyle(element: Element): StyleValues {
@@ -202,11 +207,17 @@ function computeStyle(element: Element): StyleValues {
 }
 
 function computeDefaultStyles(element: Element): StyleValues {
-	const display =
-		element.namespaceURI === 'http://www.w3.org/1999/xhtml' && element.localName === 'span'
-			? 'inline'
-			: 'flex';
-	return {
+	return element.namespaceURI === 'http://www.w3.org/1999/xhtml' && element.localName === 'span'
+		? INLINE_DEFAULTS
+		: FLEX_DEFAULTS;
+}
+
+const FLEX_DEFAULTS = defaultStyles('flex');
+const INLINE_DEFAULTS = defaultStyles('inline');
+
+/** Defaults are shared, so they must never be mutated. */
+function defaultStyles(display: StyleValues['display']['value']): StyleValues {
+	const styles: StyleValues = {
 		color: { value: 'currentColor', representation: 'currentColor' },
 		display: { value: display, representation: display },
 		flexDirection: { value: 'row', representation: 'row' },
@@ -222,6 +233,7 @@ function computeDefaultStyles(element: Element): StyleValues {
 		borderLeftWidth: { value: 1, representation: '1px' },
 		borderColor: { value: 'currentColor', representation: 'currentColor' },
 	};
+	return Object.freeze(styles);
 }
 
 function applyInlineStyles(element: Element, defaults: StyleValues): StyleValues {

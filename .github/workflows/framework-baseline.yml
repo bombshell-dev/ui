@@ -1,0 +1,90 @@
+name: framework-baseline
+
+on:
+  pull_request:
+    paths:
+      - packages/framework-baseline/**
+      - packages/web-platform-tests/src/frameworks/**
+      - pnpm-lock.yaml
+      - .github/workflows/framework-baseline.yml
+  push:
+    branches: [main]
+  schedule:
+    # Daily: catch framework releases and prereleases that touch DOM members missing from the profiles.
+    - cron: '0 12 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  MISE_IDIOMATIC_VERSION_FILE_ENABLE_TOOLS: node,pnpm
+
+jobs:
+  pinned:
+    if: github.event_name != 'schedule'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: jdx/mise-action@c2a87611a18de5b3828c5652fe268e992400cb5c # v4.3.0
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm --filter @bomb.sh/web-platform-tests build
+      - run: pnpm --filter @bomb.sh/framework-baseline run check
+
+  # stable: newest stable release in each pinned major.
+  # canary: newest active prerelease in each pinned major (React canary, Vue rc), else stable.
+  release:
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      issues: write
+    strategy:
+      fail-fast: false
+      matrix:
+        release: [stable, canary]
+    env:
+      RELEASE: ${{ matrix.release }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: jdx/mise-action@c2a87611a18de5b3828c5652fe268e992400cb5c # v4.3.0
+      - run: pnpm install --frozen-lockfile
+      - name: Install ${{ matrix.release }} framework versions
+        shell: bash
+        run: |
+          notices="$RUNNER_TEMP/notices.txt"
+          resolved=$(node packages/framework-baseline/src/resolve.ts "$RELEASE" 2> "$notices") || { cat "$notices" >&2; exit 1; }
+          if [ -s "$notices" ]; then
+            cat "$notices"
+            { echo '```'; cat "$notices"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          fi
+          read -ra specs <<< "$resolved"
+          echo "${specs[@]}"
+          pnpm --filter @bomb.sh/framework-baseline add --save-dev "${specs[@]}"
+      - run: pnpm --filter @bomb.sh/web-platform-tests build
+      - name: Audit ${{ matrix.release }} framework versions
+        shell: bash
+        run: |
+          set -o pipefail
+          echo '```' >> "$GITHUB_STEP_SUMMARY"
+          status=0
+          pnpm --filter @bomb.sh/framework-baseline --silent run check | tee -a "$GITHUB_STEP_SUMMARY" || status=$?
+          echo '```' >> "$GITHUB_STEP_SUMMARY"
+          exit $status
+      - name: Open an issue
+        if: failure() && github.event_name == 'schedule'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          title="framework-baseline: $RELEASE release failing"
+          open=$(gh issue list --state open --search "\"$title\" in:title" --json number --jq 'length')
+          if [ "$open" = 0 ]; then
+            gh issue create --title "$title" --body "The scheduled \`$RELEASE\` release failed: $RUN_URL"
+          fi

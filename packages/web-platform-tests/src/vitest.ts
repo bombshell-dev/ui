@@ -114,8 +114,8 @@ async function startWPT(
 	}
 	onDependencies?.(loaded.dependencies);
 	const config = loaded.config as unknown as WPTConfig;
-	if (typeof config.createDocument !== 'function') {
-		throw new WPTConfigurationError('WPT configuration must provide createDocument().');
+	if (typeof config.createWindow !== 'function') {
+		throw new WPTConfigurationError('WPT configuration must provide createWindow().');
 	}
 	if (config.timeout !== undefined && (!Number.isFinite(config.timeout) || config.timeout <= 0)) {
 		throw new WPTConfigurationError('WPT timeout must be a positive number of milliseconds.');

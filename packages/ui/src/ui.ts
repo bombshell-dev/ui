@@ -1,4 +1,11 @@
-import { alternateBuffer, createTerm, cursor, settings } from '@bomb.sh/tty';
+import {
+	alternateBuffer,
+	createTerm,
+	cursor,
+	detectTerminal,
+	settings,
+	type RenderInfo,
+} from '@bomb.sh/tty';
 import type { Readable, Writable } from 'node:stream';
 import { createHTMLDocument, type HTMLDocument } from './dom.ts';
 import type { Platform } from './platform.ts';
@@ -27,10 +34,11 @@ export async function startUI(platform: Platform, signal?: AbortSignal): Promise
 
 	const setup = settings(cursor(false), alternateBuffer());
 
-	const term = await createTerm(platform.size());
+	const terminfo = await detectTerminal({ signal: lifetime });
+	const term = await createTerm({ ...platform.size(), terminfo });
 	const render = new RenderApi(lifetime);
 
-	const document = createHTMLDocument(() => render.request());
+	const document = createHTMLDocument((nodes) => render.request(nodes));
 
 	const layout = new Layout(document.documentElement!);
 
@@ -51,9 +59,11 @@ export async function startUI(platform: Platform, signal?: AbortSignal): Promise
 				lifetime,
 			);
 
-			for await (const _ of render) {
-				const ops = [...layout.layout()];
+			let info: RenderInfo | undefined;
+			for await (const changes of render) {
+				const ops = [...layout.layout({ changes, info })];
 				const result = term.render(ops);
+				info = result.info;
 				await platform.write(result.output);
 			}
 		} finally {

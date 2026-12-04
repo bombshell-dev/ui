@@ -1,7 +1,9 @@
 import { pathToFileURL } from 'node:url';
-import { inject, test } from 'vitest';
+import { describe, inject, test } from 'vitest';
 import type { WPTConfig } from '../config.ts';
 import { runWPTFile } from '../node/isolated.ts';
+import type { WPTFileResult } from '../node/run.ts';
+import { loadSource, type SourceFile } from '../node/source.ts';
 import { matchesName, matchesSource, selectsTest } from './selection.ts';
 
 declare module 'vitest' {
@@ -24,15 +26,60 @@ class WPTFailure extends Error {
 	}
 }
 
-/** Execute upstream once during collection, then register only selected results. */
+/** Execute every upstream variant during collection, then register only selected results. */
 export async function registerWPTFile(file: string): Promise<void> {
 	const { configFile, sourceRoot, namePattern } = inject('wpt');
 	const { default: config } = (await import(configFile)) as { default: WPTConfig };
 	const source = decodeURIComponent(
 		pathToFileURL(file).href.slice(pathToFileURL(`${sourceRoot}/`).href.length),
 	);
-	const result = await runWPTFile({ file, sourceRoot, configFile, timeout: config.timeout });
+	let loadedSource: SourceFile;
+	try {
+		loadedSource = await loadSource(file, sourceRoot);
+	} catch (error) {
+		test('WPT harness completion', () => {
+			throw error;
+		});
+		return;
+	}
 	const expression = namePattern === undefined ? undefined : new RegExp(namePattern);
+	const results: WPTFileResult[] = [];
+	for (const variant of loadedSource.variants) {
+		const result = await runWPTFile({
+			file,
+			sourceRoot,
+			configFile,
+			source: loadedSource,
+			variant,
+			timeout: config.timeout,
+		});
+		results.push(result);
+		const register = (): void => {
+			for (const entry of result.tests) {
+				if (!selectsTest({ source, name: entry.name }, config)) {
+					continue;
+				}
+				if (expression && !expression.test(entry.name)) {
+					continue;
+				}
+				test(entry.name, () => {
+					if (entry.status !== 0) {
+						throw new WPTFailure(entry.message || `WPT status ${entry.status}`, entry.stack);
+					}
+				});
+			}
+			if (result.status.status !== 0) {
+				test('WPT harness completion', () => {
+					throw new WPTFailure(result.status.message || 'WPT harness failed', result.status.stack);
+				});
+			}
+		};
+		if (loadedSource.variants.length === 1 && variant === '') {
+			register();
+		} else {
+			describe(variant || '(default URL)', register);
+		}
+	}
 
 	// Exact file selectors can be checked here without executing unrelated files.
 	for (const [kind, selectors] of Object.entries({
@@ -42,7 +89,7 @@ export async function registerWPTFile(file: string): Promise<void> {
 	})) {
 		for (const [pattern, cases] of Object.entries(selectors ?? {})) {
 			if (
-				(result.status.status !== 0 && kind !== 'forceTimeout') ||
+				(results.some((result) => result.status.status !== 0) && kind !== 'forceTimeout') ||
 				pattern.includes('*') ||
 				!matchesSource(source, pattern) ||
 				cases === true
@@ -50,7 +97,9 @@ export async function registerWPTFile(file: string): Promise<void> {
 				continue;
 			}
 			for (const selector of cases) {
-				if (!result.tests.some((entry) => matchesName(entry.name, selector))) {
+				if (
+					!results.some((result) => result.tests.some((entry) => matchesName(entry.name, selector)))
+				) {
 					test(`WPT configuration: ${kind} case ${String(selector)}`, () => {
 						throw new WPTFailure(
 							`${kind} case ${String(selector)} in ${source} matched no WPT tests`,
@@ -59,24 +108,5 @@ export async function registerWPTFile(file: string): Promise<void> {
 				}
 			}
 		}
-	}
-
-	for (const entry of result.tests) {
-		if (!selectsTest({ source, name: entry.name }, config)) {
-			continue;
-		}
-		if (expression && !expression.test(entry.name)) {
-			continue;
-		}
-		test(entry.name, () => {
-			if (entry.status !== 0) {
-				throw new WPTFailure(entry.message || `WPT status ${entry.status}`, entry.stack);
-			}
-		});
-	}
-	if (result.status.status !== 0) {
-		test('WPT harness completion', () => {
-			throw new WPTFailure(result.status.message || 'WPT harness failed', result.status.stack);
-		});
 	}
 }

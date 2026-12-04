@@ -2,6 +2,7 @@ import type { WPTConfig } from '@bomb.sh/web-platform-tests/config';
 import {
 	createHTMLDocument,
 	Attr,
+	CDATASection,
 	CharacterData,
 	Comment,
 	Document,
@@ -23,12 +24,23 @@ import {
 import { NamedNodeMap } from './src/named-node-map.ts';
 import { HTMLCollection } from './src/html-collection.ts';
 import { StyleDeclaration } from './src/style.ts';
+import { dispatch } from './src/events.ts';
+import { Window } from './src/window.ts';
+import { DOMStringMap } from './src/dom-string-map.ts';
 
-const config: WPTConfig = {
-	createDocument: () => createHTMLDocument(() => {}),
+const config: WPTConfig<Document> = {
+	createWindow(scope) {
+		const window = Object.setPrototypeOf(scope, Window.prototype) as Window;
+		return Window.init(
+			window,
+			createHTMLDocument(() => {}),
+		);
+	},
+	dispatchEvent: dispatch,
 	globals: {
 		AbortController: globalThis.AbortController,
 		Attr,
+		CDATASection,
 		CharacterData,
 		Comment,
 		CSSStyleDeclaration: StyleDeclaration,
@@ -37,6 +49,7 @@ const config: WPTConfig = {
 		DocumentFragment,
 		DocumentType,
 		DOMException: globalThis.DOMException,
+		DOMStringMap,
 		Element,
 		Event: globalThis.Event,
 		EventTarget: globalThis.EventTarget,
@@ -52,9 +65,43 @@ const config: WPTConfig = {
 		NamedNodeMap,
 		Node,
 		Text,
+		Window,
 		XMLDocument,
 	},
 	include: {
+		'html/syntax/parsing/the-end.html': ['DOMContentLoaded', 'load'],
+		'html/browsers/the-window-object/Document-defaultView.html': [
+			'Document in a browsing context',
+			'Document created with the Document constructor',
+			'Document created with createDocument',
+			'Document created with createHTMLDocument',
+			// DOMParser remains unsupported.
+		],
+		'html/dom/elements/global-attributes/dataset.html': [
+			'HTML elements should have a .dataset',
+			"Should return 'undefined' before setting an attribute",
+			"Should return 'value' if that's the value",
+			"Should return the empty string if that's the value",
+			"Should return 'undefined' after removing an attribute",
+			'Should not have a .dataset on random elements',
+			// SVG and MathML coverage awaits their element interfaces.
+		],
+		'html/dom/elements/global-attributes/dataset-get.html': true,
+		'html/dom/elements/global-attributes/dataset-get-invalid-names.html': true,
+		'html/dom/elements/global-attributes/dataset-set.html': true,
+		'html/dom/elements/global-attributes/dataset-delete.html': true,
+		'html/dom/elements/global-attributes/dataset-enumeration.html': true,
+		'html/dom/elements/global-attributes/dataset-prototype.html': true,
+		'html/dom/elements/global-attributes/dataset-binding.window.js': true,
+		'html/dom/elements/global-attributes/custom-attrs.html': true,
+		'html/dom/elements/global-attributes/data_unicode_attr.html': true,
+		'dom/collections/domstringmap-supported-property-names.html': true,
+		'webidl/ecmascript-binding/legacy-platform-object/GetOwnProperty.html': [
+			'[[GetOwnProperty]] with named property getters and setters',
+		],
+		'webidl/ecmascript-binding/legacy-platform-object/OwnPropertyKeys.html': [
+			'must enumerate property names in list order',
+		],
 		'html/dom/elements/global-attributes/id-name.html': true,
 		'html/dom/elements/global-attributes/id-attribute.html': [
 			'After setting id via id attribute, getElementById find the element by the new id.',
@@ -130,19 +177,63 @@ const config: WPTConfig = {
 			// The remaining case unlocks once we support background-color.
 		],
 		'css/cssom/cssstyledeclaration-setter-attr.html': true,
+		'dom/events/Event-cancelBubble.html': true,
+		'dom/events/Event-defaultPrevented.html': true,
+		'dom/events/Event-defaultPrevented-after-dispatch.html': true,
+		'dom/events/Event-dispatch-detached-click.html': true,
+		'dom/events/Event-dispatch-other-document.html': true,
+		'dom/events/Event-initEvent.html': true,
+		'dom/events/Event-propagation.html': true,
+		'dom/events/Event-returnValue.html': true,
+		'dom/events/Event-subclasses-constructors.html': [
+			/^(?:Event|SubclassedEvent) constructor /,
+			// Other event classes and inherited UIEvent properties remain unsupported.
+		],
+		'dom/events/Event-type-empty.html': true,
+		'dom/events/Event-type.html': true,
+		'dom/events/EventTarget-this-of-listener.html': true,
+		'dom/events/EventTarget-constructible.any.js': true,
+		'dom/events/EventTarget-removeEventListener.any.js': true,
+		'dom/events/passive-by-default-non-node.html': true,
+		'dom/events/event-global-replaceable.html': true,
+		'dom/events/event-src-element-nullable.html': true,
+		'dom/events/window-composed-path.html': true,
+		'dom/events/non-cancelable-when-passive/generic-events-stay-cancelable.html': true,
+		'dom/events/non-cancelable-when-passive/synthetic-events-cancelable.html': [
+			/ with interface Event is not cancelable$/,
+			// WheelEvent and TouchEvent constructors remain unsupported.
+		],
 		'dom/events/Event-constructors.any.js': true,
+		'dom/events/Event-dispatch-order-at-target.html': true,
+		'dom/events/Event-init-while-dispatching.html': [
+			'Calling initEvent while dispatching.',
+			// Legacy initialization methods on specialized event classes remain unsupported.
+		],
+		'dom/events/Event-stopImmediatePropagation.html': true,
+		'dom/events/EventListenerOptions-capture.html': true,
 		'dom/events/EventTarget-addEventListener.any.js': true,
 		'dom/events/EventTarget-add-remove-listener.any.js': true,
+		'dom/events/EventTarget-dispatchEvent.html': [
+			'Calling dispatchEvent(null).',
+			/^If the event's initialized flag is not set, an InvalidStateError must be thrown \((?:Event|Events|HTMLEvents|SVGEvents)\)\.$/,
+			"If the event's dispatch flag is set, an InvalidStateError must be thrown.",
+			'Exceptions from event listeners must not be propagated.',
+			'Event listeners added during dispatch should be called',
+			'Capturing event listeners should be called before non-capturing ones',
+			// Other initialized-flag cases require specialized event factories.
+		],
+		'dom/events/EventTarget-dispatchEvent-returnvalue.html': true,
 		'dom/events/AddEventListenerOptions-once.any.js': true,
 		'dom/events/AddEventListenerOptions-signal.any.js': true,
 		'dom/events/AddEventListenerOptions-passive.any.js': true,
-		'dom/events/remove-all-listeners.html': true,
-		'dom/events/EventListener-handleEvent.html': [
-			'calls `handleEvent` method of `EventListener`',
-			"doesn't call `handleEvent` method on callable `EventListener`",
-			// Native EventTarget reads handleEvent at registration; the getter-timing
-			// case remains excluded until that behavior is implemented.
+		'dom/events/passive-by-default.html': [
+			/ for HTMLDivElement$/,
+			/ with \{passive:(?:true|false)\} for /,
+			/^touchend listener /,
+			// Root/window passive defaults for touchstart, touchmove, wheel, and mousewheel remain unsupported.
 		],
+		'dom/events/remove-all-listeners.html': true,
+		'dom/events/EventListener-handleEvent.html': true,
 		'dom/collections/HTMLCollection-iterator.html': true,
 		'dom/collections/HTMLCollection-supported-property-indices.html': true,
 		'dom/collections/HTMLCollection-supported-property-names.html': [
@@ -187,6 +278,12 @@ const config: WPTConfig = {
 			'Element in non-HTML namespace, prefix, non-ascii characters in name',
 			'getElementsByTagName() should be a live collection',
 			// Preserve the existing selection; interface and named own-property coverage remains deferred.
+		],
+		'dom/nodes/Document-createEvent.https.html': [
+			/^(?:Event|Events|HTMLEvents|SVGEvents) should be an alias for Event\.$/i,
+			/^createEvent\('(?:Event|Events|HTMLEvents|SVGEvents)'\) should be initialized correctly\.$/i,
+			/^Should throw NOT_SUPPORTED_ERR for (?:unrecognized arguments|(?:pluralized )?(?:non-)?legacy event interface "[^"]+")$/,
+			// Other aliases require specialized event factories.
 		],
 		'dom/nodes/Document-createTextNode.html': true,
 		'dom/nodes/Document-createElement.html': [/^createElement\(.*\) in HTML document$/],
@@ -287,6 +384,9 @@ const config: WPTConfig = {
 			'Attribute with prefix in local name',
 			'getAttributeNames tests',
 		],
+		'dom/nodes/Document-createCDATASection.html': true,
+		'dom/nodes/Node-contains.html': true,
+		'dom/nodes/Node-isConnected.html': ['Test with ordinary child nodes'],
 		'dom/nodes/Node-nodeName.html': [
 			'For DocumentFragment nodes, nodeName should return "#document-fragment".',
 		],
@@ -350,6 +450,8 @@ const config: WPTConfig = {
 	exclude: { '**': true },
 	// excluded cases that run for their shared state, but we don't wait for
 	forceTimeout: {
+		// PageTransitionEvent and pageshow remain unsupported.
+		'html/syntax/parsing/the-end.html': ['pageshow', 'order'],
 		// Waits on an iframe load the fixture cannot deliver.
 		'dom/nodes/Node-parentNode.html': ['Removed iframe'],
 	},

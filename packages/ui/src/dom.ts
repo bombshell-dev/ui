@@ -1,10 +1,20 @@
 /* oxlint-disable bombshell-dev/no-generic-error -- Web IDL requires TypeError for missing arguments. */
+/* oxlint-disable bombshell-dev/exported-function-async -- DOM apis are synchronous. */
 
 import { findElement, findElements, querySelector } from './css-select.ts';
 import { asciiUppercase, asciiLowercase } from './ascii.ts';
-import { NamedNodeMap } from './named-node-map.ts';
+import { exposeAttributes, NamedNodeMap } from './named-node-map.ts';
 import { HTMLCollection } from './html-collection.ts';
 import { StyleDeclaration } from './style.ts';
+import type { Window } from './window.ts';
+import {
+	addEventListener,
+	removeEventListener,
+	createEvent,
+	dispatch,
+	type ListenerCallback,
+	type ListenerOptions,
+} from './events.ts';
 import {
 	validateElementName,
 	validateElementNamespace,
@@ -12,27 +22,42 @@ import {
 	validateAttributeNamespace,
 	validateDocumentTypeName,
 } from './validation.ts';
+import { DOMStringMap } from './dom-string-map.ts';
 
 const HTML_NS = 'http://www.w3.org/1999/xhtml';
 
-export abstract class Node extends EventTarget {
+const NODE_TYPE_NAMES = [
+	'ELEMENT_NODE',
+	'ATTRIBUTE_NODE',
+	'TEXT_NODE',
+	'CDATA_SECTION_NODE',
+	'PROCESSING_INSTRUCTION_NODE',
+	'COMMENT_NODE',
+	'DOCUMENT_NODE',
+	'DOCUMENT_TYPE_NODE',
+	'DOCUMENT_FRAGMENT_NODE',
+] as const;
+
+export abstract class Node implements EventTarget {
 	static readonly ELEMENT_NODE = 1;
 	static readonly ATTRIBUTE_NODE = 2;
 	static readonly TEXT_NODE = 3;
+	static readonly CDATA_SECTION_NODE = 4;
 	static readonly PROCESSING_INSTRUCTION_NODE = 7;
 	static readonly COMMENT_NODE = 8;
 	static readonly DOCUMENT_NODE = 9;
 	static readonly DOCUMENT_TYPE_NODE = 10;
 	static readonly DOCUMENT_FRAGMENT_NODE = 11;
 
-	readonly ELEMENT_NODE = Node.ELEMENT_NODE;
-	readonly ATTRIBUTE_NODE = Node.ATTRIBUTE_NODE;
-	readonly TEXT_NODE = Node.TEXT_NODE;
-	readonly PROCESSING_INSTRUCTION_NODE = Node.PROCESSING_INSTRUCTION_NODE;
-	readonly COMMENT_NODE = Node.COMMENT_NODE;
-	readonly DOCUMENT_NODE = Node.DOCUMENT_NODE;
-	readonly DOCUMENT_TYPE_NODE = Node.DOCUMENT_TYPE_NODE;
-	readonly DOCUMENT_FRAGMENT_NODE = Node.DOCUMENT_FRAGMENT_NODE;
+	declare readonly ELEMENT_NODE: 1;
+	declare readonly ATTRIBUTE_NODE: 2;
+	declare readonly TEXT_NODE: 3;
+	declare readonly CDATA_SECTION_NODE: 4;
+	declare readonly PROCESSING_INSTRUCTION_NODE: 7;
+	declare readonly COMMENT_NODE: 8;
+	declare readonly DOCUMENT_NODE: 9;
+	declare readonly DOCUMENT_TYPE_NODE: 10;
+	declare readonly DOCUMENT_FRAGMENT_NODE: 11;
 
 	readonly #childNodes: Node[] = [];
 	readonly ownerDocument: Document | null;
@@ -40,67 +65,71 @@ export abstract class Node extends EventTarget {
 	abstract readonly nodeType: number;
 	abstract readonly nodeName: string;
 
-	protected readonly notify: () => void;
-
 	#parentNode: Node | null = null;
 
-	constructor(owner: Document | null, notify: Node['notify']) {
-		super();
-		this.notify = notify;
+	constructor(owner: Document | null) {
 		this.ownerDocument = owner;
 	}
 
-	// Adds bubbling to the host EventTarget. Capture traversal and resetting the
-	// host's propagation flags after dispatch are not implemented here.
-	override dispatchEvent(event: Event): boolean {
-		if (event.eventPhase !== Event.NONE) {
-			throw new DOMException('Cannot redispatch an active event', 'InvalidStateError');
+	static {
+		// Web IDL constants live on the interface object and its prototype, not on each instance.
+		for (const name of NODE_TYPE_NAMES) {
+			Object.defineProperty(Node.prototype, name, { value: Node[name], enumerable: true });
 		}
+	}
 
-		const path: Node[] = [this];
-		for (let current = this.parentNode; current; current = current.parentNode) {
-			path.push(current);
+	protected notify(nodes: Iterable<Node>): void {
+		this.ownerDocument?.notify(nodes);
+	}
+
+	addEventListener(
+		this: EventTarget,
+		type: string,
+		listener: ListenerCallback | null,
+		options: ListenerOptions | boolean = false,
+	): void {
+		if (arguments.length < 2) {
+			throw new TypeError('addEventListener requires two arguments');
 		}
+		addEventListener(this, { type, listener, options });
+	}
 
-		// Native dispatch retargets on each node. Keep the tree's original target
-		// and expose its current node and phase while each native dispatch runs.
-		Object.defineProperty(event, 'target', { configurable: true, value: this });
-		const originals = Object.getOwnPropertyDescriptors(event);
-
-		try {
-			Object.defineProperty(event, 'composedPath', {
-				value: () => [...path],
-				configurable: true,
-			});
-			const end = event.bubbles ? path.length : 1;
-			for (let i = 0; i < end; i++) {
-				Object.defineProperties(event, {
-					currentTarget: { value: path[i], configurable: true },
-					eventPhase: {
-						value: i === 0 ? Event.AT_TARGET : Event.BUBBLING_PHASE,
-						configurable: true,
-					},
-				});
-				super.dispatchEvent.call(path[i], event);
-				if (event.cancelBubble) {
-					break;
-				}
-			}
-			return !event.defaultPrevented;
-		} finally {
-			for (const name of ['currentTarget', 'eventPhase', 'composedPath']) {
-				const original = originals[name];
-				if (original) {
-					Object.defineProperty(event, name, original);
-				} else {
-					Reflect.deleteProperty(event, name);
-				}
-			}
+	removeEventListener(
+		this: EventTarget,
+		type: string,
+		listener: ListenerCallback | null,
+		options: EventListenerOptions | boolean = false,
+	): void {
+		if (arguments.length < 2) {
+			throw new TypeError('removeEventListener requires two arguments');
 		}
+		removeEventListener(this, { type, listener, options });
+	}
+
+	dispatchEvent(this: EventTarget, event: Event): boolean {
+		return dispatch(this, { event, isTrusted: false });
 	}
 
 	hasChildNodes(): boolean {
 		return this.#childNodes.length > 0;
+	}
+
+	contains(node: Node | null): boolean {
+		if (arguments.length === 0) {
+			throw new TypeError('contains requires an argument');
+		}
+		if (node == null) {
+			return false;
+		}
+		if (!(node instanceof Node)) {
+			throw new TypeError('contains requires a Node or null');
+		}
+		for (let ancestor: Node | null = node; ancestor; ancestor = ancestor.parentNode) {
+			if (ancestor === this) {
+				return true;
+			}
+		}
+		return false;
 	}
 
 	get parentNode(): Node | null {
@@ -155,6 +184,16 @@ export abstract class Node extends EventTarget {
 		//ignore
 	}
 
+	get isConnected(): boolean {
+		// oxlint-disable-next-line typescript/no-this-alias -- This cursor walks the node's ancestry.
+		for (let current: Node | null = this; current; current = current.parentNode) {
+			if (current instanceof Document) {
+				return true;
+			}
+		}
+		return false;
+	}
+
 	appendChild(node: Node): Node {
 		return this.insertBefore(node, null);
 	}
@@ -171,7 +210,7 @@ export abstract class Node extends EventTarget {
 		this.#childNodes.splice(currentIndex, 1);
 		node.#parentNode = null;
 
-		this.notify();
+		this.notify([this]);
 		return node;
 	}
 
@@ -216,22 +255,24 @@ export abstract class Node extends EventTarget {
 				node.parentNode.removeChild(node);
 			}
 		}
-		const anchorIndex = anchor ? this.childNodes.indexOf(anchor) : this.childNodes.length;
-		this.#childNodes.splice(anchorIndex, 0, node);
+		if (anchor) this.#childNodes.splice(this.#childNodes.indexOf(anchor), 0, node);
+		else this.#childNodes.push(node);
 
 		node.#parentNode = this;
-		this.notify();
+		// Mark the new parent even if the child was already dirty while detached.
+		this.notify([this, node]);
 
 		return node;
 	}
 }
 
+Object.setPrototypeOf(Node, EventTarget);
+Object.setPrototypeOf(Node.prototype, EventTarget.prototype);
+
 export class DOMImplementation {
 	#document: Document;
-	#notify: Node['notify'];
-	constructor(document: Document, notify: Node['notify']) {
+	constructor(document: Document) {
 		this.#document = document;
-		this.#notify = notify;
 	}
 
 	// oxlint-disable-next-line bombshell-dev/max-params -- DOMImplementation.createDocument uses three positional arguments.
@@ -249,7 +290,7 @@ export class DOMImplementation {
 			throw new TypeError('createDocument requires a DocumentType or null for its doctype');
 		}
 
-		const document = new XMLDocument(this.#notify);
+		const document = new XMLDocument((nodes) => this.#document.notify(nodes));
 		const element = name === '' ? null : document.createElementNS(namespaceURI, name);
 		if (doctype !== null) {
 			document.appendChild(doctype);
@@ -261,7 +302,7 @@ export class DOMImplementation {
 	}
 
 	createHTMLDocument(title?: string): HTMLDocument {
-		return createHTMLDocument(this.#notify, title);
+		return createHTMLDocument((nodes) => this.#document.notify(nodes), title);
 	}
 
 	// oxlint-disable-next-line bombshell-dev/max-params -- DOMImplementation.createDocumentType requires three positional arguments.
@@ -274,7 +315,6 @@ export class DOMImplementation {
 			name: `${name}`,
 			publicId: `${publicId}`,
 			systemId: `${systemId}`,
-			notify: this.#notify,
 		};
 		validateDocumentTypeName(options.name);
 		return new DocumentType(options);
@@ -286,15 +326,25 @@ export class Document extends Node {
 
 	readonly implementation: DOMImplementation;
 
+	get defaultView(): Window | null {
+		return null;
+	}
+
+	readonly #notify: (nodes: Iterable<Node>) => void;
 	#factory: (...params: ConstructorParameters<typeof Element>) => Element;
 
 	constructor(
-		notify: () => void,
+		notify: Node['notify'],
 		factory?: (...params: ConstructorParameters<typeof Element>) => Element,
 	) {
-		super(null, notify);
+		super(null);
+		this.#notify = notify;
 		this.#factory = factory ?? ((...params) => new Element(...params));
-		this.implementation = new DOMImplementation(this, notify);
+		this.implementation = new DOMImplementation(this);
+	}
+
+	override notify(nodes: Iterable<Node>): void {
+		this.#notify(nodes);
 	}
 
 	get nodeType(): number {
@@ -366,6 +416,13 @@ export class Document extends Node {
 		return this.#createElement(asciiLowercase(localName), { namespaceURI: HTML_NS, prefix: null });
 	}
 
+	createEvent(eventInterface: string): Event {
+		if (arguments.length === 0) {
+			throw new TypeError('createEvent requires an event interface');
+		}
+		return createEvent(eventInterface);
+	}
+
 	createElementNS(namespace: string | null, qualifiedName: string): Element {
 		if (arguments.length < 2) {
 			throw new TypeError('createElementNS requires a namespace and qualified name');
@@ -379,7 +436,7 @@ export class Document extends Node {
 	createAttribute(localName: string): Attr {
 		const name = `${localName}`;
 		validateAttributeName(name);
-		return new Attr(this, asciiLowercase(name), this.notify);
+		return new Attr(this, asciiLowercase(name));
 	}
 
 	createAttributeNS(namespace: string | null, qualifiedName: string): Attr {
@@ -389,30 +446,44 @@ export class Document extends Node {
 		const namespaceURI = namespace == null ? null : `${namespace}` || null;
 		const name = `${qualifiedName}`;
 		const { prefix, localName } = validateAttributeNamespace(namespaceURI, name);
-		return new Attr(this, localName, this.notify, { namespaceURI, prefix });
+		return new Attr(this, localName, { namespaceURI, prefix });
 	}
 
 	createTextNode(data: string): Text {
-		return new Text(this, String(data), this.notify);
+		return new Text(this, String(data));
+	}
+
+	createCDATASection(data: string): CDATASection {
+		if (arguments.length === 0) {
+			throw new TypeError('createCDATASection requires data');
+		}
+		const content = `${data}`;
+		if (this instanceof HTMLDocument) {
+			throw new DOMException('HTML documents cannot create CDATA sections', 'NotSupportedError');
+		}
+		if (content.includes(']]>')) {
+			throw new DOMException('CDATA sections cannot contain ]]>', 'InvalidCharacterError');
+		}
+		return new CDATASection(this, content);
 	}
 
 	createDocumentFragment(): DocumentFragment {
-		return new DocumentFragment(this, this.notify);
+		return new DocumentFragment(this);
 	}
 
 	createComment(data: string): Text {
-		return new Comment(this, String(data), this.notify);
+		return new Comment(this, String(data));
 	}
 
 	createProcessingInstruction(target: string, data: string): ProcessingInstruction {
-		return new ProcessingInstruction(this, target, data, this.notify);
+		return new ProcessingInstruction(this, target, data);
 	}
 
 	#createElement(localName: string, namespace: ElementNamespace): Element {
 		if (namespace.namespaceURI !== HTML_NS) {
-			return new Element(this, localName, this.notify, namespace);
+			return new Element(this, localName, namespace);
 		} else {
-			return this.#factory(this, localName, this.notify, namespace);
+			return this.#factory(this, localName, namespace);
 		}
 	}
 }
@@ -420,8 +491,8 @@ export class Document extends Node {
 export class DocumentFragment extends Node {
 	declare readonly ownerDocument: Document;
 
-	constructor(owner: Document, notify: Node['notify']) {
-		super(owner, notify);
+	constructor(owner: Document) {
+		super(owner);
 	}
 
 	get nodeType(): number {
@@ -430,6 +501,10 @@ export class DocumentFragment extends Node {
 
 	get nodeName(): string {
 		return '#document-fragment';
+	}
+
+	append(...nodes: (Node | string)[]): void {
+		Element.prototype.append.call(this, ...nodes);
 	}
 
 	override get textContent(): string {
@@ -448,14 +523,8 @@ export class DocumentType extends Node {
 	readonly publicId: string;
 	readonly systemId: string;
 
-	constructor(options: {
-		owner: Document;
-		name: string;
-		publicId: string;
-		systemId: string;
-		notify: Node['notify'];
-	}) {
-		super(options.owner, options.notify);
+	constructor(options: { owner: Document; name: string; publicId: string; systemId: string }) {
+		super(options.owner);
 		this.name = options.name;
 		this.publicId = options.publicId;
 		this.systemId = options.systemId;
@@ -501,11 +570,10 @@ export class Element extends Node {
 	constructor(
 		owner: Document,
 		localName: string,
-		notify: Node['notify'],
 		{ namespaceURI = HTML_NS, prefix = null }: Partial<ElementNamespace> = {},
 	) {
-		super(owner, notify);
-		this.style = new StyleDeclaration(this.notify);
+		super(owner);
+		this.style = new StyleDeclaration(() => this.notify([this]));
 		this.localName = localName;
 		this.namespaceURI = namespaceURI;
 		this.prefix = prefix;
@@ -513,8 +581,7 @@ export class Element extends Node {
 		this.nodeName = namespaceURI === HTML_NS ? asciiUppercase(qualifiedName) : qualifiedName;
 		this.#attributes = new NamedNodeMap({
 			ownerElement: this,
-			createAttribute: (name, namespace) => new Attr(owner, name, notify, namespace),
-			notify,
+			createAttribute: (name, namespace) => new Attr(this.ownerDocument, name, namespace),
 			attributeChanged,
 		});
 	}
@@ -525,6 +592,21 @@ export class Element extends Node {
 
 	get tagName(): string {
 		return this.nodeName;
+	}
+
+	append(this: Element | DocumentFragment, ...nodes: (Node | string)[]): void {
+		const converted = nodes.map((node) =>
+			node instanceof Node ? node : this.ownerDocument.createTextNode(`${node}`),
+		);
+		if (converted.length === 1) {
+			this.appendChild(converted[0]!);
+			return;
+		}
+		const fragment = this.ownerDocument.createDocumentFragment();
+		for (const node of converted) {
+			fragment.appendChild(node);
+		}
+		this.appendChild(fragment);
 	}
 
 	override get textContent(): string {
@@ -540,7 +622,7 @@ export class Element extends Node {
 	}
 
 	get attributes(): NamedNodeMap {
-		return this.#attributes;
+		return exposeAttributes(this.#attributes);
 	}
 
 	getAttribute(name: string): string | null {
@@ -635,7 +717,6 @@ export class Attr extends Node {
 	constructor(
 		owner: Document,
 		localName: string,
-		notify: Node['notify'],
 		{
 			namespaceURI = null,
 			prefix = null,
@@ -643,12 +724,16 @@ export class Attr extends Node {
 			value = '',
 		}: Partial<ElementNamespace> & { ownerElement?: Element | null; value?: string } = {},
 	) {
-		super(owner, notify);
+		super(owner);
 		this.localName = localName;
 		this.namespaceURI = namespaceURI;
 		this.prefix = prefix;
 		this.ownerElement = ownerElement;
 		this.#value = value;
+	}
+
+	protected override notify(nodes: Iterable<Node>): void {
+		this.ownerElement?.ownerDocument.notify(nodes);
 	}
 
 	get nodeType(): number {
@@ -672,7 +757,7 @@ export class Attr extends Node {
 		if (this.#value !== normal) {
 			this.#value = normal;
 			attributeChanged(this, normal);
-			this.notify();
+			this.notify([this.ownerElement ?? this]);
 		}
 	}
 
@@ -689,8 +774,8 @@ export abstract class CharacterData extends Node {
 	declare readonly ownerDocument: Document;
 
 	#data: string;
-	constructor(owner: Document, data: string, notify: Node['notify']) {
-		super(owner, notify);
+	constructor(owner: Document, data: string) {
+		super(owner);
 		this.#data = data;
 	}
 
@@ -702,7 +787,7 @@ export abstract class CharacterData extends Node {
 		const normal = data === null ? '' : String(data);
 		if (normal !== this.data) {
 			this.#data = normal;
-			this.notify();
+			this.notify([this]);
 		}
 	}
 
@@ -737,6 +822,16 @@ export class Text extends CharacterData {
 	}
 }
 
+export class CDATASection extends Text {
+	override get nodeType(): number {
+		return Node.CDATA_SECTION_NODE;
+	}
+
+	override get nodeName(): string {
+		return '#cdata-section';
+	}
+}
+
 export class Comment extends CharacterData {
 	get nodeType(): number {
 		return Node.COMMENT_NODE;
@@ -750,8 +845,8 @@ export class Comment extends CharacterData {
 export class ProcessingInstruction extends CharacterData {
 	readonly target: string;
 
-	constructor(owner: Document, target: string, data: string, notify: Node['notify']) {
-		super(owner, data, notify);
+	constructor(owner: Document, target: string, data: string) {
+		super(owner, data);
 		this.target = target;
 	}
 
@@ -774,14 +869,6 @@ export interface EventOptions {
 	cancelable?: boolean;
 	composed?: boolean;
 }
-
-// Node exposes these constants at runtime, but its type declarations omit them.
-const Event = globalThis.Event as typeof globalThis.Event & {
-	readonly NONE: 0;
-	readonly CAPTURING_PHASE: 1;
-	readonly AT_TARGET: 2;
-	readonly BUBBLING_PHASE: 3;
-};
 
 /* HTML */
 
@@ -817,10 +904,10 @@ export class HTMLDocument extends Document {
 		['div', HTMLDivElement],
 	]);
 	constructor(notify: Node['notify']) {
-		super(notify, (owner, localName, notifyElement, namespace) => {
+		super(notify, (owner, localName, namespace) => {
 			const ElementConstructor = this.#elements.get(localName) ?? HTMLUnknownElement;
 
-			return new ElementConstructor(owner, localName, notifyElement, namespace);
+			return new ElementConstructor(owner, localName, namespace);
 		});
 	}
 
@@ -849,7 +936,13 @@ export class HTMLDocument extends Document {
 	}
 }
 
-export class HTMLElement extends Element {}
+export class HTMLElement extends Element {
+	#dataset = new DOMStringMap(this);
+
+	get dataset(): DOMStringMap {
+		return this.#dataset;
+	}
+}
 
 export class HTMLHtmlElement extends HTMLElement {}
 
