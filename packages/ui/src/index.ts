@@ -9,6 +9,7 @@ export {
 	HTMLHtmlElement,
 	HTMLHeadElement,
 	HTMLBodyElement,
+	HTMLButtonElement,
 	HTMLSpanElement,
 	HTMLTitleElement,
 	HTMLUnknownElement,

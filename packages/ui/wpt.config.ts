@@ -10,6 +10,7 @@ import {
 	DocumentType,
 	Element,
 	HTMLBodyElement,
+	HTMLButtonElement,
 	HTMLDivElement,
 	HTMLElement,
 	HTMLHeadElement,
@@ -54,6 +55,7 @@ const config: WPTConfig<Document> = {
 		Event: globalThis.Event,
 		EventTarget: globalThis.EventTarget,
 		HTMLBodyElement,
+		HTMLButtonElement,
 		HTMLDivElement,
 		HTMLCollection,
 		HTMLElement,
@@ -279,6 +281,9 @@ const config: WPTConfig<Document> = {
 			'getElementsByTagName() should be a live collection',
 			// Preserve the existing selection; interface and named own-property coverage remains deferred.
 		],
+		'html/dom/reflection-misc.html': [/\.tabIndex:/],
+		'html/dom/reflection-forms.html': [/\.tabIndex:/],
+		'html/interaction/focus/sequential-focus-navigation-and-the-tabindex-attribute/focus-tabindex-default-value.html': true,
 		'dom/nodes/Document-createEvent.https.html': [
 			/^(?:Event|Events|HTMLEvents|SVGEvents) should be an alias for Event\.$/i,
 			/^createEvent\('(?:Event|Events|HTMLEvents|SVGEvents)'\) should be initialized correctly\.$/i,
