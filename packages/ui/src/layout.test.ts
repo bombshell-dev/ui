@@ -108,6 +108,37 @@ describe('Layout', () => {
 		}
 	});
 
+	it('reuses styles for unchanged elements and recomputes changed ones', async () => {
+		const document = createHTMLDocument(() => {});
+		const root = document.createElement('document');
+		const child = document.createElement('document');
+		child.style.paddingLeft = '2px';
+		child.appendChild(document.createTextNode('content'));
+		root.appendChild(child);
+		const layout = new Layout(root);
+		const term = await createTerm({ width: 80, height: 24 });
+		const result = term.render([...layout.layout()]);
+		const values = vi.spyOn(child.style, 'values', 'get');
+		const padded = (left: number) => [
+			open('DOCUMENT: 0'),
+			open('DOCUMENT: 1', { layout: { padding: { left } } }),
+			text('content'),
+			close(),
+			close(),
+		];
+
+		// Without replay info the unchanged child is laid out again from its last style.
+		expect([
+			...layout.layout({ changes: new Set([root]), info: { get: () => undefined } }),
+		]).toEqual(padded(2));
+		expect(values).not.toHaveBeenCalled();
+
+		child.style.paddingLeft = '4px';
+		expect([...layout.layout({ changes: new Set([root, child]), info: result.info })]).toEqual(
+			padded(4),
+		);
+	});
+
 	it('rebuilds elements when switching between flex and inline display', async () => {
 		const document = createHTMLDocument(() => {});
 		const root = document.createElement('document');
