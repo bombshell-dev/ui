@@ -3,6 +3,28 @@ import { createTestUI } from '../test/ui.ts';
 import { Document } from './dom.ts';
 
 describe('UI', () => {
+	it('preserves unchanged siblings across updates and attachment of a dirty subtree', async () => {
+		await using ui = await createTestUI({ cols: 20, rows: 4 });
+		const { document, terminal } = ui;
+		const left = document.createElement('div');
+		const right = document.createElement('div');
+		const value = document.createTextNode('before');
+		left.appendChild(value);
+		right.appendChild(document.createTextNode('stable'));
+		document.body!.appendChild(left);
+		document.body!.appendChild(right);
+		await expect.poll(() => terminal.screen).toHaveText('beforestable');
+
+		for (const data of ['after', 'again']) {
+			value.data = data;
+			await expect.poll(() => terminal.screen).toHaveText(`${data}stable`);
+		}
+		const added = document.createElement('div');
+		added.appendChild(document.createTextNode('new'));
+		document.body!.appendChild(added);
+		await expect.poll(() => terminal.screen).toHaveText('againstablenew');
+	});
+
 	it('renders hello world in the terminal', async () => {
 		await using ui = await createTestUI({ cols: 80, rows: 24 });
 		const { terminal, document } = ui;

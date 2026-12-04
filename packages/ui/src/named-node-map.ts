@@ -197,7 +197,7 @@ export class NamedNodeMap {
 
 	#changed(): void {
 		if (this.#exposed) this.#reflect();
-		this.#ownerElement.ownerDocument.notify();
+		this.#ownerElement.ownerDocument.notify([this.#ownerElement]);
 	}
 
 	/** Rebuilds the indexed and named views from the ordered list. */

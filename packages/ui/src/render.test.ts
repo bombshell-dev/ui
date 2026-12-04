@@ -1,8 +1,110 @@
 import { describe, expect, test } from 'vitest';
+import { createHTMLDocument, type Element, type Node } from './dom.ts';
 import { RenderApi } from './render.ts';
 
 describe('RenderApi', () => {
-	test('waits while clean and yields void when requested', async () => {
+	test('coalesces changed nodes and their ancestors into a fresh set for each frame', async () => {
+		using fixture = setup();
+		const { renderer, iterator } = fixture;
+		const document = createHTMLDocument((nodes) => renderer.request(nodes));
+		const root = document.body!;
+		const ancestors = [root, document.documentElement!, document];
+		await iterator.next();
+		const branch = document.createElement('div');
+		const text = document.createTextNode('before');
+		branch.appendChild(text);
+		root.appendChild(branch);
+		text.data = 'after';
+
+		const first = await iterator.next();
+		expect(first.value).toEqual(new Set([text, branch, ...ancestors]));
+		const next = iterator.next();
+		await expectPending(next);
+		text.data = 'again';
+		expect((await next).value).toEqual(new Set([text, branch, ...ancestors]));
+		const sibling = document.createElement('div');
+		root.appendChild(sibling);
+		expect((await iterator.next()).value).toEqual(new Set([sibling, ...ancestors]));
+		expect(first.value).toEqual(new Set([text, branch, ...ancestors]));
+	});
+
+	test('invalidates both ancestor chains when an element moves and its old parent on removal', async () => {
+		using fixture = setup();
+		const { renderer, iterator } = fixture;
+		const document = createHTMLDocument((nodes) => renderer.request(nodes));
+		const root = document.body!;
+		const ancestors = [root, document.documentElement!, document];
+		const left = document.createElement('div');
+		const right = document.createElement('div');
+		const child = document.createElement('span');
+		root.appendChild(left);
+		root.appendChild(right);
+		left.appendChild(child);
+		await iterator.next();
+
+		right.appendChild(child);
+		expect((await iterator.next()).value).toEqual(new Set([left, right, child, ...ancestors]));
+		expect(left.childNodes).toEqual([]);
+		expect(child.parentNode).toBe(right);
+
+		right.removeChild(child);
+		expect((await iterator.next()).value).toEqual(new Set([right, ...ancestors]));
+		expect(child.parentNode).toBeNull();
+	});
+
+	test('invalidates the new ancestry when inserting a fragment with already-dirty children', async () => {
+		using fixture = setup();
+		const { renderer, iterator } = fixture;
+		const document = createHTMLDocument((nodes) => renderer.request(nodes));
+		await iterator.next();
+		const fragment = document.createDocumentFragment();
+		const child = document.createElement('div');
+		const text = document.createTextNode('added');
+		child.appendChild(text);
+		fragment.appendChild(child);
+		document.body!.appendChild(fragment);
+
+		expect((await iterator.next()).value).toEqual(
+			new Set([text, child, fragment, document.body!, document.documentElement!, document]),
+		);
+		expect(fragment.childNodes).toEqual([]);
+		expect(child.parentNode).toBe(document.body);
+	});
+
+	test.each([
+		['attribute update', (element: Element) => element.setAttribute('title', 'after')],
+		[
+			'attribute value update',
+			(element: Element) => {
+				element.getAttributeNode('title')!.value = 'after';
+			},
+		],
+		['attribute removal', (element: Element) => element.removeAttribute('title')],
+		[
+			'style property update',
+			(element: Element) => {
+				element.style.color = 'blue';
+			},
+		],
+		['style attribute update', (element: Element) => element.setAttribute('style', 'color: blue')],
+		['style attribute removal', (element: Element) => element.removeAttribute('style')],
+	])('invalidates the owning element and its ancestors after %s', async (_, mutate) => {
+		using fixture = setup();
+		const { renderer, iterator } = fixture;
+		const document = createHTMLDocument((nodes) => renderer.request(nodes));
+		const element = document.createElement('div');
+		document.body!.appendChild(element);
+		element.setAttribute('title', 'before');
+		element.setAttribute('style', 'color: red');
+		await iterator.next();
+
+		mutate(element);
+		expect((await iterator.next()).value).toEqual(
+			new Set([element, document.body!, document.documentElement!, document]),
+		);
+	});
+
+	test('waits while clean and yields a change set when requested', async () => {
 		using fixture = setup();
 		const { renderer, iterator } = fixture;
 		const pending = iterator.next();
@@ -10,7 +112,7 @@ describe('RenderApi', () => {
 		await expectPending(pending);
 		renderer.request();
 
-		await expect(pending).resolves.toEqual({ done: false, value: undefined });
+		await expect(pending).resolves.toEqual({ done: false, value: new Set() });
 	});
 
 	test('coalesces requests made before delivery without leaving an extra iteration', async () => {
@@ -20,7 +122,7 @@ describe('RenderApi', () => {
 		renderer.request();
 		renderer.request();
 
-		await expect(iterator.next()).resolves.toEqual({ done: false, value: undefined });
+		await expect(iterator.next()).resolves.toEqual({ done: false, value: new Set() });
 		const pending = iterator.next();
 		await expectPending(pending);
 		controller.abort();
@@ -104,7 +206,7 @@ describe('RenderApi', () => {
 function setup(): {
 	controller: AbortController;
 	renderer: RenderApi;
-	iterator: AsyncGenerator<void, void, void>;
+	iterator: AsyncGenerator<ReadonlySet<Node>, void, void>;
 	[Symbol.dispose](): void;
 } {
 	const controller = new AbortController();

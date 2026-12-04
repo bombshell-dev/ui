@@ -78,8 +78,8 @@ export abstract class Node implements EventTarget {
 		}
 	}
 
-	protected notify(): void {
-		this.ownerDocument?.notify();
+	protected notify(nodes: Iterable<Node>): void {
+		this.ownerDocument?.notify(nodes);
 	}
 
 	addEventListener(
@@ -210,7 +210,7 @@ export abstract class Node implements EventTarget {
 		this.#childNodes.splice(currentIndex, 1);
 		node.#parentNode = null;
 
-		this.notify();
+		this.notify([this]);
 		return node;
 	}
 
@@ -259,7 +259,8 @@ export abstract class Node implements EventTarget {
 		else this.#childNodes.push(node);
 
 		node.#parentNode = this;
-		this.notify();
+		// Mark the new parent even if the child was already dirty while detached.
+		this.notify([this, node]);
 
 		return node;
 	}
@@ -289,7 +290,7 @@ export class DOMImplementation {
 			throw new TypeError('createDocument requires a DocumentType or null for its doctype');
 		}
 
-		const document = new XMLDocument(() => this.#document.notify());
+		const document = new XMLDocument((nodes) => this.#document.notify(nodes));
 		const element = name === '' ? null : document.createElementNS(namespaceURI, name);
 		if (doctype !== null) {
 			document.appendChild(doctype);
@@ -301,7 +302,7 @@ export class DOMImplementation {
 	}
 
 	createHTMLDocument(title?: string): HTMLDocument {
-		return createHTMLDocument(() => this.#document.notify(), title);
+		return createHTMLDocument((nodes) => this.#document.notify(nodes), title);
 	}
 
 	// oxlint-disable-next-line bombshell-dev/max-params -- DOMImplementation.createDocumentType requires three positional arguments.
@@ -329,11 +330,11 @@ export class Document extends Node {
 		return null;
 	}
 
-	readonly #notify: () => void;
+	readonly #notify: (nodes: Iterable<Node>) => void;
 	#factory: (...params: ConstructorParameters<typeof Element>) => Element;
 
 	constructor(
-		notify: () => void,
+		notify: Node['notify'],
 		factory?: (...params: ConstructorParameters<typeof Element>) => Element,
 	) {
 		super(null);
@@ -342,8 +343,8 @@ export class Document extends Node {
 		this.implementation = new DOMImplementation(this);
 	}
 
-	override notify(): void {
-		this.#notify();
+	override notify(nodes: Iterable<Node>): void {
+		this.#notify(nodes);
 	}
 
 	get nodeType(): number {
@@ -572,7 +573,7 @@ export class Element extends Node {
 		{ namespaceURI = HTML_NS, prefix = null }: Partial<ElementNamespace> = {},
 	) {
 		super(owner);
-		this.style = new StyleDeclaration(() => this.notify());
+		this.style = new StyleDeclaration(() => this.notify([this]));
 		this.localName = localName;
 		this.namespaceURI = namespaceURI;
 		this.prefix = prefix;
@@ -731,8 +732,8 @@ export class Attr extends Node {
 		this.#value = value;
 	}
 
-	protected override notify(): void {
-		this.ownerElement?.ownerDocument.notify();
+	protected override notify(nodes: Iterable<Node>): void {
+		this.ownerElement?.ownerDocument.notify(nodes);
 	}
 
 	get nodeType(): number {
@@ -756,7 +757,7 @@ export class Attr extends Node {
 		if (this.#value !== normal) {
 			this.#value = normal;
 			attributeChanged(this, normal);
-			this.notify();
+			this.notify([this.ownerElement ?? this]);
 		}
 	}
 
@@ -786,7 +787,7 @@ export abstract class CharacterData extends Node {
 		const normal = data === null ? '' : String(data);
 		if (normal !== this.data) {
 			this.#data = normal;
-			this.notify();
+			this.notify([this]);
 		}
 	}
 
