@@ -288,6 +288,48 @@ const config: WPTConfig<Document> = {
 			'getElementsByTagName() should be a live collection',
 			// Preserve the existing selection; interface and named own-property coverage remains deferred.
 		],
+		'dom/nodes/NodeList-Iterable.html': [/^NodeList /],
+		'dom/nodes/ParentNode-querySelector-All-comma-selector.html': true,
+		'dom/nodes/ParentNode-querySelector-All-multiple-not.html': true,
+		'dom/nodes/ParentNode-querySelector-All-scope.html': [
+			'querySelectorAll',
+			'querySelectorAll comma separated',
+			'querySelectorAll with :scope > child should only match direct children',
+		],
+		'dom/nodes/ParentNode-querySelector-argument-stringification.html': [
+			'querySelectorAll stringifies Array argument via toString()',
+		],
+		'dom/nodes/ParentNode-querySelector-case-insensitive.html': ['querySelectorAll'],
+		'dom/nodes/ParentNode-querySelector-empty-attribute-value.html': true,
+		'dom/nodes/ParentNode-querySelector-invalid-comment-like.html': [
+			'querySelectorAll throws SyntaxError for comment-like selector',
+		],
+		'dom/nodes/ParentNode-querySelector-is-nested-pseudo-class.html': true,
+		'dom/nodes/ParentNode-querySelector-orphan-scope.html': true,
+		'dom/nodes/ParentNode-querySelector-scope.html': [
+			'querySelectorAll with :scope',
+			'querySelectorAll with id and sibling',
+		],
+		'dom/nodes/ParentNode-querySelector-scope-in-not.html': true,
+		'dom/nodes/ParentNode-querySelector-tag-case.html': [
+			'The same NodeList should be returned for querySelectorAll with lowercase and uppercase p selectors',
+			'Mixed case selectors should work correctly',
+			'Tag name case-insensitivity with child combinator (>) dynamically created',
+		],
+		'dom/nodes/ParentNode-querySelectorAll-case-insensitive-attribute-flag.html': true,
+		'dom/nodes/ParentNode-querySelectorAll-nested-not-has.html': true,
+		'dom/nodes/ParentNode-querySelectorAll-not-descendant.html': true,
+		'dom/nodes/ParentNode-querySelectorAll-scope-colon-id-class.html': [
+			':scope child selector on element with colon-prefixed class',
+		],
+		'dom/nodes/ParentNode-querySelectorAll-svg-class.html': true,
+		'dom/nodes/ParentNode-querySelectors-space-and-dash-attribute-value.html': ['querySelectorAll'],
+		'dom/nodes/Element-querySelectorAll-context-element.html': true,
+		'dom/nodes/DocumentFragment-querySelectorAll-after-modification.html': true,
+		'dom/nodes/querySelector-empty-id.html': true,
+		'dom/nodes/querySelector-id-nth-child.html': [
+			'querySelectorAll matching #id + constant nth-child()',
+		],
 		'dom/nodes/Document-createEvent.https.html': [
 			/^(?:Event|Events|HTMLEvents|SVGEvents) should be an alias for Event\.$/i,
 			/^createEvent\('(?:Event|Events|HTMLEvents|SVGEvents)'\) should be initialized correctly\.$/i,
