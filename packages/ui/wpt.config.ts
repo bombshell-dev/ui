@@ -212,6 +212,7 @@ const config: WPTConfig<Document> = {
 			/ with interface Event is not cancelable$/,
 			// WheelEvent and TouchEvent constructors remain unsupported.
 		],
+		'uievents/focusevents/blur-relatedTarget.html': true,
 		'dom/events/Event-constructors.any.js': true,
 		'dom/events/Event-dispatch-order-at-target.html': true,
 		'dom/events/Event-init-while-dispatching.html': [
@@ -288,6 +289,15 @@ const config: WPTConfig<Document> = {
 			'getElementsByTagName() should be a live collection',
 			// Preserve the existing selection; interface and named own-property coverage remains deferred.
 		],
+		'html/editing/focus/focus-management/active-element.html': [
+			'activeElement initially starts as the document body',
+			're-adding the formerly active element to the document does not make it active again',
+			// The focused-descendant removal case requires innerHTML mutation.
+		],
+		'dom/nodes/insertion-removing-steps/blur-event.window.js': true,
+		'html/editing/focus/focus-management/focusing-disconnected-noop.html': true,
+		// focusing-focused-noop.html requires the innerHTML setter for setup and cleanup.
+		'html/interaction/focus/focus-management/focus-events.html': true,
 		'dom/nodes/Document-createEvent.https.html': [
 			/^(?:Event|Events|HTMLEvents|SVGEvents) should be an alias for Event\.$/i,
 			/^createEvent\('(?:Event|Events|HTMLEvents|SVGEvents)'\) should be initialized correctly\.$/i,
