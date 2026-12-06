@@ -1030,9 +1030,28 @@ export class HTMLElement extends Element {
 		this.setAttributeNS(null, 'tabindex', String(value | 0));
 	}
 
+	get inert(): boolean {
+		return this.hasAttributeNS(null, 'inert');
+	}
+
+	set inert(value: boolean) {
+		if (value) {
+			this.setAttributeNS(null, 'inert', '');
+		} else {
+			this.removeAttributeNS(null, 'inert');
+		}
+	}
+
 	focus(): void {
 		if (!this.isConnected) {
 			return;
+		}
+		// inert nodes don't get focus
+		// oxlint-disable-next-line typescript/no-this-alias -- This cursor walks the node's ancestry.
+		for (let node: Node | null = this; node; node = node.parentNode) {
+			if (node instanceof HTMLElement && node.inert) {
+				return;
+			}
 		}
 		transitionActiveElement(this.ownerDocument, this);
 	}
