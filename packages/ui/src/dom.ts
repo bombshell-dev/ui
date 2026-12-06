@@ -460,7 +460,7 @@ export class Document extends Node {
 		}
 		const localName = `${tagName}`;
 		validateElementName(localName);
-		return createElement(this, {
+		return createElementUnchecked(this, {
 			localName: asciiLowercase(localName),
 			namespaceURI: HTML_NS,
 			prefix: null,
@@ -481,7 +481,7 @@ export class Document extends Node {
 		const namespaceURI = namespace == null ? null : `${namespace}` || null;
 		const name = `${qualifiedName}`;
 		const { prefix, localName } = validateElementNamespace(namespaceURI, name);
-		return createElement(this, { localName, namespaceURI, prefix });
+		return createElementUnchecked(this, { localName, namespaceURI, prefix });
 	}
 
 	createAttribute(localName: string): Attr {
@@ -1169,7 +1169,7 @@ const HTML_ELEMENTS = new Map<string, typeof HTMLElement>([
  * [Creates an element](https://dom.spec.whatwg.org/#concept-create-element) without validating its name.
  * `createElement` and `createElementNS` validate first; the HTML parser calls this directly.
  */
-export function createElement(
+export function createElementUnchecked(
 	document: Document,
 	name: ElementNamespace & { localName: string },
 ): Element {

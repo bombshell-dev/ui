@@ -10,7 +10,7 @@ import {
 import { asciiLowercase } from './ascii.ts';
 import {
 	Attr,
-	createElement,
+	createElementUnchecked,
 	type Document,
 	type DocumentFragment,
 	Element,
@@ -83,7 +83,11 @@ function createSink(document: Document): TreeSink<Node> {
 	return {
 		createRoot: () => document.createDocumentFragment(),
 		createElement(localName, namespace, attributes) {
-			const element = createElement(document, { localName, namespaceURI: namespace, prefix: null });
+			const element = createElementUnchecked(document, {
+				localName,
+				namespaceURI: namespace,
+				prefix: null,
+			});
 			setAttributes(element, attributes);
 			return element;
 		},
