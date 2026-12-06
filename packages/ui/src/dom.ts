@@ -36,13 +36,6 @@ import { DOMStringMap } from './dom-string-map.ts';
 
 const HTML_NS = 'http://www.w3.org/1999/xhtml';
 
-/** Creates an element the HTML parser named, skipping the name validation `createElementNS` applies. */
-export let createParsedElement: (
-	document: Document,
-	localName: string,
-	namespaceURI: string,
-) => Element;
-
 const NODE_TYPE_NAMES = [
 	'ELEMENT_NODE',
 	'ATTRIBUTE_NODE',
@@ -371,20 +364,10 @@ export class Document extends Node {
 	}
 
 	readonly #notify: (nodes: Iterable<Node>) => void;
-	#factory: (...params: ConstructorParameters<typeof Element>) => Element;
 
-	static {
-		createParsedElement = (document, localName, namespaceURI) =>
-			document.#createElement(localName, { namespaceURI, prefix: null });
-	}
-
-	constructor(
-		notify: Node['notify'],
-		factory?: (...params: ConstructorParameters<typeof Element>) => Element,
-	) {
+	constructor(notify: Node['notify']) {
 		super(null);
 		this.#notify = notify;
-		this.#factory = factory ?? ((...params) => new Element(...params));
 		this.implementation = new DOMImplementation(this);
 	}
 
@@ -477,7 +460,11 @@ export class Document extends Node {
 		}
 		const localName = `${tagName}`;
 		validateElementName(localName);
-		return this.#createElement(asciiLowercase(localName), { namespaceURI: HTML_NS, prefix: null });
+		return createElement(this, {
+			localName: asciiLowercase(localName),
+			namespaceURI: HTML_NS,
+			prefix: null,
+		});
 	}
 
 	createEvent(eventInterface: string): Event {
@@ -494,7 +481,7 @@ export class Document extends Node {
 		const namespaceURI = namespace == null ? null : `${namespace}` || null;
 		const name = `${qualifiedName}`;
 		const { prefix, localName } = validateElementNamespace(namespaceURI, name);
-		return this.#createElement(localName, { namespaceURI, prefix });
+		return createElement(this, { localName, namespaceURI, prefix });
 	}
 
 	createAttribute(localName: string): Attr {
@@ -541,14 +528,6 @@ export class Document extends Node {
 
 	createProcessingInstruction(target: string, data: string): ProcessingInstruction {
 		return new ProcessingInstruction(this, target, data);
-	}
-
-	#createElement(localName: string, namespace: ElementNamespace): Element {
-		if (namespace.namespaceURI !== HTML_NS) {
-			return new Element(this, localName, namespace);
-		} else {
-			return this.#factory(this, localName, namespace);
-		}
 	}
 }
 
@@ -1015,24 +994,6 @@ export function createHTMLDocument(notify: Node['notify'], title?: string): HTML
 }
 
 export class HTMLDocument extends Document {
-	#elements = new Map<string, typeof HTMLElement>([
-		['html', HTMLHtmlElement],
-		['head', HTMLHeadElement],
-		['title', HTMLTitleElement],
-		['body', HTMLBodyElement],
-		['button', HTMLButtonElement],
-		['label', HTMLLabelElement],
-		['span', HTMLSpanElement],
-		['div', HTMLDivElement],
-	]);
-	constructor(notify: Node['notify']) {
-		super(notify, (owner, localName, namespace) => {
-			const ElementConstructor = this.#elements.get(localName) ?? HTMLUnknownElement;
-
-			return new ElementConstructor(owner, localName, namespace);
-		});
-	}
-
 	get head(): HTMLHeadElement | null {
 		const root = this.documentElement;
 		if (root instanceof HTMLHtmlElement) {
@@ -1191,6 +1152,33 @@ export class HTMLLabelElement extends HTMLElement {
 }
 
 export class HTMLUnknownElement extends HTMLElement {}
+
+const HTML_ELEMENTS = new Map<string, typeof HTMLElement>([
+	['html', HTMLHtmlElement],
+	['head', HTMLHeadElement],
+	['title', HTMLTitleElement],
+	['body', HTMLBodyElement],
+	['button', HTMLButtonElement],
+	['label', HTMLLabelElement],
+	['span', HTMLSpanElement],
+	['div', HTMLDivElement],
+]);
+
+/**
+ * @internal
+ * [Creates an element](https://dom.spec.whatwg.org/#concept-create-element) without validating its name.
+ * `createElement` and `createElementNS` validate first; the HTML parser calls this directly.
+ */
+export function createElement(
+	document: Document,
+	name: ElementNamespace & { localName: string },
+): Element {
+	if (name.namespaceURI === HTML_NS && document instanceof HTMLDocument) {
+		const ElementConstructor = HTML_ELEMENTS.get(name.localName) ?? HTMLUnknownElement;
+		return new ElementConstructor(document, name.localName, name);
+	}
+	return new Element(document, name.localName, name);
+}
 
 /** XML */
 
