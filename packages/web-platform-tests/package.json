@@ -40,7 +40,7 @@
 	},
 	"dependencies": {
 		"@bomb.sh/router": "^0.8.0",
-		"parse5": "^8.1.1",
+		"@bomb.sh/html": "^0.2.0",
 		"vite": "^8.1.0",
 		"vitest": "5.0.5",
 		"zod": "^4.4.3"
