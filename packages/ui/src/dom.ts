@@ -14,6 +14,7 @@ import { HTMLCollection } from './html-collection.ts';
 import { StyleDeclaration } from './style.ts';
 import type { Window } from './window.ts';
 import { serialize, serializeOuter } from './serialize.ts';
+import { parseFragment } from './parse.ts';
 import { createMixin, mixin, type Constructor } from './mixin.ts';
 import { parseTabIndex } from './parse-tab-index.ts';
 import {
@@ -34,6 +35,13 @@ import {
 import { DOMStringMap } from './dom-string-map.ts';
 
 const HTML_NS = 'http://www.w3.org/1999/xhtml';
+
+/** Creates an element the HTML parser named, skipping the name validation `createElementNS` applies. */
+export let createParsedElement: (
+	document: Document,
+	localName: string,
+	namespaceURI: string,
+) => Element;
 
 const NODE_TYPE_NAMES = [
 	'ELEMENT_NODE',
@@ -365,6 +373,11 @@ export class Document extends Node {
 	readonly #notify: (nodes: Iterable<Node>) => void;
 	#factory: (...params: ConstructorParameters<typeof Element>) => Element;
 
+	static {
+		createParsedElement = (document, localName, namespaceURI) =>
+			document.#createElement(localName, { namespaceURI, prefix: null });
+	}
+
 	constructor(
 		notify: Node['notify'],
 		factory?: (...params: ConstructorParameters<typeof Element>) => Element,
@@ -665,6 +678,14 @@ export class Element extends Node {
 
 	get innerHTML(): string {
 		return serialize(this);
+	}
+
+	set innerHTML(value: string | null) {
+		if (this.namespaceURI === HTML_NS && this.localName === 'template') {
+			throw new DOMException('Template contents are not supported', 'NotSupportedError');
+		}
+		// Parse fully before touching the children, so a parse error leaves them in place.
+		replaceAll(this, parseFragment(this, value === null ? '' : `${value}`));
 	}
 
 	get outerHTML(): string {
@@ -1268,10 +1289,14 @@ function getTextContent(node: Element | DocumentFragment): string {
 }
 
 function setTextContent(node: Element | DocumentFragment, content: string): void {
-	while (node.firstChild) {
-		node.removeChild(node.firstChild);
+	replaceAll(node, content === '' ? null : node.ownerDocument.createTextNode(content));
+}
+
+function replaceAll(parent: Element | DocumentFragment, node: Node | null): void {
+	while (parent.firstChild) {
+		parent.removeChild(parent.firstChild);
 	}
-	if (content !== '') {
-		node.appendChild(node.ownerDocument.createTextNode(content));
+	if (node) {
+		parent.appendChild(node);
 	}
 }

@@ -116,7 +116,19 @@ const config: WPTConfig<Document> = {
 			'must enumerate property names in list order',
 		],
 		'domparsing/Comment-serialization-double-hyphen.html': true,
+		'domparsing/innerhtml-04.html': true,
 		'domparsing/innerhtml-06.html': true,
+		'domparsing/innerhtml-07.html': true,
+		'domparsing/innerhtml-08.html': true,
+		'html/syntax/parsing/adoption_agency_check_the_end_tag_name.html': true,
+		'html/syntax/parsing/cdata-in-integration-point-fragment.html': true,
+		'html/syntax/parsing/named-character-references.html': true,
+		'html/syntax/parsing/zero.html': [
+			/^U\+0000 should vanish /,
+			'U+0000 should be dropped in body',
+			'U+0000 should get replaced with U+FFFD after markup declaration hyphen',
+			// The attribute cases read HTMLElement#title, which is not reflected yet.
+		],
 		'html/syntax/serializing-html-fragments/initial-linefeed-pre.html': true,
 		'html/syntax/serializing-html-fragments/outerHTML.html': [
 			/^(?!Node for template$)/,
@@ -281,7 +293,9 @@ const config: WPTConfig<Document> = {
 			"where insertion order and tree order don't match",
 			'Inserting an id by inserting its parent node',
 			'Document.getElementById must not return nodes not present in document',
-			// Four other cases require innerHTML or outerHTML mutation.
+			'add id attribute via innerHTML',
+			'remove id attribute via innerHTML',
+			// The outerHTML cases require the outerHTML setter.
 		],
 		'html/dom/documents/dom-tree-accessors/Document.body.html': ["existing document's body"],
 		'html/dom/documents/dom-tree-accessors/document.forms.html': [
@@ -358,15 +372,11 @@ const config: WPTConfig<Document> = {
 		'html/dom/reflection-misc.html': [/\.tabIndex:/, /^html\.inert:/],
 		'html/dom/reflection-forms.html': [/\.tabIndex:/],
 		'html/interaction/focus/sequential-focus-navigation-and-the-tabindex-attribute/focus-tabindex-default-value.html': true,
-		'html/editing/focus/focus-management/active-element.html': [
-			'activeElement initially starts as the document body',
-			're-adding the formerly active element to the document does not make it active again',
-			// The focused-descendant removal case requires innerHTML mutation.
-		],
+		'html/editing/focus/focus-management/active-element.html': true,
 		'dom/nodes/insertion-removing-steps/blur-event.window.js': true,
 		'html/editing/focus/focus-management/focus-blur.html': true,
 		'html/editing/focus/focus-management/focusing-disconnected-noop.html': true,
-		// focusing-focused-noop.html requires the innerHTML setter for setup and cleanup.
+		'html/editing/focus/focus-management/focusing-focused-noop.html': true,
 		'html/interaction/focus/focus-management/focus-events.html': true,
 		// inert/inert-node-is-unfocusable.html requires testdriver click setup:
 		// real layout, hit testing, and an input backend are not available yet.
