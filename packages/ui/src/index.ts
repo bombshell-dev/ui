@@ -10,6 +10,7 @@ export {
 	HTMLHeadElement,
 	HTMLBodyElement,
 	HTMLButtonElement,
+	HTMLLabelElement,
 	HTMLSpanElement,
 	HTMLTitleElement,
 	HTMLUnknownElement,

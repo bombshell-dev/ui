@@ -15,6 +15,7 @@ import {
 	HTMLElement,
 	HTMLHeadElement,
 	HTMLHtmlElement,
+	HTMLLabelElement,
 	HTMLSpanElement,
 	HTMLTitleElement,
 	HTMLUnknownElement,
@@ -61,6 +62,7 @@ const config: WPTConfig<Document> = {
 		HTMLElement,
 		HTMLHeadElement,
 		HTMLHtmlElement,
+		HTMLLabelElement,
 		HTMLSpanElement,
 		HTMLTitleElement,
 		HTMLUnknownElement,
@@ -369,6 +371,35 @@ const config: WPTConfig<Document> = {
 		// inert/inert-node-is-unfocusable.html requires testdriver click setup:
 		// real layout, hit testing, and an input backend are not available yet.
 		'inert/nested-inert-unfocusable.html': true,
+		'inert/inert-label-focus.html': [
+			'Calling focus() on an inert label should still send focus to its target.',
+			'Calling focus() on a label for a control which is in an inert subtree should have no effect.',
+			// The click case requires an input backend; its catch also swallows unsupported clicks.
+		],
+		'html/semantics/forms/the-label-element/labelable-elements.html': [
+			'Check if the output element is a labelable element',
+			'Check if the progress element is a labelable element',
+			'Check if the select element is a labelable element',
+			'Check if the textarea element is a labelable form-element',
+			'Check if the button element is a labelable element',
+			'Check if the hidden input element is not a labelable element.',
+			'Check if the input element in radio state is a labelable element',
+			'Check if the keygen element is not a labelable element',
+			'Check if the meter element is a labelable element',
+			'Check if the fieldset element is not a labelable element',
+			'Check if the label element is not a labelable element',
+			'Check if the object element is not a labelable element',
+			'Check if the img element is not a labelable element',
+			// The remaining cases cover the controls' labels collections.
+		],
+		'html/semantics/forms/the-label-element/forward-focus-to-associated-element.html': [
+			'focusing a label with for attribute should forward focus to the associated element',
+			'focusing a label without for attribute should fowrad focus to the first labelable child',
+			'focusing a label with tabindex should not forward focus to the labelable element',
+			'focusing a label with negative tabindex should not forward focus to the labelable element',
+			'focusing a label with empty tabindex should forward focus to the labelable element',
+			// The hidden-label case requires focusability to account for rendered visibility.
+		],
 		'dom/nodes/Document-createEvent.https.html': [
 			/^(?:Event|Events|HTMLEvents|SVGEvents) should be an alias for Event\.$/i,
 			/^createEvent\('(?:Event|Events|HTMLEvents|SVGEvents)'\) should be initialized correctly\.$/i,
@@ -477,6 +508,13 @@ const config: WPTConfig<Document> = {
 		'dom/nodes/Document-createCDATASection.html': true,
 		'dom/nodes/Node-contains.html': true,
 		'dom/nodes/Node-isConnected.html': ['Test with ordinary child nodes'],
+		'dom/nodes/rootNode.html': [
+			'getRootNode() must return the context object when it does not have any parent',
+			'getRootNode() must return the parent node of the context object when the context object has a single ancestor not in a document',
+			'getRootNode() must return the document when a node is in document',
+			'getRootNode() must return a document fragment when a node is in the fragment',
+			// The remaining case requires shadow DOM and composed traversal.
+		],
 		'dom/nodes/Node-nodeName.html': [
 			'For DocumentFragment nodes, nodeName should return "#document-fragment".',
 		],

@@ -203,6 +203,16 @@ export abstract class Node implements EventTarget {
 		return false;
 	}
 
+	getRootNode(): Node {
+		// oxlint-disable-next-line typescript/no-this-alias -- This cursor walks the node's ancestry.
+		for (let node: Node | null = this; node; node = node.parentNode) {
+			if (!node.parentNode) {
+				return node;
+			}
+		}
+		return this;
+	}
+
 	appendChild(node: Node): Node {
 		return this.insertBefore(node, null);
 	}
@@ -990,6 +1000,7 @@ export class HTMLDocument extends Document {
 		['title', HTMLTitleElement],
 		['body', HTMLBodyElement],
 		['button', HTMLButtonElement],
+		['label', HTMLLabelElement],
 		['span', HTMLSpanElement],
 		['div', HTMLDivElement],
 	]);
@@ -1131,6 +1142,33 @@ export class HTMLDivElement extends HTMLElement {}
 
 export class HTMLButtonElement extends mixin(HTMLElement, [Focusable]) {}
 
+export class HTMLLabelElement extends HTMLElement {
+	get control(): HTMLElement | null {
+		const id = this.getAttributeNodeNS(null, 'for');
+		if (id) {
+			if (id.value === '') {
+				return null;
+			}
+
+			const root = this.getRootNode();
+			const nodes = root instanceof Element ? [root] : [...root.childNodes];
+			const target = findElement(nodes, (element) => element.id === id.value);
+
+			return target instanceof HTMLElement && isLabelable(target) ? target : null;
+		} else {
+			return findElement([this], isLabelable) as HTMLElement;
+		}
+	}
+
+	override focus(): void {
+		if (parseTabIndex(this.getAttributeNS(null, 'tabindex')) !== null) {
+			super.focus();
+		} else {
+			this.control?.focus();
+		}
+	}
+}
+
 export class HTMLUnknownElement extends HTMLElement {}
 
 /** XML */
@@ -1195,6 +1233,21 @@ function transitionActiveElement(document: Document, to: Element | null): void {
 	}
 
 	document.notify([current, to].filter((element) => element !== null));
+}
+
+function isLabelable(element: Element): element is HTMLElement {
+	if (element instanceof HTMLElement) {
+		if (
+			element.localName === 'input' &&
+			asciiLowercase(element.getAttributeNS(null, 'type') ?? '') === 'hidden'
+		) {
+			return false;
+		}
+		return ['button', 'input', 'meter', 'output', 'progress', 'select', 'textarea'].includes(
+			element.localName,
+		);
+	}
+	return false;
 }
 
 /** internal helpers **/
