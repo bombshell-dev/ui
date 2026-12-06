@@ -17,3 +17,4 @@ tasks:
       - ^build
 minimumReleaseAgeExclude:
   - '@bomb.sh/tty@0.12.0'
+  - '@bomb.sh/html@0.1.0'
