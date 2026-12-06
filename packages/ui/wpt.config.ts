@@ -143,12 +143,23 @@ const config: WPTConfig<Document> = {
 			// The attribute cases read HTMLElement#title, which is not reflected yet.
 		],
 		'html/syntax/serializing-html-fragments/initial-linefeed-pre.html': true,
-		'html/syntax/serializing-html-fragments/outerHTML.html': [
-			/^(?!Node for template$)/,
-			// Template contents are not implemented yet.
+		'html/syntax/serializing-html-fragments/escaping.html': [
+			'document.implementation.createHTMLDocument and innerHTML',
+			// The others need DOMParser, insertAdjacentHTML, document.write, ranges, XMLHttpRequest,
+			// template contents, or a scripting-enabled document.
+		],
+		'html/syntax/serializing-html-fragments/outerHTML.html': true,
+		'html/syntax/serializing-html-fragments/processing-instructions.html': [
+			'PI with empty data',
+			'PI with non-empty data',
+			// Adopting a PI from an XML document requires DOMParser.
 		],
 		'html/syntax/serializing-html-fragments/serializing-lt-gt.html': true,
-		'html/syntax/serializing-html-fragments/serializing.html': true,
+		'html/syntax/serializing-html-fragments/serializing.html': [
+			/^(?!(inner|outer)HTML 25 )/,
+			// Case 25 expects a scripting-enabled document. @clack/ui documents never run script, so
+			// <noscript> text is escaped, as the escaping.html createHTMLDocument case expects.
+		],
 		'html/dom/elements/global-attributes/id-name.html': true,
 		'html/dom/elements/global-attributes/id-attribute.html': [
 			'After setting id via id attribute, getElementById find the element by the new id.',
