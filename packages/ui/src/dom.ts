@@ -1174,6 +1174,8 @@ function transitionActiveElement(document: Document, to: Element | null): void {
 			isTrusted: true,
 		});
 	}
+
+	document.notify([current, to].filter((element) => element !== null));
 }
 
 /** internal helpers **/

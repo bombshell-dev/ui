@@ -28,6 +28,39 @@ describe('RenderApi', () => {
 		expect(first.value).toEqual(new Set([text, branch, ...ancestors]));
 	});
 
+	test('invalidates both focus ancestry chains without scheduling frames for unchanged focus', async () => {
+		using fixture = setup();
+		const { renderer, iterator } = fixture;
+		const document = createHTMLDocument((nodes) => renderer.request(nodes));
+		const ancestors = [document.body!, document.documentElement!, document];
+		const left = document.createElement('div');
+		const right = document.createElement('div');
+		const first = document.createElement('button');
+		const second = document.createElement('button');
+		document.body!.append(left, right);
+		left.appendChild(first);
+		right.appendChild(second);
+		await iterator.next();
+
+		first.focus();
+		expect((await iterator.next()).value).toEqual(new Set([first, left, ...ancestors]));
+
+		const moving = iterator.next();
+		first.focus();
+		second.blur();
+		await expectPending(moving);
+
+		second.focus();
+		expect((await moving).value).toEqual(new Set([first, left, second, right, ...ancestors]));
+
+		second.blur();
+		expect((await iterator.next()).value).toEqual(new Set([second, right, ...ancestors]));
+
+		const unchanged = iterator.next();
+		second.blur();
+		await expectPending(unchanged);
+	});
+
 	test('invalidates both ancestor chains when an element moves and its old parent on removal', async () => {
 		using fixture = setup();
 		const { renderer, iterator } = fixture;
