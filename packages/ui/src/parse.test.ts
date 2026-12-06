@@ -25,14 +25,20 @@ describe('innerHTML setter', () => {
 		expect(element.attributes[0]).toMatchObject({ name: 'a:b', prefix: null });
 	});
 
-	it('notifies the document so a connected UI re-renders', () => {
+	it('notifies for the swap only, not for nodes built while detached', () => {
 		const notify = vi.fn<(nodes: Iterable<Node>) => void>();
 		const document = createHTMLDocument(notify);
 		const host = document.body!;
+		host.innerHTML = '<p>old</p>';
 		notify.mockClear();
-		host.innerHTML = '<span>hi</span>';
-		const notified = notify.mock.calls.flatMap(([nodes]) => [...nodes]);
-		expect(notified).toContain(host);
+		host.innerHTML = '<div id="top"><span class="nested">hi</span></div>';
+		const notified = new Set(notify.mock.calls.flatMap(([nodes]) => [...nodes]));
+		const top = host.firstChild!;
+		const nested = top.firstChild!;
+		expect(notified.has(host)).toBe(true);
+		expect(notified.has(top)).toBe(true);
+		expect(notified.has(nested)).toBe(false);
+		expect(notified.has(nested.firstChild!)).toBe(false);
 	});
 
 	it('treats null as the empty string', () => {

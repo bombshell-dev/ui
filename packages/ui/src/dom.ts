@@ -348,6 +348,24 @@ export class DOMImplementation {
 	}
 }
 
+/** The document running `buildDetached`, whose notifications are dropped until it returns. */
+let buildingDetached: Document | null = null;
+
+/**
+ * @internal
+ * Runs `build` without change notifications, for nodes built detached. Layout replays only elements it has
+ * already opened, so marks on new nodes go unused; inserting the result notifies as usual.
+ */
+export function buildDetached<T>(document: Document, build: () => T): T {
+	const previous = buildingDetached;
+	buildingDetached = document;
+	try {
+		return build();
+	} finally {
+		buildingDetached = previous;
+	}
+}
+
 export class Document extends Node {
 	declare readonly ownerDocument: null;
 
@@ -372,7 +390,9 @@ export class Document extends Node {
 	}
 
 	override notify(nodes: Iterable<Node>): void {
-		this.#notify(nodes);
+		if (this !== buildingDetached) {
+			this.#notify(nodes);
+		}
 	}
 
 	get nodeType(): number {
