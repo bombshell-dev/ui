@@ -1310,28 +1310,33 @@ function isEditable(element: HTMLElement | null): boolean {
 	return false;
 }
 
-function isFocusable(element: HTMLElement): boolean {
-	if (!element.isConnected) return false;
+function isDisabledForFocus(element: HTMLElement): boolean {
+	if (element instanceof HTMLOptionElement || element instanceof HTMLOptGroupElement) {
+		return element.disabled;
+	}
 	if (
-		element instanceof Disablable &&
-		!(element instanceof HTMLFieldSetElement) &&
-		element.disabled
-	)
-		return false;
-
-	const isControl =
 		element instanceof HTMLButtonElement ||
 		element instanceof HTMLInputElement ||
 		element instanceof HTMLSelectElement ||
-		element instanceof HTMLTextAreaElement;
+		element instanceof HTMLTextAreaElement
+	) {
+		if (element.disabled) return true;
+		for (let node = element.parentNode; node; node = node.parentNode) {
+			if (node instanceof HTMLFieldSetElement && node.disabled) {
+				const legend = [...node.children].find(
+					(child) => child instanceof HTMLElement && child.localName === 'legend',
+				);
+				if (!legend?.contains(element)) return true;
+			}
+		}
+	}
+	return false;
+}
+
+function isFocusable(element: HTMLElement): boolean {
+	if (!element.isConnected || isDisabledForFocus(element)) return false;
 	for (let node: Node | null = element; node; node = node.parentNode) {
 		if (node instanceof HTMLElement && node.inert) return false;
-		if (isControl && node instanceof HTMLFieldSetElement && node.disabled) {
-			const legend = [...node.children].find(
-				(child) => child instanceof HTMLElement && child.localName === 'legend',
-			);
-			if (!legend?.contains(element)) return false;
-		}
 	}
 	if (
 		element instanceof HTMLInputElement &&
