@@ -294,12 +294,12 @@ importers:
 
   packages/web-platform-tests:
     dependencies:
+      '@bomb.sh/html':
+        specifier: ^0.1.0
+        version: 0.1.0
       '@bomb.sh/router':
         specifier: ^0.8.0
         version: 0.8.0
-      parse5:
-        specifier: ^8.1.1
-        version: 8.1.1
       vite:
         specifier: ^8.1.0
         version: 8.3.5(@types/node@22.20.0)(jiti@2.7.0)(yaml@2.9.1)
@@ -338,6 +338,9 @@ packages:
 
   '@bomb.sh/args@0.3.1':
     resolution: {integrity: sha512-CwxKrfgcorUPP6KfYD59aRdBYWBTsfsxT+GmoLVnKo5Tmyoqbpo0UNcjngRMyU+6tiPbd18RuIYxhgAn44wU/Q==}
+
+  '@bomb.sh/html@0.1.0':
+    resolution: {integrity: sha512-MLRnePIZyVMegZtE5VSXeTR044OdoXl+3dk+yG1MgCmgrSBTiEeLeI7EXoHEQlZlXZcmqlbD9s5QyCpfaFU0sg==}
 
   '@bomb.sh/router@0.8.0':
     resolution: {integrity: sha512-9Y0fA76+dlFL8aRf8PVfgXrI0qHr4GQrLLv09E75tGRqCtCI5+E/ZzLnyTGJMo/j4CzYt44c4jdXDLv+m9/g9g==}
@@ -2509,6 +2512,8 @@ snapshots:
       '@babel/helper-validator-identifier': 7.29.7
 
   '@bomb.sh/args@0.3.1': {}
+
+  '@bomb.sh/html@0.1.0': {}
 
   '@bomb.sh/router@0.8.0':
     dependencies:
