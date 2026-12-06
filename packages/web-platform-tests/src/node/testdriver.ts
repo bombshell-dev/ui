@@ -56,7 +56,7 @@ export function installTestDriver(
 		}
 		if (
 			typeof target.focus !== 'function' ||
-			(document.body !== element && !isFocusable(element))
+			(document.body !== element && document.documentElement !== element && !isFocusable(element))
 		) {
 			throw new TestDriverError('testdriver focus target is not keyboard-interactable');
 		}
