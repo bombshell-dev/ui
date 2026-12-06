@@ -273,8 +273,8 @@ importers:
   packages/ui:
     dependencies:
       '@bomb.sh/html':
-        specifier: https://pkg.pr.new/@bomb.sh/html@750415f
-        version: https://pkg.pr.new/@bomb.sh/html@750415f
+        specifier: https://pkg.pr.new/@bomb.sh/html@294fcb9
+        version: https://pkg.pr.new/@bomb.sh/html@294fcb9
       '@bomb.sh/tty':
         specifier: 'catalog:'
         version: 0.12.0
@@ -339,8 +339,8 @@ packages:
   '@bomb.sh/args@0.3.1':
     resolution: {integrity: sha512-CwxKrfgcorUPP6KfYD59aRdBYWBTsfsxT+GmoLVnKo5Tmyoqbpo0UNcjngRMyU+6tiPbd18RuIYxhgAn44wU/Q==}
 
-  '@bomb.sh/html@https://pkg.pr.new/@bomb.sh/html@750415f':
-    resolution: {integrity: sha512-bxzXt/x/3NHOfysHyE6bkNNy1MK6OSqR93e3tSvMJHmaFKMULMLprTcgQxib3/f2Xnc8r+MYTN2VVX1PJ+3o/A==, tarball: https://pkg.pr.new/@bomb.sh/html@750415f}
+  '@bomb.sh/html@https://pkg.pr.new/@bomb.sh/html@294fcb9':
+    resolution: {integrity: sha512-yjYa8zD3/XavJAnrm98Pb2ncOF1fLkZ8w5jHp132VOq+KKaf/Sl1VV6kjZbTjHaYjZ6yzIIj6y6Wl5Xj5NzzjA==, tarball: https://pkg.pr.new/@bomb.sh/html@294fcb9}
     version: 0.1.0
 
   '@bomb.sh/router@0.8.0':
@@ -2514,7 +2514,7 @@ snapshots:
 
   '@bomb.sh/args@0.3.1': {}
 
-  '@bomb.sh/html@https://pkg.pr.new/@bomb.sh/html@750415f': {}
+  '@bomb.sh/html@https://pkg.pr.new/@bomb.sh/html@294fcb9': {}
 
   '@bomb.sh/router@0.8.0':
     dependencies:
