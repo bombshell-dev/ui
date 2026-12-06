@@ -1,7 +1,13 @@
 /* oxlint-disable bombshell-dev/no-generic-error -- Web IDL requires TypeError for missing arguments. */
 /* oxlint-disable bombshell-dev/exported-function-async -- DOM apis are synchronous. */
 
-import { findElement, findElements, querySelector, querySelectorAll } from './css-select.ts';
+import {
+	compile,
+	findElement,
+	findElements,
+	querySelector,
+	querySelectorAll,
+} from './css-select.ts';
 import { asciiUppercase, asciiLowercase } from './ascii.ts';
 import { exposeAttributes, NamedNodeMap } from './named-node-map.ts';
 import { HTMLCollection } from './html-collection.ts';
@@ -662,6 +668,13 @@ export class Element extends Node {
 		return querySelectorAll(this, { selector: `${selector}` });
 	}
 
+	matches(selector: string): boolean {
+		if (arguments.length === 0) {
+			throw new TypeError('matches requires a selector');
+		}
+		return compile(`${selector}`, this)(this);
+	}
+
 	override get textContent(): string {
 		return getTextContent(this);
 	}
@@ -1136,7 +1149,7 @@ function setActiveElement(document: Document, element: Element | null): void {
 	}
 }
 
-function getActiveElement(document: Document): Element | null {
+export function getActiveElement(document: Document): Element | null {
 	return activeElements.get(document) ?? null;
 }
 
@@ -1180,6 +1193,8 @@ function transitionActiveElement(document: Document, to: Element | null): void {
 			isTrusted: true,
 		});
 	}
+
+	document.notify([current, to].filter((element) => element !== null));
 }
 
 /** internal helpers **/

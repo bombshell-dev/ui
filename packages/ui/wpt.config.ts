@@ -71,6 +71,15 @@ const config: WPTConfig<Document> = {
 		XMLDocument,
 	},
 	include: {
+		'css/selectors/focus-in-focus-event-001.html': true,
+		'css/selectors/focus-in-focusin-event-001.html': true,
+		'css/selectors/focus-within.html': true,
+		'dom/nodes/Element-matches-namespaced-elements.html': [
+			'empty string namespace, matches',
+			'has a namespace, matches',
+			// Wildcard namespace selectors and webkitMatchesSelector remain unsupported.
+		],
+		'dom/nodes/ParentNode-querySelector-matches.html': true,
 		'html/syntax/parsing/the-end.html': ['DOMContentLoaded', 'load'],
 		'html/browsers/the-window-object/Document-defaultView.html': [
 			'Document in a browsing context',
@@ -316,6 +325,7 @@ const config: WPTConfig<Document> = {
 		'dom/nodes/ParentNode-querySelector-empty-attribute-value.html': true,
 		'dom/nodes/ParentNode-querySelector-invalid-comment-like.html': [
 			'querySelectorAll throws SyntaxError for comment-like selector',
+			'matches throws SyntaxError for comment-like selector',
 		],
 		'dom/nodes/ParentNode-querySelector-is-nested-pseudo-class.html': true,
 		'dom/nodes/ParentNode-querySelector-orphan-scope.html': true,
@@ -352,6 +362,7 @@ const config: WPTConfig<Document> = {
 			// The focused-descendant removal case requires innerHTML mutation.
 		],
 		'dom/nodes/insertion-removing-steps/blur-event.window.js': true,
+		'html/editing/focus/focus-management/focus-blur.html': true,
 		'html/editing/focus/focus-management/focusing-disconnected-noop.html': true,
 		// focusing-focused-noop.html requires the innerHTML setter for setup and cleanup.
 		'html/interaction/focus/focus-management/focus-events.html': true,
