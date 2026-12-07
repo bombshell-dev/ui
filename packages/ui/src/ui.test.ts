@@ -64,6 +64,8 @@ describe('UI', () => {
 		const notify = vi.fn();
 		const document = new Document(notify);
 		const element = document.createElement('div');
+		document.appendChild(element);
+		notify.mockClear();
 		notify.mockImplementation(() => element.getAttribute('data-state'));
 
 		element.setAttribute('data-state', 'first');
@@ -99,6 +101,7 @@ describe('UI', () => {
 		const owner = new Document(notifyOwner);
 		const attr = source.createAttribute('data-state');
 		const element = owner.createElement('div');
+		owner.appendChild(element);
 		element.setAttributeNode(attr);
 		notifyOwner.mockClear();
 

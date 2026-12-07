@@ -25,20 +25,22 @@ describe('innerHTML setter', () => {
 		expect(element.attributes[0]).toMatchObject({ name: 'a:b', prefix: null });
 	});
 
-	it('notifies for the swap only, not for nodes built while detached', () => {
-		const notify = vi.fn<(nodes: Iterable<Node>) => void>();
+	it('notifies only connected nodes, marking the inserted subtree once', () => {
+		const notify = vi.fn<(nodes: Iterable<Node>) => void>((nodes) => {
+			for (const node of nodes) {
+				expect(node.isConnected).toBe(true);
+			}
+		});
 		const document = createHTMLDocument(notify);
 		const host = document.body!;
 		host.innerHTML = '<p>old</p>';
 		notify.mockClear();
 		host.innerHTML = '<div id="top"><span class="nested">hi</span></div>';
-		const notified = new Set(notify.mock.calls.flatMap(([nodes]) => [...nodes]));
+		const notified = notify.mock.calls.flatMap(([nodes]) => [...nodes]);
 		const top = host.firstChild!;
 		const nested = top.firstChild!;
-		expect(notified.has(host)).toBe(true);
-		expect(notified.has(top)).toBe(true);
-		expect(notified.has(nested)).toBe(false);
-		expect(notified.has(nested.firstChild!)).toBe(false);
+		expect(new Set(notified)).toEqual(new Set([host, top, nested, nested.firstChild!]));
+		expect(notified.filter((node) => node !== host)).toHaveLength(3);
 	});
 
 	it('treats null as the empty string', () => {

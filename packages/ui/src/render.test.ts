@@ -52,7 +52,7 @@ describe('RenderApi', () => {
 		expect(child.parentNode).toBeNull();
 	});
 
-	test('invalidates the new ancestry when inserting a fragment with already-dirty children', async () => {
+	test('invalidates the new ancestry and the inserted subtree when inserting a fragment', async () => {
 		using fixture = setup();
 		const { renderer, iterator } = fixture;
 		const document = createHTMLDocument((nodes) => renderer.request(nodes));
@@ -65,7 +65,7 @@ describe('RenderApi', () => {
 		document.body!.appendChild(fragment);
 
 		expect((await iterator.next()).value).toEqual(
-			new Set([text, child, fragment, document.body!, document.documentElement!, document]),
+			new Set([text, child, document.body!, document.documentElement!, document]),
 		);
 		expect(fragment.childNodes).toEqual([]);
 		expect(child.parentNode).toBe(document.body);
