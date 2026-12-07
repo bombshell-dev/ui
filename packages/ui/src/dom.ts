@@ -14,6 +14,7 @@ import { HTMLCollection } from './html-collection.ts';
 import { StyleDeclaration } from './style.ts';
 import type { Window } from './window.ts';
 import { serialize, serializeOuter } from './serialize.ts';
+import { parseFragment } from './parse.ts';
 import { createMixin, mixin, type Constructor } from './mixin.ts';
 import { parseTabIndex } from './parse-tab-index.ts';
 import {
@@ -363,15 +364,10 @@ export class Document extends Node {
 	}
 
 	readonly #notify: (nodes: Iterable<Node>) => void;
-	#factory: (...params: ConstructorParameters<typeof Element>) => Element;
 
-	constructor(
-		notify: Node['notify'],
-		factory?: (...params: ConstructorParameters<typeof Element>) => Element,
-	) {
+	constructor(notify: Node['notify']) {
 		super(null);
 		this.#notify = notify;
-		this.#factory = factory ?? ((...params) => new Element(...params));
 		this.implementation = new DOMImplementation(this);
 	}
 
@@ -464,7 +460,11 @@ export class Document extends Node {
 		}
 		const localName = `${tagName}`;
 		validateElementName(localName);
-		return this.#createElement(asciiLowercase(localName), { namespaceURI: HTML_NS, prefix: null });
+		return createElementUnchecked(this, {
+			localName: asciiLowercase(localName),
+			namespaceURI: HTML_NS,
+			prefix: null,
+		});
 	}
 
 	createEvent(eventInterface: string): Event {
@@ -481,7 +481,7 @@ export class Document extends Node {
 		const namespaceURI = namespace == null ? null : `${namespace}` || null;
 		const name = `${qualifiedName}`;
 		const { prefix, localName } = validateElementNamespace(namespaceURI, name);
-		return this.#createElement(localName, { namespaceURI, prefix });
+		return createElementUnchecked(this, { localName, namespaceURI, prefix });
 	}
 
 	createAttribute(localName: string): Attr {
@@ -528,14 +528,6 @@ export class Document extends Node {
 
 	createProcessingInstruction(target: string, data: string): ProcessingInstruction {
 		return new ProcessingInstruction(this, target, data);
-	}
-
-	#createElement(localName: string, namespace: ElementNamespace): Element {
-		if (namespace.namespaceURI !== HTML_NS) {
-			return new Element(this, localName, namespace);
-		} else {
-			return this.#factory(this, localName, namespace);
-		}
 	}
 }
 
@@ -665,6 +657,14 @@ export class Element extends Node {
 
 	get innerHTML(): string {
 		return serialize(this);
+	}
+
+	set innerHTML(value: string | null) {
+		if (this.namespaceURI === HTML_NS && this.localName === 'template') {
+			throw new DOMException('Template contents are not supported', 'NotSupportedError');
+		}
+		// Parse fully before touching the children, so a parse error leaves them in place.
+		replaceAll(this, parseFragment(this, value === null ? '' : `${value}`));
 	}
 
 	get outerHTML(): string {
@@ -994,24 +994,6 @@ export function createHTMLDocument(notify: Node['notify'], title?: string): HTML
 }
 
 export class HTMLDocument extends Document {
-	#elements = new Map<string, typeof HTMLElement>([
-		['html', HTMLHtmlElement],
-		['head', HTMLHeadElement],
-		['title', HTMLTitleElement],
-		['body', HTMLBodyElement],
-		['button', HTMLButtonElement],
-		['label', HTMLLabelElement],
-		['span', HTMLSpanElement],
-		['div', HTMLDivElement],
-	]);
-	constructor(notify: Node['notify']) {
-		super(notify, (owner, localName, namespace) => {
-			const ElementConstructor = this.#elements.get(localName) ?? HTMLUnknownElement;
-
-			return new ElementConstructor(owner, localName, namespace);
-		});
-	}
-
 	get head(): HTMLHeadElement | null {
 		const root = this.documentElement;
 		if (root instanceof HTMLHtmlElement) {
@@ -1171,6 +1153,33 @@ export class HTMLLabelElement extends HTMLElement {
 
 export class HTMLUnknownElement extends HTMLElement {}
 
+const HTML_ELEMENTS = new Map<string, typeof HTMLElement>([
+	['html', HTMLHtmlElement],
+	['head', HTMLHeadElement],
+	['title', HTMLTitleElement],
+	['body', HTMLBodyElement],
+	['button', HTMLButtonElement],
+	['label', HTMLLabelElement],
+	['span', HTMLSpanElement],
+	['div', HTMLDivElement],
+]);
+
+/**
+ * @internal
+ * [Creates an element](https://dom.spec.whatwg.org/#concept-create-element) without validating its name.
+ * `createElement` and `createElementNS` validate first; the HTML parser calls this directly.
+ */
+export function createElementUnchecked(
+	document: Document,
+	name: ElementNamespace & { localName: string },
+): Element {
+	if (name.namespaceURI === HTML_NS && document instanceof HTMLDocument) {
+		const ElementConstructor = HTML_ELEMENTS.get(name.localName) ?? HTMLUnknownElement;
+		return new ElementConstructor(document, name.localName, name);
+	}
+	return new Element(document, name.localName, name);
+}
+
 /** XML */
 
 export class XMLDocument extends Document {}
@@ -1268,10 +1277,14 @@ function getTextContent(node: Element | DocumentFragment): string {
 }
 
 function setTextContent(node: Element | DocumentFragment, content: string): void {
-	while (node.firstChild) {
-		node.removeChild(node.firstChild);
+	replaceAll(node, content === '' ? null : node.ownerDocument.createTextNode(content));
+}
+
+function replaceAll(parent: Element | DocumentFragment, node: Node | null): void {
+	while (parent.firstChild) {
+		parent.removeChild(parent.firstChild);
 	}
-	if (content !== '') {
-		node.appendChild(node.ownerDocument.createTextNode(content));
+	if (node) {
+		parent.appendChild(node);
 	}
 }
