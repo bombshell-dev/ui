@@ -76,13 +76,6 @@ export abstract class Node implements EventTarget {
 	abstract readonly nodeName: string;
 
 	#parentNode: Node | null = null;
-	/**
-	 * @internal
-	 * Whether a document is among the node's ancestors, kept in step on insertion and removal so reading it is
-	 * constant time. The document drops notifications about disconnected nodes, since layout can't reach them;
-	 * connecting a subtree marks all of it, so whatever changed while it was disconnected is laid out again.
-	 */
-	connected = false;
 
 	constructor(owner: Document | null) {
 		this.ownerDocument = owner;
@@ -97,20 +90,6 @@ export abstract class Node implements EventTarget {
 
 	protected notify(nodes: Iterable<Node>): void {
 		this.ownerDocument?.notify(nodes);
-	}
-
-	/** Sets `connected` across the subtree and collects it, each node after its ancestors. */
-	#setConnected(connected: boolean, subtree: Node[] = []): Node[] {
-		const start = subtree.length;
-		subtree.push(this);
-		for (let i = start; i < subtree.length; i++) {
-			const node = subtree[i]!;
-			node.connected = connected;
-			for (const child of node.#childNodes) {
-				subtree.push(child);
-			}
-		}
-		return subtree;
 	}
 
 	addEventListener(
@@ -216,7 +195,13 @@ export abstract class Node implements EventTarget {
 	}
 
 	get isConnected(): boolean {
-		return this.connected;
+		// oxlint-disable-next-line typescript/no-this-alias -- This cursor walks the node's ancestry.
+		for (let current: Node | null = this; current; current = current.parentNode) {
+			if (current instanceof Document) {
+				return true;
+			}
+		}
+		return false;
 	}
 
 	getRootNode(): Node {
@@ -234,15 +219,6 @@ export abstract class Node implements EventTarget {
 	}
 
 	removeChild(node: Node): Node {
-		this.#detach(node);
-		if (node.connected) {
-			node.#setConnected(false);
-		}
-		return node;
-	}
-
-	/** Removes `node` but leaves it `connected`, for `insertBefore` to settle once it knows the new parent. */
-	#detach(node: Node): void {
 		const currentIndex = this.childNodes.indexOf(node);
 		if (currentIndex < 0) {
 			throw new DOMException(
@@ -261,9 +237,8 @@ export abstract class Node implements EventTarget {
 			setActiveElement(document, null);
 		}
 
-		if (this.connected) {
-			this.notify([this]);
-		}
+		this.notify([this]);
+		return node;
 	}
 
 	remove(): void {
@@ -304,21 +279,15 @@ export abstract class Node implements EventTarget {
 				const currentIndex = this.childNodes.indexOf(node);
 				this.#childNodes.splice(currentIndex, 1);
 			} else {
-				node.parentNode.#detach(node);
+				node.parentNode.removeChild(node);
 			}
 		}
 		if (anchor) this.#childNodes.splice(this.#childNodes.indexOf(anchor), 0, node);
 		else this.#childNodes.push(node);
 
 		node.#parentNode = this;
-		if (this.connected && !node.connected) {
-			// Notifications were dropped while the subtree was disconnected, so mark all of it.
-			this.notify(node.#setConnected(true, [this]));
-		} else if (this.connected) {
-			this.notify([this, node]);
-		} else if (node.connected) {
-			node.#setConnected(false);
-		}
+		// Mark the new parent even if the child was already dirty while detached.
+		this.notify([this, node]);
 
 		return node;
 	}
@@ -379,6 +348,24 @@ export class DOMImplementation {
 	}
 }
 
+/** The document running `buildDetached`, whose notifications are dropped until it returns. */
+let buildingDetached: Document | null = null;
+
+/**
+ * @internal
+ * Runs `build` without change notifications, for nodes built detached. Layout replays only elements it has
+ * already opened, so marks on new nodes go unused; inserting the result notifies as usual.
+ */
+export function buildDetached<T>(document: Document, build: () => T): T {
+	const previous = buildingDetached;
+	buildingDetached = document;
+	try {
+		return build();
+	} finally {
+		buildingDetached = previous;
+	}
+}
+
 export class Document extends Node {
 	declare readonly ownerDocument: null;
 
@@ -398,22 +385,14 @@ export class Document extends Node {
 
 	constructor(notify: Node['notify']) {
 		super(null);
-		this.connected = true;
 		this.#notify = notify;
 		this.implementation = new DOMImplementation(this);
 	}
 
 	override notify(nodes: Iterable<Node>): void {
-		for (const node of nodes) {
-			if (!node.connected) {
-				const connected = Array.from(nodes).filter((candidate) => candidate.connected);
-				if (connected.length > 0) {
-					this.#notify(connected);
-				}
-				return;
-			}
+		if (this !== buildingDetached) {
+			this.#notify(nodes);
 		}
-		this.#notify(nodes);
 	}
 
 	get nodeType(): number {

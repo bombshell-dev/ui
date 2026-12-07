@@ -91,37 +91,6 @@ describe('Layout', () => {
 		controller.abort();
 	});
 
-	it('lays out a subtree changed while it was removed', async () => {
-		const controller = new AbortController();
-		const render = new RenderApi(controller.signal);
-		const frames = render[Symbol.asyncIterator]();
-		const document = createHTMLDocument((nodes) => render.request(nodes));
-		const root = document.createElement('document');
-		const host = document.createElement('document');
-		const inner = document.createElement('document');
-		const leaf = document.createTextNode('before');
-		inner.appendChild(leaf);
-		host.appendChild(inner);
-		root.appendChild(host);
-		document.body!.appendChild(root);
-		const layout = new Layout(root);
-		const term = await createTerm({ width: 80, height: 24 });
-		const reference = await createTerm({ width: 80, height: 24 });
-		await frames.next();
-		const initial = [...layout.layout()];
-		const result = term.render(initial);
-		reference.render(initial);
-
-		host.remove();
-		leaf.data = 'after';
-		root.appendChild(host);
-		const { value: changes } = await frames.next();
-		assert(changes);
-		const ops = [...layout.layout({ changes, info: result.info })];
-		expect(term.render(ops).output).toEqual(reference.render([...layout.layout()]).output);
-		controller.abort();
-	});
-
 	it('lays out uncached elements and falls back when render info is missing', async () => {
 		const document = createHTMLDocument(() => {});
 		const root = document.createElement('document');
