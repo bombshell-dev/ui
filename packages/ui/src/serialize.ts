@@ -27,6 +27,8 @@ function assertHTMLDocument(element: Element): void {
 }
 
 // Serialization only reads elements through namespace, attributes and prefix.
+// There is no `content` reader because templates have no `content` fragment yet (#167), so a
+// template serializes its children instead of its contents.
 const source: TreeSource<Node> = {
 	type: (node) => node.nodeType as NodeType,
 	children: (node) => node.childNodes,
