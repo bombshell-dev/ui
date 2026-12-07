@@ -296,6 +296,77 @@ export abstract class Node implements EventTarget {
 Object.setPrototypeOf(Node, EventTarget);
 Object.setPrototypeOf(Node.prototype, EventTarget.prototype);
 
+export interface ParentNode extends Node {
+	readonly children: HTMLCollection;
+	readonly firstElementChild: Element | null;
+	readonly lastElementChild: Element | null;
+	readonly childElementCount: number;
+	querySelector(selector: string): Element | null;
+	querySelectorAll(selector: string): Element[];
+	append(...nodes: (Node | string)[]): void;
+}
+
+export const ParentNode = createMixin<ParentNode, Constructor<Node>>((Base) => {
+	abstract class ParentNodeMixin extends Base {
+		#children?: HTMLCollection;
+
+		get children(): HTMLCollection {
+			return (this.#children ??= new HTMLCollection(() =>
+				this.childNodes.filter((node) => node instanceof Element),
+			));
+		}
+
+		get firstElementChild(): Element | null {
+			return this.childNodes.find((node) => node instanceof Element) ?? null;
+		}
+
+		get lastElementChild(): Element | null {
+			return this.childNodes.findLast((node) => node instanceof Element) ?? null;
+		}
+
+		get childElementCount(): number {
+			return this.children.length;
+		}
+
+		querySelector(selector: string): Element | null {
+			if (arguments.length === 0) {
+				throw new TypeError('querySelector requires a selector');
+			}
+			return querySelector(this, {
+				selector: `${selector}`,
+				scope: this instanceof Document ? this.documentElement : this,
+			});
+		}
+
+		querySelectorAll(selector: string): Element[] {
+			if (arguments.length === 0) {
+				throw new TypeError('querySelectorAll requires a selector');
+			}
+			return querySelectorAll(this, {
+				selector: `${selector}`,
+				scope: this instanceof Document ? this.documentElement : this,
+			});
+		}
+
+		append(...nodes: (Node | string)[]): void {
+			const document = this instanceof Document ? this : this.ownerDocument!;
+			const converted = nodes.map((node) =>
+				node instanceof Node ? node : document.createTextNode(`${node}`),
+			);
+			if (converted.length === 1) {
+				this.appendChild(converted[0]!);
+				return;
+			}
+			const fragment = document.createDocumentFragment();
+			for (const node of converted) {
+				fragment.appendChild(node);
+			}
+			this.appendChild(fragment);
+		}
+	}
+	return ParentNodeMixin;
+});
+
 export class DOMImplementation {
 	#document: Document;
 	constructor(document: Document) {
@@ -348,7 +419,7 @@ export class DOMImplementation {
 	}
 }
 
-export class Document extends Node {
+export class Document extends mixin(Node, [ParentNode]) {
 	declare readonly ownerDocument: null;
 
 	readonly implementation: DOMImplementation;
@@ -411,17 +482,6 @@ export class Document extends Node {
 
 	get forms(): HTMLCollection {
 		return this.#forms;
-	}
-
-	querySelector(selector: string): Element | null {
-		return querySelector(Array.from(this.childNodes), selector);
-	}
-
-	querySelectorAll(selector: string): Element[] {
-		if (arguments.length === 0) {
-			throw new TypeError('querySelectorAll requires a selector');
-		}
-		return querySelectorAll(this, { selector: `${selector}`, scope: this.documentElement });
 	}
 
 	getElementsByTagName(qualifiedName: string): HTMLCollection {
@@ -531,7 +591,7 @@ export class Document extends Node {
 	}
 }
 
-export class DocumentFragment extends Node {
+export class DocumentFragment extends mixin(Node, [ParentNode]) {
 	declare readonly ownerDocument: Document;
 
 	constructor(owner: Document) {
@@ -544,17 +604,6 @@ export class DocumentFragment extends Node {
 
 	get nodeName(): string {
 		return '#document-fragment';
-	}
-
-	append(...nodes: (Node | string)[]): void {
-		Element.prototype.append.call(this, ...nodes);
-	}
-
-	querySelectorAll(selector: string): Element[] {
-		if (arguments.length === 0) {
-			throw new TypeError('querySelectorAll requires a selector');
-		}
-		return querySelectorAll(this, { selector: `${selector}` });
 	}
 
 	override get textContent(): string {
@@ -602,7 +651,7 @@ function attributeChanged(attr: Attr, value: string | null): void {
 	}
 }
 
-export class Element extends Node {
+export class Element extends mixin(Node, [ParentNode]) {
 	declare readonly ownerDocument: Document;
 
 	readonly style: StyleDeclaration;
@@ -640,21 +689,6 @@ export class Element extends Node {
 		return this.nodeName;
 	}
 
-	append(this: Element | DocumentFragment, ...nodes: (Node | string)[]): void {
-		const converted = nodes.map((node) =>
-			node instanceof Node ? node : this.ownerDocument.createTextNode(`${node}`),
-		);
-		if (converted.length === 1) {
-			this.appendChild(converted[0]!);
-			return;
-		}
-		const fragment = this.ownerDocument.createDocumentFragment();
-		for (const node of converted) {
-			fragment.appendChild(node);
-		}
-		this.appendChild(fragment);
-	}
-
 	get innerHTML(): string {
 		return serialize(this);
 	}
@@ -671,13 +705,6 @@ export class Element extends Node {
 		return serializeOuter(this);
 	}
 
-	querySelectorAll(selector: string): Element[] {
-		if (arguments.length === 0) {
-			throw new TypeError('querySelectorAll requires a selector');
-		}
-		return querySelectorAll(this, { selector: `${selector}` });
-	}
-
 	matches(selector: string): boolean {
 		if (arguments.length === 0) {
 			throw new TypeError('matches requires a selector');
@@ -691,10 +718,6 @@ export class Element extends Node {
 
 	override set textContent(value: string | null) {
 		setTextContent(this, value == null ? '' : `${value}`);
-	}
-
-	get children(): Element[] {
-		return this.childNodes.filter((node) => node instanceof Element);
 	}
 
 	get attributes(): NamedNodeMap {

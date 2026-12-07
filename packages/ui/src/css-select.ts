@@ -97,15 +97,14 @@ export function findElements(nodes: Node[], predicate: (element: Element) => boo
 	return selectAll(predicate, nodes, { adapter, xmlMode: true });
 }
 
-export function querySelector(nodes: Node[], selector: string): Element | null {
-	const query = compile(selector);
-	return selectOne(query, nodes, { adapter });
+type Query = { selector: string; scope?: Node | null };
+
+export function querySelector(root: Node, { selector, scope }: Query): Element | null {
+	const query = compile(selector, scope ?? root);
+	return selectOne(query, [...root.childNodes], { adapter });
 }
 
-export function querySelectorAll(
-	root: Node,
-	{ selector, scope }: { selector: string; scope?: Node | null },
-): Element[] {
+export function querySelectorAll(root: Node, { selector, scope }: Query): Element[] {
 	const query = compile(selector, scope ?? root);
 	return selectAll(query, [...root.childNodes], { adapter });
 }

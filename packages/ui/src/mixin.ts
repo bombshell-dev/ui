@@ -25,7 +25,7 @@ export function createMixin<Members, Base extends Constructor = Constructor>(
 }
 
 /** Apply mixins in order, so later mixins override earlier ones. */
-export function mixin<Base extends Constructor, const Mixins extends Mixin<unknown, Base>[]>(
+export function mixin<Base extends Constructor<any>, const Mixins extends Mixin<unknown, Base>[]>(
 	Base: Base,
 	mixins: Mixins,
 ): Mixed<Base, Mixins> {

@@ -2,6 +2,7 @@ export { createUI } from './ui.ts';
 export {
 	Document,
 	Element,
+	ParentNode,
 	Text,
 	createHTMLDocument,
 	HTMLDocument,
