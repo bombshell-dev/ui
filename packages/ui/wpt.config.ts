@@ -229,6 +229,12 @@ const config: WPTConfig<Document> = {
 		'dom/events/Event-defaultPrevented-after-dispatch.html': true,
 		'dom/events/Event-dispatch-detached-click.html': true,
 		'dom/events/Event-dispatch-other-document.html': true,
+		'dom/events/Event-dispatch-on-disabled-elements.html': [
+			"Can dispatch untrusted 'click' Events at disabled HTML elements.",
+			'Can dispatch untrusted Events at disabled HTML elements.',
+			'Can dispatch CustomEvents at disabled HTML elements.',
+			// Other cases require click(), layout, animation, or pointer input.
+		],
 		'dom/events/Event-initEvent.html': true,
 		'dom/events/Event-propagation.html': true,
 		'dom/events/Event-returnValue.html': true,
@@ -395,22 +401,68 @@ const config: WPTConfig<Document> = {
 		'dom/nodes/querySelector-empty-id.html': true,
 		'dom/nodes/querySelector-id-nth-child.html': true,
 		'html/dom/reflection-misc.html': [/\.tabIndex:/, /^html\.inert:/],
-		'html/dom/reflection-forms.html': [/\.tabIndex:/],
+		'html/dom/reflection-forms.html': [
+			/\.tabIndex:/,
+			/^(button|input|select|textarea|fieldset|optgroup|option)\.disabled:/,
+		],
 		'html/interaction/focus/sequential-focus-navigation-and-the-tabindex-attribute/focus-tabindex-default-value.html': true,
 		'html/editing/focus/focus-management/active-element.html': true,
 		'dom/nodes/insertion-removing-steps/blur-event.window.js': true,
 		'html/editing/focus/focus-management/focus-blur.html': true,
 		'html/editing/focus/focus-management/focusing-disconnected-noop.html': true,
 		'html/editing/focus/focus-management/focusing-focused-noop.html': true,
+		'html/interaction/focus/focus-file-input.html': true,
 		'html/interaction/focus/focus-management/focus-events.html': true,
+		'html/interaction/focus/focus-management/focus-event-targets-simple.html': true,
+		'focus/focus-sync-when-blur.html': [
+			'Element.focus() in blur listener when focus has moved away',
+		],
+		'focus/focus-double-sync-calls.html': [
+			'Element.focus() in focus listener when focus has moved away',
+		],
 		// inert/inert-node-is-unfocusable.html requires testdriver click setup:
 		// real layout, hit testing, and an input backend are not available yet.
 		'inert/nested-inert-unfocusable.html': true,
+		'inert/inert-canvas-fallback-content.html': [
+			/^\s*(?:normal|inert) `/,
+			// The three non-inert display:none cases require rendered visibility checks.
+		],
 		'inert/inert-label-focus.html': [
 			'Calling focus() on an inert label should still send focus to its target.',
 			'Calling focus() on a label for a control which is in an inert subtree should have no effect.',
 			// The click case requires an input backend; its catch also swallows unsupported clicks.
 		],
+		'html/interaction/focus/tabindex-focus-flag.html': [
+			'a should not be focusable by default.',
+			'a[href] should be focusable by default.',
+			'button should be focusable by default.',
+			'input[type="hidden"] should not be focusable by default.',
+			'input[type="button"] should be focusable by default.',
+			'select should be focusable by default.',
+			'textarea should be focusable by default.',
+			'#summary-out should not be focusable by default.',
+			'#summary-first should be focusable by default.',
+			'#summary-second should not be focusable by default.',
+			'[contenteditable] should be focusable by default.',
+			'iframe should be focusable by default.',
+			'img should not be focusable by default.',
+			'A with tabindex=0 should be focusable.',
+			'SUMMARY#summary-out-tabindex0 with tabindex=0 should be focusable.',
+			'SUMMARY#summary-second-tabindex0 with tabindex=0 should be focusable.',
+			'IMG with tabindex=0 should be focusable.',
+			'A with tabindex=-1 should be focusable.',
+			'SUMMARY#summary-out-tabindex-negative with tabindex=-1 should be focusable.',
+			'SUMMARY#summary-second-tabindex-negative with tabindex=-1 should be focusable.',
+			'IMG with tabindex=-1 should be focusable.',
+			'A with tabindex=invalid should not be focusable.',
+			'A#with-href with tabindex=invalid should be focusable.',
+			'DIV with tabindex=invalid should not be focusable.',
+			'SUMMARY#summary-out-tabindex-invalid with tabindex=invalid should not be focusable.',
+			'IMG with tabindex=invalid should not be focusable.',
+			// SVG focus coverage awaits its element interfaces.
+		],
+		'html/semantics/forms/the-input-element/number-disabled.html': true,
+		'html/semantics/disabled-elements/disabledElement.html': true,
 		'html/semantics/forms/the-label-element/labelable-elements.html': [
 			'Check if the output element is a labelable element',
 			'Check if the progress element is a labelable element',
