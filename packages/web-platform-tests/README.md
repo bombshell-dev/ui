@@ -89,6 +89,22 @@ hook using its shared event dispatcher.
 `globals` supplies the constructors and other bindings the tests use. `timeout`
 sets the maximum execution time per variant in milliseconds; the default is 15,000.
 
+Consumers that support native keyboard input can also supply
+`createNativeDispatch(document)`, returning a synchronous callback that accepts
+`WPTKeyboardEvent` descriptors. Use `WPTConfig<Document>` with the consumer's
+document type. The harness installs its testdriver adapter after the original
+`testdriver-vendor.js` script runs, and translates keyboard Actions into `keydown`
+and `keyup` descriptors. It preserves pressed keys across action sequences and
+processes sources in tick order, including pauses. The consumer creates and
+dispatches the DOM events and performs any uncanceled default actions.
+
+The adapter supports keyboard and pause sources in the current window, as well as
+`send_keys()` for connected, keyboard-interactable elements. Upstream
+`test_driver.send_keys()` checks whether its target is in view before calling the
+adapter, so it requires the consumer's layout and scrolling APIs. The harness
+leaves these checks intact. Pointer, wheel, composition input through `send_keys`,
+and other browsing contexts remain unsupported and fail explicitly.
+
 Source keys support `*` within a path segment and `**` across directories. Values
 are `true` for every subtest in a source or arrays of exact names and regular
 expressions. Explicit includes override exclusions; otherwise cases are included

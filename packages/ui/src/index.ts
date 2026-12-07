@@ -1,8 +1,16 @@
 export { createUI } from './ui.ts';
 export {
+	type NativeEventDispatch,
+	type NativeEvent,
+	type NativeKeyboardEvent,
+	type NativeEventModifiers,
+} from './dispatch.ts';
+export {
 	Document,
 	Element,
 	ParentNode,
+	KeyboardEvent,
+	type KeyboardEventInit,
 	Text,
 	createHTMLDocument,
 	HTMLDocument,
