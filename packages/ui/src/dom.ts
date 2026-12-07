@@ -296,6 +296,77 @@ export abstract class Node implements EventTarget {
 Object.setPrototypeOf(Node, EventTarget);
 Object.setPrototypeOf(Node.prototype, EventTarget.prototype);
 
+export interface ParentNode extends Node {
+	readonly children: HTMLCollection;
+	readonly firstElementChild: Element | null;
+	readonly lastElementChild: Element | null;
+	readonly childElementCount: number;
+	querySelector(selector: string): Element | null;
+	querySelectorAll(selector: string): Element[];
+	append(...nodes: (Node | string)[]): void;
+}
+
+export const ParentNode = createMixin<ParentNode, Constructor<Node>>((Base) => {
+	abstract class ParentNodeMixin extends Base {
+		#children?: HTMLCollection;
+
+		get children(): HTMLCollection {
+			return (this.#children ??= new HTMLCollection(() =>
+				this.childNodes.filter((node) => node instanceof Element),
+			));
+		}
+
+		get firstElementChild(): Element | null {
+			return this.childNodes.find((node) => node instanceof Element) ?? null;
+		}
+
+		get lastElementChild(): Element | null {
+			return this.childNodes.findLast((node) => node instanceof Element) ?? null;
+		}
+
+		get childElementCount(): number {
+			return this.children.length;
+		}
+
+		querySelector(selector: string): Element | null {
+			if (arguments.length === 0) {
+				throw new TypeError('querySelector requires a selector');
+			}
+			return querySelector(this, {
+				selector: `${selector}`,
+				scope: this instanceof Document ? this.documentElement : this,
+			});
+		}
+
+		querySelectorAll(selector: string): Element[] {
+			if (arguments.length === 0) {
+				throw new TypeError('querySelectorAll requires a selector');
+			}
+			return querySelectorAll(this, {
+				selector: `${selector}`,
+				scope: this instanceof Document ? this.documentElement : this,
+			});
+		}
+
+		append(...nodes: (Node | string)[]): void {
+			const document = this instanceof Document ? this : this.ownerDocument!;
+			const converted = nodes.map((node) =>
+				node instanceof Node ? node : document.createTextNode(`${node}`),
+			);
+			if (converted.length === 1) {
+				this.appendChild(converted[0]!);
+				return;
+			}
+			const fragment = document.createDocumentFragment();
+			for (const node of converted) {
+				fragment.appendChild(node);
+			}
+			this.appendChild(fragment);
+		}
+	}
+	return ParentNodeMixin;
+});
+
 export class DOMImplementation {
 	#document: Document;
 	constructor(document: Document) {
@@ -366,7 +437,7 @@ export function buildDetached<T>(document: Document, build: () => T): T {
 	}
 }
 
-export class Document extends Node {
+export class Document extends mixin(Node, [ParentNode]) {
 	declare readonly ownerDocument: null;
 
 	readonly implementation: DOMImplementation;
@@ -431,17 +502,6 @@ export class Document extends Node {
 
 	get forms(): HTMLCollection {
 		return this.#forms;
-	}
-
-	querySelector(selector: string): Element | null {
-		return querySelector(Array.from(this.childNodes), selector);
-	}
-
-	querySelectorAll(selector: string): Element[] {
-		if (arguments.length === 0) {
-			throw new TypeError('querySelectorAll requires a selector');
-		}
-		return querySelectorAll(this, { selector: `${selector}`, scope: this.documentElement });
 	}
 
 	getElementsByTagName(qualifiedName: string): HTMLCollection {
@@ -551,7 +611,7 @@ export class Document extends Node {
 	}
 }
 
-export class DocumentFragment extends Node {
+export class DocumentFragment extends mixin(Node, [ParentNode]) {
 	declare readonly ownerDocument: Document;
 
 	constructor(owner: Document) {
@@ -564,17 +624,6 @@ export class DocumentFragment extends Node {
 
 	get nodeName(): string {
 		return '#document-fragment';
-	}
-
-	append(...nodes: (Node | string)[]): void {
-		Element.prototype.append.call(this, ...nodes);
-	}
-
-	querySelectorAll(selector: string): Element[] {
-		if (arguments.length === 0) {
-			throw new TypeError('querySelectorAll requires a selector');
-		}
-		return querySelectorAll(this, { selector: `${selector}` });
 	}
 
 	override get textContent(): string {
@@ -622,7 +671,7 @@ function attributeChanged(attr: Attr, value: string | null): void {
 	}
 }
 
-export class Element extends Node {
+export class Element extends mixin(Node, [ParentNode]) {
 	declare readonly ownerDocument: Document;
 
 	readonly style: StyleDeclaration;
@@ -660,21 +709,6 @@ export class Element extends Node {
 		return this.nodeName;
 	}
 
-	append(this: Element | DocumentFragment, ...nodes: (Node | string)[]): void {
-		const converted = nodes.map((node) =>
-			node instanceof Node ? node : this.ownerDocument.createTextNode(`${node}`),
-		);
-		if (converted.length === 1) {
-			this.appendChild(converted[0]!);
-			return;
-		}
-		const fragment = this.ownerDocument.createDocumentFragment();
-		for (const node of converted) {
-			fragment.appendChild(node);
-		}
-		this.appendChild(fragment);
-	}
-
 	get innerHTML(): string {
 		return serialize(this);
 	}
@@ -691,13 +725,6 @@ export class Element extends Node {
 		return serializeOuter(this);
 	}
 
-	querySelectorAll(selector: string): Element[] {
-		if (arguments.length === 0) {
-			throw new TypeError('querySelectorAll requires a selector');
-		}
-		return querySelectorAll(this, { selector: `${selector}` });
-	}
-
 	matches(selector: string): boolean {
 		if (arguments.length === 0) {
 			throw new TypeError('matches requires a selector');
@@ -711,10 +738,6 @@ export class Element extends Node {
 
 	override set textContent(value: string | null) {
 		setTextContent(this, value == null ? '' : `${value}`);
-	}
-
-	get children(): Element[] {
-		return this.childNodes.filter((node) => node instanceof Element);
 	}
 
 	get attributes(): NamedNodeMap {
@@ -1069,17 +1092,9 @@ export class HTMLElement extends Element {
 	}
 
 	focus(): void {
-		if (!this.isConnected) {
-			return;
+		if (isFocusable(this)) {
+			transitionActiveElement(this.ownerDocument, this);
 		}
-		// inert nodes don't get focus
-		// oxlint-disable-next-line typescript/no-this-alias -- This cursor walks the node's ancestry.
-		for (let node: Node | null = this; node; node = node.parentNode) {
-			if (node instanceof HTMLElement && node.inert) {
-				return;
-			}
-		}
-		transitionActiveElement(this.ownerDocument, this);
 	}
 
 	blur(): void {
@@ -1130,6 +1145,27 @@ export const Focusable = createMixin<Focusable, Constructor<HTMLElement>>(
 		},
 );
 
+export interface Disablable extends HTMLElement {
+	disabled: boolean;
+}
+
+export const Disablable = createMixin<Disablable, Constructor<HTMLElement>>(
+	(Base) =>
+		class extends Base implements Disablable {
+			get disabled(): boolean {
+				return this.hasAttributeNS(null, 'disabled');
+			}
+
+			set disabled(value: boolean) {
+				if (value) {
+					this.setAttributeNS(null, 'disabled', '');
+				} else {
+					this.removeAttributeNS(null, 'disabled');
+				}
+			}
+		},
+);
+
 export class HTMLHtmlElement extends HTMLElement {}
 
 export class HTMLHeadElement extends HTMLElement {}
@@ -1142,7 +1178,35 @@ export class HTMLSpanElement extends HTMLElement {}
 
 export class HTMLDivElement extends HTMLElement {}
 
-export class HTMLButtonElement extends mixin(HTMLElement, [Focusable]) {}
+export class HTMLAnchorElement extends mixin(HTMLElement, [Focusable]) {}
+
+export class HTMLButtonElement extends mixin(HTMLElement, [Disablable, Focusable]) {}
+
+export class HTMLInputElement extends mixin(HTMLElement, [Disablable, Focusable]) {}
+
+export class HTMLSelectElement extends mixin(HTMLElement, [Disablable, Focusable]) {}
+
+export class HTMLTextAreaElement extends mixin(HTMLElement, [Disablable, Focusable]) {}
+
+export class HTMLFieldSetElement extends mixin(HTMLElement, [Disablable]) {}
+
+export class HTMLOptionElement extends mixin(HTMLElement, [Disablable]) {}
+
+export class HTMLOptGroupElement extends mixin(HTMLElement, [Disablable]) {}
+
+export class HTMLIFrameElement extends mixin(HTMLElement, [Focusable]) {}
+
+export class HTMLDetailsElement extends HTMLElement {}
+
+export class HTMLSummaryElement extends HTMLElement {
+	override get tabIndex(): number {
+		return parseTabIndex(this.getAttributeNS(null, 'tabindex')) ?? (isMainSummary(this) ? 0 : -1);
+	}
+
+	override set tabIndex(value: number) {
+		super.tabIndex = value;
+	}
+}
 
 export class HTMLLabelElement extends HTMLElement {
 	get control(): HTMLElement | null {
@@ -1163,7 +1227,7 @@ export class HTMLLabelElement extends HTMLElement {
 	}
 
 	override focus(): void {
-		if (parseTabIndex(this.getAttributeNS(null, 'tabindex')) !== null) {
+		if (isFocusable(this)) {
 			super.focus();
 		} else {
 			this.control?.focus();
@@ -1178,7 +1242,17 @@ const HTML_ELEMENTS = new Map<string, typeof HTMLElement>([
 	['head', HTMLHeadElement],
 	['title', HTMLTitleElement],
 	['body', HTMLBodyElement],
+	['a', HTMLAnchorElement],
 	['button', HTMLButtonElement],
+	['input', HTMLInputElement],
+	['select', HTMLSelectElement],
+	['textarea', HTMLTextAreaElement],
+	['option', HTMLOptionElement],
+	['optgroup', HTMLOptGroupElement],
+	['fieldset', HTMLFieldSetElement],
+	['iframe', HTMLIFrameElement],
+	['details', HTMLDetailsElement],
+	['summary', HTMLSummaryElement],
 	['label', HTMLLabelElement],
 	['span', HTMLSpanElement],
 	['div', HTMLDivElement],
@@ -1228,40 +1302,108 @@ function transitionActiveElement(document: Document, to: Element | null): void {
 
 	setActiveElement(document, null);
 
-	if (current !== null) {
-		dispatch(current, {
-			event: new FocusEvent('blur', {
-				relatedTarget: to,
-			}),
-			isTrusted: true,
-		});
+	try {
+		if (current !== null) {
+			dispatch(current, {
+				event: new FocusEvent('blur', { relatedTarget: to }),
+				isTrusted: true,
+			});
 
-		dispatch(current, {
-			event: new FocusEvent('focusout', {
-				relatedTarget: to,
-			}),
-			isTrusted: true,
-		});
+			const detected = getActiveElement(document);
+			dispatch(current, {
+				event: new FocusEvent('focusout', { relatedTarget: detected ? null : to }),
+				isTrusted: true,
+			});
+			if (detected || getActiveElement(document)) {
+				return;
+			}
+		}
+
+		// Blur handlers can also remove or disable the intended target.
+		if (to instanceof HTMLElement && !isFocusable(to)) {
+			return;
+		}
+		setActiveElement(document, to);
+
+		if (to !== null) {
+			dispatch(to, {
+				event: new FocusEvent('focus', { relatedTarget: current }),
+				isTrusted: true,
+			});
+			if (getActiveElement(document) !== to) {
+				return;
+			}
+			dispatch(to, {
+				event: new FocusEvent('focusin', { relatedTarget: current }),
+				isTrusted: true,
+			});
+		}
+	} finally {
+		document.notify([current, to].filter((element) => element !== null));
 	}
+}
 
-	setActiveElement(document, to);
+function isMainSummary(element: HTMLSummaryElement): boolean {
+	const parent = element.parentElement;
+	return (
+		parent instanceof HTMLDetailsElement &&
+		[...parent.children].find((child) => child instanceof HTMLSummaryElement) === element
+	);
+}
 
-	if (to !== null) {
-		dispatch(to, {
-			event: new FocusEvent('focus', {
-				relatedTarget: current,
-			}),
-			isTrusted: true,
-		});
-		dispatch(to, {
-			event: new FocusEvent('focusin', {
-				relatedTarget: current,
-			}),
-			isTrusted: true,
-		});
+function isEditable(element: HTMLElement | null): boolean {
+	for (let node: Element | null = element; node; node = node.parentElement) {
+		const value = node.getAttributeNS(null, 'contenteditable');
+		if (value === null) continue;
+		const state = asciiLowercase(value);
+		if (state === 'false') return false;
+		if (['', 'true', 'plaintext-only'].includes(state)) return true;
 	}
+	return false;
+}
 
-	document.notify([current, to].filter((element) => element !== null));
+function isDisabledForFocus(element: HTMLElement): boolean {
+	if (element instanceof HTMLOptionElement || element instanceof HTMLOptGroupElement) {
+		return element.disabled;
+	}
+	if (
+		element instanceof HTMLButtonElement ||
+		element instanceof HTMLInputElement ||
+		element instanceof HTMLSelectElement ||
+		element instanceof HTMLTextAreaElement
+	) {
+		if (element.disabled) return true;
+		for (let node = element.parentNode; node; node = node.parentNode) {
+			if (node instanceof HTMLFieldSetElement && node.disabled) {
+				const legend = [...node.children].find(
+					(child) => child instanceof HTMLElement && child.localName === 'legend',
+				);
+				if (!legend?.contains(element)) return true;
+			}
+		}
+	}
+	return false;
+}
+
+function isFocusable(element: HTMLElement): boolean {
+	if (!element.isConnected || isDisabledForFocus(element)) return false;
+	for (let node: Node | null = element; node; node = node.parentNode) {
+		if (node instanceof HTMLElement && node.inert) return false;
+	}
+	if (
+		element instanceof HTMLInputElement &&
+		asciiLowercase(element.getAttributeNS(null, 'type') ?? '') === 'hidden'
+	)
+		return false;
+
+	if (parseTabIndex(element.getAttributeNS(null, 'tabindex')) !== null) return true;
+	const parent = element.parentElement;
+	if (isEditable(element) && !isEditable(parent instanceof HTMLElement ? parent : null))
+		return true;
+
+	if (element instanceof HTMLAnchorElement) return element.hasAttributeNS(null, 'href');
+	if (element instanceof HTMLSummaryElement) return isMainSummary(element);
+	return element instanceof Focusable;
 }
 
 function isLabelable(element: Element): element is HTMLElement {
