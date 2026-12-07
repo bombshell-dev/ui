@@ -2,6 +2,7 @@ import { close, createTerm, open, pack, text, type Op } from '@bomb.sh/tty';
 import { assert, describe, expect, it, vi } from 'vitest';
 import { createHTMLDocument } from './dom.ts';
 import { Layout } from './layout.ts';
+import { RenderApi } from './render.ts';
 
 describe('Layout', () => {
 	it('replays unchanged subtrees without reading their children', async () => {
@@ -50,6 +51,44 @@ describe('Layout', () => {
 		const ops = [...layout.layout({ changes: new Set(), info: result.info })];
 		expect(ops).toEqual([result.info.get('DOCUMENT: 0')!.replay]);
 		expect(term.render(ops).errors).toEqual([]);
+	});
+
+	it('lays out content replaced by innerHTML and replays its untouched siblings', async () => {
+		const controller = new AbortController();
+		const render = new RenderApi(controller.signal);
+		const frames = render[Symbol.asyncIterator]();
+		const document = createHTMLDocument((nodes) => render.request(nodes));
+		const root = document.createElement('document');
+		const kept = document.createElement('document');
+		const host = document.createElement('document');
+		kept.appendChild(document.createTextNode('kept'));
+		host.innerHTML = '<document>old</document>';
+		root.appendChild(kept);
+		root.appendChild(host);
+		document.body!.appendChild(root);
+		const layout = new Layout(root);
+		const term = await createTerm({ width: 80, height: 24 });
+		const reference = await createTerm({ width: 80, height: 24 });
+		await frames.next();
+		const initial = [...layout.layout()];
+		let result = term.render(initial);
+		reference.render(initial);
+
+		for (const markup of [
+			'<document>new <document>nested</document></document><document>sibling</document>',
+			'<document>again</document>',
+		]) {
+			host.innerHTML = markup;
+			const { value: changes } = await frames.next();
+			assert(changes);
+			const ops = [...layout.layout({ changes, info: result.info })];
+			expect(ops).toContainEqual(result.info.get('DOCUMENT: 1')!.replay);
+			result = term.render(ops);
+			const expected = reference.render([...layout.layout()]);
+			expect(result.errors).toEqual([]);
+			expect(result.output).toEqual(expected.output);
+		}
+		controller.abort();
 	});
 
 	it('lays out uncached elements and falls back when render info is missing', async () => {
