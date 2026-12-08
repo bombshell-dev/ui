@@ -39,7 +39,6 @@ describe('terminal bindings win over browser defaults', () => {
 			type: 'move',
 			unit: 'line',
 			dir: -1,
-			extend: false,
 		});
 	});
 

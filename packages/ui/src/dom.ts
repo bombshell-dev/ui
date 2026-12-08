@@ -33,6 +33,7 @@ import {
 	validateDocumentTypeName,
 } from './validation.ts';
 import { DOMStringMap } from './dom-string-map.ts';
+import type { Direction, Selection } from './input/editor.ts';
 import { traverse } from './traverse.ts';
 
 const HTML_NS = 'http://www.w3.org/1999/xhtml';
@@ -1458,20 +1459,44 @@ export class HTMLInputElement extends mixin(HTMLElement, [Disablable, Focusable]
 		this.addEventListener('select', listener);
 	}
 
-	/** Writes back the outcome of a native editing action. */
-	_commit(
-		value: string,
-		{ start, end, direction }: { start: number; end: number; direction: SelectionDirection },
-		select = false,
-	): void {
-		const changed = value !== this.value;
-		if (changed) {
-			this.#value = this.#sanitizeValue(value);
+	/**
+	 * The selection as anchor and focus. One without a direction is anchored on
+	 * the side opposite `towards`, so extending it that way grows it.
+	 */
+	_selection(towards: Direction = 1): Selection {
+		const start = this.selectionStart!;
+		const end = this.selectionEnd!;
+		const direction = this.#selectionDirection;
+		const backward = direction === 'backward' || (direction === 'none' && towards < 0);
+		return backward ? { anchor: end, focus: start } : { anchor: start, focus: end };
+	}
+
+	_collapse(caret: number): void {
+		this.#setSelectionRange(caret, caret, 'none', false);
+	}
+
+	/** Extends the selection to a new focus and fires `select` when non-empty. */
+	_extend({ anchor, focus }: Selection): void {
+		// Extending back onto the anchor keeps the previous direction.
+		let direction = this.#selectionDirection;
+		if (focus < anchor) {
+			direction = 'backward';
+		} else if (focus > anchor) {
+			direction = 'forward';
 		}
-		this.#setSelectionRange(start, end, direction, select);
-		if (changed) {
-			this.notify([this]);
-		}
+		this.#setSelectionRange(
+			Math.min(anchor, focus),
+			Math.max(anchor, focus),
+			direction,
+			anchor !== focus,
+		);
+	}
+
+	/** Replaces the value from a native edit, leaving the caret at `caret`. */
+	_replace(value: string, caret: number): void {
+		this.#value = this.#sanitizeValue(value);
+		this.#setSelectionRange(caret, caret, 'none', false);
+		this.notify([this]);
 	}
 
 	#requireTextSelection(): void {
@@ -1835,7 +1860,7 @@ function replaceAll(parent: Element | DocumentFragment, node: Node | null): void
 		parent.appendChild(node);
 	}
 }
-export type SelectionDirection = 'none' | 'forward' | 'backward';
+type SelectionDirection = 'none' | 'forward' | 'backward';
 type SelectionMode = 'select' | 'start' | 'end' | 'preserve';
 
 const textInputTypes = new Set(['text', 'search', 'tel', 'url', 'password']);

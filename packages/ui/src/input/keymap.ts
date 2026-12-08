@@ -6,7 +6,14 @@
  * Only editing lives here. Submit, cancel, history and list navigation belong
  * to whatever owns the input, which sees every keydown first and can cancel it.
  */
-import { type Direction, type EditorOp, Unit } from './editor.ts';
+import {
+	type DeleteOp,
+	type Direction,
+	type EditorOp,
+	isSingleGrapheme,
+	type MoveOp,
+	Unit,
+} from './editor.ts';
 
 export interface KeyStroke {
 	readonly key: string;
@@ -17,10 +24,34 @@ export interface KeyStroke {
 	readonly isComposing: boolean;
 }
 
-type MoveOp = Extract<EditorOp, { type: 'move' }>;
+function move(unit: Unit, dir: Direction): MoveOp {
+	return { type: 'move', unit, dir };
+}
 
-const move = (unit: Unit, dir: Direction): MoveOp => ({ type: 'move', unit, dir, extend: false });
-const del = (unit: Unit, dir: Direction): EditorOp => ({ type: 'delete', unit, dir });
+function del(unit: Unit, dir: Direction): DeleteOp {
+	return { type: 'delete', unit, dir };
+}
+
+/** Unmodified keys that move the caret; shift extends the selection instead. */
+const MOTIONS: Record<string, MoveOp> = {
+	ArrowLeft: move(Unit.Char, -1),
+	ArrowRight: move(Unit.Char, 1),
+	ArrowUp: move(Unit.Line, -1),
+	ArrowDown: move(Unit.Line, 1),
+	Home: move(Unit.Line, -1),
+	End: move(Unit.Line, 1),
+};
+
+/** Arrows held with ctrl or alt move by word; shift extends here too. */
+const WORD_MOTIONS: Record<string, MoveOp> = {
+	ArrowLeft: move(Unit.Word, -1),
+	ArrowRight: move(Unit.Word, 1),
+};
+
+const EDITS: Record<string, DeleteOp> = {
+	Backspace: del(Unit.Char, -1),
+	Delete: del(Unit.Char, 1),
+};
 
 const CTRL: Record<string, EditorOp> = {
 	a: move(Unit.Line, -1),
@@ -42,40 +73,30 @@ const ALT: Record<string, EditorOp> = {
 	Delete: del(Unit.Word, 1),
 };
 
-/** Keys whose unmodified meaning is a motion; shift extends the selection. */
-const MOTIONS: Record<string, [Unit, Direction]> = {
-	ArrowLeft: [Unit.Char, -1],
-	ArrowRight: [Unit.Char, 1],
-	ArrowUp: [Unit.Line, -1],
-	ArrowDown: [Unit.Line, 1],
-	Home: [Unit.Line, -1],
-	End: [Unit.Line, 1],
-};
-
-const graphemes = new Intl.Segmenter(undefined, { granularity: 'grapheme' });
+const CONTROL_CHARACTER = /[\p{Cc}\p{Cs}]/u;
 
 /** A printable key's `key` is the text it produces: one grapheme, no controls. */
 function printable(key: string): boolean {
-	if (/[\p{Cc}\p{Cs}]/u.test(key)) return false;
-	const [first, second] = graphemes.segment(key);
-	return first !== undefined && second === undefined;
+	return !CONTROL_CHARACTER.test(key) && isSingleGrapheme(key);
+}
+
+function withShift(motion: MoveOp, shiftKey: boolean): MoveOp {
+	return shiftKey ? { ...motion, extend: true } : motion;
 }
 
 export function resolve(stroke: KeyStroke): EditorOp | undefined {
-	const { key, ctrlKey, altKey, metaKey, shiftKey } = stroke;
-	if (stroke.isComposing || metaKey || (ctrlKey && altKey)) return undefined;
+	const { key, ctrlKey, altKey, metaKey, shiftKey, isComposing } = stroke;
+	if (isComposing || metaKey || (ctrlKey && altKey)) return undefined;
 
 	if (ctrlKey || altKey) {
-		if (key === 'ArrowLeft' || key === 'ArrowRight') {
-			return { ...move(Unit.Word, key === 'ArrowLeft' ? -1 : 1), extend: shiftKey };
-		}
+		const motion = WORD_MOTIONS[key];
+		if (motion) return withShift(motion, shiftKey);
 		return ctrlKey ? CTRL[key.toLowerCase()] : ALT[key];
 	}
 
 	const motion = MOTIONS[key];
-	if (motion) return { ...move(...motion), extend: shiftKey };
-	if (key === 'Backspace') return del(Unit.Char, -1);
-	if (key === 'Delete') return del(Unit.Char, 1);
+	if (motion) return withShift(motion, shiftKey);
+	if (EDITS[key]) return EDITS[key];
 	if (printable(key)) return { type: 'insert', text: key };
 	return undefined;
 }
