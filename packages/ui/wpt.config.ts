@@ -359,6 +359,17 @@ const config: WPTConfig<Document> = {
 			// The outerHTML cases require the outerHTML setter.
 		],
 		'html/dom/documents/dom-tree-accessors/Document.body.html': ["existing document's body"],
+		'html/dom/documents/dom-tree-accessors/document.title-01.html': true,
+		'html/dom/documents/dom-tree-accessors/document.title-03.html': true,
+		'html/dom/documents/dom-tree-accessors/document.title-05.html': true,
+		'html/dom/documents/dom-tree-accessors/document.title-06.html': true,
+		'html/dom/documents/dom-tree-accessors/document.title-07.html': true,
+		'html/dom/documents/dom-tree-accessors/document.title-08.html': true,
+		'html/dom/documents/dom-tree-accessors/document.title-09.html': true,
+		'html/dom/documents/dom-tree-accessors/document.title-not-in-html-svg.html': true,
+		'html/semantics/document-metadata/the-title-element/title-multiple-elements.html': true,
+		'html/semantics/document-metadata/the-title-element/title.text-01.html': true,
+		'html/semantics/document-metadata/the-title-element/title.text-03.html': true,
 		'html/dom/documents/dom-tree-accessors/document.forms.html': [
 			'document.forms',
 			'document.forms.item with string arg',
