@@ -241,6 +241,18 @@ describe('terminal bindings', () => {
 		expect(input.selectionDirection).toBe('backward');
 	});
 
+	it('extends with shift on ctrl and alt letter motions', () => {
+		const { input, press, state } = setup('one two three');
+		input.setSelectionRange(8, 8);
+		press({ key: 'A', ctrlKey: true, shiftKey: true });
+		expect(state()).toEqual(['one two three', 0, 8]);
+		expect(input.selectionDirection).toBe('backward');
+		input.setSelectionRange(4, 4);
+		press({ key: 'F', altKey: true, shiftKey: true });
+		expect(state()).toEqual(['one two three', 4, 7]);
+		expect(input.selectionDirection).toBe('forward');
+	});
+
 	it('leaves ctrl+c and meta chords to the page', () => {
 		const { press, state, log } = setup('abc');
 		press(ctrl('c'), { key: 'a', metaKey: true });
