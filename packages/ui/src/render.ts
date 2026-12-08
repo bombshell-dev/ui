@@ -1,4 +1,10 @@
 import type { Node } from './dom.ts';
+import type { FrameClock } from './frame-clock.ts';
+
+export interface RenderApiOptions {
+	clock: FrameClock;
+	signal: AbortSignal;
+}
 
 /**
  * Drives a single `for await` rendering loop.
@@ -16,8 +22,10 @@ export class RenderApi {
 	#signal: AbortSignal;
 	#requested = Promise.withResolvers<void>();
 	#changes = new Set<Node>();
+	#clock: FrameClock;
 
-	constructor(signal: AbortSignal) {
+	constructor({ clock, signal }: RenderApiOptions) {
+		this.#clock = clock;
 		this.#signal = signal;
 		if (!signal.aborted) {
 			signal.addEventListener('abort', () => this.#requested.resolve(), { once: true });
@@ -38,6 +46,11 @@ export class RenderApi {
 	async *[Symbol.asyncIterator](): AsyncGenerator<ReadonlySet<Node>, void, void> {
 		while (!this.#signal.aborted) {
 			await this.#requested.promise;
+			if (this.#signal.aborted) {
+				break;
+			}
+
+			await this.#clock.next(this.#signal);
 			if (this.#signal.aborted) {
 				break;
 			}
