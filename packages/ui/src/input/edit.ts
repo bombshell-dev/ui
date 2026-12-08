@@ -53,7 +53,7 @@ function editable(target: Element | null): target is HTMLInputElement {
 	return selectable(target) && !target.readOnly;
 }
 
-function moveSelection(input: HTMLInputElement, op: MoveOp): void {
+function applyMove(input: HTMLInputElement, op: MoveOp): void {
 	const state = { text: input.value, ...input._selection(op.direction) };
 	const next = apply(state, op);
 	// A plain move always collapses, which also clears any direction, even when
@@ -61,7 +61,7 @@ function moveSelection(input: HTMLInputElement, op: MoveOp): void {
 	if (op.type === 'move' || next !== state) input._updateSelection(next);
 }
 
-function edit(input: HTMLInputElement, op: EditOp): void {
+function applyEdit(input: HTMLInputElement, op: EditOp): void {
 	const init = {
 		data: op.type === 'insert' ? op.text : null,
 		inputType: inputType(op),
@@ -83,14 +83,14 @@ function edit(input: HTMLInputElement, op: EditOp): void {
 	dispatch(input, { event: new InputEvent('input', init), isTrusted: true });
 }
 
-export function editFocusedInput(document: Document, event: KeyboardEvent): void {
+export function applyFocusedEdit(document: Document, event: KeyboardEvent): void {
 	const target = getActiveElement(document);
 	if (!selectable(target)) return;
 	const op = resolve(event);
 	if (!op) return;
 	if (op.type === 'insert' || op.type === 'delete') {
-		if (editable(target)) edit(target, op);
+		if (editable(target)) applyEdit(target, op);
 	} else {
-		moveSelection(target, op);
+		applyMove(target, op);
 	}
 }
