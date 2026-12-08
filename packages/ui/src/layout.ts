@@ -57,7 +57,7 @@ export class Layout {
 				const child = next.value;
 				if (child instanceof Text) {
 					content += child.data;
-				} else if (child instanceof Element) {
+				} else if (child instanceof Element && isRendered(child)) {
 					if (content !== '') {
 						yield text(content);
 						content = '';
@@ -110,6 +110,16 @@ export class Layout {
 	}
 }
 
+// Elements the UA stylesheet hides with `display: none` that can hold text.
+const UNRENDERED_HTML_ELEMENTS = new Set(['head', 'title']);
+
+function isRendered(element: Element): boolean {
+	return !(
+		element.namespaceURI === 'http://www.w3.org/1999/xhtml' &&
+		UNRENDERED_HTML_ELEMENTS.has(element.localName)
+	);
+}
+
 /** Inline elements collect descendant text using the outer element's styles. */
 function collectInlineText(element: Element): string {
 	let content = '';
@@ -120,7 +130,7 @@ function collectInlineText(element: Element): string {
 			stack.pop();
 		} else if (next.value instanceof Text) {
 			content += next.value.data;
-		} else if (next.value instanceof Element) {
+		} else if (next.value instanceof Element && isRendered(next.value)) {
 			stack.push(next.value.childNodes[Symbol.iterator]());
 		}
 	}

@@ -1,6 +1,8 @@
+import { PassThrough, Writable } from 'node:stream';
 import { describe, expect, it, vi } from 'vitest';
 import { createTestUI } from '../test/ui.ts';
-import { Document } from './dom.ts';
+import { createUI } from './ui.ts';
+import { Document, type HTMLTitleElement } from './dom.ts';
 
 describe('UI', () => {
 	it('preserves unchanged siblings across updates and attachment of a dirty subtree', async () => {
@@ -23,6 +25,63 @@ describe('UI', () => {
 		added.appendChild(document.createTextNode('new'));
 		document.body!.appendChild(added);
 		await expect.poll(() => terminal.screen).toHaveText('againstablenew');
+	});
+
+	it('reflects document.title in the terminal title without painting it', async () => {
+		await using ui = await createTestUI({ cols: 20, rows: 2 });
+		const { document, terminal } = ui;
+		document.body!.appendChild(document.createTextNode('body'));
+		document.title = ' hello \n world ';
+
+		await expect.poll(() => terminal.title).toBe('hello world');
+		expect(terminal.screen.getLines()).toEqual(['body', '']);
+
+		const title = document.querySelector('title') as HTMLTitleElement;
+		title.text = 'changed';
+		await expect.poll(() => terminal.title).toBe('changed');
+	});
+
+	it('strips control characters before writing the terminal title', async () => {
+		await using ui = await createTestUI({ cols: 20, rows: 2 });
+		const { document, terminal } = ui;
+		document.title = 'safe\u001b]2;pwned\u0007\u009b';
+
+		await expect.poll(() => terminal.title).toBe('safe]2;pwned');
+	});
+
+	// Termless backends ignore the XTWINOPS title stack, so assert the protocol itself.
+	it("saves the terminal's own title and restores it when the document title clears and on exit", async () => {
+		let written = '';
+		const output = new Writable({
+			write(chunk: Buffer, _encoding, callback) {
+				written += chunk.toString();
+				callback();
+			},
+		});
+		const controller = new AbortController();
+		const ui = await createUI({
+			input: new PassThrough(),
+			output,
+			signal: controller.signal,
+		});
+		const running = ui.main();
+		const titleSequences = (): string[] =>
+			// oxlint-disable-next-line eslint/no-control-regex -- Title sequences start with ESC.
+			written.match(/\u001b\[2[23];2t|\u001b\]2;[^\u001b]*\u001b\\/g) ?? [];
+
+		ui.document.title = 'app';
+		await expect.poll(titleSequences).toHaveLength(2);
+		ui.document.title = '';
+		await expect.poll(titleSequences).toHaveLength(3);
+		ui.document.title = 'again';
+		await expect.poll(titleSequences).toHaveLength(5);
+		controller.abort();
+		await running;
+
+		const PUSH = '\u001b[22;2t';
+		const POP = '\u001b[23;2t';
+		const osc = (title: string): string => `\u001b]2;${title}\u001b\\`;
+		expect(titleSequences()).toEqual([PUSH, osc('app'), POP, PUSH, osc('again'), POP]);
 	});
 
 	it('renders hello world in the terminal', async () => {
