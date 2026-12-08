@@ -34,7 +34,7 @@ function del(granularity: Granularity, direction: Direction): DeleteOp {
 	return { type: 'delete', direction, granularity };
 }
 
-/** Unmodified keys that move the caret; shift extends the selection instead. */
+/** Unmodified keys that move the caret. */
 const MOTIONS = new Map<string, MoveOp>([
 	['ArrowLeft', move(Character, 'backward')],
 	['ArrowRight', move(Character, 'forward')],
@@ -44,7 +44,7 @@ const MOTIONS = new Map<string, MoveOp>([
 	['End', move(LineBoundary, 'forward')],
 ]);
 
-/** Arrows held with ctrl or alt move by word; shift extends here too. */
+/** Arrows held with ctrl or alt move by word. */
 const WORD_MOTIONS = new Map<string, MoveOp>([
 	['ArrowLeft', move(Word, 'backward')],
 	['ArrowRight', move(Word, 'forward')],
@@ -82,8 +82,9 @@ function printable(key: string): boolean {
 	return !CONTROL_CHARACTER.test(key) && isSingleGrapheme(key);
 }
 
-function withShift(motion: MoveOp, shiftKey: boolean): MoveOp {
-	return shiftKey ? { ...motion, type: 'extend' } : motion;
+/** Shift turns a motion into an extension, as in `^A` vs `^⇧A` on macOS. Edits ignore it. */
+function withShift<Op extends EditorOp>(op: Op, shiftKey: boolean): Op {
+	return shiftKey && op.type === 'move' ? { ...op, type: 'extend' } : op;
 }
 
 export function resolve(stroke: KeyStroke): EditorOp | undefined {
@@ -95,7 +96,8 @@ export function resolve(stroke: KeyStroke): EditorOp | undefined {
 		if (motion) return withShift(motion, shiftKey);
 		// Letter chords match whatever the case, so caps lock doesn't break them.
 		const name = key.length === 1 ? key.toLowerCase() : key;
-		return (ctrlKey ? CTRL : ALT).get(name);
+		const op = (ctrlKey ? CTRL : ALT).get(name);
+		return op && withShift(op, shiftKey);
 	}
 
 	const motion = MOTIONS.get(key);

@@ -89,6 +89,32 @@ describe('motion', () => {
 		});
 	});
 
+	test('shift extends ctrl and alt letter motions', () => {
+		expect(resolve(stroke('A', { ctrlKey: true, shiftKey: true }))).toMatchObject({
+			granularity: 'lineboundary',
+			direction: 'backward',
+			type: 'extend',
+		});
+		expect(resolve(stroke('B', { altKey: true, shiftKey: true }))).toMatchObject({
+			granularity: 'word',
+			direction: 'backward',
+			type: 'extend',
+		});
+	});
+
+	test('shift leaves ctrl and alt edits alone', () => {
+		expect(resolve(stroke('W', { ctrlKey: true, shiftKey: true }))).toEqual(
+			resolve(stroke('w', { ctrlKey: true })),
+		);
+		expect(resolve(stroke('Backspace', { altKey: true, shiftKey: true }))).toEqual(
+			resolve(stroke('Backspace', { altKey: true })),
+		);
+	});
+
+	test('caps lock alone does not extend', () => {
+		expect(resolve(stroke('A', { ctrlKey: true }))).toMatchObject({ type: 'move' });
+	});
+
 	test('vertical arrows jump to the line edges', () => {
 		expect(resolve(stroke('ArrowUp'))).toMatchObject({
 			granularity: 'lineboundary',
