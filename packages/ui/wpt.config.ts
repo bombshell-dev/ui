@@ -1,6 +1,8 @@
 import type { WPTConfig } from '@bomb.sh/web-platform-tests/config';
 import {
 	createHTMLDocument,
+	isFocusable,
+	KeyboardEvent,
 	Attr,
 	CDATASection,
 	CharacterData,
@@ -29,6 +31,7 @@ import { StyleDeclaration } from './src/style.ts';
 import { dispatch } from './src/events.ts';
 import { Window } from './src/window.ts';
 import { DOMStringMap } from './src/dom-string-map.ts';
+import { createNativeDispatch } from './src/dispatch.ts';
 
 const config: WPTConfig<Document> = {
 	createWindow(scope) {
@@ -39,6 +42,8 @@ const config: WPTConfig<Document> = {
 		);
 	},
 	dispatchEvent: dispatch,
+	createNativeDispatch,
+	isFocusable: (element) => element instanceof HTMLElement && isFocusable(element),
 	globals: {
 		AbortController: globalThis.AbortController,
 		Attr,
@@ -66,6 +71,7 @@ const config: WPTConfig<Document> = {
 		HTMLSpanElement,
 		HTMLTitleElement,
 		HTMLUnknownElement,
+		KeyboardEvent,
 		NamedNodeMap,
 		Node,
 		Text,
@@ -73,6 +79,25 @@ const config: WPTConfig<Document> = {
 		XMLDocument,
 	},
 	include: {
+		'infrastructure/testdriver/actions/pause.html': true,
+		'uievents/keyboard/keyboardevent-legacy.html': true,
+		'uievents/constructors/event-getmodifierstate.html': [
+			'KeyboardEvent.getModifierState() returns false for every modifier when none are set',
+			"KeyboardEvent.getModifierState('Control') reflects ctrlKey in isolation",
+			"KeyboardEvent.getModifierState('Shift') reflects shiftKey in isolation",
+			"KeyboardEvent.getModifierState('Alt') reflects altKey in isolation",
+			"KeyboardEvent.getModifierState('Meta') reflects metaKey in isolation",
+			// Other cases require AltGraph/CapsLock modifiers or MouseEvent.
+		],
+		'dom/events/KeyEvent-initKeyEvent.html': [
+			"KeyboardEvent.initKeyEvent shouldn't be defined (created by constructor)",
+			"KeyboardEvent.prototype.initKeyEvent shouldn't be defined",
+			// The legacy construction case requires KeyboardEvent factory support.
+		],
+		'dom/events/Event-timestamp-high-resolution.html': [
+			'Constructed KeyboardEvent timestamp should be high resolution and have the same time origin as performance.now()',
+			// Other event constructors are not exposed by this fixture.
+		],
 		'css/selectors/child-indexed-pseudo-class.html': [
 			/^Expected DIV element (?!.*\(n\)).*querySelector\(\), and querySelectorAll\(\)$/,
 			// DocumentFragment queries; bare (n) selectors remain unsupported.

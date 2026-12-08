@@ -1,0 +1,73 @@
+/* oxlint-disable bombshell-dev/exported-function-async -- DOM event dispatch is synchronous. */
+
+import { KeyboardEvent, type Document, type KeyboardEventInit } from './dom.ts';
+import { dispatch } from './events.ts';
+
+export interface NativeEventDispatch {
+	(event: NativeEvent): void;
+}
+
+export function createNativeDispatch(document: Document): NativeEventDispatch {
+	return (event: NativeEvent): void => {
+		if (document.activeElement) {
+			dispatch(document.activeElement, {
+				event: new KeyboardEvent(event.type, {
+					...event,
+					keyCode: nativeKeyCode(event),
+					bubbles: true,
+					cancelable: true,
+					composed: true,
+				}),
+				isTrusted: true,
+			});
+		}
+	};
+}
+
+export type NativeEvent = NativeKeyboardEvent;
+
+export interface NativeKeyboardEvent extends NativeEventModifiers {
+	type: 'keydown' | 'keyup';
+	key: string;
+	code?: string;
+	location?: number;
+	repeat?: boolean;
+}
+
+export type NativeEventModifiers = Pick<
+	KeyboardEventInit,
+	'altKey' | 'ctrlKey' | 'metaKey' | 'shiftKey'
+>;
+
+function nativeKeyCode(event: { key: string; code?: string }): number {
+	if (/^[a-z]$/i.test(event.key)) {
+		return event.key.toUpperCase().charCodeAt(0);
+	}
+	if (/^[0-9]$/.test(event.key)) {
+		return event.key.charCodeAt(0);
+	}
+	if (event.code && /^Digit[0-9]$/.test(event.code)) {
+		return event.code.charCodeAt(5);
+	}
+	return fixedKeyCodes.get(event.key) ?? 0;
+}
+const fixedKeyCodes = new Map<string, number>([
+	['Backspace', 8],
+	['Tab', 9],
+	['Enter', 13],
+	['Shift', 16],
+	['Control', 17],
+	['Alt', 18],
+	['CapsLock', 20],
+	['Escape', 27],
+	[' ', 32],
+	['PageUp', 33],
+	['PageDown', 34],
+	['End', 35],
+	['Home', 36],
+	['ArrowLeft', 37],
+	['ArrowUp', 38],
+	['ArrowRight', 39],
+	['ArrowDown', 40],
+	['Delete', 46],
+]);
