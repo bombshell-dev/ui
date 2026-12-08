@@ -294,12 +294,12 @@ importers:
 
   packages/web-platform-tests:
     dependencies:
+      '@bomb.sh/html':
+        specifier: ^0.2.0
+        version: 0.2.0
       '@bomb.sh/router':
         specifier: ^0.8.0
         version: 0.8.0
-      parse5:
-        specifier: ^8.1.1
-        version: 8.1.1
       vite:
         specifier: ^8.1.0
         version: 8.3.5(@types/node@22.20.0)(jiti@2.7.0)(yaml@2.9.1)
@@ -1765,10 +1765,6 @@ packages:
     resolution: {integrity: sha512-kxL7msIffSuh9aaFAMD7rxAIuTRMAHMeBtgHW2yUdWw732ZNh4MehkF2gdjvtdmikkaIP9bFDDJOPlsvm7avrA==}
     engines: {node: '>=20.19.0'}
 
-  entities@9.0.0:
-    resolution: {integrity: sha512-oJFNDJg3kTPwAD1cNn2+WmUq4wFoo09npc3Ydf1D7ED4smRiWrsKnaLxykrTWgyGEcusc87P5dxlAleol9kpkg==}
-    engines: {node: '>=20.19.0'}
-
   es-define-property@1.0.1:
     resolution: {integrity: sha512-e3nRfgfUZ4rNGL232gUgX06QNyyez04KdjFrF+LTRoOXmrOgFKDg4BCdsjW8EnT69eqdYGmRpJwiPVYNrCaW3g==}
     engines: {node: '>= 0.4'}
@@ -2108,9 +2104,6 @@ packages:
 
   pako@1.0.11:
     resolution: {integrity: sha512-4hLB8Py4zZce5s4yd9XzopqwVv/yGNhV1Bl8NTmCq1763HeK2+EwVTv+leGeL13Dnh2wfbqowVPXCIO0z4taYw==}
-
-  parse5@8.1.1:
-    resolution: {integrity: sha512-EcR/6WDcU7b2N3vQSxKALCk9lXGtUMQxXio008OEMBE0kavu/7JLfBEeFPzi43nMqVDSbEn3QCK+BMCc9zO//w==}
 
   picocolors@1.1.1:
     resolution: {integrity: sha512-xceH2snhtb5M9liqDsmEw56le376mTZkEX/jEb/RxNFyegNul7eNslCXP9FDj/Lcu0X8KEyMceP2ntpaHrDEVA==}
@@ -3567,8 +3560,6 @@ snapshots:
 
   entities@8.1.0: {}
 
-  entities@9.0.0: {}
-
   es-define-property@1.0.1: {}
 
   es-errors@1.3.0: {}
@@ -3931,10 +3922,6 @@ snapshots:
 
   pako@1.0.11:
     optional: true
-
-  parse5@8.1.1:
-    dependencies:
-      entities: 9.0.0
 
   picocolors@1.1.1: {}
 

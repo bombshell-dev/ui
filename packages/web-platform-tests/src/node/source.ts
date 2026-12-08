@@ -1,6 +1,12 @@
 import { readFile, realpath } from 'node:fs/promises';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { parse, defaultTreeAdapter as tree, type DefaultTreeAdapterTypes } from 'parse5';
+import {
+	Namespace,
+	parse,
+	type Attribute,
+	type ElementNamespace,
+	type TreeSink,
+} from '@bomb.sh/html/sink';
 
 export interface SourceScript {
 	file: string;
@@ -80,46 +86,48 @@ export async function loadSource(file: string, sourceRoot: string): Promise<Sour
 	if (!path.endsWith('.html')) {
 		throw new UnsupportedSourceError(`Unsupported WPT source type: ${path}`);
 	}
-	const document = parse(code, { sourceCodeLocationInfo: true });
-	const elements: DefaultTreeAdapterTypes.Element[] = [];
-	const pending: DefaultTreeAdapterTypes.Node[] = [document];
+	const tree = new SourceTree();
+	// Scripting is on, as in the browsers WPT targets: `noscript` content is text.
+	const pending = [parse(code, { scripting: true, sink: tree })];
+	const elements: SourceElement[] = [];
 	let title: string | undefined;
 	while (pending.length > 0) {
 		const node = pending.pop()!;
-		if (tree.isElementNode(node)) {
-			if (node.tagName === 'script') {
-				if (node.namespaceURI !== 'http://www.w3.org/1999/xhtml') {
+		if (node.type === 'element') {
+			if (node.name === 'script') {
+				if (node.namespace !== Namespace.HTML) {
 					throw new UnsupportedSourceError(`Non-HTML script elements are not supported: ${path}`);
 				}
 				elements.push(node);
-			} else if (node.tagName === 'base' && node.attrs.some(({ name }) => name === 'href')) {
+			} else if (node.name === 'base' && node.attributes.some(({ name }) => name === 'href')) {
 				throw new UnsupportedSourceError(`WPT fixtures with a base URL are not supported: ${path}`);
-			} else if (node.tagName === 'title' && title === undefined) {
-				title = node.childNodes
-					.filter(tree.isTextNode)
-					.map((child) => child.value)
-					.join('');
+			} else if (node.name === 'title' && title === undefined) {
+				title = textOf(node);
 			} else if (
-				node.tagName === 'meta' &&
-				node.namespaceURI === 'http://www.w3.org/1999/xhtml' &&
-				node.attrs.some(({ name, value }) => name === 'name' && value === 'variant')
+				node.name === 'meta' &&
+				node.namespace === Namespace.HTML &&
+				node.attributes.some(({ name, value }) => name === 'name' && value === 'variant')
 			) {
-				const content = node.attrs.find(({ name }) => name === 'content');
+				const content = node.attributes.find(({ name }) => name === 'content');
 				if (content) {
 					variants.push(content.value);
 				}
 			}
 		}
-		if ('childNodes' in node) {
-			for (let index = node.childNodes.length - 1; index >= 0; index--) {
-				pending.push(node.childNodes[index]!);
-			}
+		for (let index = node.children.length - 1; index >= 0; index--) {
+			pending.push(node.children[index]!);
 		}
 	}
-	elements.sort((a, b) => a.sourceCodeLocation!.startOffset - b.sourceCodeLocation!.startOffset);
+	elements.sort((a, b) => a.order - b.order);
+	const locate = scriptLocator(code);
 	const scripts: SourceScript[] = [];
 	for (const element of elements) {
-		const attributes = new Map(element.attrs.map(({ name, value }) => [name, value]));
+		const text = textOf(element);
+		const location = locate(text);
+		if (!location) {
+			throw new UnsupportedSourceError(`Could not locate a script in its source: ${path}`);
+		}
+		const attributes = new Map(element.attributes.map(({ name, value }) => [name, value]));
 		const type = attributes.get('type')?.trim().toLowerCase() ?? '';
 		if (type === 'module' || attributes.has('async') || attributes.has('defer')) {
 			throw new UnsupportedSourceError(
@@ -136,17 +144,111 @@ export async function loadSource(file: string, sourceRoot: string): Promise<Sour
 				scripts.push(script);
 			}
 		} else {
-			const location = element.sourceCodeLocation!;
-			const start = location.startTag!;
-			scripts.push({
-				file: filename,
-				code: code.slice(start.endOffset, location.endTag?.startOffset ?? location.endOffset),
-				lineOffset: start.endLine - 1,
-				columnOffset: start.endCol - 1,
-			});
+			scripts.push({ file: filename, code: text, ...location });
 		}
 	}
 	return { html: code, scripts, variants: checkedVariants(variants, path), title };
+}
+
+/**
+ * Finds each script in turn, in source order, for its line and column offsets: the parser reports no positions. Script
+ * contents are raw text, which the parser changes only by normalizing newlines and replacing NULs, so each script's
+ * text is in the normalized source after the one before it, between a `>` and `</script` or the end.
+ */
+function scriptLocator(
+	code: string,
+): (text: string) => { lineOffset: number; columnOffset: number } | undefined {
+	const source = code.replace(/\r\n?/g, '\n').replaceAll('\0', '\uFFFD');
+	let cursor = 0;
+	return (text) => {
+		const needle = `>${text}`;
+		for (let at = source.indexOf(needle, cursor); at !== -1; at = source.indexOf(needle, at + 1)) {
+			const start = at + 1;
+			const end = start + text.length;
+			if (end === source.length || source.slice(end, end + 8).toLowerCase() === '</script') {
+				cursor = end;
+				const lineStart = source.lastIndexOf('\n', at) + 1;
+				const lineOffset = source.slice(0, lineStart).split('\n').length - 1;
+				return { lineOffset, columnOffset: start - lineStart };
+			}
+		}
+		return undefined;
+	};
+}
+
+const textOf = (element: SourceElement): string =>
+	element.children.map((child) => (child.type === 'text' ? child.data : '')).join('');
+
+interface SourceElement {
+	type: 'element';
+	name: string;
+	namespace: ElementNamespace;
+	attributes: Attribute[];
+	/** Creation order, which is source order. Tree order is not: foster parenting moves elements before a table. */
+	order: number;
+	children: SourceNode[];
+}
+type SourceNode =
+	| SourceElement
+	| { type: 'text'; data: string; children: SourceNode[] }
+	| { type: 'other'; children: SourceNode[] };
+
+/** Builds the tree with each element's creation order. Template contents stay detached, so their scripts never run. */
+class SourceTree implements TreeSink<SourceNode> {
+	#parents = new Map<SourceNode, SourceNode>();
+	#order = 0;
+
+	createRoot = other;
+	createComment = other;
+	createDoctype = other;
+	createProcessingInstruction = other;
+	templateContents = other;
+	createElement(
+		name: string,
+		namespace: ElementNamespace,
+		attributes: readonly Attribute[],
+	): SourceNode {
+		return {
+			type: 'element',
+			name,
+			namespace,
+			attributes: [...attributes],
+			order: this.#order++,
+			children: [],
+		};
+	}
+	createText(data: string): SourceNode {
+		return { type: 'text', data, children: [] };
+	}
+	insert(parent: SourceNode, child: SourceNode, ref: SourceNode | null): void {
+		if (ref === null) parent.children.push(child);
+		else parent.children.splice(parent.children.indexOf(ref), 0, child);
+		this.#parents.set(child, parent);
+	}
+	remove(child: SourceNode): void {
+		const parent = this.#parents.get(child);
+		if (parent === undefined) return;
+		parent.children.splice(parent.children.indexOf(child), 1);
+		this.#parents.delete(child);
+	}
+	moveChildren(from: SourceNode, to: SourceNode): void {
+		for (const child of from.children) {
+			to.children.push(child);
+			this.#parents.set(child, to);
+		}
+		from.children.length = 0;
+	}
+	appendText(text: SourceNode, data: string): void {
+		if (text.type === 'text') text.data += data;
+	}
+	addAttributes(element: SourceNode, attributes: readonly Attribute[]): void {
+		if (element.type === 'element') element.attributes.push(...attributes);
+	}
+	setQuirksMode(): void {}
+}
+
+function other(): SourceNode {
+	return { type: 'other', children: [] };
 }
 
 function checkedVariants(variants: string[], path: string): string[] {
