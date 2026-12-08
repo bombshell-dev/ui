@@ -35,45 +35,45 @@ function del(granularity: Granularity, direction: Direction): DeleteOp {
 }
 
 /** Unmodified keys that move the caret; shift extends the selection instead. */
-const MOTIONS: Record<string, MoveOp> = {
-	ArrowLeft: move(Character, 'backward'),
-	ArrowRight: move(Character, 'forward'),
-	ArrowUp: move(LineBoundary, 'backward'),
-	ArrowDown: move(LineBoundary, 'forward'),
-	Home: move(LineBoundary, 'backward'),
-	End: move(LineBoundary, 'forward'),
-};
+const MOTIONS = new Map<string, MoveOp>([
+	['ArrowLeft', move(Character, 'backward')],
+	['ArrowRight', move(Character, 'forward')],
+	['ArrowUp', move(LineBoundary, 'backward')],
+	['ArrowDown', move(LineBoundary, 'forward')],
+	['Home', move(LineBoundary, 'backward')],
+	['End', move(LineBoundary, 'forward')],
+]);
 
 /** Arrows held with ctrl or alt move by word; shift extends here too. */
-const WORD_MOTIONS: Record<string, MoveOp> = {
-	ArrowLeft: move(Word, 'backward'),
-	ArrowRight: move(Word, 'forward'),
-};
+const WORD_MOTIONS = new Map<string, MoveOp>([
+	['ArrowLeft', move(Word, 'backward')],
+	['ArrowRight', move(Word, 'forward')],
+]);
 
-const EDITS: Record<string, DeleteOp> = {
-	Backspace: del(Character, 'backward'),
-	Delete: del(Character, 'forward'),
-};
+const EDITS = new Map<string, DeleteOp>([
+	['Backspace', del(Character, 'backward')],
+	['Delete', del(Character, 'forward')],
+]);
 
-const CTRL: Record<string, EditorOp> = {
-	a: move(LineBoundary, 'backward'),
-	e: move(LineBoundary, 'forward'),
-	b: move(Character, 'backward'),
-	f: move(Character, 'forward'),
-	h: del(Character, 'backward'),
-	d: del(Character, 'forward'),
-	w: del(Word, 'backward'),
-	u: del(LineBoundary, 'backward'),
-	k: del(LineBoundary, 'forward'),
-};
+const CTRL = new Map<string, EditorOp>([
+	['a', move(LineBoundary, 'backward')],
+	['e', move(LineBoundary, 'forward')],
+	['b', move(Character, 'backward')],
+	['f', move(Character, 'forward')],
+	['h', del(Character, 'backward')],
+	['d', del(Character, 'forward')],
+	['w', del(Word, 'backward')],
+	['u', del(LineBoundary, 'backward')],
+	['k', del(LineBoundary, 'forward')],
+]);
 
-const ALT: Record<string, EditorOp> = {
-	b: move(Word, 'backward'),
-	f: move(Word, 'forward'),
-	d: del(Word, 'forward'),
-	Backspace: del(Word, 'backward'),
-	Delete: del(Word, 'forward'),
-};
+const ALT = new Map<string, EditorOp>([
+	['b', move(Word, 'backward')],
+	['f', move(Word, 'forward')],
+	['d', del(Word, 'forward')],
+	['Backspace', del(Word, 'backward')],
+	['Delete', del(Word, 'forward')],
+]);
 
 const CONTROL_CHARACTER = /[\p{Cc}\p{Cs}]/u;
 
@@ -91,14 +91,17 @@ export function resolve(stroke: KeyStroke): EditorOp | undefined {
 	if (isComposing || metaKey || (ctrlKey && altKey)) return undefined;
 
 	if (ctrlKey || altKey) {
-		const motion = WORD_MOTIONS[key];
+		const motion = WORD_MOTIONS.get(key);
 		if (motion) return withShift(motion, shiftKey);
-		return ctrlKey ? CTRL[key.toLowerCase()] : ALT[key];
+		// Letter chords match whatever the case, so caps lock doesn't break them.
+		const name = key.length === 1 ? key.toLowerCase() : key;
+		return (ctrlKey ? CTRL : ALT).get(name);
 	}
 
-	const motion = MOTIONS[key];
+	const motion = MOTIONS.get(key);
 	if (motion) return withShift(motion, shiftKey);
-	if (EDITS[key]) return EDITS[key];
+	const edit = EDITS.get(key);
+	if (edit) return edit;
 	if (printable(key)) return { type: 'insert', text: key };
 	return undefined;
 }

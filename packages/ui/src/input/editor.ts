@@ -84,21 +84,28 @@ function graphemeBoundary(text: string, { from, direction }: Step): number {
 	return segment ? segment.index + segment.segment.length : text.length;
 }
 
-function isWhitespace(character: string): boolean {
-	return character === ' ' || character === '\t';
+function isBlank({ segment }: Intl.SegmentData): boolean {
+	return segment === ' ' || segment === '\t';
 }
 
-/** readline's word boundary: skip whitespace, then skip non-whitespace. */
+/**
+ * readline's word boundary: skip blanks, then skip everything else. It walks
+ * grapheme clusters, so a space carrying a combining mark counts as part of a
+ * word and is never split.
+ */
 function wordBoundary(text: string, { from, direction }: Step): number {
-	let i = from;
+	const segments = [...graphemes.segment(text)];
 	if (direction === 'backward') {
-		while (i > 0 && isWhitespace(text[i - 1]!)) i--;
-		while (i > 0 && !isWhitespace(text[i - 1]!)) i--;
-	} else {
-		while (i < text.length && isWhitespace(text[i]!)) i++;
-		while (i < text.length && !isWhitespace(text[i]!)) i++;
+		let i = segments.findLastIndex((segment) => segment.index < from);
+		while (i >= 0 && isBlank(segments[i]!)) i--;
+		while (i >= 0 && !isBlank(segments[i]!)) i--;
+		return i < 0 ? 0 : segments[i + 1]!.index;
 	}
-	return i;
+	let i = segments.findIndex((segment) => segment.index + segment.segment.length > from);
+	if (i < 0) return text.length;
+	while (i < segments.length && isBlank(segments[i]!)) i++;
+	while (i < segments.length && !isBlank(segments[i]!)) i++;
+	return i < segments.length ? segments[i]!.index : text.length;
 }
 
 /** Where one step in `direction` at `granularity` lands. */

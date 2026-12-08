@@ -56,7 +56,9 @@ function editable(target: Element | null): target is HTMLInputElement {
 function moveSelection(input: HTMLInputElement, op: MoveOp): void {
 	const state = { text: input.value, ...input._selection(op.direction) };
 	const next = apply(state, op);
-	if (next !== state) input._updateSelection(next);
+	// A plain move always collapses, which also clears any direction, even when
+	// the caret is already at the edge it moves toward.
+	if (op.type === 'move' || next !== state) input._updateSelection(next);
 }
 
 function edit(input: HTMLInputElement, op: EditOp): void {
@@ -71,7 +73,8 @@ function edit(input: HTMLInputElement, op: EditOp): void {
 		isTrusted: true,
 	});
 	// A beforeinput listener may blur, disable or rewrite the input.
-	if (!proceed || !editable(input)) return;
+	const focused = input.ownerDocument && getActiveElement(input.ownerDocument) === input;
+	if (!proceed || !focused || !editable(input)) return;
 	const state = { text: input.value, ...input._selection() };
 	const update = textUpdate(state, op);
 	if (!update) return;

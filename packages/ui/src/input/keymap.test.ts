@@ -100,3 +100,18 @@ describe('motion', () => {
 		});
 	});
 });
+
+describe('robustness', () => {
+	test('ignores key names that collide with Object.prototype', () => {
+		for (const key of ['constructor', 'toString', 'valueOf', '__proto__', 'hasOwnProperty']) {
+			expect(resolve(stroke(key))).toBeUndefined();
+			expect(resolve(stroke(key, { ctrlKey: true }))).toBeUndefined();
+			expect(resolve(stroke(key, { altKey: true }))).toBeUndefined();
+		}
+	});
+
+	test('alt bindings ignore letter case, like ctrl bindings', () => {
+		expect(resolve(stroke('B', { altKey: true }))).toEqual(resolve(stroke('b', { altKey: true })));
+		expect(resolve(stroke('D', { altKey: true }))).toEqual(resolve(stroke('d', { altKey: true })));
+	});
+});
