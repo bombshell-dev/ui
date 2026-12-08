@@ -269,6 +269,7 @@ export async function runWPTFile({
 				installTestDriver(scope, {
 					dispatch,
 					isFocusable: config.isFocusable,
+					withoutLayout: config.sendKeysWithoutLayout?.includes(sourcePath),
 				});
 			}
 			await Promise.resolve();

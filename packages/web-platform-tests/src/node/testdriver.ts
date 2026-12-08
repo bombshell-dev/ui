@@ -30,9 +30,11 @@ export function installTestDriver(
 	{
 		dispatch,
 		isFocusable,
+		withoutLayout,
 	}: {
 		dispatch: (event: WPTKeyboardEvent) => void;
 		isFocusable?: (element: unknown) => boolean;
+		withoutLayout?: boolean;
 	},
 ): void {
 	const internal = record(scope.test_driver_internal);
@@ -49,16 +51,16 @@ export function installTestDriver(
 		const target = record(element);
 		const document = record(scope.document);
 		if (target.ownerDocument !== document || target.nodeType !== 1 || !target.isConnected) {
-			throw new TestDriverError('testdriver send_keys requires an element in the current document');
+			throw new TestDriverError('testdriver focus requires an element in the current document');
 		}
 		if (!isFocusable) {
-			throw new TestDriverError('testdriver send_keys requires WPTConfig.isFocusable');
+			throw new TestDriverError('testdriver focus requires WPTConfig.isFocusable');
 		}
 		if (
 			typeof target.focus !== 'function' ||
 			(document.body !== element && !isFocusable(element))
 		) {
-			throw new TestDriverError('testdriver send_keys target is not keyboard-interactable');
+			throw new TestDriverError('testdriver focus target is not keyboard-interactable');
 		}
 		if (document.activeElement !== element) {
 			target.focus();
@@ -153,6 +155,49 @@ export function installTestDriver(
 			});
 		},
 	});
+	// Until mouse input is connected, clicks supply focus for keyboard fixtures.
+	if (scope.test_driver !== undefined) {
+		const driver = record(scope.test_driver);
+		driver.click = (element: unknown): Promise<void> =>
+			enqueue(async () => {
+				focusTarget(element);
+			});
+	}
+	if (withoutLayout) {
+		installNoLayoutSendKeys(scope);
+	}
+}
+
+function installNoLayoutSendKeys(scope: Record<string, unknown>): void {
+	const driver = record(scope.test_driver);
+	const sendKeys = driver.send_keys;
+	if (typeof sendKeys !== 'function') {
+		throw new TestDriverError('testdriver.send_keys is not available');
+	}
+	const methods = {
+		getClientRects: () => [],
+		scrollIntoView: () => {},
+	};
+	driver.send_keys = (element: unknown, keys: unknown): unknown => {
+		if (!element || typeof element !== 'object') {
+			return Reflect.apply(sendKeys, driver, [element, keys]);
+		}
+		const target = element as Record<string, unknown>;
+		const installed: string[] = [];
+		try {
+			for (const [name, method] of Object.entries(methods)) {
+				if (!(name in target)) {
+					Object.defineProperty(target, name, { value: method, configurable: true });
+					installed.push(name);
+				}
+			}
+			return Reflect.apply(sendKeys, driver, [element, keys]);
+		} finally {
+			for (const name of installed) {
+				Reflect.deleteProperty(target, name);
+			}
+		}
+	};
 }
 
 function parseKeys(value: unknown): Action[] {

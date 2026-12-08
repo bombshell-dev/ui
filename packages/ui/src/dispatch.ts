@@ -4,6 +4,8 @@ import {
 	getActiveElement,
 	getFocusOrder,
 	incrementFocus,
+	editText,
+	moveCaret,
 	KeyboardEvent,
 	transitionActiveElement,
 	type Document,
@@ -16,16 +18,17 @@ export interface NativeEventDispatch {
 }
 
 export function createNativeDispatch(document: Document): NativeEventDispatch {
-	return (event: NativeEvent): void => {
+	return (nativeEvent: NativeEvent): void => {
 		if (document.activeElement) {
+			const event = new KeyboardEvent(nativeEvent.type, {
+				...nativeEvent,
+				keyCode: nativeKeyCode(nativeEvent),
+				bubbles: true,
+				cancelable: true,
+				composed: true,
+			});
 			const performDefaultAction = dispatch(document.activeElement, {
-				event: new KeyboardEvent(event.type, {
-					...event,
-					keyCode: nativeKeyCode(event),
-					bubbles: true,
-					cancelable: true,
-					composed: true,
-				}),
+				event,
 				isTrusted: true,
 			});
 
@@ -37,6 +40,17 @@ export function createNativeDispatch(document: Document): NativeEventDispatch {
 
 				if (next) {
 					transitionActiveElement(document, next);
+				}
+			} else if (performDefaultAction && event.type === 'keydown') {
+				switch (event.key) {
+					case 'ArrowLeft':
+					case 'ArrowRight':
+					case 'ArrowUp':
+					case 'ArrowDown':
+						moveCaret(document, event);
+						break;
+					default:
+						editText(document, event);
 				}
 			}
 		}

@@ -505,6 +505,14 @@ export class Document extends mixin(Node, [ParentNode]) {
 		return this.#forms;
 	}
 
+	get title(): string {
+		const title = findElement(
+			Array.from(this.childNodes),
+			(element) => element.namespaceURI === HTML_NS && element.localName === 'title',
+		);
+		return (title?.textContent ?? '').replace(/[\t\n\f\r ]+/g, ' ').replace(/^ | $/g, '');
+	}
+
 	getElementsByTagName(qualifiedName: string): HTMLCollection {
 		if (arguments.length === 0) {
 			throw new TypeError('getElementsByTagName requires a qualified name');
@@ -1093,6 +1101,25 @@ export class KeyboardEvent extends Event {
 	}
 }
 
+export interface InputEventInit extends EventOptions {
+	data?: string | null;
+	inputType?: string;
+	isComposing?: boolean;
+}
+
+export class InputEvent extends Event {
+	readonly data: string | null;
+	readonly inputType: string;
+	readonly isComposing: boolean;
+
+	constructor(type: string, options: InputEventInit = {}) {
+		super(type, options);
+		this.data = options.data == null ? null : `${options.data}`;
+		this.inputType = options.inputType === undefined ? '' : `${options.inputType}`;
+		this.isComposing = Boolean(options.isComposing);
+	}
+}
+
 /* HTML */
 
 export function createHTMLDocument(notify: Node['notify'], title?: string): HTMLDocument {
@@ -1263,7 +1290,356 @@ export class HTMLAnchorElement extends mixin(HTMLElement, [Focusable]) {}
 
 export class HTMLButtonElement extends mixin(HTMLElement, [Disablable, Focusable]) {}
 
-export class HTMLInputElement extends mixin(HTMLElement, [Disablable, Focusable]) {}
+export class HTMLInputElement extends mixin(HTMLElement, [Disablable, Focusable]) {
+	#value: string | null = null;
+	#selectionStart = 0;
+	#selectionEnd = 0;
+	#selectionDirection: SelectionDirection = 'none';
+	#selectionChangeQueued = false;
+	#onselect: EventListener | null = null;
+
+	get type(): string {
+		const type = asciiLowercase(this.getAttributeNS(null, 'type') ?? 'text');
+		return inputTypes.has(type) ? type : 'text';
+	}
+
+	set type(value: string) {
+		this.setAttributeNS(null, 'type', value);
+	}
+
+	get defaultValue(): string {
+		return this.getAttributeNS(null, 'value') ?? '';
+	}
+
+	set defaultValue(value: string) {
+		this.setAttributeNS(null, 'value', value);
+	}
+
+	get value(): string {
+		return this.#value ?? this.#sanitizeValue(this.defaultValue);
+	}
+
+	set value(value: string) {
+		const previous = this.value;
+		this.#value = this.#sanitizeValue(value === null ? '' : `${value}`);
+		if (this.#value !== previous) {
+			this.#setSelectionRange(this.#value.length, this.#value.length, 'none', false);
+			this.notify([this]);
+		}
+	}
+
+	get readOnly(): boolean {
+		return this.hasAttributeNS(null, 'readonly');
+	}
+
+	set readOnly(value: boolean) {
+		this.toggleAttribute('readonly', Boolean(value));
+	}
+
+	get selectionStart(): number | null {
+		return textInputTypes.has(this.type) ? Math.min(this.#selectionStart, this.value.length) : null;
+	}
+
+	set selectionStart(value: number | null) {
+		const start = (value ?? 0) >>> 0;
+		this.setSelectionRange(
+			start,
+			Math.max(start, this.selectionEnd ?? 0),
+			this.#selectionDirection,
+		);
+	}
+
+	get selectionEnd(): number | null {
+		return textInputTypes.has(this.type) ? Math.min(this.#selectionEnd, this.value.length) : null;
+	}
+
+	set selectionEnd(value: number | null) {
+		this.setSelectionRange(this.selectionStart ?? 0, (value ?? 0) >>> 0, this.#selectionDirection);
+	}
+
+	get selectionDirection(): SelectionDirection | null {
+		return textInputTypes.has(this.type) ? this.#selectionDirection : null;
+	}
+
+	set selectionDirection(value: string | null) {
+		this.setSelectionRange(this.selectionStart ?? 0, this.selectionEnd ?? 0, `${value}`);
+	}
+
+	setSelectionRange(start: number, end: number, direction = 'none'): void {
+		if (arguments.length < 2) {
+			throw new TypeError('setSelectionRange requires a start and end');
+		}
+		start = start >>> 0;
+		end = end >>> 0;
+		direction = `${direction}`;
+		this.#requireTextSelection();
+		this.#setSelectionRange(start, end, direction);
+	}
+
+	select(): void {
+		if (textInputTypes.has(this.type)) {
+			this.#setSelectionRange(0, this.value.length);
+		}
+	}
+
+	setRangeText(replacement: string): void;
+	setRangeText(replacement: string, start: number, end: number, mode?: SelectionMode): void;
+	setRangeText(
+		replacement: string,
+		start?: number,
+		end?: number,
+		mode: SelectionMode = 'preserve',
+	): void {
+		if (arguments.length === 0 || arguments.length === 2) {
+			throw new TypeError(
+				'setRangeText requires replacement text and either both endpoints or neither',
+			);
+		}
+		replacement = `${replacement}`;
+		start = arguments.length === 1 ? (this.selectionStart ?? 0) : start! >>> 0;
+		end = arguments.length === 1 ? (this.selectionEnd ?? 0) : end! >>> 0;
+		mode = `${mode}` as SelectionMode;
+		if (!['select', 'start', 'end', 'preserve'].includes(mode)) {
+			throw new TypeError('Invalid selection mode');
+		}
+		this.#requireTextSelection();
+		const value = this.value;
+		this.#value = value;
+		if (start > end) {
+			throw new DOMException('The start must not be greater than the end', 'IndexSizeError');
+		}
+		start = Math.min(start, value.length);
+		end = Math.min(end, value.length);
+		let selectionStart = this.selectionStart!;
+		let selectionEnd = this.selectionEnd!;
+		this.#value = this.#sanitizeValue(value.slice(0, start) + replacement + value.slice(end));
+		const newEnd = start + replacement.length;
+		switch (mode) {
+			case 'select':
+				selectionStart = start;
+				selectionEnd = newEnd;
+				break;
+			case 'start':
+				selectionStart = selectionEnd = start;
+				break;
+			case 'end':
+				selectionStart = selectionEnd = newEnd;
+				break;
+			case 'preserve': {
+				const delta = replacement.length - (end - start);
+				if (selectionStart > end) {
+					selectionStart += delta;
+				} else if (selectionStart > start) {
+					selectionStart = start;
+				}
+				if (selectionEnd > end) {
+					selectionEnd += delta;
+				} else if (selectionEnd > start) {
+					selectionEnd = newEnd;
+				}
+				break;
+			}
+		}
+		this.#setSelectionRange(selectionStart, selectionEnd);
+		if (this.#value !== value) {
+			this.notify([this]);
+		}
+	}
+
+	get onselect(): EventListener | null {
+		return this.#onselect;
+	}
+
+	set onselect(listener: EventListener | null) {
+		if (this.#onselect) {
+			this.removeEventListener('select', this.#onselect);
+		}
+		this.#onselect = listener;
+		this.addEventListener('select', listener);
+	}
+
+	_replaceText(text: string, { start, end }: { start: number; end: number }): void {
+		const value = this.value;
+		this.#value = this.#sanitizeValue(value.slice(0, start) + text + value.slice(end));
+		this.#setSelectionRange(start + text.length, start + text.length, 'none', false);
+		this.notify([this]);
+	}
+
+	_moveCaret(key: ArrowKey, extend = false): void {
+		const start = this.selectionStart!;
+		const end = this.selectionEnd!;
+		const direction = this.selectionDirection!;
+		const backward = key === 'ArrowLeft' || key === 'ArrowUp';
+		const anchor = direction === 'backward' || (direction === 'none' && backward) ? end : start;
+		const focus = anchor === start ? end : start;
+		let offset = extend ? focus : backward ? start : end;
+		switch (key) {
+			case 'ArrowLeft':
+			case 'ArrowRight':
+				if (extend || start === end) {
+					offset = adjacentGraphemeOffset(this.value, { offset, direction: backward ? -1 : 1 });
+				}
+				break;
+			case 'ArrowUp':
+				offset = 0;
+				break;
+			case 'ArrowDown':
+				offset = this.value.length;
+				break;
+		}
+		if (!extend) {
+			this.#setSelectionRange(offset, offset, 'none', false);
+		} else if (offset !== focus) {
+			this.#setSelectionRange(
+				Math.min(anchor, offset),
+				Math.max(anchor, offset),
+				offset < anchor ? 'backward' : offset > anchor ? 'forward' : direction,
+				offset !== anchor,
+			);
+		}
+	}
+
+	#requireTextSelection(): void {
+		if (!textInputTypes.has(this.type)) {
+			throw new DOMException(
+				'This input type does not support text selection',
+				'InvalidStateError',
+			);
+		}
+	}
+
+	#sanitizeValue(value: string): string {
+		if (textInputTypes.has(this.type)) {
+			value = value.replace(/[\r\n]/g, '');
+		}
+		return this.type === 'url' ? value.replace(/^[\t\n\f\r ]+|[\t\n\f\r ]+$/g, '') : value;
+	}
+
+	#setSelectionRange(start: number, end: number, direction = 'none', fireSelect = true): void {
+		end = Math.min(end, this.value.length);
+		start = Math.min(start, end);
+		const normalizedDirection =
+			direction === 'forward' || direction === 'backward' ? direction : 'none';
+		if (
+			start === this.#selectionStart &&
+			end === this.#selectionEnd &&
+			normalizedDirection === this.#selectionDirection
+		) {
+			return;
+		}
+		this.#selectionStart = start;
+		this.#selectionEnd = end;
+		this.#selectionDirection = normalizedDirection;
+		this.notify([this]);
+		if (fireSelect) {
+			setTimeout(() => {
+				dispatch(this, { event: new Event('select', { bubbles: true }), isTrusted: true });
+			}, 0);
+		}
+		if (!this.#selectionChangeQueued) {
+			this.#selectionChangeQueued = true;
+			setTimeout(() => {
+				this.#selectionChangeQueued = false;
+				dispatch(this, {
+					event: new Event('selectionchange', { bubbles: true }),
+					isTrusted: true,
+				});
+			}, 0);
+		}
+	}
+}
+
+export function editText(document: Document, event: KeyboardEvent): void {
+	if (event.ctrlKey || event.metaKey || event.altKey || event.isComposing) {
+		return;
+	}
+	const inputType =
+		event.key === 'Backspace'
+			? 'deleteContentBackward'
+			: event.key === 'Delete'
+				? 'deleteContentForward'
+				: 'insertText';
+	if (
+		inputType === 'insertText' &&
+		([...event.key].length !== 1 || /[\p{Cc}\p{Cs}]/u.test(event.key))
+	) {
+		return;
+	}
+	const target = getActiveElement(document);
+	if (
+		!(target instanceof HTMLInputElement) ||
+		!isFocusable(target) ||
+		target.readOnly ||
+		target.selectionStart === null
+	) {
+		return;
+	}
+	const init = {
+		data: inputType === 'insertText' ? event.key : null,
+		inputType,
+		bubbles: true,
+		composed: true,
+	};
+	if (
+		!dispatch(target, {
+			event: new InputEvent('beforeinput', { ...init, cancelable: true }),
+			isTrusted: true,
+		})
+	) {
+		return;
+	}
+	if (!isFocusable(target) || target.readOnly || target.selectionStart === null) {
+		return;
+	}
+	let start = target.selectionStart;
+	let end = target.selectionEnd!;
+	if (inputType !== 'insertText' && start === end) {
+		if (inputType === 'deleteContentBackward') {
+			start = adjacentGraphemeOffset(target.value, { offset: start, direction: -1 });
+		} else {
+			end = adjacentGraphemeOffset(target.value, { offset: end, direction: 1 });
+		}
+		if (start === end) {
+			return;
+		}
+	}
+	target._replaceText(init.data ?? '', { start, end });
+	dispatch(target, { event: new InputEvent('input', init), isTrusted: true });
+}
+
+export function moveCaret(document: Document, event: KeyboardEvent): void {
+	if (event.ctrlKey || event.metaKey || event.altKey || event.isComposing) {
+		return;
+	}
+	const target = getActiveElement(document);
+	if (
+		!(target instanceof HTMLInputElement) ||
+		!isFocusable(target) ||
+		target.selectionStart === null
+	) {
+		return;
+	}
+	switch (event.key) {
+		case 'ArrowLeft':
+		case 'ArrowRight':
+		case 'ArrowUp':
+		case 'ArrowDown':
+			target._moveCaret(event.key, event.shiftKey);
+			break;
+	}
+}
+
+function adjacentGraphemeOffset(
+	value: string,
+	{ offset, direction }: { offset: number; direction: 1 | -1 },
+): number {
+	const segments = graphemes.segment(value);
+	if (direction < 0) {
+		return segments.containing(offset - 1)?.index ?? 0;
+	}
+	const segment = segments.containing(offset);
+	return segment ? segment.index + segment.segment.length : value.length;
+}
 
 export class HTMLSelectElement extends mixin(HTMLElement, [Disablable, Focusable]) {}
 
@@ -1419,6 +1795,7 @@ export function getFocusOrder(document: Document): HTMLElement[] {
 		})
 		.map(({ element }) => element);
 }
+
 export function transitionActiveElement(document: Document, to: Element | null): void {
 	const current = getActiveElement(document);
 	if (to === current) {
@@ -1575,3 +1952,29 @@ function replaceAll(parent: Element | DocumentFragment, node: Node | null): void
 		parent.appendChild(node);
 	}
 }
+type SelectionDirection = 'none' | 'forward' | 'backward';
+type SelectionMode = 'select' | 'start' | 'end' | 'preserve';
+type ArrowKey = 'ArrowLeft' | 'ArrowRight' | 'ArrowUp' | 'ArrowDown';
+
+const textInputTypes = new Set(['text', 'search', 'tel', 'url', 'password']);
+const graphemes = new Intl.Segmenter(undefined, { granularity: 'grapheme' });
+const inputTypes = new Set([
+	...textInputTypes,
+	'hidden',
+	'email',
+	'date',
+	'month',
+	'week',
+	'time',
+	'datetime-local',
+	'number',
+	'range',
+	'color',
+	'checkbox',
+	'radio',
+	'file',
+	'submit',
+	'image',
+	'reset',
+	'button',
+]);

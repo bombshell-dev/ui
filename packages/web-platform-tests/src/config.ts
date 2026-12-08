@@ -25,6 +25,8 @@ export interface WPTConfig<TDocument = unknown> {
 	createNativeDispatch?(document: TDocument): (event: WPTKeyboardEvent) => void;
 	/** Determine focusability before send_keys focuses its target and runs focus handlers. */
 	isFocusable?(element: unknown): boolean;
+	/** Source paths whose keyboard tests may use send_keys without layout information. */
+	sendKeysWithoutLayout?: readonly string[];
 	/** DOM constructors and other implementation bindings exposed to upstream scripts. */
 	globals?: Record<string, unknown>;
 	include?: WPTSelectors;
