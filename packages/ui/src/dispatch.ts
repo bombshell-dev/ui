@@ -5,14 +5,13 @@ import {
 	getActiveElement,
 	getFocusOrder,
 	incrementFocus,
-	editText,
-	moveCaret,
 	KeyboardEvent,
 	nativeKeyCode,
 	transitionActiveElement,
 	type Document,
 	type KeyboardEventInit,
 } from './dom.ts';
+import { editFocusedInput } from './input/edit.ts';
 
 export interface NativeEventDispatch {
 	(event: NativeEvent): void;
@@ -43,16 +42,7 @@ export function createNativeDispatch(document: Document): NativeEventDispatch {
 					transitionActiveElement(document, next);
 				}
 			} else if (performDefaultAction && event.type === 'keydown') {
-				switch (event.key) {
-					case 'ArrowLeft':
-					case 'ArrowRight':
-					case 'ArrowUp':
-					case 'ArrowDown':
-						moveCaret(document, event);
-						break;
-					default:
-						editText(document, event);
-				}
+				editFocusedInput(document, event);
 			}
 		}
 	};

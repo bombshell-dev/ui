@@ -1383,44 +1383,19 @@ export class HTMLInputElement extends mixin(HTMLElement, [Disablable, Focusable]
 		this.addEventListener('select', listener);
 	}
 
-	_replaceText(text: string, { start, end }: { start: number; end: number }): void {
-		const value = this.value;
-		this.#value = this.#sanitizeValue(value.slice(0, start) + text + value.slice(end));
-		this.#setSelectionRange(start + text.length, start + text.length, 'none', false);
-		this.notify();
-	}
-
-	_moveCaret(key: ArrowKey, extend = false): void {
-		const start = this.selectionStart!;
-		const end = this.selectionEnd!;
-		const direction = this.selectionDirection!;
-		const backward = key === 'ArrowLeft' || key === 'ArrowUp';
-		const anchor = direction === 'backward' || (direction === 'none' && backward) ? end : start;
-		const focus = anchor === start ? end : start;
-		let offset = extend ? focus : backward ? start : end;
-		switch (key) {
-			case 'ArrowLeft':
-			case 'ArrowRight':
-				if (extend || start === end) {
-					offset = adjacentGraphemeOffset(this.value, { offset, direction: backward ? -1 : 1 });
-				}
-				break;
-			case 'ArrowUp':
-				offset = 0;
-				break;
-			case 'ArrowDown':
-				offset = this.value.length;
-				break;
+	/** Writes back the outcome of a native editing action. */
+	_commit(
+		value: string,
+		{ start, end, direction }: { start: number; end: number; direction: SelectionDirection },
+		select = false,
+	): void {
+		const changed = value !== this.value;
+		if (changed) {
+			this.#value = this.#sanitizeValue(value);
 		}
-		if (!extend) {
-			this.#setSelectionRange(offset, offset, 'none', false);
-		} else if (offset !== focus) {
-			this.#setSelectionRange(
-				Math.min(anchor, offset),
-				Math.max(anchor, offset),
-				offset < anchor ? 'backward' : offset > anchor ? 'forward' : direction,
-				offset !== anchor,
-			);
+		this.#setSelectionRange(start, end, direction, select);
+		if (changed) {
+			this.notify();
 		}
 	}
 
@@ -1472,98 +1447,6 @@ export class HTMLInputElement extends mixin(HTMLElement, [Disablable, Focusable]
 			}, 0);
 		}
 	}
-}
-
-export function editText(document: Document, event: KeyboardEvent): void {
-	if (event.ctrlKey || event.metaKey || event.altKey || event.isComposing) {
-		return;
-	}
-	const inputType =
-		event.key === 'Backspace'
-			? 'deleteContentBackward'
-			: event.key === 'Delete'
-				? 'deleteContentForward'
-				: 'insertText';
-	if (
-		inputType === 'insertText' &&
-		([...event.key].length !== 1 || /[\p{Cc}\p{Cs}]/u.test(event.key))
-	) {
-		return;
-	}
-	const target = getActiveElement(document);
-	if (
-		!(target instanceof HTMLInputElement) ||
-		!isFocusable(target) ||
-		target.readOnly ||
-		target.selectionStart === null
-	) {
-		return;
-	}
-	const init = {
-		data: inputType === 'insertText' ? event.key : null,
-		inputType,
-		bubbles: true,
-		composed: true,
-	};
-	if (
-		!dispatchEvent(target, {
-			event: new InputEvent('beforeinput', { ...init, cancelable: true }),
-			isTrusted: true,
-		})
-	) {
-		return;
-	}
-	if (!isFocusable(target) || target.readOnly || target.selectionStart === null) {
-		return;
-	}
-	let start = target.selectionStart;
-	let end = target.selectionEnd!;
-	if (inputType !== 'insertText' && start === end) {
-		if (inputType === 'deleteContentBackward') {
-			start = adjacentGraphemeOffset(target.value, { offset: start, direction: -1 });
-		} else {
-			end = adjacentGraphemeOffset(target.value, { offset: end, direction: 1 });
-		}
-		if (start === end) {
-			return;
-		}
-	}
-	target._replaceText(init.data ?? '', { start, end });
-	dispatchEvent(target, { event: new InputEvent('input', init), isTrusted: true });
-}
-
-export function moveCaret(document: Document, event: KeyboardEvent): void {
-	if (event.ctrlKey || event.metaKey || event.altKey || event.isComposing) {
-		return;
-	}
-	const target = getActiveElement(document);
-	if (
-		!(target instanceof HTMLInputElement) ||
-		!isFocusable(target) ||
-		target.selectionStart === null
-	) {
-		return;
-	}
-	switch (event.key) {
-		case 'ArrowLeft':
-		case 'ArrowRight':
-		case 'ArrowUp':
-		case 'ArrowDown':
-			target._moveCaret(event.key, event.shiftKey);
-			break;
-	}
-}
-
-function adjacentGraphemeOffset(
-	value: string,
-	{ offset, direction }: { offset: number; direction: 1 | -1 },
-): number {
-	const segments = graphemes.segment(value);
-	if (direction < 0) {
-		return segments.containing(offset - 1)?.index ?? 0;
-	}
-	const segment = segments.containing(offset);
-	return segment ? segment.index + segment.segment.length : value.length;
 }
 
 export class HTMLSelectElement extends mixin(HTMLElement, [Disablable, Focusable]) {}
@@ -1865,12 +1748,10 @@ const fixedKeyCodes = new Map<string, number>([
 	['Delete', 46],
 ]);
 
-type SelectionDirection = 'none' | 'forward' | 'backward';
+export type SelectionDirection = 'none' | 'forward' | 'backward';
 type SelectionMode = 'select' | 'start' | 'end' | 'preserve';
-type ArrowKey = 'ArrowLeft' | 'ArrowRight' | 'ArrowUp' | 'ArrowDown';
 
 const textInputTypes = new Set(['text', 'search', 'tel', 'url', 'password']);
-const graphemes = new Intl.Segmenter(undefined, { granularity: 'grapheme' });
 const inputTypes = new Set([
 	...textInputTypes,
 	'hidden',
