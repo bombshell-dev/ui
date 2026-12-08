@@ -54,6 +54,12 @@ describe('delete', () => {
 		expect(apply(caret('hello world', 5), del('word', 'forward'))).toEqual(caret('hello', 5));
 	});
 
+	test('deletes words without splitting a grapheme cluster', () => {
+		// A space carrying a combining acute is one visible cluster: part of the word.
+		expect(apply(caret('xy ab \u0301cd'), del('word', 'backward'))).toEqual(caret('xy ', 3));
+		expect(apply(caret('xy ab \u0301cd', 2), del('word', 'forward'))).toEqual(caret('xy', 2));
+	});
+
 	test('kills to either end of the line', () => {
 		expect(apply(caret('hello world', 6), del('lineboundary', 'backward'))).toEqual(
 			caret('world', 0),
@@ -85,6 +91,15 @@ describe('move', () => {
 		);
 		expect(apply(caret('hello', 2), move('lineboundary', 'backward'))).toEqual(caret('hello', 0));
 		expect(apply(caret('hello', 2), move('lineboundary', 'forward'))).toEqual(caret('hello', 5));
+	});
+
+	test('moves by words without landing inside a grapheme cluster', () => {
+		expect(apply(caret('xy ab \u0301cd'), move('word', 'backward'))).toEqual(
+			caret('xy ab \u0301cd', 3),
+		);
+		expect(apply(caret('xy ab \u0301cd', 3), move('word', 'forward'))).toEqual(
+			caret('xy ab \u0301cd', 9),
+		);
 	});
 
 	test('a character move collapses a selection to its edge', () => {

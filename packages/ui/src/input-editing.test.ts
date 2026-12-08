@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { createNativeDispatch, type NativeKeyboardEvent } from './dispatch.ts';
 import {
 	createHTMLDocument,
+	type HTMLDocument,
 	type HTMLInputElement,
 	type InputEvent,
 	type KeyboardEvent,
@@ -10,6 +11,7 @@ import {
 type Key = Omit<NativeKeyboardEvent, 'type'>;
 
 interface Harness {
+	document: HTMLDocument;
 	input: HTMLInputElement;
 	log: string[];
 	press: (...keys: (string | Key)[]) => void;
@@ -47,7 +49,7 @@ function setup(value = '', { readOnly = false } = {}): Harness {
 		input.selectionStart,
 		input.selectionEnd,
 	];
-	return { input, press, type, log, state };
+	return { document, input, press, type, log, state };
 }
 
 describe('text input editing', () => {
@@ -157,6 +159,31 @@ describe('text input editing', () => {
 		press({ key: 'ArrowRight', shiftKey: true }, { key: 'ArrowLeft', shiftKey: true });
 		expect(state()).toEqual(['hello', 2, 2]);
 		expect(input.selectionDirection).toBe('none');
+	});
+
+	it('resets the direction of a collapsed selection even when an arrow cannot move', () => {
+		const { input, press, state } = setup('abc');
+		input.setSelectionRange(0, 0, 'backward');
+		press('ArrowLeft');
+		expect(state()).toEqual(['abc', 0, 0]);
+		expect(input.selectionDirection).toBe('none');
+	});
+
+	it('ignores key names that collide with Object.prototype', () => {
+		const { press, state } = setup('ab');
+		press('constructor', { key: 'toString', ctrlKey: true }, 'x');
+		expect(state()).toEqual(['abx', 3, 3]);
+	});
+
+	it('skips the edit when a beforeinput listener moves focus away', () => {
+		const { document, input, type, state, log } = setup('abc');
+		const button = document.createElement('button') as HTMLInputElement;
+		document.body!.appendChild(button);
+		input.addEventListener('beforeinput', () => button.focus());
+		type('x');
+		expect(document.activeElement).toBe(button);
+		expect(state()).toEqual(['abc', 3, 3]);
+		expect(log).toEqual(['beforeinput:insertText:x']);
 	});
 
 	it('moves but does not edit a read-only input', () => {
