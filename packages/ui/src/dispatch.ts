@@ -11,7 +11,7 @@ import {
 	type Document,
 	type KeyboardEventInit,
 } from './dom.ts';
-import { editFocusedInput } from './input/edit.ts';
+import { applyFocusedEdit } from './input/edit.ts';
 
 export interface NativeEventDispatch {
 	(event: NativeEvent): void;
@@ -42,7 +42,7 @@ export function createNativeDispatch(document: Document): NativeEventDispatch {
 					transitionActiveElement(document, next);
 				}
 			} else if (performDefaultAction && event.type === 'keydown') {
-				editFocusedInput(document, event);
+				applyFocusedEdit(document, event);
 			}
 		}
 	};
