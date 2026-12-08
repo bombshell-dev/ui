@@ -10,6 +10,7 @@ import type { Readable, Writable } from 'node:stream';
 import { createHTMLDocument, type HTMLDocument } from './dom.ts';
 import { RenderApi } from './render.ts';
 import { Layout } from './layout.ts';
+import { asap, type FrameClock } from './frame-clock.ts';
 
 export interface UI {
 	document: HTMLDocument;
@@ -22,16 +23,17 @@ export interface UIOptions {
 	input: Readable;
 	output: Writable;
 	signal: AbortSignal;
+	clock?: FrameClock;
 }
 
 export async function createUI(options: UIOptions): Promise<UI> {
-	const { output, width = 80, height = 24, signal } = options;
+	const { output, width = 80, height = 24, signal, clock = asap() } = options;
 
 	const setup = settings(cursor(false), alternateBuffer());
 
 	const terminfo = await detectTerminal({ signal });
 	const term = await createTerm({ width, height, terminfo });
-	const render = new RenderApi(signal);
+	const render = new RenderApi({ signal, clock });
 
 	const document = createHTMLDocument((nodes) => render.request(nodes));
 

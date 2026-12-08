@@ -1,5 +1,6 @@
-import { describe, expect, test } from 'vitest';
+import { describe, expect, test, vi } from 'vitest';
 import { createHTMLDocument, type Element, type Node } from './dom.ts';
+import { asap, type FrameClock } from './frame-clock.ts';
 import { RenderApi } from './render.ts';
 
 describe('RenderApi', () => {
@@ -130,8 +131,44 @@ describe('RenderApi', () => {
 		await expect(pending).resolves.toEqual({ done: true, value: undefined });
 	});
 
+	test('waits for a requested frame and includes changes made before the clock arrives', async () => {
+		const frame = Promise.withResolvers<number>();
+		const clock = { next: vi.fn(() => frame.promise) };
+		using fixture = setup(clock);
+		const { renderer, iterator } = fixture;
+		const pending = iterator.next();
+		await expectPending(pending);
+		expect(clock.next).not.toHaveBeenCalled();
+
+		const document = createHTMLDocument((nodes) => renderer.request(nodes));
+		await expectPending(pending);
+		expect(clock.next).toHaveBeenCalledExactlyOnceWith(fixture.controller.signal);
+
+		const text = document.createTextNode('during frame wait');
+		document.body!.appendChild(text);
+		frame.resolve(10);
+		await expect(pending).resolves.toEqual({
+			done: false,
+			value: new Set([
+				document.doctype!,
+				document.head!,
+				text,
+				document.body!,
+				document.documentElement!,
+				document,
+			]),
+		});
+
+		const next = iterator.next();
+		await expectPending(next);
+		expect(clock.next).toHaveBeenCalledTimes(1);
+		fixture.controller.abort();
+		await expect(next).resolves.toEqual({ done: true, value: undefined });
+	});
+
 	test('retains one follow-up request while the consumer awaits slow output', async () => {
-		using fixture = setup();
+		const clock = { next: vi.fn(asap().next) };
+		using fixture = setup(clock);
 		const { controller, renderer, iterator } = fixture;
 		const output = Promise.withResolvers<void>();
 		let iterations = 0;
@@ -148,16 +185,19 @@ describe('RenderApi', () => {
 			renderer.request();
 			await nextTurn();
 			expect(iterations).toBe(1);
+			expect(clock.next).toHaveBeenCalledTimes(1);
 
 			renderer.request();
 			renderer.request();
 			renderer.request();
 			await nextTurn();
 			expect(iterations).toBe(1);
+			expect(clock.next).toHaveBeenCalledTimes(1);
 
 			output.resolve();
 			await nextTurn();
 			expect(iterations).toBe(2);
+			expect(clock.next).toHaveBeenCalledTimes(2);
 		} finally {
 			controller.abort();
 			output.resolve();
@@ -166,7 +206,8 @@ describe('RenderApi', () => {
 	});
 
 	test('abort ends a waiting iterator and later requests cannot restart it', async () => {
-		using fixture = setup();
+		const clock = { next: vi.fn(asap().next) };
+		using fixture = setup(clock);
 		const { controller, renderer, iterator } = fixture;
 		const pending = iterator.next();
 		controller.abort();
@@ -174,12 +215,40 @@ describe('RenderApi', () => {
 		await expect(pending).resolves.toEqual({ done: true, value: undefined });
 		renderer.request();
 		await expect(iterator.next()).resolves.toEqual({ done: true, value: undefined });
+		expect(clock.next).not.toHaveBeenCalled();
+	});
+
+	test('abort while waiting for the clock ends iteration without a frame', async () => {
+		const clock = {
+			next: vi.fn((signal: AbortSignal) => {
+				const frame = Promise.withResolvers<number>();
+				signal.addEventListener('abort', () => frame.resolve(0), { once: true });
+				return frame.promise;
+			}),
+		};
+		using fixture = setup(clock);
+		const { controller, renderer, iterator } = fixture;
+		renderer.request();
+		const pending = iterator.next();
+		await expectPending(pending);
+		expect(clock.next).toHaveBeenCalledExactlyOnceWith(controller.signal);
+
+		controller.abort();
+		await expect(pending).resolves.toEqual({ done: true, value: undefined });
+	});
+
+	test('propagates failures from the frame clock', async () => {
+		const failure = new Error('frame clock failed');
+		using fixture = setup({ next: () => Promise.reject(failure) });
+		fixture.renderer.request();
+
+		await expect(fixture.iterator.next()).rejects.toBe(failure);
 	});
 
 	test('an already-aborted signal ignores requests before iteration', async () => {
 		const controller = new AbortController();
 		controller.abort();
-		const renderer = new RenderApi(controller.signal);
+		const renderer = new RenderApi({ signal: controller.signal, clock: asap() });
 		const iterator = renderer[Symbol.asyncIterator]();
 		renderer.request();
 
@@ -203,14 +272,14 @@ describe('RenderApi', () => {
 	);
 });
 
-function setup(): {
+function setup(clock: FrameClock = asap()): {
 	controller: AbortController;
 	renderer: RenderApi;
 	iterator: AsyncGenerator<ReadonlySet<Node>, void, void>;
 	[Symbol.dispose](): void;
 } {
 	const controller = new AbortController();
-	const renderer = new RenderApi(controller.signal);
+	const renderer = new RenderApi({ signal: controller.signal, clock });
 	const iterator = renderer[Symbol.asyncIterator]();
 	return {
 		controller,

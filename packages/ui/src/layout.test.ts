@@ -1,6 +1,7 @@
 import { close, createTerm, open, pack, text, type Op } from '@bomb.sh/tty';
 import { assert, describe, expect, it, vi } from 'vitest';
 import { createHTMLDocument } from './dom.ts';
+import { asap } from './frame-clock.ts';
 import { Layout } from './layout.ts';
 import { RenderApi } from './render.ts';
 
@@ -55,7 +56,7 @@ describe('Layout', () => {
 
 	it('lays out content replaced by innerHTML and replays its untouched siblings', async () => {
 		const controller = new AbortController();
-		const render = new RenderApi(controller.signal);
+		const render = new RenderApi({ signal: controller.signal, clock: asap() });
 		const frames = render[Symbol.asyncIterator]();
 		const document = createHTMLDocument((nodes) => render.request(nodes));
 		const root = document.createElement('document');

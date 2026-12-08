@@ -1,4 +1,5 @@
 export { createUI } from './ui.ts';
+export { fps, asap, type FrameClock } from './frame-clock.ts';
 export {
 	type NativeEventDispatch,
 	type NativeEvent,
