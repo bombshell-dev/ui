@@ -3,6 +3,11 @@
  * events: callers apply an {@link EditorOp} to an {@link EditorState} and get
  * the next state back.
  *
+ * Names follow the platform where it has them: edits produce a
+ * {@link TextUpdate} shaped like EditContext's `updateText()`, motion uses
+ * `Selection.modify()`'s directions and granularities, and selections are
+ * an anchor and a focus as in the Selection API.
+ *
  * Offsets are UTF-16 code units, like `selectionStart`, but character motion
  * and deletion step over whole grapheme clusters so emoji, ZWJ sequences and
  * combining marks are never split.
@@ -19,15 +24,22 @@ export interface EditorState extends Selection {
 	readonly text: string;
 }
 
-export type Direction = -1 | 1;
+/** Replace `rangeStart`..`rangeEnd` with `text`, as EditContext's `updateText()`. */
+export interface TextUpdate {
+	readonly rangeStart: number;
+	readonly rangeEnd: number;
+	readonly text: string;
+}
 
-export const Unit = {
-	Char: 'char',
+export type Direction = 'forward' | 'backward';
+
+export const Granularity = {
+	Character: 'character',
 	Word: 'word',
-	Line: 'line',
+	LineBoundary: 'lineboundary',
 } as const;
 
-export type Unit = (typeof Unit)[keyof typeof Unit];
+export type Granularity = (typeof Granularity)[keyof typeof Granularity];
 
 export interface InsertOp {
 	readonly type: 'insert';
@@ -36,19 +48,19 @@ export interface InsertOp {
 
 export interface DeleteOp {
 	readonly type: 'delete';
-	readonly unit: Unit;
-	readonly dir: Direction;
+	readonly direction: Direction;
+	readonly granularity: Granularity;
 }
 
+/** `move` collapses the selection; `extend` moves only its focus. */
 export interface MoveOp {
-	readonly type: 'move';
-	readonly unit: Unit;
-	readonly dir: Direction;
-	/** Move only the focus, growing or shrinking the selection. */
-	readonly extend?: boolean;
+	readonly type: 'move' | 'extend';
+	readonly direction: Direction;
+	readonly granularity: Granularity;
 }
 
-export type EditorOp = InsertOp | DeleteOp | MoveOp;
+export type EditOp = InsertOp | DeleteOp;
+export type EditorOp = EditOp | MoveOp;
 
 const graphemes = new Intl.Segmenter(undefined, { granularity: 'grapheme' });
 
@@ -59,13 +71,13 @@ export function isSingleGrapheme(text: string): boolean {
 
 interface Step {
 	readonly from: number;
-	readonly unit: Unit;
-	readonly dir: Direction;
+	readonly direction: Direction;
+	readonly granularity: Granularity;
 }
 
-function graphemeBoundary(text: string, { from, dir }: Step): number {
+function graphemeBoundary(text: string, { from, direction }: Step): number {
 	const segments = graphemes.segment(text);
-	if (dir < 0) {
+	if (direction === 'backward') {
 		return from > 0 ? segments.containing(from - 1)!.index : 0;
 	}
 	const segment = segments.containing(from);
@@ -77,9 +89,9 @@ function isWhitespace(character: string): boolean {
 }
 
 /** readline's word boundary: skip whitespace, then skip non-whitespace. */
-function wordBoundary(text: string, { from, dir }: Step): number {
+function wordBoundary(text: string, { from, direction }: Step): number {
 	let i = from;
-	if (dir < 0) {
+	if (direction === 'backward') {
 		while (i > 0 && isWhitespace(text[i - 1]!)) i--;
 		while (i > 0 && !isWhitespace(text[i - 1]!)) i--;
 	} else {
@@ -89,76 +101,71 @@ function wordBoundary(text: string, { from, dir }: Step): number {
 	return i;
 }
 
-/** Where one step of `unit` in `dir` lands. */
+/** Where one step in `direction` at `granularity` lands. */
 function boundary(text: string, step: Step): number {
-	switch (step.unit) {
-		case Unit.Char:
+	switch (step.granularity) {
+		case Granularity.Character:
 			return graphemeBoundary(text, step);
-		case Unit.Word:
+		case Granularity.Word:
 			return wordBoundary(text, step);
-		case Unit.Line:
-			return step.dir < 0 ? 0 : text.length;
+		case Granularity.LineBoundary:
+			return step.direction === 'backward' ? 0 : text.length;
 	}
 }
 
-interface Range {
-	readonly start: number;
-	readonly end: number;
+function range(a: number, b: number): Pick<TextUpdate, 'rangeStart' | 'rangeEnd'> {
+	return a < b ? { rangeStart: a, rangeEnd: b } : { rangeStart: b, rangeEnd: a };
 }
 
-function span(a: number, b: number): Range {
-	return a < b ? { start: a, end: b } : { start: b, end: a };
-}
-
-function replace(text: string, { start, end, content }: Range & { content: string }): EditorState {
-	const caret = start + content.length;
-	return { text: text.slice(0, start) + content + text.slice(end), anchor: caret, focus: caret };
-}
-
-function insert(state: EditorState, op: InsertOp): EditorState {
-	return replace(state.text, { ...span(state.anchor, state.focus), content: op.text });
-}
-
-function remove(state: EditorState, op: DeleteOp): EditorState {
+/** The update an edit makes, or `undefined` when it would change nothing. */
+export function textUpdate(state: EditorState, op: EditOp): TextUpdate | undefined {
 	const { text, anchor, focus } = state;
-	if (anchor !== focus) {
-		// A selection is deleted whole, whatever the unit.
-		return replace(text, { ...span(anchor, focus), content: '' });
+	if (op.type === 'insert') {
+		return op.text === '' && anchor === focus
+			? undefined
+			: { ...range(anchor, focus), text: op.text };
 	}
-	const to = boundary(text, { from: focus, unit: op.unit, dir: op.dir });
-	return replace(text, { ...span(focus, to), content: '' });
+	// A selection is deleted whole, whatever the granularity.
+	const to =
+		anchor !== focus
+			? anchor
+			: boundary(text, { from: focus, direction: op.direction, granularity: op.granularity });
+	return to === focus ? undefined : { ...range(focus, to), text: '' };
 }
 
-function move(state: EditorState, op: MoveOp): EditorState {
+/** Apply an update, leaving the caret after the inserted text. */
+export function updateText(state: EditorState, update: TextUpdate): EditorState {
+	const { text } = state;
+	const caret = update.rangeStart + update.text.length;
+	return {
+		text: text.slice(0, update.rangeStart) + update.text + text.slice(update.rangeEnd),
+		anchor: caret,
+		focus: caret,
+	};
+}
+
+function moveSelection(state: EditorState, op: MoveOp): EditorState {
 	const { text, anchor, focus } = state;
-	if (op.extend) {
-		return { text, anchor, focus: boundary(text, { from: focus, unit: op.unit, dir: op.dir }) };
+	const step = { direction: op.direction, granularity: op.granularity };
+	if (op.type === 'extend') {
+		return { text, anchor, focus: boundary(text, { from: focus, ...step }) };
 	}
-	const { start, end } = span(anchor, focus);
-	const edge = op.dir < 0 ? start : end;
-	if (op.unit === Unit.Char && start !== end) {
+	const { rangeStart, rangeEnd } = range(anchor, focus);
+	const edge = op.direction === 'backward' ? rangeStart : rangeEnd;
+	if (op.granularity === Granularity.Character && rangeStart !== rangeEnd) {
 		// Left or right with a selection collapses it to that edge without moving.
 		return { text, anchor: edge, focus: edge };
 	}
-	const caret = boundary(text, { from: edge, unit: op.unit, dir: op.dir });
+	const caret = boundary(text, { from: edge, ...step });
 	return { text, anchor: caret, focus: caret };
 }
 
 /** Apply one op, returning the same object when nothing changes. */
 export function apply(state: EditorState, op: EditorOp): EditorState {
-	let next: EditorState;
-	switch (op.type) {
-		case 'insert':
-			next = insert(state, op);
-			break;
-		case 'delete':
-			next = remove(state, op);
-			break;
-		case 'move':
-			next = move(state, op);
-			break;
+	if (op.type === 'insert' || op.type === 'delete') {
+		const update = textUpdate(state, op);
+		return update ? updateText(state, update) : state;
 	}
-	const unchanged =
-		next.text === state.text && next.anchor === state.anchor && next.focus === state.focus;
-	return unchanged ? state : next;
+	const next = moveSelection(state, op);
+	return next.anchor === state.anchor && next.focus === state.focus ? state : next;
 }

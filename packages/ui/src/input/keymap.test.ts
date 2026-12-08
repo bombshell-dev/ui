@@ -37,48 +37,66 @@ describe('terminal bindings win over browser defaults', () => {
 	test('ctrl+a moves to the line start instead of selecting all', () => {
 		expect(resolve(stroke('a', { ctrlKey: true }))).toEqual({
 			type: 'move',
-			unit: 'line',
-			dir: -1,
+			granularity: 'lineboundary',
+			direction: 'backward',
 		});
 	});
 
 	test('readline kill and delete chords', () => {
 		const ctrl = (key: string): ReturnType<typeof resolve> =>
 			resolve(stroke(key, { ctrlKey: true }));
-		expect(ctrl('w')).toEqual({ type: 'delete', unit: 'word', dir: -1 });
-		expect(ctrl('u')).toEqual({ type: 'delete', unit: 'line', dir: -1 });
-		expect(ctrl('k')).toEqual({ type: 'delete', unit: 'line', dir: 1 });
-		expect(ctrl('d')).toEqual({ type: 'delete', unit: 'char', dir: 1 });
+		expect(ctrl('w')).toEqual({ type: 'delete', granularity: 'word', direction: 'backward' });
+		expect(ctrl('u')).toEqual({
+			type: 'delete',
+			granularity: 'lineboundary',
+			direction: 'backward',
+		});
+		expect(ctrl('k')).toEqual({
+			type: 'delete',
+			granularity: 'lineboundary',
+			direction: 'forward',
+		});
+		expect(ctrl('d')).toEqual({ type: 'delete', granularity: 'character', direction: 'forward' });
 		expect(ctrl('c')).toBeUndefined();
 	});
 
 	test('alt word chords', () => {
 		const alt = (key: string): ReturnType<typeof resolve> => resolve(stroke(key, { altKey: true }));
-		expect(alt('b')).toMatchObject({ type: 'move', unit: 'word', dir: -1 });
-		expect(alt('Backspace')).toEqual({ type: 'delete', unit: 'word', dir: -1 });
+		expect(alt('b')).toMatchObject({ type: 'move', granularity: 'word', direction: 'backward' });
+		expect(alt('Backspace')).toEqual({
+			type: 'delete',
+			granularity: 'word',
+			direction: 'backward',
+		});
 	});
 });
 
 describe('motion', () => {
 	test('shift extends any motion', () => {
 		expect(resolve(stroke('ArrowLeft', { shiftKey: true }))).toMatchObject({
-			unit: 'char',
-			extend: true,
+			type: 'extend',
+			granularity: 'character',
 		});
 		expect(resolve(stroke('End', { shiftKey: true }))).toMatchObject({
-			unit: 'line',
-			dir: 1,
-			extend: true,
+			granularity: 'lineboundary',
+			direction: 'forward',
+			type: 'extend',
 		});
 		expect(resolve(stroke('ArrowRight', { altKey: true, shiftKey: true }))).toMatchObject({
-			unit: 'word',
-			dir: 1,
-			extend: true,
+			granularity: 'word',
+			direction: 'forward',
+			type: 'extend',
 		});
 	});
 
 	test('vertical arrows jump to the line edges', () => {
-		expect(resolve(stroke('ArrowUp'))).toMatchObject({ unit: 'line', dir: -1 });
-		expect(resolve(stroke('ArrowDown'))).toMatchObject({ unit: 'line', dir: 1 });
+		expect(resolve(stroke('ArrowUp'))).toMatchObject({
+			granularity: 'lineboundary',
+			direction: 'backward',
+		});
+		expect(resolve(stroke('ArrowDown'))).toMatchObject({
+			granularity: 'lineboundary',
+			direction: 'forward',
+		});
 	});
 });

@@ -10,9 +10,9 @@ import {
 	type DeleteOp,
 	type Direction,
 	type EditorOp,
+	Granularity,
 	isSingleGrapheme,
 	type MoveOp,
-	Unit,
 } from './editor.ts';
 
 export interface KeyStroke {
@@ -24,53 +24,55 @@ export interface KeyStroke {
 	readonly isComposing: boolean;
 }
 
-function move(unit: Unit, dir: Direction): MoveOp {
-	return { type: 'move', unit, dir };
+const { Character, Word, LineBoundary } = Granularity;
+
+function move(granularity: Granularity, direction: Direction): MoveOp {
+	return { type: 'move', direction, granularity };
 }
 
-function del(unit: Unit, dir: Direction): DeleteOp {
-	return { type: 'delete', unit, dir };
+function del(granularity: Granularity, direction: Direction): DeleteOp {
+	return { type: 'delete', direction, granularity };
 }
 
 /** Unmodified keys that move the caret; shift extends the selection instead. */
 const MOTIONS: Record<string, MoveOp> = {
-	ArrowLeft: move(Unit.Char, -1),
-	ArrowRight: move(Unit.Char, 1),
-	ArrowUp: move(Unit.Line, -1),
-	ArrowDown: move(Unit.Line, 1),
-	Home: move(Unit.Line, -1),
-	End: move(Unit.Line, 1),
+	ArrowLeft: move(Character, 'backward'),
+	ArrowRight: move(Character, 'forward'),
+	ArrowUp: move(LineBoundary, 'backward'),
+	ArrowDown: move(LineBoundary, 'forward'),
+	Home: move(LineBoundary, 'backward'),
+	End: move(LineBoundary, 'forward'),
 };
 
 /** Arrows held with ctrl or alt move by word; shift extends here too. */
 const WORD_MOTIONS: Record<string, MoveOp> = {
-	ArrowLeft: move(Unit.Word, -1),
-	ArrowRight: move(Unit.Word, 1),
+	ArrowLeft: move(Word, 'backward'),
+	ArrowRight: move(Word, 'forward'),
 };
 
 const EDITS: Record<string, DeleteOp> = {
-	Backspace: del(Unit.Char, -1),
-	Delete: del(Unit.Char, 1),
+	Backspace: del(Character, 'backward'),
+	Delete: del(Character, 'forward'),
 };
 
 const CTRL: Record<string, EditorOp> = {
-	a: move(Unit.Line, -1),
-	e: move(Unit.Line, 1),
-	b: move(Unit.Char, -1),
-	f: move(Unit.Char, 1),
-	h: del(Unit.Char, -1),
-	d: del(Unit.Char, 1),
-	w: del(Unit.Word, -1),
-	u: del(Unit.Line, -1),
-	k: del(Unit.Line, 1),
+	a: move(LineBoundary, 'backward'),
+	e: move(LineBoundary, 'forward'),
+	b: move(Character, 'backward'),
+	f: move(Character, 'forward'),
+	h: del(Character, 'backward'),
+	d: del(Character, 'forward'),
+	w: del(Word, 'backward'),
+	u: del(LineBoundary, 'backward'),
+	k: del(LineBoundary, 'forward'),
 };
 
 const ALT: Record<string, EditorOp> = {
-	b: move(Unit.Word, -1),
-	f: move(Unit.Word, 1),
-	d: del(Unit.Word, 1),
-	Backspace: del(Unit.Word, -1),
-	Delete: del(Unit.Word, 1),
+	b: move(Word, 'backward'),
+	f: move(Word, 'forward'),
+	d: del(Word, 'forward'),
+	Backspace: del(Word, 'backward'),
+	Delete: del(Word, 'forward'),
 };
 
 const CONTROL_CHARACTER = /[\p{Cc}\p{Cs}]/u;
@@ -81,7 +83,7 @@ function printable(key: string): boolean {
 }
 
 function withShift(motion: MoveOp, shiftKey: boolean): MoveOp {
-	return shiftKey ? { ...motion, extend: true } : motion;
+	return shiftKey ? { ...motion, type: 'extend' } : motion;
 }
 
 export function resolve(stroke: KeyStroke): EditorOp | undefined {
