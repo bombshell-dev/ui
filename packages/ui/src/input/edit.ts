@@ -14,81 +14,71 @@ import {
 	isFocusable,
 	type KeyboardEvent,
 } from '../dom.ts';
-import { apply, type Direction, type EditorOp, type EditorState } from './editor.ts';
+import { apply, type DeleteOp, type InsertOp, type MoveOp, Unit } from './editor.ts';
 import { resolve } from './keymap.ts';
 
-const INPUT_TYPES = {
-	char: ['deleteContentBackward', 'deleteContentForward'],
-	word: ['deleteWordBackward', 'deleteWordForward'],
-	line: ['deleteSoftLineBackward', 'deleteSoftLineForward'],
-} as const;
+const DELETE_INPUT_TYPES: Record<Unit, { backward: string; forward: string }> = {
+	[Unit.Char]: { backward: 'deleteContentBackward', forward: 'deleteContentForward' },
+	[Unit.Word]: { backward: 'deleteWordBackward', forward: 'deleteWordForward' },
+	[Unit.Line]: { backward: 'deleteSoftLineBackward', forward: 'deleteSoftLineForward' },
+};
 
-function inputType(op: Exclude<EditorOp, { type: 'move' }>): string {
-	return op.type === 'insert' ? 'insertText' : INPUT_TYPES[op.unit][op.dir < 0 ? 0 : 1];
+function inputType(op: InsertOp | DeleteOp): string {
+	if (op.type === 'insert') return 'insertText';
+	const names = DELETE_INPUT_TYPES[op.unit];
+	return op.dir < 0 ? names.backward : names.forward;
 }
 
-function editable(target: Element | null): target is HTMLInputElement {
+/** A focused input whose caret can move. */
+function selectable(target: Element | null): target is HTMLInputElement {
 	return (
 		target instanceof HTMLInputElement && isFocusable(target) && target.selectionStart !== null
 	);
 }
 
-/**
- * A selection without an explicit direction is anchored on the side opposite
- * the motion, so shift+left from `setSelectionRange(1, 4)` grows it to the left.
- */
-function stateOf(input: HTMLInputElement, dir: Direction): EditorState {
-	const start = input.selectionStart!;
-	const end = input.selectionEnd!;
-	const direction = input.selectionDirection;
-	const backward = direction === 'backward' || (direction === 'none' && dir < 0);
-	return { text: input.value, anchor: backward ? end : start, focus: backward ? start : end };
+/** A focused input whose value can change. */
+function editable(target: Element | null): target is HTMLInputElement {
+	return selectable(target) && !target.readOnly;
 }
 
-function select(
-	input: HTMLInputElement,
-	{ anchor, focus, extend }: Pick<EditorState, 'anchor' | 'focus'> & { extend: boolean },
-): void {
-	const direction = !extend
-		? 'none'
-		: focus < anchor
-			? 'backward'
-			: focus > anchor
-				? 'forward'
-				: input.selectionDirection!;
-	const selection = { start: Math.min(anchor, focus), end: Math.max(anchor, focus), direction };
-	input._commit(input.value, selection, extend && anchor !== focus);
-}
-
-export function editFocusedInput(document: Document, event: KeyboardEvent): void {
-	const target = getActiveElement(document);
-	if (!editable(target)) return;
-	const op = resolve(event);
-	if (!op) return;
-
-	if (op.type === 'move') {
-		const state = stateOf(target, op.dir);
-		const next = apply(state, op);
-		if (next !== state) select(target, { ...next, extend: Boolean(op.extend) });
-		return;
+function moveSelection(input: HTMLInputElement, op: MoveOp): void {
+	const state = { text: input.value, ...input._selection(op.dir) };
+	const next = apply(state, op);
+	if (next === state) return;
+	if (op.extend) {
+		input._extend(next);
+	} else {
+		input._collapse(next.focus);
 	}
+}
 
-	if (target.readOnly) return;
+function edit(input: HTMLInputElement, op: InsertOp | DeleteOp): void {
 	const init = {
 		data: op.type === 'insert' ? op.text : null,
 		inputType: inputType(op),
 		bubbles: true,
 		composed: true,
 	};
-	const proceed = dispatchEvent(target, {
+	const proceed = dispatchEvent(input, {
 		event: new InputEvent('beforeinput', { ...init, cancelable: true }),
 		isTrusted: true,
 	});
 	// A beforeinput listener may blur, disable or rewrite the input.
-	if (!proceed || !editable(target) || target.readOnly) return;
-	const state = stateOf(target, op.type === 'delete' ? op.dir : 1);
+	if (!proceed || !editable(input)) return;
+	const state = { text: input.value, ...input._selection() };
 	const next = apply(state, op);
 	if (next.text === state.text) return;
-	target._commit(next.text, { start: next.focus, end: next.focus, direction: 'none' });
-	dispatchEvent(target, { event: new InputEvent('input', init), isTrusted: true });
+	input._replace(next.text, next.focus);
+	dispatchEvent(input, { event: new InputEvent('input', init), isTrusted: true });
+}
+
+export function editFocusedInput(document: Document, event: KeyboardEvent): void {
+	const target = getActiveElement(document);
+	if (!selectable(target)) return;
+	const op = resolve(event);
+	if (op?.type === 'move') {
+		moveSelection(target, op);
+	} else if (op && editable(target)) {
+		edit(target, op);
+	}
 }
