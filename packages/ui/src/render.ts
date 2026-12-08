@@ -23,6 +23,8 @@ export class RenderApi {
 	#requested = Promise.withResolvers<void>();
 	#changes = new Set<Node>();
 	#clock: FrameClock;
+	#callbacks = new Map<number, (timestamp: number) => void>();
+	#callbackIds = 0;
 
 	constructor({ clock, signal }: RenderApiOptions) {
 		this.#clock = clock;
@@ -43,6 +45,17 @@ export class RenderApi {
 		this.#requested.resolve();
 	}
 
+	requestAnimationFrame(callback: (timestamp: number) => void): number {
+		const id = ++this.#callbackIds;
+		this.#callbacks.set(id, callback);
+		this.#requested.resolve();
+		return id;
+	}
+
+	cancelAnimationFrame(id: number): void {
+		this.#callbacks.delete(id);
+	}
+
 	async *[Symbol.asyncIterator](): AsyncGenerator<ReadonlySet<Node>, void, void> {
 		while (!this.#signal.aborted) {
 			await this.#requested.promise;
@@ -50,19 +63,51 @@ export class RenderApi {
 				break;
 			}
 
-			await this.#clock.next(this.#signal);
+			const timestamp = await this.#clock.next(this.#signal);
+
 			if (this.#signal.aborted) {
 				break;
+			}
+
+			// Collect callbacks to run in this frame.
+			const ids = [...this.#callbacks.keys()];
+
+			const errors: unknown[] = [];
+
+			for (const id of ids) {
+				const callback = this.#callbacks.get(id);
+				if (!callback) {
+					continue;
+				}
+				this.#callbacks.delete(id);
+				try {
+					callback(timestamp);
+				} catch (error) {
+					// TODO: yield { errors, changes } for the frame
+					errors.push(error);
+				}
 			}
 
 			// Capture the changes that will be part of this frame
 			const changes = this.#changes;
 			this.#changes = new Set();
 
-			// Collect requests for the next pass before handing control to the loop.
+			// Schedule the next frame if any callbacks were added during this frame.
 			this.#requested = Promise.withResolvers<void>();
+			if (this.#callbacks.size > 0) {
+				this.#requested.resolve();
+			}
 
 			yield changes;
 		}
 	}
+}
+
+export interface RequestAnimationFrame {
+	requestAnimationFrame: (callback: RequestAnimationFrameCallback) => number;
+	cancelAnimationFrame: (id: number) => void;
+}
+
+export interface RequestAnimationFrameCallback {
+	(timestamp: number): void;
 }
