@@ -44,23 +44,26 @@ export async function createUI(options: UIOptions): Promise<UI> {
 	const run = async (): Promise<void> => {
 		await write(output, setup.apply);
 
+		let info: RenderInfo | undefined;
 		try {
-			let info: RenderInfo | undefined;
 			for await (const changes of render) {
 				const ops = [...layout.layout({ changes, info })];
 				const result = term.render(ops, { title: document.title });
 				info = result.info;
 				await write(output, result.output);
 			}
-			if (info) {
-				// A frame without a title restores the terminal's own; replay keeps the cells.
-				const reset = term.render([...layout.layout({ changes: new Set(), info })]);
-				if (reset.output.length > 0) {
-					await write(output, reset.output);
-				}
-			}
 		} finally {
-			await write(output, setup.revert);
+			try {
+				if (info) {
+					// A frame without a title restores the terminal's own; replay keeps the cells.
+					const reset = term.render([...layout.layout({ changes: new Set(), info })]);
+					if (reset.output.length > 0) {
+						await write(output, reset.output);
+					}
+				}
+			} finally {
+				await write(output, setup.revert);
+			}
 		}
 	};
 
