@@ -10,8 +10,8 @@ import {
 import { asciiLowercase } from './ascii.ts';
 import {
 	Attr,
-	buildDetached,
 	createElementUnchecked,
+	createParserDocument,
 	type Document,
 	type DocumentFragment,
 	Element,
@@ -26,8 +26,10 @@ export function parseFragment(context: Element, html: string): DocumentFragment 
 	if (document instanceof XMLDocument) {
 		throw new DOMException('XML fragment parsing is not supported', 'NotSupportedError');
 	}
-	const options = { context: fragmentContext(context), sink: createSink(document) };
-	return buildDetached(document, () => parseHTMLFragment(html, options)) as DocumentFragment;
+	// Build in a document nobody renders, so the parse sends no change notifications. Inserting the result adopts
+	// it into the context's document.
+	const options = { context: fragmentContext(context), sink: createSink(createParserDocument()) };
+	return parseHTMLFragment(html, options) as DocumentFragment;
 }
 
 function fragmentContext(element: Element): FragmentContext {

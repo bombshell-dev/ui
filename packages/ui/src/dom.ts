@@ -274,6 +274,10 @@ export abstract class Node implements EventTarget {
 		if (node === anchor) {
 			return node;
 		}
+		const document = this instanceof Document ? this : this.ownerDocument!;
+		if (node.ownerDocument !== document) {
+			adopt(node, document);
+		}
 		if (node.parentNode) {
 			if (node.parentNode === this) {
 				const currentIndex = this.childNodes.indexOf(node);
@@ -419,23 +423,56 @@ export class DOMImplementation {
 	}
 }
 
-/** The document running `buildDetached`, whose notifications are dropped until it returns. */
-let buildingDetached: Document | null = null;
+/** Reads an element's attributes without exposing them the way `Element.attributes` does. */
+let attributesOf: (element: Element) => NamedNodeMap;
+
+/** Documents only the fragment parser builds in. Their nodes have never been laid out. */
+const parserDocuments = new WeakSet<Document>();
 
 /**
  * @internal
- * Runs `build` without change notifications, for nodes built detached. Layout replays only elements it has
- * already opened, so marks on new nodes go unused; inserting the result notifies as usual.
+ * Creates a document for the fragment parser to build in. It notifies nobody, and nodes adopted out of it need no
+ * change marks.
  */
-export function buildDetached<T>(document: Document, build: () => T): T {
-	const previous = buildingDetached;
-	buildingDetached = document;
-	try {
-		return build();
-	} finally {
-		buildingDetached = previous;
+export function createParserDocument(): HTMLDocument {
+	const document = new HTMLDocument(() => {});
+	parserDocuments.add(document);
+	return document;
+}
+
+/**
+ * [Adopts](https://dom.spec.whatwg.org/#concept-node-adopt) `node` into `document`: removes it from its parent, then
+ * moves it, its descendants, and their attributes to `document`. Moved nodes are marked changed, since layout may hold
+ * output for them from an earlier frame and any edits made since were reported to the old document. Nodes from a
+ * parser document were never laid out, so they skip the marks.
+ */
+function adopt(node: Node, document: Document): void {
+	node.parentNode?.removeChild(node);
+	const previous = node.ownerDocument!;
+	if (previous === document) {
+		return;
+	}
+	const moved = [node];
+	for (let index = 0; index < moved.length; index++) {
+		const current = moved[index]!;
+		(current as NodeDocument).ownerDocument = document;
+		if (current instanceof Element) {
+			const attributes = attributesOf(current);
+			for (let attr = 0; attr < attributes.length; attr++) {
+				(attributes.item(attr) as NodeDocument).ownerDocument = document;
+			}
+		}
+		for (const child of current.childNodes) {
+			moved.push(child);
+		}
+	}
+	if (!parserDocuments.has(previous)) {
+		document.notify(moved);
 	}
 }
+
+/** The DOM keeps `ownerDocument` readonly to script; adoption is the one place that changes it. */
+type NodeDocument = { ownerDocument: Document | null };
 
 export class Document extends mixin(Node, [ParentNode]) {
 	declare readonly ownerDocument: null;
@@ -461,9 +498,7 @@ export class Document extends mixin(Node, [ParentNode]) {
 	}
 
 	override notify(nodes: Iterable<Node>): void {
-		if (this !== buildingDetached) {
-			this.#notify(nodes);
-		}
+		this.#notify(nodes);
 	}
 
 	get nodeType(): number {
@@ -681,6 +716,10 @@ export class Element extends mixin(Node, [ParentNode]) {
 	readonly prefix: string | null;
 
 	readonly #attributes: NamedNodeMap;
+
+	static {
+		attributesOf = (element) => element.#attributes;
+	}
 
 	constructor(
 		owner: Document,

@@ -1,6 +1,6 @@
 // The innerHTML setter's @clack/ui-specific behavior; parsing itself is covered by WPT.
 import { describe, expect, it, vi } from 'vitest';
-import { createHTMLDocument, HTMLDivElement, XMLDocument, type Node } from './dom.ts';
+import { createHTMLDocument, HTMLDivElement, XMLDocument, type Element, type Node } from './dom.ts';
 
 describe('innerHTML setter', () => {
 	it('builds the same element classes as createElement', () => {
@@ -25,7 +25,18 @@ describe('innerHTML setter', () => {
 		expect(element.attributes[0]).toMatchObject({ name: 'a:b', prefix: null });
 	});
 
-	it('notifies for the swap only, not for nodes built while detached', () => {
+	it("adopts parsed nodes and their attributes into the element's document", () => {
+		const document = createHTMLDocument(() => {});
+		const host = document.createElement('div');
+		host.innerHTML = '<p class="a"><b>text</b></p>';
+		const paragraph = host.firstChild as Element;
+		expect(paragraph.ownerDocument).toBe(document);
+		expect(paragraph.getAttributeNode('class')?.ownerDocument).toBe(document);
+		expect(paragraph.firstChild?.ownerDocument).toBe(document);
+		expect(paragraph.firstChild?.firstChild?.ownerDocument).toBe(document);
+	});
+
+	it('notifies for the swap only, not for the parsed nodes beneath it', () => {
 		const notify = vi.fn<(nodes: Iterable<Node>) => void>();
 		const document = createHTMLDocument(notify);
 		const host = document.body!;
@@ -39,6 +50,17 @@ describe('innerHTML setter', () => {
 		expect(notified.has(top)).toBe(true);
 		expect(notified.has(nested)).toBe(false);
 		expect(notified.has(nested.firstChild!)).toBe(false);
+	});
+
+	it('sends no notifications when parsing fails', () => {
+		const notify = vi.fn<(nodes: Iterable<Node>) => void>();
+		const document = createHTMLDocument(notify);
+		const host = document.body!;
+		notify.mockClear();
+		expect(() => {
+			host.innerHTML = '<p>lost<template>x</template>';
+		}).toThrow(expect.objectContaining({ name: 'NotSupportedError' }));
+		expect(notify).not.toHaveBeenCalled();
 	});
 
 	it('treats null as the empty string', () => {
