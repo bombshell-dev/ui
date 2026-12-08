@@ -14,19 +14,31 @@ import {
 	isFocusable,
 	type KeyboardEvent,
 } from '../dom.ts';
-import { apply, type DeleteOp, type InsertOp, type MoveOp, Unit } from './editor.ts';
+import {
+	apply,
+	type Direction,
+	type EditOp,
+	Granularity,
+	type MoveOp,
+	textUpdate,
+	updateText,
+} from './editor.ts';
 import { resolve } from './keymap.ts';
 
-const DELETE_INPUT_TYPES: Record<Unit, { backward: string; forward: string }> = {
-	[Unit.Char]: { backward: 'deleteContentBackward', forward: 'deleteContentForward' },
-	[Unit.Word]: { backward: 'deleteWordBackward', forward: 'deleteWordForward' },
-	[Unit.Line]: { backward: 'deleteSoftLineBackward', forward: 'deleteSoftLineForward' },
+const DELETE_INPUT_TYPES: Record<Granularity, Record<Direction, string>> = {
+	[Granularity.Character]: {
+		backward: 'deleteContentBackward',
+		forward: 'deleteContentForward',
+	},
+	[Granularity.Word]: { backward: 'deleteWordBackward', forward: 'deleteWordForward' },
+	[Granularity.LineBoundary]: {
+		backward: 'deleteSoftLineBackward',
+		forward: 'deleteSoftLineForward',
+	},
 };
 
-function inputType(op: InsertOp | DeleteOp): string {
-	if (op.type === 'insert') return 'insertText';
-	const names = DELETE_INPUT_TYPES[op.unit];
-	return op.dir < 0 ? names.backward : names.forward;
+function inputType(op: EditOp): string {
+	return op.type === 'insert' ? 'insertText' : DELETE_INPUT_TYPES[op.granularity][op.direction];
 }
 
 /** A focused input whose caret can move. */
@@ -42,17 +54,12 @@ function editable(target: Element | null): target is HTMLInputElement {
 }
 
 function moveSelection(input: HTMLInputElement, op: MoveOp): void {
-	const state = { text: input.value, ...input._selection(op.dir) };
+	const state = { text: input.value, ...input._selection(op.direction) };
 	const next = apply(state, op);
-	if (next === state) return;
-	if (op.extend) {
-		input._extend(next);
-	} else {
-		input._collapse(next.focus);
-	}
+	if (next !== state) input._updateSelection(next);
 }
 
-function edit(input: HTMLInputElement, op: InsertOp | DeleteOp): void {
+function edit(input: HTMLInputElement, op: EditOp): void {
 	const init = {
 		data: op.type === 'insert' ? op.text : null,
 		inputType: inputType(op),
@@ -66,9 +73,10 @@ function edit(input: HTMLInputElement, op: InsertOp | DeleteOp): void {
 	// A beforeinput listener may blur, disable or rewrite the input.
 	if (!proceed || !editable(input)) return;
 	const state = { text: input.value, ...input._selection() };
-	const next = apply(state, op);
-	if (next.text === state.text) return;
-	input._replace(next.text, next.focus);
+	const update = textUpdate(state, op);
+	if (!update) return;
+	input._updateText(update);
+	input._updateSelection(updateText(state, update));
 	dispatchEvent(input, { event: new InputEvent('input', init), isTrusted: true });
 }
 
@@ -76,9 +84,10 @@ export function editFocusedInput(document: Document, event: KeyboardEvent): void
 	const target = getActiveElement(document);
 	if (!selectable(target)) return;
 	const op = resolve(event);
-	if (op?.type === 'move') {
+	if (!op) return;
+	if (op.type === 'insert' || op.type === 'delete') {
+		if (editable(target)) edit(target, op);
+	} else {
 		moveSelection(target, op);
-	} else if (op && editable(target)) {
-		edit(target, op);
 	}
 }

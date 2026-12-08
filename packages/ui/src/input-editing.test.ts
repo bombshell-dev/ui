@@ -151,6 +151,14 @@ describe('text input editing', () => {
 		expect(input.selectionDirection).toBe('forward');
 	});
 
+	it('has no direction once an extended selection collapses onto its anchor', () => {
+		const { input, press, state } = setup('hello');
+		input.setSelectionRange(2, 2);
+		press({ key: 'ArrowRight', shiftKey: true }, { key: 'ArrowLeft', shiftKey: true });
+		expect(state()).toEqual(['hello', 2, 2]);
+		expect(input.selectionDirection).toBe('none');
+	});
+
 	it('moves but does not edit a read-only input', () => {
 		const { press, type, state, log } = setup('ab', { readOnly: true });
 		press('ArrowLeft');
