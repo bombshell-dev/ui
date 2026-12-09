@@ -97,7 +97,6 @@ async function startWPT(
 		'./',
 		import.meta.resolve('@bomb.sh/web-platform-tests/package.json'),
 	);
-	const sourceRoot = fileURLToPath(new URL('wpt', packageRoot));
 	try {
 		await access(new URL('wpt/resources/testharness.js', packageRoot));
 	} catch {
@@ -105,6 +104,8 @@ async function startWPT(
 			'WPT checkout is missing. Run git submodule update --init --recursive.',
 		);
 	}
+	// Vite reports module ids by real path, so a symlinked checkout must match it.
+	const sourceRoot = realpathSync(fileURLToPath(new URL('wpt', packageRoot)));
 	if (options.namePattern !== undefined) {
 		RegExp(options.namePattern);
 	}
