@@ -175,6 +175,7 @@ export const frameworks = {
 			'Node#appendChild',
 			'Node#removeChild',
 			'Node#cloneNode',
+			'Document#importNode',
 			'HTMLTemplateElement#content',
 			'HTMLOptionElement#value',
 			'HTMLOptionElement#selected',
