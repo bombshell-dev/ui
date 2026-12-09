@@ -34,14 +34,26 @@ import { dispatch } from './src/events.ts';
 import { Window } from './src/window.ts';
 import { DOMStringMap } from './src/dom-string-map.ts';
 import { createNativeDispatch } from './src/dispatch.ts';
+import { RenderApi } from './src/render.ts';
+import { fps } from './src/frame-clock.ts';
 
 const config: WPTConfig<Document> = {
 	createWindow(scope) {
+		const render = new RenderApi({ clock: fps(60), signal: new AbortController().signal });
+		const document = createHTMLDocument((nodes) => render.request(nodes));
+		// The fixture represents a visible window; the worker owns its lifetime.
+		Object.defineProperty(document, 'hidden', { value: false });
+		void (async () => {
+			for await (const _changes of render) {
+				// Advance frame callbacks without a terminal or layout pass.
+			}
+		})();
 		const window = Object.setPrototypeOf(scope, Window.prototype) as Window;
-		return Window.init(
-			window,
-			createHTMLDocument(() => {}),
-		);
+		return Window.init(window, {
+			document,
+			requestAnimationFrame: render.requestAnimationFrame.bind(render),
+			cancelAnimationFrame: render.cancelAnimationFrame.bind(render),
+		});
 	},
 	dispatchEvent: dispatch,
 	createNativeDispatch,
@@ -83,6 +95,17 @@ const config: WPTConfig<Document> = {
 		XMLDocument,
 	},
 	include: {
+		'html/webappapis/animation-frames/callback-handle.html': true,
+		'html/webappapis/animation-frames/callback-invoked.html': true,
+		'html/webappapis/animation-frames/callback-multicalls.html': true,
+		'html/webappapis/animation-frames/callback-timestamp.html': true,
+		'html/webappapis/animation-frames/cancel-invoked.html': true,
+		'html/webappapis/animation-frames/cancel-pending.html': true,
+		'html/webappapis/animation-frames/nested-raf-not-sync.html': true,
+		'html/webappapis/animation-frames/no-interference-timers.html': true,
+		'html/webappapis/animation-frames/same-dispatch-time.html': true,
+		// Other animation-frame cases require exception reporting, iframe realms,
+		// innerText, or manual interaction.
 		'infrastructure/testdriver/actions/pause.html': true,
 		'uievents/keyboard/keyboardevent-legacy.html': true,
 		'uievents/constructors/event-getmodifierstate.html': [

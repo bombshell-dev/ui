@@ -205,6 +205,41 @@ describe('RenderApi', () => {
 		}
 	});
 
+	test('includes callback mutations in the current frame without requesting another frame', async () => {
+		const clock = { next: vi.fn(asap().next) };
+		using fixture = setup(clock);
+		const { controller, renderer, iterator } = fixture;
+		const document = createHTMLDocument((nodes) => renderer.request(nodes));
+		const text = document.createTextNode('before');
+		document.body!.appendChild(text);
+		await iterator.next();
+
+		renderer.requestAnimationFrame(() => {
+			text.data = 'after';
+		});
+		await expect(iterator.next()).resolves.toEqual({
+			done: false,
+			value: new Set([text, document.body!, document.documentElement!, document]),
+		});
+		expect(text.data).toBe('after');
+
+		const next = iterator.next();
+		await expectPending(next);
+		expect(clock.next).toHaveBeenCalledTimes(2);
+		controller.abort();
+		await expect(next).resolves.toEqual({ done: true, value: undefined });
+	});
+
+	test('passes the frame clock timestamp to animation callbacks', async () => {
+		using fixture = setup({ next: async () => 12 });
+		const { renderer, iterator } = fixture;
+		const callback = vi.fn();
+		renderer.requestAnimationFrame(callback);
+
+		await iterator.next();
+		expect(callback).toHaveBeenCalledExactlyOnceWith(12);
+	});
+
 	test('abort ends a waiting iterator and later requests cannot restart it', async () => {
 		const clock = { next: vi.fn(asap().next) };
 		using fixture = setup(clock);
@@ -218,7 +253,7 @@ describe('RenderApi', () => {
 		expect(clock.next).not.toHaveBeenCalled();
 	});
 
-	test('abort while waiting for the clock ends iteration without a frame', async () => {
+	test('abort while waiting for the clock ends iteration without running queued callbacks', async () => {
 		const clock = {
 			next: vi.fn((signal: AbortSignal) => {
 				const frame = Promise.withResolvers<number>();
@@ -228,13 +263,15 @@ describe('RenderApi', () => {
 		};
 		using fixture = setup(clock);
 		const { controller, renderer, iterator } = fixture;
-		renderer.request();
+		const callback = vi.fn();
+		renderer.requestAnimationFrame(callback);
 		const pending = iterator.next();
 		await expectPending(pending);
 		expect(clock.next).toHaveBeenCalledExactlyOnceWith(controller.signal);
 
 		controller.abort();
 		await expect(pending).resolves.toEqual({ done: true, value: undefined });
+		expect(callback).not.toHaveBeenCalled();
 	});
 
 	test('propagates failures from the frame clock', async () => {
