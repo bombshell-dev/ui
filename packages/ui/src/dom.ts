@@ -351,6 +351,10 @@ export abstract class Node implements EventTarget {
 		return this.insertBefore(node, null);
 	}
 
+	cloneNode(subtree = false): Node {
+		return clone(this, { document: this.ownerDocument, subtree: Boolean(subtree) });
+	}
+
 	removeChild(node: Node): Node {
 		const currentIndex = this.childNodes.indexOf(node);
 		if (currentIndex < 0) {
@@ -631,6 +635,76 @@ function adopt(node: Node, document: Document): void {
 /** The DOM keeps `ownerDocument` readonly to script; adoption is the one place that changes it. */
 type NodeDocument = { ownerDocument: Document | null };
 
+/**
+ * [Clones](https://dom.spec.whatwg.org/#concept-node-clone) `node` into `document`, with its descendants when `subtree`
+ * is set. A cloned document is the document of its own descendants. `document` is null only when `node` is a document.
+ */
+function clone(
+	node: Node,
+	{ document, subtree }: { document: Document | null; subtree: boolean },
+): Node {
+	const copy = copyNode(node, document!);
+	if (!subtree) {
+		return copy;
+	}
+	if (node instanceof HTMLTemplateElement) {
+		const { content } = copy as HTMLTemplateElement;
+		for (const child of node.content.childNodes) {
+			content.appendChild(clone(child, { document: content.ownerDocument, subtree }));
+		}
+	}
+	const childDocument = copy instanceof Document ? copy : document;
+	for (const child of node.childNodes) {
+		copy.appendChild(clone(child, { document: childDocument, subtree }));
+	}
+	return copy;
+}
+
+/** Copies `node` into `document` without its children: its name, data, and attributes. */
+function copyNode(node: Node, document: Document): Node {
+	if (node instanceof Element) {
+		const copy = createElementUnchecked(document, node);
+		const attributes = attributesOf(node);
+		for (let index = 0; index < attributes.length; index++) {
+			copy.setAttributeNodeNS(copyAttr(attributes.item(index)!, document));
+		}
+		return copy;
+	}
+	if (node instanceof Attr) {
+		return copyAttr(node, document);
+	}
+	if (node instanceof CDATASection) {
+		return new CDATASection(document, node.data);
+	}
+	if (node instanceof Text) {
+		return new Text(document, node.data);
+	}
+	if (node instanceof Comment) {
+		return new Comment(document, node.data);
+	}
+	if (node instanceof ProcessingInstruction) {
+		return new ProcessingInstruction(document, node.target, node.data);
+	}
+	if (node instanceof DocumentType) {
+		const { name, publicId, systemId } = node;
+		return new DocumentType({ owner: document, name, publicId, systemId });
+	}
+	if (node instanceof DocumentFragment) {
+		return new DocumentFragment(document);
+	}
+	if (node instanceof Document) {
+		// Like documents from `document.implementation`, a clone forwards its notifications to the original.
+		const notify = (nodes: Iterable<Node>): void => node.notify(nodes);
+		return node instanceof HTMLDocument ? new HTMLDocument(notify) : new XMLDocument(notify);
+	}
+	throw new DOMException(`Cannot clone a ${node.nodeName} node`, 'NotSupportedError');
+}
+
+function copyAttr(attr: Attr, document: Document): Attr {
+	const { localName, namespaceURI, prefix, value } = attr;
+	return new Attr(document, localName, { namespaceURI, prefix, value });
+}
+
 export class Document extends mixin(Node, [ParentNode]) {
 	declare readonly ownerDocument: null;
 
@@ -648,7 +722,7 @@ export class Document extends mixin(Node, [ParentNode]) {
 
 	readonly #notify: (nodes: Iterable<Node>) => void;
 
-	constructor(notify: Node['notify']) {
+	constructor(notify: Node['notify'] = () => {}) {
 		super(null);
 		this.#notify = notify;
 		this.implementation = new DOMImplementation(this);
@@ -828,6 +902,27 @@ export class Document extends mixin(Node, [ParentNode]) {
 		return new DocumentFragment(this);
 	}
 
+	importNode(node: Node, subtree = false): Node {
+		if (!(node instanceof Node)) {
+			throw new TypeError('importNode requires a Node');
+		}
+		if (node instanceof Document) {
+			throw new DOMException('Documents cannot be imported', 'NotSupportedError');
+		}
+		return clone(node, { document: this, subtree: Boolean(subtree) });
+	}
+
+	adoptNode<T extends Node>(node: T): T {
+		if (!(node instanceof Node)) {
+			throw new TypeError('adoptNode requires a Node');
+		}
+		if (node instanceof Document) {
+			throw new DOMException('Documents cannot be adopted', 'NotSupportedError');
+		}
+		adopt(node, this);
+		return node;
+	}
+
 	createComment(data: string): Text {
 		return new Comment(this, String(data));
 	}
@@ -902,11 +997,13 @@ export class Element extends mixin(Node, [ParentNode]) {
 
 	readonly style: StyleDeclaration;
 	readonly localName: string;
-	readonly nodeName: string;
 	readonly namespaceURI: string | null;
 	readonly prefix: string | null;
 
 	readonly #attributes: NamedNodeMap;
+	readonly #qualifiedName: string;
+	/** The uppercased qualified name of an HTML element, which it uses as its name only in an HTML document. */
+	readonly #htmlName: string | null;
 
 	static {
 		attributesOf = (element) => element.#attributes;
@@ -922,8 +1019,8 @@ export class Element extends mixin(Node, [ParentNode]) {
 		this.localName = localName;
 		this.namespaceURI = namespaceURI;
 		this.prefix = prefix;
-		const qualifiedName = prefix === null ? localName : `${prefix}:${localName}`;
-		this.nodeName = namespaceURI === HTML_NS ? asciiUppercase(qualifiedName) : qualifiedName;
+		this.#qualifiedName = prefix === null ? localName : `${prefix}:${localName}`;
+		this.#htmlName = namespaceURI === HTML_NS ? asciiUppercase(this.#qualifiedName) : null;
 		this.#attributes = new NamedNodeMap({
 			ownerElement: this,
 			createAttribute: (name, namespace) => new Attr(this.ownerDocument, name, namespace),
@@ -933,6 +1030,12 @@ export class Element extends mixin(Node, [ParentNode]) {
 
 	get nodeType(): number {
 		return Node.ELEMENT_NODE;
+	}
+
+	get nodeName(): string {
+		return this.#htmlName !== null && this.ownerDocument instanceof HTMLDocument
+			? this.#htmlName
+			: this.#qualifiedName;
 	}
 
 	get tagName(): string {
