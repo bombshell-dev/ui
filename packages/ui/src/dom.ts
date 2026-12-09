@@ -930,6 +930,57 @@ export abstract class CharacterData extends Node {
 	get length(): number {
 		return this.data.length;
 	}
+
+	substringData(offset: number, count: number): string {
+		if (arguments.length < 2) {
+			throw new TypeError('substringData requires an offset and count');
+		}
+		const start = toCharacterOffset(this, offset);
+		return this.data.slice(start, start + (count >>> 0));
+	}
+
+	appendData(data: string): void {
+		if (arguments.length < 1) {
+			throw new TypeError('appendData requires data');
+		}
+		this.replaceData(this.length, 0, data);
+	}
+
+	insertData(offset: number, data: string): void {
+		if (arguments.length < 2) {
+			throw new TypeError('insertData requires an offset and data');
+		}
+		this.replaceData(offset, 0, data);
+	}
+
+	deleteData(offset: number, count: number): void {
+		if (arguments.length < 2) {
+			throw new TypeError('deleteData requires an offset and count');
+		}
+		this.replaceData(offset, count, '');
+	}
+
+	// oxlint-disable-next-line bombshell-dev/max-params -- CharacterData.replaceData uses three positional arguments.
+	replaceData(offset: number, count: number, data: string): void {
+		if (arguments.length < 3) {
+			throw new TypeError('replaceData requires an offset, count, and data');
+		}
+		const start = toCharacterOffset(this, offset);
+		const end = start + (count >>> 0);
+		this.data = this.data.slice(0, start) + `${data}` + this.data.slice(end);
+	}
+}
+
+/** Converts a WebIDL `unsigned long` offset, in UTF-16 code units, and checks it is in range. */
+function toCharacterOffset(node: CharacterData, offset: number): number {
+	const start = offset >>> 0;
+	if (start > node.length) {
+		throw new DOMException(
+			`offset ${start} is greater than the length ${node.length}`,
+			'IndexSizeError',
+		);
+	}
+	return start;
 }
 
 export class Text extends CharacterData {
@@ -939,6 +990,17 @@ export class Text extends CharacterData {
 
 	get nodeName(): string {
 		return '#text';
+	}
+
+	splitText(offset: number): Text {
+		if (arguments.length < 1) {
+			throw new TypeError('splitText requires an offset');
+		}
+		const start = toCharacterOffset(this, offset);
+		const node = new Text(this.ownerDocument, this.data.slice(start));
+		this.parentNode?.insertBefore(node, this.nextSibling);
+		this.data = this.data.slice(0, start);
+		return node;
 	}
 }
 
