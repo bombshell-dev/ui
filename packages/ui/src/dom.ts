@@ -36,6 +36,18 @@ import { DOMStringMap } from './dom-string-map.ts';
 import { traverse } from './traverse.ts';
 
 const HTML_NS = 'http://www.w3.org/1999/xhtml';
+const SVG_NS = 'http://www.w3.org/2000/svg';
+
+interface ElementName {
+	namespaceURI: string;
+	localName: string;
+}
+
+const HTML_HTML: ElementName = { namespaceURI: HTML_NS, localName: 'html' };
+const HTML_HEAD: ElementName = { namespaceURI: HTML_NS, localName: 'head' };
+const HTML_TITLE: ElementName = { namespaceURI: HTML_NS, localName: 'title' };
+const SVG_SVG: ElementName = { namespaceURI: SVG_NS, localName: 'svg' };
+const SVG_TITLE: ElementName = { namespaceURI: SVG_NS, localName: 'title' };
 
 const NODE_TYPE_NAMES = [
 	'ELEMENT_NODE',
@@ -623,6 +635,40 @@ export class Document extends mixin(Node, [ParentNode]) {
 
 	get forms(): HTMLCollection {
 		return this.#forms;
+	}
+
+	get title(): string {
+		const root = this.documentElement;
+		const element = isElement(root, SVG_SVG)
+			? childElement(root, SVG_TITLE)
+			: findElement(Array.from(this.childNodes), (node) => isElement(node, HTML_TITLE));
+		return stripAndCollapseAsciiWhitespace(element ? childTextContent(element) : '');
+	}
+
+	set title(value: string) {
+		const root = this.documentElement;
+		let element: Element | null;
+		if (isElement(root, SVG_SVG)) {
+			element = childElement(root, SVG_TITLE);
+			if (!element) {
+				element = root.insertBefore(
+					this.createElementNS(SVG_NS, SVG_TITLE.localName),
+					root.firstChild,
+				) as Element;
+			}
+		} else if (root?.namespaceURI === HTML_NS) {
+			element = findElement(Array.from(this.childNodes), (node) => isElement(node, HTML_TITLE));
+			if (!element) {
+				const head = isElement(root, HTML_HTML) ? childElement(root, HTML_HEAD) : null;
+				if (!head) {
+					return;
+				}
+				element = head.appendChild(this.createElementNS(HTML_NS, HTML_TITLE.localName)) as Element;
+			}
+		} else {
+			return;
+		}
+		setTextContent(element, `${value}`);
 	}
 
 	getElementsByTagName(qualifiedName: string): HTMLCollection {
@@ -1394,7 +1440,15 @@ export class HTMLHtmlElement extends HTMLElement {}
 
 export class HTMLHeadElement extends HTMLElement {}
 
-export class HTMLTitleElement extends HTMLElement {}
+export class HTMLTitleElement extends HTMLElement {
+	get text(): string {
+		return childTextContent(this);
+	}
+
+	set text(value: string) {
+		setTextContent(this, `${value}`);
+	}
+}
 
 export class HTMLBodyElement extends HTMLElement {}
 
@@ -1966,6 +2020,39 @@ function getTextContent(node: Element | DocumentFragment): string {
 		}
 	}
 	return parts.join('');
+}
+
+function isElement(node: Node | null, name: ElementName): node is Element {
+	return (
+		node instanceof Element &&
+		node.namespaceURI === name.namespaceURI &&
+		node.localName === name.localName
+	);
+}
+
+function childElement(parent: Element, name: ElementName): Element | null {
+	for (const child of parent.children) {
+		if (isElement(child, name)) {
+			return child;
+		}
+	}
+	return null;
+}
+
+/** https://dom.spec.whatwg.org/#concept-child-text-content */
+function childTextContent(node: Element): string {
+	let content = '';
+	for (const child of node.childNodes) {
+		if (child instanceof Text) {
+			content += child.data;
+		}
+	}
+	return content;
+}
+
+/** https://infra.spec.whatwg.org/#strip-and-collapse-ascii-whitespace */
+function stripAndCollapseAsciiWhitespace(value: string): string {
+	return value.replace(/[\t\n\f\r ]+/g, ' ').replace(/^ | $/g, '');
 }
 
 function setTextContent(node: Element | DocumentFragment, content: string): void {

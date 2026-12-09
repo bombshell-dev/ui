@@ -1,6 +1,8 @@
+import { PassThrough, Writable } from 'node:stream';
 import { describe, expect, it, vi } from 'vitest';
 import { createTestUI } from '../test/ui.ts';
-import { Document } from './dom.ts';
+import { createUI } from './ui.ts';
+import { Document, type HTMLTitleElement } from './dom.ts';
 
 describe('UI', () => {
 	it('preserves unchanged siblings across updates and attachment of a dirty subtree', async () => {
@@ -23,6 +25,70 @@ describe('UI', () => {
 		added.appendChild(document.createTextNode('new'));
 		document.body!.appendChild(added);
 		await expect.poll(() => terminal.screen).toHaveText('againstablenew');
+	});
+
+	it('reflects document.title in the terminal title without painting it', async () => {
+		await using ui = await createTestUI({ cols: 20, rows: 2 });
+		const { document, terminal } = ui;
+		document.body!.appendChild(document.createTextNode('body'));
+		document.title = ' hello \n world ';
+
+		await expect.poll(() => terminal.title).toBe('hello world');
+		expect(terminal.screen.getLines()).toEqual(['body', '']);
+
+		const title = document.querySelector('title') as HTMLTitleElement;
+		title.text = 'changed';
+		await expect.poll(() => terminal.title).toBe('changed');
+	});
+
+	it('strips control characters before writing the terminal title', async () => {
+		await using ui = await createTestUI({ cols: 20, rows: 2 });
+		const { document, terminal } = ui;
+		document.title = 'safe\u001b]2;pwned\u0007\u009b';
+
+		await expect.poll(() => terminal.title).toBe('safe]2;pwned');
+	});
+
+	// Termless backends ignore the XTWINOPS title stack, so assert the protocol itself.
+	it("saves the terminal's own title and restores it when the document title clears and on exit", async () => {
+		const recorder = recordOutput();
+		const controller = new AbortController();
+		const ui = await createUI({
+			input: new PassThrough(),
+			output: recorder.output,
+			signal: controller.signal,
+		});
+		const running = ui.main();
+
+		ui.document.title = 'app';
+		await expect.poll(recorder.titles).toHaveLength(2);
+		ui.document.title = '';
+		await expect.poll(recorder.titles).toHaveLength(3);
+		ui.document.title = 'again';
+		await expect.poll(recorder.titles).toHaveLength(5);
+		controller.abort();
+		await running;
+
+		expect(recorder.titles()).toEqual([PUSH, osc('app'), POP, PUSH, osc('again'), POP]);
+	});
+
+	it("restores the terminal's own title before reverting settings when a render fails", async () => {
+		const recorder = recordOutput();
+		const ui = await createUI({
+			input: new PassThrough(),
+			output: recorder.output,
+			signal: new AbortController().signal,
+		});
+		const running = ui.main();
+
+		ui.document.title = 'app';
+		await expect.poll(recorder.titles).toHaveLength(2);
+		// Text past the renderer's transfer buffer makes the next render throw.
+		ui.document.body!.appendChild(ui.document.createTextNode('x'.repeat(3_000_000)));
+		await expect(running).rejects.toThrow('transfer buffer capacity exceeded');
+
+		expect(recorder.titles()).toEqual([PUSH, osc('app'), POP]);
+		expect(recorder.written().endsWith(`${POP}${LEAVE_ALTERNATE_BUFFER}${SHOW_CURSOR}`)).toBe(true);
 	});
 
 	it('renders hello world in the terminal', async () => {
@@ -109,3 +175,35 @@ describe('UI', () => {
 		expect(notifySource).not.toHaveBeenCalled();
 	});
 });
+
+const PUSH = '\u001b[22;2t';
+const POP = '\u001b[23;2t';
+const LEAVE_ALTERNATE_BUFFER = '\u001b[?1049l';
+const SHOW_CURSOR = '\u001b[?25h';
+
+function osc(title: string): string {
+	return `\u001b]2;${title}\u001b\\`;
+}
+
+interface OutputRecorder {
+	output: Writable;
+	written(): string;
+	titles(): string[];
+}
+
+function recordOutput(): OutputRecorder {
+	let written = '';
+	const output = new Writable({
+		write(chunk: Buffer, _encoding, callback) {
+			written += chunk.toString();
+			callback();
+		},
+	});
+	return {
+		output,
+		written: () => written,
+		titles: () =>
+			// oxlint-disable-next-line eslint/no-control-regex -- Title sequences start with ESC.
+			written.match(/\u001b\[2[23];2t|\u001b\]2;[^\u001b]*\u001b\\/g) ?? [],
+	};
+}

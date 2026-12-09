@@ -9,6 +9,7 @@ export interface TestTerminal extends AsyncDisposable {
 	input: PassThrough;
 	output: Writable;
 	readonly screen: Region;
+	readonly title: string;
 	getCell(row: number, col: number): Cell;
 	type(text: string): void;
 	press(key: string): void;
@@ -36,6 +37,9 @@ export function createTestTerminal(options: SyncTestTerminalOptions = {}): TestT
 		output,
 		get screen() {
 			return terminal.screen;
+		},
+		get title() {
+			return terminal.getTitle();
 		},
 		getCell(row, col) {
 			return terminal.backend.getCell(row, col);
