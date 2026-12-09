@@ -69,6 +69,36 @@ describe('Native Tab navigation', () => {
 });
 
 describe('Native text editing', () => {
+	it.each([
+		['Backspace', 'text', 'a👩‍💻c', 6, 6, 'ac'],
+		['Delete', 'text', 'a👩‍💻c', 1, 1, 'ac'],
+		['Delete', 'text', 'abcd', 1, 3, 'ad'],
+		['Backspace', 'password', '   ', 2, 2, '  '],
+	] as const)(
+		'%s in a %s input with value "%s" and selection [%i, %i]',
+		(key, type, value, start, end, expected) => {
+			const document = createHTMLDocument(() => {});
+			const dispatch = createNativeDispatch(document);
+			const input = document.createElement('input') as HTMLInputElement;
+			input.type = type;
+			input.value = value;
+			document.body!.append(input);
+			input.focus();
+			input.setSelectionRange(start, end);
+
+			const events: string[] = [];
+			for (const eventType of ['beforeinput', 'input', 'textInput']) {
+				input.addEventListener(eventType, (event) => events.push(event.type));
+			}
+			dispatch({ type: 'keydown', key });
+			dispatch({ type: 'keyup', key });
+
+			expect(input.value).toBe(expected);
+			expect([input.selectionStart, input.selectionEnd]).toEqual([1, 1]);
+			expect(events).toEqual(['beforeinput', 'input']);
+		},
+	);
+
 	it('respects beforeinput cancellation when replacing the selection in a tab-focused input', () => {
 		const document = createHTMLDocument(() => {});
 		const dispatch = createNativeDispatch(document);

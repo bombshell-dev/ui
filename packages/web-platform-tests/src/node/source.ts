@@ -271,9 +271,15 @@ async function loadHelper(
 ): Promise<SourceScript | null> {
 	const url = new URL(src, `${origin}/${path}`);
 	const helper = decodeURIComponent(url.pathname).slice(1);
-	if (url.origin !== origin || url.search || /\.(?:sub\.js|py)$/.test(helper)) {
+	const substituted = helper.endsWith('.sub.js');
+	if (
+		url.origin !== origin ||
+		(url.search && !substituted) ||
+		helper.endsWith('.py') ||
+		url.searchParams.has('pipe')
+	) {
 		throw new UnsupportedSourceError(
-			`Only static helpers from the WPT checkout are supported: ${src}`,
+			`Only static helpers and GET-substituted scripts from the WPT checkout are supported: ${src}`,
 		);
 	}
 	if (helper === harnessPath || helper === reporterPath) {
@@ -283,7 +289,18 @@ async function loadHelper(
 		fileURLToPath(new URL(url.pathname.slice(1), checkoutURL(root))),
 		root,
 	);
-	return { file, code: await readFile(file, 'utf8') };
+	let code = await readFile(file, 'utf8');
+	if (substituted) {
+		// WPT serves .sub.js with sub(none): query values are inserted without escaping.
+		code = code.replace(/{{([^}]*)}}/g, (_, expression: string) => {
+			const match = /^GET\[([^\]]*)\]$/.exec(expression);
+			if (!match) {
+				throw new UnsupportedSourceError(`Unsupported WPT substitution: {{${expression}}}`);
+			}
+			return url.searchParams.get(match[1]!) ?? '';
+		});
+	}
+	return { file, code };
 }
 
 async function checkedPath(file: string, root: string): Promise<string> {

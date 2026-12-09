@@ -148,6 +148,8 @@ const config: WPTConfig<Document> = {
 		],
 		'uievents/constructors/inputevent-constructor.html': true,
 		'uievents/keyboard/keydown-input-events.html': true,
+		// The textInput deletion cases and password-delete-space.html need layout for send_keys.
+		// The textInput fixtures also read document.title to name their cases.
 		'html/semantics/forms/the-input-element/input-value-dirty-flag.html': [
 			'Input value/defaultValue dirty value flag semantics',
 			"Input type defaults to 'text' on the property despite no attribute",

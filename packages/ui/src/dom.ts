@@ -1460,6 +1460,13 @@ export class HTMLAnchorElement extends mixin(HTMLElement, [Focusable]) {}
 
 export class HTMLButtonElement extends mixin(HTMLElement, [Disablable, Focusable]) {}
 
+function insertText(
+	input: HTMLInputElement,
+	...args: [text: string, range: { start: number; end: number }]
+): void {
+	Reflect.get(input, Symbol.for('insertText')).call(input, ...args);
+}
+
 export class HTMLInputElement extends mixin(HTMLElement, [Disablable, Focusable]) {
 	#value: string | null = null;
 	#selectionStart = 0;
@@ -1628,9 +1635,10 @@ export class HTMLInputElement extends mixin(HTMLElement, [Disablable, Focusable]
 		this.addEventListener('select', listener);
 	}
 
-	[Symbol.for('insertText')](text: string): void {
-		const start = this.selectionStart!;
-		const end = this.selectionEnd!;
+	[Symbol.for('insertText')](
+		text: string,
+		{ start, end } = { start: this.selectionStart!, end: this.selectionEnd! },
+	): void {
 		const value = this.value;
 		this.#value = this.#sanitizeValue(value.slice(0, start) + text + value.slice(end));
 		this.#setSelectionRange(start + text.length, start + text.length, 'none', false);
@@ -1687,14 +1695,19 @@ export class HTMLInputElement extends mixin(HTMLElement, [Disablable, Focusable]
 	}
 }
 
-export function insertText(document: Document, event: KeyboardEvent): void {
+export function editText(document: Document, event: KeyboardEvent): void {
+	if (event.ctrlKey || event.metaKey || event.altKey || event.isComposing) {
+		return;
+	}
+	const inputType =
+		event.key === 'Backspace'
+			? 'deleteContentBackward'
+			: event.key === 'Delete'
+				? 'deleteContentForward'
+				: 'insertText';
 	if (
-		event.ctrlKey ||
-		event.metaKey ||
-		event.altKey ||
-		event.isComposing ||
-		[...event.key].length !== 1 ||
-		/[\p{Cc}\p{Cs}]/u.test(event.key)
+		inputType === 'insertText' &&
+		([...event.key].length !== 1 || /[\p{Cc}\p{Cs}]/u.test(event.key))
 	) {
 		return;
 	}
@@ -1707,7 +1720,12 @@ export function insertText(document: Document, event: KeyboardEvent): void {
 	) {
 		return;
 	}
-	const init = { data: event.key, inputType: 'insertText', bubbles: true, composed: true };
+	const init = {
+		data: inputType === 'insertText' ? event.key : null,
+		inputType,
+		bubbles: true,
+		composed: true,
+	};
 	if (
 		!dispatch(target, {
 			event: new InputEvent('beforeinput', { ...init, cancelable: true }),
@@ -1719,8 +1737,32 @@ export function insertText(document: Document, event: KeyboardEvent): void {
 	if (!isFocusable(target) || target.readOnly || target.selectionStart === null) {
 		return;
 	}
-	Reflect.get(target, Symbol.for('insertText')).call(target, event.key);
+	let start = target.selectionStart;
+	let end = target.selectionEnd!;
+	if (inputType !== 'insertText' && start === end) {
+		if (inputType === 'deleteContentBackward') {
+			start = adjacentGraphemeOffset(target.value, { offset: start, direction: -1 });
+		} else {
+			end = adjacentGraphemeOffset(target.value, { offset: end, direction: 1 });
+		}
+		if (start === end) {
+			return;
+		}
+	}
+	insertText(target, init.data ?? '', { start, end });
 	dispatch(target, { event: new InputEvent('input', init), isTrusted: true });
+}
+
+function adjacentGraphemeOffset(
+	value: string,
+	{ offset, direction }: { offset: number; direction: 1 | -1 },
+): number {
+	const segments = graphemes.segment(value);
+	if (direction < 0) {
+		return segments.containing(offset - 1)?.index ?? 0;
+	}
+	const segment = segments.containing(offset);
+	return segment ? segment.index + segment.segment.length : value.length;
 }
 
 export class HTMLSelectElement extends mixin(HTMLElement, [Disablable, Focusable]) {}
@@ -2072,6 +2114,7 @@ type SelectionDirection = 'none' | 'forward' | 'backward';
 type SelectionMode = 'select' | 'start' | 'end' | 'preserve';
 
 const textInputTypes = new Set(['text', 'search', 'tel', 'url', 'password']);
+const graphemes = new Intl.Segmenter(undefined, { granularity: 'grapheme' });
 const inputTypes = new Set([
 	...textInputTypes,
 	'hidden',
