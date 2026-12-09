@@ -398,6 +398,10 @@ const config: WPTConfig<Document> = {
 			'HTMLCollection edge cases',
 			// The enumeration case requires named own properties.
 		],
+		'dom/nodes/Element-nextElementSibling.html': true,
+		'dom/nodes/Element-previousElementSibling.html': true,
+		'dom/nodes/Element-siblingElement-null.html': true,
+		'dom/nodes/NonDocumentTypeChildNode-sibling-element.html': true,
 		'dom/nodes/Element-firstElementChild.html': true,
 		'dom/nodes/Element-firstElementChild-namespace.html': true,
 		'dom/nodes/Element-lastElementChild.html': true,
@@ -801,9 +805,8 @@ const config: WPTConfig<Document> = {
 		],
 		'dom/nodes/Node-childNodes-cache.html': true,
 		'dom/nodes/Node-properties.html': [
-			/^(?!.*\.(?:previousElementSibling|nextElementSibling|className|compatMode|characterSet|contentType|inputEncoding|charset|wholeText)$)(?!(?:foreignDoc|xmlDoc)\.(?:URL|documentURI)$)(?!(?:detachedXml|xml)Element\.(?:namespaceURI|tagName|nodeName)$)(?!xmlDoctype\.ownerDocument$)/,
-			// Element sibling traversal, className, wholeText, document metadata, and XML document element
-			// names remain unsupported.
+			/^(?!.*\.(?:className|compatMode|characterSet|contentType|inputEncoding|charset|wholeText)$)(?!(?:foreignDoc|xmlDoc)\.(?:URL|documentURI)$)(?!(?:detachedXml|xml)Element\.(?:namespaceURI|tagName|nodeName)$)(?!xmlDoctype\.ownerDocument$)/,
+			// className, wholeText, document metadata, and XML document element names remain unsupported.
 		],
 		'dom/nodes/Node-removeChild.html': [
 			/^(?!.* from a frame document )(?!Passing a value that is not a Node )/,

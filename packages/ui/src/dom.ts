@@ -368,6 +368,33 @@ export const ParentNode = createMixin<ParentNode, Constructor<Node>>((Base) => {
 	return ParentNodeMixin;
 });
 
+export interface NonDocumentTypeChildNode extends Node {
+	readonly previousElementSibling: Element | null;
+	readonly nextElementSibling: Element | null;
+}
+
+export const NonDocumentTypeChildNode = createMixin<NonDocumentTypeChildNode, Constructor<Node>>(
+	(Base) => {
+		abstract class NonDocumentTypeChildNodeMixin extends Base {
+			get previousElementSibling(): Element | null {
+				const siblings = this.parentNode?.childNodes ?? [];
+				return (
+					siblings.slice(0, siblings.indexOf(this)).findLast((node) => node instanceof Element) ??
+					null
+				);
+			}
+
+			get nextElementSibling(): Element | null {
+				const siblings = this.parentNode?.childNodes ?? [];
+				return (
+					siblings.slice(siblings.indexOf(this) + 1).find((node) => node instanceof Element) ?? null
+				);
+			}
+		}
+		return NonDocumentTypeChildNodeMixin;
+	},
+);
+
 export class DOMImplementation {
 	#document: Document;
 	constructor(document: Document) {
@@ -672,7 +699,7 @@ function attributeChanged(attr: Attr, value: string | null): void {
 	}
 }
 
-export class Element extends mixin(Node, [ParentNode]) {
+export class Element extends mixin(Node, [ParentNode, NonDocumentTypeChildNode]) {
 	declare readonly ownerDocument: Document;
 
 	readonly style: StyleDeclaration;
@@ -904,7 +931,7 @@ export class Attr extends Node {
 	}
 }
 
-export abstract class CharacterData extends Node {
+export abstract class CharacterData extends mixin(Node, [NonDocumentTypeChildNode]) {
 	declare readonly ownerDocument: Document;
 
 	#data: string;
