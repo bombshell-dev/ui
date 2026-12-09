@@ -1,0 +1,38 @@
+{
+	"name": "@bomb.sh/terminal-emulator-element",
+	"version": "0.0.0",
+	"description": "An interactive Ghostty terminal custom element for UI and TTY demos",
+	"type": "module",
+	"license": "MIT",
+	"repository": {
+		"type": "git",
+		"url": "git+https://github.com/bombshell-dev/ui.git",
+		"directory": "packages/terminal-emulator-element"
+	},
+	"exports": {
+		".": {
+			"types": "./dist/index.d.mts",
+			"import": "./dist/index.mjs"
+		},
+		"./define": {
+			"types": "./dist/define.d.mts",
+			"import": "./dist/define.mjs"
+		},
+		"./package.json": "./package.json"
+	},
+	"publishConfig": {
+		"access": "public"
+	},
+	"files": ["dist"],
+	"scripts": {
+		"build": "bsh build src/index.ts src/define.ts --dts",
+		"prepack": "pnpm run build"
+	},
+	"dependencies": {
+		"ghostty-web": "^0.4.0"
+	},
+	"devDependencies": {
+		"playwright": "1.64.1",
+		"vite": "^8.1.0"
+	}
+}

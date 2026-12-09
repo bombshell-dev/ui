@@ -1,0 +1,7 @@
+{
+	"extends": "@bomb.sh/tools/tsconfig.json",
+	"compilerOptions": {
+		"lib": ["es2024", "DOM", "DOM.Iterable"]
+	},
+	"include": ["src", "test"]
+}
