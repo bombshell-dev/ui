@@ -389,6 +389,11 @@ const config: WPTConfig<Document> = {
 			// Preserve the existing selection; interface and named own-property coverage remains deferred.
 		],
 		'dom/nodes/NodeList-Iterable.html': true,
+		'dom/nodes/Element-closest.html': [
+			/^(?!(?:Element\.closest with context node 'test11' and selector ':invalid'|Element\.closest with context node 'test4' and selector ':has\(> :scope\)')$)/,
+			// :invalid and :scope inside :has() arguments remain unsupported.
+		],
+		'dom/nodes/Element-closest-null-selectors.html': true,
 		'dom/nodes/Element-children.html': [
 			'HTMLCollection edge cases',
 			// The enumeration case requires named own properties.
@@ -723,10 +728,7 @@ const config: WPTConfig<Document> = {
 			/^(?!(?::has\(:scope \.c\) matches expected elements on scope1|\.a:has\(:scope\) \.c matches expected elements on scope1|\.a:has\(:scope\) \.c and :is\(\.a :scope \.c\) returns same elements on scope1)$)/,
 			// :scope inside :has() arguments remains unsupported.
 		],
-		'css/selectors/has-basic.html': [
-			/^(?!(?:closest\(\.ancestor:has\(\.descendant\)\) returns expected element)$)/,
-			// closest() with :has() still fails.
-		],
+		'css/selectors/has-basic.html': true,
 		'css/selectors/has-matches-to-uninserted-elements.html': true,
 		'css/selectors/has-relative-argument.html': [
 			/^(?!(?:\.x:has\(\.d \.e\) matches expected elements|\.y:has\(\.g \.h\) matches expected elements)$)/,

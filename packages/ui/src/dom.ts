@@ -733,6 +733,20 @@ export class Element extends mixin(Node, [ParentNode]) {
 		return compile(`${selector}`, this)(this);
 	}
 
+	closest(selector: string): Element | null {
+		if (arguments.length === 0) {
+			throw new TypeError('closest requires a selector');
+		}
+		const matches = compile(`${selector}`, this);
+		// oxlint-disable-next-line typescript/no-this-alias -- This cursor walks the element's ancestry.
+		for (let element: Element | null = this; element; element = element.parentElement) {
+			if (matches(element)) {
+				return element;
+			}
+		}
+		return null;
+	}
+
 	override get textContent(): string {
 		return getTextContent(this);
 	}
