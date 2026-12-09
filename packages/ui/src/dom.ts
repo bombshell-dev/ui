@@ -1626,7 +1626,12 @@ function isElement(node: Node | null, name: ElementName): node is Element {
 }
 
 function childElement(parent: Element, name: ElementName): Element | null {
-	return parent.children.find((child) => isElement(child, name)) ?? null;
+	for (const child of parent.children) {
+		if (isElement(child, name)) {
+			return child;
+		}
+	}
+	return null;
 }
 
 /** https://dom.spec.whatwg.org/#concept-child-text-content */
