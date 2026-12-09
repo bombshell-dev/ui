@@ -31,6 +31,7 @@ import { StyleDeclaration } from './src/style.ts';
 import { dispatch } from './src/events.ts';
 import { Window } from './src/window.ts';
 import { DOMStringMap } from './src/dom-string-map.ts';
+import { DOMTokenList } from './src/dom-token-list.ts';
 import { createNativeDispatch } from './src/dispatch.ts';
 
 const config: WPTConfig<Document> = {
@@ -57,6 +58,7 @@ const config: WPTConfig<Document> = {
 		DocumentType,
 		DOMException: globalThis.DOMException,
 		DOMStringMap,
+		DOMTokenList,
 		Element,
 		Event: globalThis.Event,
 		EventTarget: globalThis.EventTarget,
@@ -149,15 +151,7 @@ const config: WPTConfig<Document> = {
 		'domparsing/innerhtml-06.html': true,
 		'domparsing/innerhtml-07.html': true,
 		'domparsing/innerhtml-08.html': true,
-		'domparsing/innerhtml-li-autoclosing.html': [
-			'Adjacent empty li elements in ul produce siblings.',
-			'Adjacent empty li elements in ol produce siblings.',
-			'Adjacent li elements with text content produce siblings.',
-			'Three adjacent li elements produce siblings.',
-			'Legitimate li nesting through intervening ul is preserved.',
-			'Adjacent li elements produce siblings when ul is nested in div.',
-			// The attribute case requires className reflection.
-		],
+		'domparsing/innerhtml-li-autoclosing.html': true,
 		'html/syntax/parsing/adoption_agency_check_the_end_tag_name.html': true,
 		'html/syntax/parsing/cdata-in-integration-point-fragment.html': true,
 		'html/syntax/parsing/named-character-references.html': true,
@@ -388,6 +382,11 @@ const config: WPTConfig<Document> = {
 			// Preserve the existing selection; interface and named own-property coverage remains deferred.
 		],
 		'dom/nodes/NodeList-Iterable.html': [/^NodeList /],
+		'dom/nodes/Element-classlist.html': true,
+		'dom/lists/DOMTokenList-Iterable.html': true,
+		'dom/lists/DOMTokenList-iteration.html': true,
+		'dom/lists/DOMTokenList-stringifier.html': true,
+		'dom/lists/DOMTokenList-value.html': true,
 		'dom/nodes/Element-children.html': [
 			'HTMLCollection edge cases',
 			// The enumeration case requires named own properties.
@@ -436,7 +435,7 @@ const config: WPTConfig<Document> = {
 		'dom/nodes/DocumentFragment-querySelectorAll-after-modification.html': true,
 		'dom/nodes/querySelector-empty-id.html': true,
 		'dom/nodes/querySelector-id-nth-child.html': true,
-		'html/dom/reflection-misc.html': [/\.tabIndex:/, /^html\.inert:/],
+		'html/dom/reflection-misc.html': [/\.tabIndex:/, /^html\.inert:/, /\.className[: ]/],
 		'html/dom/reflection-forms.html': [
 			/\.tabIndex:/,
 			/^(button|input|select|textarea|fieldset|optgroup|option)\.disabled:/,
@@ -707,6 +706,11 @@ const config: WPTConfig<Document> = {
 		'html/syntax/parsing/the-end.html': ['pageshow', 'order'],
 		// Waits on an iframe load the fixture cannot deliver.
 		'dom/nodes/Node-parentNode.html': ['Removed iframe'],
+		// Waits on CSS animation events, which are not dispatched.
+		'dom/events/Event-dispatch-on-disabled-elements.html': [
+			'CSS Animation animationstart, animationiteration, animationend fire on disabled form elements',
+			"CSS Animation's animationcancel event fires on disabled form elements",
+		],
 	},
 };
 

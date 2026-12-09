@@ -33,6 +33,7 @@ import {
 	validateDocumentTypeName,
 } from './validation.ts';
 import { DOMStringMap } from './dom-string-map.ts';
+import { DOMTokenList } from './dom-token-list.ts';
 import { traverse } from './traverse.ts';
 
 const HTML_NS = 'http://www.w3.org/1999/xhtml';
@@ -682,6 +683,7 @@ export class Element extends mixin(Node, [ParentNode]) {
 	readonly prefix: string | null;
 
 	readonly #attributes: NamedNodeMap;
+	#classList: DOMTokenList | undefined;
 
 	constructor(
 		owner: Document,
@@ -820,6 +822,22 @@ export class Element extends mixin(Node, [ParentNode]) {
 
 	set id(value: string) {
 		this.#attributes.setAttributeNS(null, 'id', value);
+	}
+
+	get className(): string {
+		return this.#attributes.getNamedItemNS(null, 'class')?.value ?? '';
+	}
+
+	set className(value: string) {
+		this.#attributes.setAttributeNS(null, 'class', value);
+	}
+
+	get classList(): DOMTokenList {
+		return (this.#classList ??= new DOMTokenList(this, 'class'));
+	}
+
+	set classList(value: string) {
+		this.classList.value = value;
 	}
 }
 
