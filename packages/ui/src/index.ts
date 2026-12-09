@@ -10,6 +10,8 @@ export {
 	Document,
 	Element,
 	ParentNode,
+	InputEvent,
+	type InputEventInit,
 	KeyboardEvent,
 	type KeyboardEventInit,
 	Text,

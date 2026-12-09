@@ -1,6 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import { createNativeDispatch } from './dispatch.ts';
-import { createHTMLDocument, type HTMLButtonElement, type KeyboardEvent } from './dom.ts';
+import {
+	createHTMLDocument,
+	type HTMLButtonElement,
+	type HTMLInputElement,
+	type KeyboardEvent,
+} from './dom.ts';
 
 describe('KeyboardEvent.keyCode', () => {
 	it('supplies compatibility codes for native key events', () => {
@@ -60,5 +65,31 @@ describe('Native Tab navigation', () => {
 
 		dispatch({ type: 'keydown', key: 'Tab', shiftKey });
 		expect(document.activeElement).toBe(next);
+	});
+});
+
+describe('Native text editing', () => {
+	it('respects beforeinput cancellation when replacing the selection in a tab-focused input', () => {
+		const document = createHTMLDocument(() => {});
+		const dispatch = createNativeDispatch(document);
+		const button = document.createElement('button') as HTMLButtonElement;
+		const input = document.createElement('input') as HTMLInputElement;
+		document.body!.append(button, input);
+		button.focus();
+		dispatch({ type: 'keydown', key: 'Tab' });
+		input.value = 'cat';
+		input.setSelectionRange(1, 2);
+
+		const values: string[] = [];
+		input.addEventListener('input', () => values.push(input.value));
+		input.addEventListener('beforeinput', (event) => event.preventDefault(), { once: true });
+		dispatch({ type: 'keydown', key: 'u' });
+		expect(input.value).toBe('cat');
+		expect([input.selectionStart, input.selectionEnd]).toEqual([1, 2]);
+		expect(values).toEqual([]);
+
+		dispatch({ type: 'keydown', key: 'u' });
+		expect(values).toEqual(['cut']);
+		expect([input.selectionStart, input.selectionEnd]).toEqual([2, 2]);
 	});
 });
