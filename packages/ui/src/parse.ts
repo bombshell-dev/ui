@@ -15,6 +15,7 @@ import {
 	type Document,
 	type DocumentFragment,
 	Element,
+	type HTMLTemplateElement,
 	type Node,
 	type Text,
 	XMLDocument,
@@ -97,7 +98,7 @@ function createSink(document: Document): TreeSink<Node> {
 		// Fragment parsing never creates doctypes or processing instructions.
 		createDoctype: () => unsupported('Doctypes'),
 		createProcessingInstruction: () => unsupported('Processing instructions'),
-		templateContents: () => unsupported('Template contents'),
+		templateContents: (template) => (template as HTMLTemplateElement).content,
 		insert: (parent, child, ref) => {
 			parent.insertBefore(child, ref);
 		},

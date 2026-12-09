@@ -52,17 +52,6 @@ describe('innerHTML setter', () => {
 		expect(notified.has(nested.firstChild!)).toBe(false);
 	});
 
-	it('sends no notifications when parsing fails', () => {
-		const notify = vi.fn<(nodes: Iterable<Node>) => void>();
-		const document = createHTMLDocument(notify);
-		const host = document.body!;
-		notify.mockClear();
-		expect(() => {
-			host.innerHTML = '<p>lost<template>x</template>';
-		}).toThrow(expect.objectContaining({ name: 'NotSupportedError' }));
-		expect(notify).not.toHaveBeenCalled();
-	});
-
 	it('treats null as the empty string', () => {
 		const document = createHTMLDocument(() => {});
 		const host = document.createElement('div');
@@ -71,22 +60,9 @@ describe('innerHTML setter', () => {
 		expect(host.childNodes).toHaveLength(0);
 	});
 
-	it('leaves the children in place when parsing fails', () => {
-		const document = createHTMLDocument(() => {});
-		const host = document.createElement('div');
-		host.innerHTML = '<b>kept</b>';
-		expect(() => {
-			host.innerHTML = '<p>lost<template>x</template>';
-		}).toThrow(expect.objectContaining({ name: 'NotSupportedError' }));
-		expect(host.innerHTML).toBe('<b>kept</b>');
-	});
-
 	it('rejects what @clack/ui cannot represent', () => {
 		const document = createHTMLDocument(() => {});
 		const unsupported = expect.objectContaining({ name: 'NotSupportedError' });
-		expect(() => {
-			document.createElement('template').innerHTML = 'x';
-		}).toThrow(unsupported);
 		expect(() => {
 			document.createElementNS(null, 'plain').innerHTML = 'x';
 		}).toThrow(unsupported);

@@ -570,7 +570,27 @@ const parserDocuments = new WeakSet<Document>();
 export function createParserDocument(): HTMLDocument {
 	const document = new HTMLDocument(() => {});
 	parserDocuments.add(document);
+	// Parsed templates keep their contents in the parser document too, so the parse adopts nothing.
+	templateContentsOwners.set(document, document);
 	return document;
+}
+
+/** Each document's template contents owner. A contents owner is its own, so nested templates share it. */
+const templateContentsOwners = new WeakMap<Document, Document>();
+
+/**
+ * The [document](https://html.spec.whatwg.org/multipage/scripting.html#appropriate-template-contents-owner-document)
+ * that holds the contents of `document`'s templates. Nobody renders it, so edits to template contents notify nobody.
+ */
+function templateContentsOwner(document: Document): Document {
+	let owner = templateContentsOwners.get(document);
+	if (!owner) {
+		owner =
+			document instanceof HTMLDocument ? new HTMLDocument(() => {}) : new XMLDocument(() => {});
+		templateContentsOwners.set(document, owner);
+		templateContentsOwners.set(owner, owner);
+	}
+	return owner;
 }
 
 /**
@@ -594,6 +614,9 @@ function adopt(node: Node, document: Document): void {
 			for (let attr = 0; attr < attributes.length; attr++) {
 				(attributes.item(attr) as NodeDocument).ownerDocument = document;
 			}
+		}
+		if (current instanceof HTMLTemplateElement) {
+			adopt(current.content, templateContentsOwner(document));
 		}
 		for (const child of current.childNodes) {
 			moved.push(child);
@@ -920,11 +943,9 @@ export class Element extends mixin(Node, [ParentNode]) {
 	}
 
 	set innerHTML(value: string | null) {
-		if (this.namespaceURI === HTML_NS && this.localName === 'template') {
-			throw new DOMException('Template contents are not supported', 'NotSupportedError');
-		}
 		// Parse fully before touching the children, so a parse error leaves them in place.
-		replaceAll(this, parseFragment(this, value === null ? '' : `${value}`));
+		const fragment = parseFragment(this, value === null ? '' : `${value}`);
+		replaceAll(this instanceof HTMLTemplateElement ? this.content : this, fragment);
 	}
 
 	get outerHTML(): string {
@@ -1878,6 +1899,15 @@ export class HTMLIFrameElement extends mixin(HTMLElement, [Focusable]) {}
 
 export class HTMLDetailsElement extends HTMLElement {}
 
+export class HTMLTemplateElement extends HTMLElement {
+	readonly #content = templateContentsOwner(this.ownerDocument).createDocumentFragment();
+
+	/** The template's contents, which belong to a document nobody renders. They are not its children. */
+	get content(): DocumentFragment {
+		return this.#content;
+	}
+}
+
 export class HTMLSummaryElement extends HTMLElement {
 	override get tabIndex(): number {
 		return parseTabIndex(this.getAttributeNS(null, 'tabindex')) ?? (isMainSummary(this) ? 0 : -1);
@@ -1932,6 +1962,7 @@ const HTML_ELEMENTS = new Map<string, typeof HTMLElement>([
 	['fieldset', HTMLFieldSetElement],
 	['iframe', HTMLIFrameElement],
 	['details', HTMLDetailsElement],
+	['template', HTMLTemplateElement],
 	['summary', HTMLSummaryElement],
 	['label', HTMLLabelElement],
 	['span', HTMLSpanElement],
