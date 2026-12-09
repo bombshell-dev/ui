@@ -69,11 +69,10 @@ jobs:
       - name: Audit ${{ matrix.release }} framework versions
         shell: bash
         run: |
-          set -o pipefail
-          echo '```' >> "$GITHUB_STEP_SUMMARY"
+          report="$RUNNER_TEMP/audit.md"
           status=0
-          pnpm --filter @bomb.sh/framework-baseline --silent run check | tee -a "$GITHUB_STEP_SUMMARY" || status=$?
-          echo '```' >> "$GITHUB_STEP_SUMMARY"
+          pnpm --filter @bomb.sh/framework-baseline --silent run check --markdown > "$report" || status=$?
+          tee -a "$GITHUB_STEP_SUMMARY" < "$report"
           exit $status
       - name: Open an issue
         if: failure() && github.event_name == 'schedule'
@@ -84,7 +83,27 @@ jobs:
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
           title="framework-baseline: $RELEASE release failing"
-          open=$(gh issue list --state open --search "\"$title\" in:title" --json number --jq 'length')
-          if [ "$open" = 0 ]; then
-            gh issue create --title "$title" --body "The scheduled \`$RELEASE\` release failed: $RUN_URL"
+          notices="$RUNNER_TEMP/notices.txt"
+          report="$RUNNER_TEMP/audit.md"
+          body="$RUNNER_TEMP/issue.md"
+          {
+            echo "The scheduled \`$RELEASE\` release failed: $RUN_URL"
+            if [ -s "$notices" ]; then
+              echo
+              echo '```'
+              cat "$notices"
+              echo '```'
+            fi
+            echo
+            if [ -s "$report" ]; then
+              cat "$report"
+            else
+              echo 'The run failed before the audit; see the run log.'
+            fi
+          } > "$body"
+          number=$(gh issue list --state open --search "\"$title\" in:title" --json number --jq '.[0].number // empty')
+          if [ -n "$number" ]; then
+            gh issue edit "$number" --body-file "$body"
+          else
+            gh issue create --title "$title" --body-file "$body"
           fi

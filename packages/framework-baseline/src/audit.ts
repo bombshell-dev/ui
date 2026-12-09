@@ -85,9 +85,12 @@ const named = process.argv.slice(2).filter((arg) => !arg.startsWith('-')) as Fra
 const selected = named.length ? named : (Object.keys(frameworks) as Framework[]);
 const reports = selected.map((framework) => audit(record(framework)));
 
+function drifted(report: Report): boolean {
+	return report.missing.length > 0 || report.unmapped.length > 0;
+}
+
 function summary(report: Report): string {
-	const status = report.missing.length || report.unmapped.length ? 'drift' : 'ok';
-	const lines = [`${report.framework}@${report.version}: ${status}`];
+	const lines = [`${report.framework}@${report.version}: ${drifted(report) ? 'drift' : 'ok'}`];
 	if (report.missing.length) lines.push(`  missing from profile: ${report.missing.join(', ')}`);
 	if (report.unmapped.length) lines.push(`  no feature: ${report.unmapped.join(', ')}`);
 	if (report.unobserved.length)
@@ -95,10 +98,44 @@ function summary(report: Report): string {
 	return lines.join('\n');
 }
 
-process.stdout.write(
-	process.argv.includes('--json')
-		? `${JSON.stringify(reports, null, '\t')}\n`
-		: `${reports.map(summary).join('\n\n')}\n`,
-);
+const code = (name: string): string => `\`${name}\``;
 
-if (reports.some((report) => report.missing.length || report.unmapped.length)) process.exitCode = 1;
+function markdown(report: Report): string {
+	const lines = [`### ${report.framework}@${report.version}: ${drifted(report) ? 'drift' : 'ok'}`];
+	if (report.missing.length)
+		lines.push(
+			'',
+			`Add to the \`${report.framework}\` profile in \`packages/web-platform-tests/src/frameworks/frameworks.ts\`:`,
+			...report.missing.map((name) => `- ${code(name)}`),
+		);
+	if (report.unmapped.length)
+		lines.push(
+			'',
+			'Add a feature in `packages/web-platform-tests/src/frameworks/features.ts`, or an `untracked` reason in `packages/framework-baseline/src/audit.ts`:',
+			...report.unmapped.map((name) => `- ${code(name)}`),
+		);
+	if (report.unobserved.length)
+		lines.push(
+			'',
+			'<details><summary>Not observed (info)</summary>',
+			'',
+			report.unobserved.map(code).join(', '),
+			'',
+			'</details>',
+		);
+	return lines.join('\n');
+}
+
+function render(): string {
+	if (process.argv.includes('--json')) return `${JSON.stringify(reports, null, '\t')}\n`;
+	if (process.argv.includes('--markdown')) {
+		// Drift leads so the issue body opens on what needs fixing.
+		const ordered = reports.toSorted((a, b) => Number(drifted(b)) - Number(drifted(a)));
+		return `${ordered.map(markdown).join('\n\n')}\n`;
+	}
+	return `${reports.map(summary).join('\n\n')}\n`;
+}
+
+process.stdout.write(render());
+
+if (reports.some(drifted)) process.exitCode = 1;
