@@ -20,6 +20,7 @@ import {
 	HTMLInputElement,
 	HTMLLabelElement,
 	HTMLSpanElement,
+	HTMLTemplateElement,
 	HTMLTitleElement,
 	HTMLUnknownElement,
 	InputEvent,
@@ -84,6 +85,7 @@ const config: WPTConfig<Document> = {
 		HTMLInputElement,
 		HTMLLabelElement,
 		HTMLSpanElement,
+		HTMLTemplateElement,
 		HTMLTitleElement,
 		HTMLUnknownElement,
 		InputEvent,
@@ -242,9 +244,10 @@ const config: WPTConfig<Document> = {
 		],
 		'html/syntax/serializing-html-fragments/initial-linefeed-pre.html': true,
 		'html/syntax/serializing-html-fragments/escaping.html': [
+			'template.innerHTML',
 			'document.implementation.createHTMLDocument and innerHTML',
 			// The others need DOMParser, insertAdjacentHTML, document.write, ranges, XMLHttpRequest,
-			// template contents, or a scripting-enabled document.
+			// or a scripting-enabled document.
 		],
 		'html/syntax/serializing-html-fragments/outerHTML.html': true,
 		'html/syntax/serializing-html-fragments/processing-instructions.html': [
@@ -258,6 +261,34 @@ const config: WPTConfig<Document> = {
 			// Case 25 expects a scripting-enabled document. @clack/ui documents never run script, so
 			// <noscript> text is escaped, as the escaping.html createHTMLDocument case expects.
 		],
+		'html/semantics/scripting-1/the-template-element/definitions/template-contents-owner-test-001.html': true,
+		'html/semantics/scripting-1/the-template-element/innerhtml-on-templates/innerhtml.html': [
+			'innerHTML of template element replaces all referenced by the content attribute',
+			'innerHTML of template element replaces all referenced by the content attribute. Test empty HTML string',
+			'innerHTML of template element replaces all referenced by the content attribute. Test nested template',
+			// The others load documents in iframes.
+		],
+		'html/semantics/scripting-1/the-template-element/serializing-html-templates/outerhtml.html': true,
+		'html/semantics/scripting-1/the-template-element/template-element/content-attribute.html': [
+			'Content attribute of template element is read-only. Test empty template',
+			'Content attribute of template element is read-only. Test not empty template populated by appendchild()',
+			'Content attribute of template element is read-only. Test not empty template populated by innerHTML',
+			// The others load documents in iframes.
+		],
+		'html/semantics/scripting-1/the-template-element/template-element/node-document-changes.html': [
+			"Changing of template element's node document. Test that ownerDocument of an empty template and its content changes",
+			"Changing of template element's node document. Test that ownerDocument of a not empty template and its content changes",
+			"Changing of template element's node document. Test that ownerDocument of nested template and its content changes",
+			// The others load documents in iframes.
+		],
+		'html/semantics/scripting-1/the-template-element/template-element/template-as-a-descendant.html': true,
+		'html/semantics/scripting-1/the-template-element/template-element/template-content-node-document.html':
+			[
+				'Node document of the template content attribute must be template contents owner. Nested template element created by createElement',
+				'Node document of the template content attribute must be template contents owner. Nested template element created by innerHTML',
+				// The others load documents in iframes.
+			],
+		'html/semantics/scripting-1/the-template-element/template-element/template-content.html': true,
 		'html/dom/elements/global-attributes/id-name.html': true,
 		'html/dom/elements/global-attributes/id-attribute.html': [
 			'After setting id via id attribute, getElementById find the element by the new id.',

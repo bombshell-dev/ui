@@ -6,7 +6,7 @@ import {
 	type NodeType,
 	type TreeSource,
 } from '@bomb.sh/html/sink';
-import { Element, type Node, XMLDocument } from './dom.ts';
+import { Element, HTMLTemplateElement, type Node, XMLDocument } from './dom.ts';
 
 /** Serialize an element's children as HTML. */
 export function serialize(element: Element): string {
@@ -27,8 +27,6 @@ function assertHTMLDocument(element: Element): void {
 }
 
 // Serialization only reads elements through namespace, attributes and prefix.
-// There is no `content` reader because templates have no `content` fragment yet (#167), so a
-// template serializes its children instead of its contents.
 const source: TreeSource<Node> = {
 	type: (node) => node.nodeType as NodeType,
 	children: (node) => node.childNodes,
@@ -43,5 +41,6 @@ const source: TreeSource<Node> = {
 			value: attribute.value,
 		})),
 	data: (node) => node.nodeValue ?? '',
+	content: (template) => (template instanceof HTMLTemplateElement ? template.content : null),
 	prefix: (element) => (element as Element).prefix,
 };
