@@ -2,6 +2,7 @@
 
 import {
 	Namespace,
+	parse as parseHTML,
 	parseFragment as parseHTMLFragment,
 	type Attribute,
 	type FragmentContext,
@@ -14,12 +15,22 @@ import {
 	createParserDocument,
 	type Document,
 	type DocumentFragment,
+	DocumentType,
 	Element,
+	getDocumentMode,
+	HTMLDocument,
 	type HTMLTemplateElement,
 	type Node,
+	setDocumentMode,
 	type Text,
 	XMLDocument,
 } from './dom.ts';
+
+/** Parse `html` as a document, as `DOMParser` does for `text/html`. */
+export function parseDocument(html: string): HTMLDocument {
+	// Nothing renders the new document, so it notifies nobody.
+	return parseHTML(html, { sink: createSink(new HTMLDocument()) }) as HTMLDocument;
+}
 
 /** Parse `html` as the children of `context`, following the HTML fragment parsing algorithm. */
 export function parseFragment(context: Element, html: string): DocumentFragment {
@@ -50,6 +61,7 @@ function fragmentContext(element: Element): FragmentContext {
 		namespace,
 		inForm: isInForm(element),
 		htmlIntegrationPoint: isHTMLIntegrationPoint(element),
+		quirksMode: getDocumentMode(element.ownerDocument),
 	};
 }
 
@@ -83,7 +95,7 @@ function createSink(document: Document): TreeSink<Node> {
 		}
 	};
 	return {
-		createRoot: () => document.createDocumentFragment(),
+		createRoot: (fragment) => (fragment ? document.createDocumentFragment() : document),
 		createElement(localName, namespace, attributes) {
 			const element = createElementUnchecked(document, {
 				localName,
@@ -95,8 +107,9 @@ function createSink(document: Document): TreeSink<Node> {
 		},
 		createText: (data) => document.createTextNode(data),
 		createComment: (data) => document.createComment(data),
-		// Fragment parsing never creates doctypes or processing instructions.
-		createDoctype: () => unsupported('Doctypes'),
+		createDoctype: (name, publicId, systemId) =>
+			new DocumentType({ owner: document, name, publicId, systemId }),
+		// HTML parsing never creates processing instructions.
 		createProcessingInstruction: () => unsupported('Processing instructions'),
 		templateContents: (template) => (template as HTMLTemplateElement).content,
 		insert: (parent, child, ref) => {
@@ -112,8 +125,7 @@ function createSink(document: Document): TreeSink<Node> {
 			(text as Text).data += data;
 		},
 		addAttributes: (element, attributes) => setAttributes(element as Element, attributes),
-		// A fragment takes its document's mode, which @clack/ui does not track.
-		setQuirksMode() {},
+		setQuirksMode: (mode) => setDocumentMode(document, mode),
 	};
 }
 
