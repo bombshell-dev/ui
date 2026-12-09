@@ -674,6 +674,7 @@ const config: WPTConfig<Document> = {
 			'setAttributeNode, if it fires mutation events, should fire one with the new node when resetting an existing attribute (outer shell)',
 		],
 		'dom/nodes/Document-createCDATASection.html': true,
+		'dom/nodes/Node-compareDocumentPosition.html': true,
 		'dom/nodes/Node-contains.html': true,
 		'dom/nodes/Node-isConnected.html': ['Test with ordinary child nodes'],
 		'dom/nodes/rootNode.html': [
