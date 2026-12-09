@@ -99,8 +99,8 @@ const config: WPTConfig<Document> = {
 			// Other event constructors are not exposed by this fixture.
 		],
 		'css/selectors/child-indexed-pseudo-class.html': [
-			/^Expected DIV element (?!.*\(n\)).*querySelector\(\), and querySelectorAll\(\)$/,
-			// DocumentFragment queries; bare (n) selectors remain unsupported.
+			/^Expected (?:HTML|DIV) element (?!.*\(n\))/,
+			// Bare (n) selectors remain unsupported.
 		],
 		'css/selectors/focus-in-focus-event-001.html': true,
 		'css/selectors/focus-in-focusin-event-001.html': true,
@@ -385,9 +385,10 @@ const config: WPTConfig<Document> = {
 			'Element in HTML namespace, prefix, non-ascii characters in name',
 			'Element in non-HTML namespace, prefix, non-ascii characters in name',
 			'getElementsByTagName() should be a live collection',
+			"getElementsByTagName('*')",
 			// Preserve the existing selection; interface and named own-property coverage remains deferred.
 		],
-		'dom/nodes/NodeList-Iterable.html': [/^NodeList /],
+		'dom/nodes/NodeList-Iterable.html': true,
 		'dom/nodes/Element-children.html': [
 			'HTMLCollection edge cases',
 			// The enumeration case requires named own properties.
@@ -542,23 +543,17 @@ const config: WPTConfig<Document> = {
 		],
 		'dom/nodes/Document-createComment.html': true,
 		'dom/nodes/DOMImplementation-createDocument.html': [
-			'createDocument test: null,null,null,null',
-			'createDocument test: null,undefined,null,null',
-			'createDocument test: null,"foo",null,null',
-			'createDocument test: null,"1foo",null,"INVALID_CHARACTER_ERR"',
-			'createDocument test: null,"f:oo",null,"NAMESPACE_ERR"',
-			'createDocument test: "http://example.com/","f:oo",null,null',
-			'createDocument test: null,null,false,function "function TypeError() { [native code] }"',
-			'createDocument test: null,"",null,null',
-			'createDocument test: undefined,undefined,undefined,null',
-			'createDocument with missing arguments',
+			/^(?!createDocument test: (?:metadata|characterSet aliases) for )(?!.*,DocumentType node )/,
+			// Created document metadata and doctype arguments remain unsupported.
 		],
 		'dom/nodes/DOMImplementation-createHTMLDocument.html': [
 			/^createHTMLDocument test [0-7]:/,
 			'Missing title argument',
 		],
-		// XML cases also require createAttribute() to preserve name casing.
-		'dom/nodes/Document-createAttribute.html': [/^HTML document\.createAttribute\(/],
+		'dom/nodes/Document-createAttribute.html': [
+			/^(?!XML document\.createAttribute\("(?:X|invalid\^Name|TITLE)"\)$)/,
+			// XML cases that require createAttribute() to preserve name casing remain unsupported.
+		],
 		'dom/nodes/CharacterData-data.html': true,
 		'dom/nodes/CharacterData-remove.html': true,
 		'dom/nodes/Element-remove.html': true,
@@ -629,6 +624,12 @@ const config: WPTConfig<Document> = {
 			'Non-HTML element with upper-case attribute',
 			'Attribute with prefix in local name',
 			'getAttributeNames tests',
+			'Attributes should work in document fragments.',
+			'Specified attributes should be accessible.',
+			'Entities in attributes should have been expanded while parsing.',
+			'First set attribute is returned with mapped attribute set first',
+			'setAttributeNode, if it fires mutation events, should fire one with the new node when resetting an existing attribute',
+			'setAttributeNode, if it fires mutation events, should fire one with the new node when resetting an existing attribute (outer shell)',
 		],
 		'dom/nodes/Document-createCDATASection.html': true,
 		'dom/nodes/Node-contains.html': true,
@@ -640,43 +641,20 @@ const config: WPTConfig<Document> = {
 			'getRootNode() must return a document fragment when a node is in the fragment',
 			// The remaining case requires shadow DOM and composed traversal.
 		],
-		'dom/nodes/Node-nodeName.html': [
-			'For DocumentFragment nodes, nodeName should return "#document-fragment".',
-		],
-		'dom/nodes/Node-nodeValue.html': [
-			'Text.nodeValue',
-			'Comment.nodeValue',
-			'DocumentFragment.nodeValue',
-		],
-		'dom/nodes/Node-textContent.html': [
-			'For an empty Element, textContent should be the empty string',
-			/^Element with(?:out)? /,
-			'For an empty DocumentFragment, textContent should be the empty string',
-			/^DocumentFragment with(?:out)? /,
-			'For an empty Text, textContent should be the empty string',
-			'For an empty Comment, textContent should be the empty string',
-			'For a Text with data, textContent should be that data',
-			'For a Comment with data, textContent should be that data',
-			'For a Text, textContent should set the data',
-			'For a Comment, textContent should set the data',
-			'For DocumentType created by script, textContent should be null',
-			'For DocumentType created by script, setting textContent should do nothing',
-		],
-		'dom/nodes/Node-parentNode.html': ['Document', 'Root element'],
-		'dom/nodes/Node-parentElement.html': [
-			'When the parent is null, parentElement should be null',
-			'When the parent is a document, parentElement should be null (element)',
-			'When the parent is a document, parentElement should be null (comment)',
-			'parentElement should return null for children of DocumentFragments (element)',
-			'parentElement should return null for children of DocumentFragments (text)',
-			'parentElement should work correctly with DocumentFragments (element)',
-			'parentElement should work correctly with DocumentFragments (text)',
-			'parentElement should work correctly in disconnected subtrees (element)',
-			'parentElement should work correctly in disconnected subtrees (text)',
-		],
+		'dom/nodes/Node-nodeName.html': true,
+		'dom/nodes/Node-nodeValue.html': true,
+		'dom/nodes/Node-textContent.html': true,
+		'dom/nodes/Node-parentNode.html': ['Document', 'Doctype', 'Root element', 'Element'],
+		'dom/nodes/Node-parentElement.html': true,
 		'dom/nodes/Node-insertBefore.html': [
 			'Calling insertBefore with a reference child whose parent is not the context node must throw a NotFoundError.',
 			'Inserting a node before itself should not move the node',
+			"Should check that 'node' is not an ancestor of 'parent' before checking whether 'child' is a child of 'parent'",
+			"Should check whether 'child' is a child of 'parent' before checking whether 'node' is of a type that can have a parent.",
+			"Should check whether 'child' is a child of 'parent' before checking whether 'node' is of a type that can have a parent of the type that 'parent' is.",
+			"Should check whether 'child' is a child of 'parent' before checking whether 'node' can be inserted into the document given the kids the document has right now.",
+			'If node is a host-including inclusive ancestor of parent, then throw a HierarchyRequestError DOMException.',
+			'Calling insertBefore with an inclusive ancestor of the context object must throw HIERARCHY_REQUEST_ERR.',
 		],
 		'html/browsers/the-window-object/named-access-on-the-window-object/basics.html': [
 			'A named property must return an element as-is if its name attribute matches',
@@ -699,6 +677,185 @@ const config: WPTConfig<Document> = {
 			'Parsed svg and math elements with an id are exposed',
 			// Other cases require append() or live HTMLCollection support.
 		],
+		'css/css-color/parsing/color-invalid-color-function.html': true,
+		'css/css-color/parsing/color-invalid-color-layers-function.html': true,
+		'css/css-color/parsing/color-invalid-color-mix-function.html': true,
+		'css/css-color/parsing/color-invalid-named-color.html': [
+			/^(?!.*\u212A)/,
+			// Named colors containing U+212A KELVIN SIGN still fold to ASCII k.
+		],
+		'css/css-color/parsing/color-invalid-relative-color.html': true,
+		'css/css-color/parsing/color-invalid-rgb.html': [
+			'e.style[\'color\'] = "rgb(0, 0, 0deg)" should not set the property value',
+			'e.style[\'color\'] = "rgb(0, 0, light)" should not set the property value',
+			'e.style[\'color\'] = "rgb()" should not set the property value',
+			'e.style[\'color\'] = "rgb(0)" should not set the property value',
+			'e.style[\'color\'] = "rgb(0, 0)" should not set the property value',
+			'e.style[\'color\'] = "rgb(0%)" should not set the property value',
+			'e.style[\'color\'] = "rgb(0%, 0%)" should not set the property value',
+			'e.style[\'color\'] = "rgba(0, 0, 0, 0deg)" should not set the property value',
+			'e.style[\'color\'] = "rgba(0, 0, 0, light)" should not set the property value',
+			'e.style[\'color\'] = "rgba()" should not set the property value',
+			'e.style[\'color\'] = "rgba(0)" should not set the property value',
+			'e.style[\'color\'] = "rgba(0, 0, 0, 0, 0)" should not set the property value',
+			'e.style[\'color\'] = "rgba(0%)" should not set the property value',
+			'e.style[\'color\'] = "rgba(0%, 0%)" should not set the property value',
+			'e.style[\'color\'] = "rgba(0%, 0%, 0%, 0%, 0%)" should not set the property value',
+			// none, mixed number and percentage, and comma syntax errors are still accepted.
+		],
+		'css/css-color/parsing/color-invalid.html': [
+			/^(?!(?:e\.style\['color'\] = "rgb\(10%, 20, 30%\)" should not set the property value|e\.style\['color'\] = "rgba\(-2, 300, 400%, -0\.5\)" should not set the property value)$)/,
+			// Mixed number and percentage rgb() arguments are still accepted.
+		],
+		'css/cssom/css-style-attribute-modifications.html': true,
+		'css/cssom/setproperty-null-undefined.html': true,
+		'css/selectors/child-indexed-during-parse.html': true,
+		'css/selectors/first-child.html': true,
+		'css/selectors/first-of-type.html': true,
+		'css/selectors/has-argument-with-explicit-scope.html': [
+			/^(?!(?::has\(:scope \.c\) matches expected elements on scope1|\.a:has\(:scope\) \.c matches expected elements on scope1|\.a:has\(:scope\) \.c and :is\(\.a :scope \.c\) returns same elements on scope1)$)/,
+			// :scope inside :has() arguments remains unsupported.
+		],
+		'css/selectors/has-basic.html': [
+			/^(?!(?:closest\(\.ancestor:has\(\.descendant\)\) returns expected element)$)/,
+			// closest() with :has() still fails.
+		],
+		'css/selectors/has-matches-to-uninserted-elements.html': true,
+		'css/selectors/has-relative-argument.html': [
+			/^(?!(?:\.x:has\(\.d \.e\) matches expected elements|\.y:has\(\.g \.h\) matches expected elements)$)/,
+			// Two descendant-combinator :has() arguments still fail.
+		],
+		'css/selectors/i18n/lang-pseudo-class-disconnected.html': true,
+		'css/selectors/is-where-basic.html': [
+			/^(?!(?::is\(\) matches expected elements)$)/,
+			// The :is() matching case still fails.
+		],
+		'css/selectors/is-where-not.html': [
+			/^(?!(?::not\(:is\(\*\|div\)\) matches expected elements|:not\(:is\(svg\|div\)\) matches expected elements)$)/,
+			// Namespace-qualified selectors remain unsupported.
+		],
+		'css/selectors/last-child.html': true,
+		'css/selectors/last-of-type.html': true,
+		'css/selectors/not-complex.html': true,
+		'css/selectors/only-child.html': true,
+		'css/selectors/only-of-type.html': true,
+		'css/selectors/pseudo-enabled-disabled.html': true,
+		'css/selectors/query/query-is.html': true,
+		'css/selectors/query/query-where.html': true,
+		'css/selectors/selector-after-font-family.html': true,
+		'css/selectors/selectors-4/lang-singleton-subtag-matching.html': [
+			/^(?!(?::lang\(fr\) does not match lang="fr-ninechars" \(subtag exceeds 8-char limit\))$)/,
+			// The subtag length limit is not enforced.
+		],
+		'dom/collections/HTMLCollection-as-prototype.html': true,
+		'dom/collections/HTMLCollection-delete.html': [
+			/^(?!(?:Strict name)$)/,
+			// Strict-mode deletion of a named property still fails.
+		],
+		'dom/collections/HTMLCollection-own-props.html': [
+			/^(?!(?:Setting non-array index while named property exists \(loose\)|Setting non-array index while named property exists \(strict\))$)/,
+			// Setting a non-index property over a named property still fails.
+		],
+		'dom/collections/namednodemap-supported-property-names.html': true,
+		'dom/events/Event-dispatch-bubble-canceled.html': true,
+		'dom/events/Event-dispatch-multiple-cancelBubble.html': true,
+		'dom/events/Event-dispatch-multiple-stopPropagation.html': true,
+		'dom/events/Event-dispatch-omitted-capture.html': true,
+		'dom/events/Event-dispatch-order.html': true,
+		'dom/events/Event-dispatch-propagation-stopped.html': true,
+		'dom/events/Event-dispatch-reenter.html': true,
+		'dom/events/Event-dispatch-target-moved.html': true,
+		'dom/events/Event-dispatch-target-removed.html': true,
+		'dom/events/EventTarget-window-constructor.html': true,
+		'dom/nodes/Attr-prefix.html': true,
+		'dom/nodes/DOMImplementation-createDocumentType.html': true,
+		'dom/nodes/Document-createEvent-touchevent.window.js': true,
+		'dom/nodes/Document-doctype.html': [
+			'Window document with doctype',
+			// The Document constructor case remains unsupported.
+		],
+		'dom/nodes/Document-implementation.html': [
+			'Getting implementation off different documents',
+			// DOMImplementation is not cached per document.
+		],
+		'dom/nodes/DocumentFragment-constructor.html': [
+			'Create a valid document DocumentFragment',
+			// The constructor does not use the global object's associated document.
+		],
+		'dom/nodes/DocumentType-literal.html': true,
+		'dom/nodes/DocumentType-remove.html': true,
+		'dom/nodes/Element-childElement-null.html': true,
+		'dom/nodes/Element-matches-active-pseudo-class.html': true,
+		'dom/nodes/Element-tagName.html': [
+			/^(?!(?:tagName should be updated when changing ownerDocument \(createDocument without prefix\)|tagName should be updated when changing ownerDocument \(createDocument with prefix\))$)/,
+			// Adopting into an XML document does not update tagName.
+		],
+		'dom/nodes/Node-childNodes-cache.html': true,
+		'dom/nodes/Node-properties.html': [
+			/^(?!.*\.(?:previousElementSibling|nextElementSibling|className|compatMode|characterSet|contentType|inputEncoding|charset|wholeText)$)(?!(?:foreignDoc|xmlDoc)\.(?:URL|documentURI)$)(?!(?:detachedXml|xml)Element\.(?:namespaceURI|tagName|nodeName)$)(?!xmlDoctype\.ownerDocument$)/,
+			// Element sibling traversal, className, wholeText, document metadata, and XML document element
+			// names remain unsupported.
+		],
+		'dom/nodes/Node-removeChild.html': [
+			/^(?!.* from a frame document )(?!Passing a value that is not a Node )/,
+			// Frame documents and the non-Node TypeError case remain unsupported.
+		],
+		'dom/nodes/NodeList-live-mutations.window.js': [
+			'NodeList live mutations: NodeList.length',
+			'NodeList live mutations: NodeList[index]',
+			// item() and own property names do not track live mutations.
+		],
+		'dom/nodes/ParentNode-querySelector-basic-has.html': true,
+		'dom/nodes/ParentNode-querySelector-class-change.html': true,
+		'dom/nodes/ParentNode-querySelector-hyphen-prefix.html': [
+			'ID selector with hyphen-prefix followed by letters',
+			'Class selector with hyphen-prefix followed by letters',
+			// Hyphen-prefixed identifiers followed by digits remain unsupported.
+		],
+		'dom/nodes/ParentNode-querySelector-is-not.html': true,
+		'dom/nodes/ParentNode-querySelector-last-child-combinator.html': true,
+		'dom/nodes/ParentNode-querySelector-nested-nth-child.html': true,
+		'dom/nodes/ParentNode-querySelector-nested.html': true,
+		'dom/nodes/ParentNode-querySelector-nth-of-type-complex.html': true,
+		'dom/nodes/ParentNode-querySelector-svg-not-root.html': true,
+		'dom/nodes/ParentNode-querySelectorAll-removed-elements.html': true,
+		'dom/nodes/ParentNode-querySelectorAll-svg-append.html': true,
+		'dom/nodes/case.html': [
+			/^(?!getElementsByTagNameNS )/,
+			// getElementsByTagNameNS remains unsupported.
+		],
+		'dom/nodes/insertion-removing-steps/later-script-removed-by-earlier-script.html': true,
+		'dom/nodes/insertion-removing-steps/script-does-not-run-on-child-removal.window.js': true,
+		'dom/nodes/name-validation.html': true,
+		'html/browsers/the-window-object/accessing-other-browsing-contexts/iterator.html': true,
+		'html/browsers/the-window-object/defaultstatus.html': true,
+		'html/browsers/the-window-object/named-access-on-the-window-object/doc-no-window.html': true,
+		'html/browsers/the-window-object/named-access-on-the-window-object/strict-mode-redefine-readonly-property.html': true,
+		'html/browsers/the-window-object/named-access-on-the-window-object/window-null-names.html': true,
+		'html/dom/documents/dom-tree-accessors/document.head-01.html': true,
+		'html/dom/documents/dom-tree-accessors/document.head-02.html': true,
+		'html/dom/documents/dom-tree-accessors/document.title-05.html': true,
+		'html/dom/documents/dom-tree-accessors/nameditem-03.html': true,
+		'html/editing/focus/focus-management/focus-on-all-elements.html': true,
+		'html/interaction/focus/processing-model/legend.html': true,
+		'html/interaction/focus/the-autofocus-attribute/not-on-first-task.html': true,
+		'html/semantics/forms/the-input-element/checkable-active-space-key-being-disabled.html': true,
+		'html/semantics/forms/the-input-element/checkable-active-space-key-prevented-default.html': true,
+		'html/semantics/forms/the-input-element/checkable-active-space-key-untrusted-event.html': true,
+		'html/semantics/forms/the-input-element/radio-groupname-case.html': true,
+		'html/semantics/forms/the-input-element/required_attribute.html': true,
+		'html/semantics/forms/the-input-element/time-datalist-crash.html': true,
+		'html/semantics/forms/the-input-element/type-change-file-to-text-crash.html': true,
+		'html/syntax/parsing/Document.getElementsByTagName-foreign-02.html': true,
+		'html/syntax/parsing/Object-prototype-names.html': true,
+		'html/syntax/parsing/foreign_content_dom_properties.html': true,
+		'html/syntax/parsing/html-integration-point.html': true,
+		'html/syntax/parsing/math-parse01.html': true,
+		'html/syntax/parsing/math-parse03.html': true,
+		'uievents/legacy-domevents-tests/approved/stopImmediatePropagation.effect.html': true,
+		'uievents/legacy-domevents-tests/approved/stopPropagation.deferred.effect.html': true,
+		'uievents/legacy-domevents-tests/submissions/Microsoft/converted/EventListener.dispatch.new.event.html': true,
+		'webidl/ecmascript-binding/attributes-accessors-unique-function-objects.html': true,
 	},
 	exclude: { '**': true },
 	// excluded cases that run for their shared state, but we don't wait for
