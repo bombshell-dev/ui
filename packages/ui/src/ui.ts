@@ -8,6 +8,7 @@ import {
 } from '@bomb.sh/tty';
 import type { Readable, Writable } from 'node:stream';
 import { createHTMLDocument, type HTMLDocument } from './dom.ts';
+import type { Platform } from './platform.ts';
 import { RenderApi } from './render.ts';
 import { Layout } from './layout.ts';
 import { asap, type FrameClock } from './frame-clock.ts';
@@ -17,23 +18,30 @@ export interface UI {
 	main(): Promise<void>;
 }
 
+/** Defaults come from the platform for the current runtime. */
 export interface UIOptions {
 	height?: number;
 	width?: number;
-	input: Readable;
-	output: Writable;
-	signal: AbortSignal;
+	input?: Readable;
+	output?: Writable;
+	/** Stops the UI. Without one, the platform decides, such as SIGINT on Node. */
+	signal?: AbortSignal;
 	clock?: FrameClock;
 }
 
-export async function createUI(options: UIOptions): Promise<UI> {
-	const { output, width = 80, height = 24, signal, clock = asap() } = options;
+/** Run a UI on `platform` until `signal` aborts or the platform interrupts it. */
+export async function startUI(
+	platform: Platform,
+	{ signal, clock = asap() }: Pick<UIOptions, 'signal' | 'clock'> = {},
+): Promise<UI> {
+	const stop = new AbortController();
+	const lifetime = signal ? AbortSignal.any([signal, stop.signal]) : stop.signal;
 
 	const setup = settings(cursor(false), alternateBuffer());
 
-	const terminfo = await detectTerminal({ signal });
-	const term = await createTerm({ width, height, terminfo });
-	const render = new RenderApi({ signal, clock });
+	const terminfo = await detectTerminal({ signal: lifetime });
+	const term = await createTerm({ ...platform.size(), terminfo });
+	const render = new RenderApi({ signal: lifetime, clock });
 
 	const document = createHTMLDocument((nodes) => render.request(nodes));
 
@@ -42,27 +50,39 @@ export async function createUI(options: UIOptions): Promise<UI> {
 	let running: Promise<void> | undefined = undefined;
 
 	const run = async (): Promise<void> => {
-		await write(output, setup.apply);
+		await platform.write(setup.apply);
 
 		let info: RenderInfo | undefined;
 		try {
+			platform.listen(
+				{
+					resize({ width, height }) {
+						term.update([{ type: 'resize', width, height }]);
+						render.request();
+					},
+					interrupt: () => stop.abort(),
+				},
+				lifetime,
+			);
+
 			for await (const changes of render) {
 				const ops = [...layout.layout({ changes, info })];
 				const result = term.render(ops, { title: document.title });
 				info = result.info;
-				await write(output, result.output);
+				await platform.write(result.output);
 			}
 		} finally {
+			stop.abort();
 			try {
 				if (info) {
 					// A frame without a title restores the terminal's own; replay keeps the cells.
 					const reset = term.render([...layout.layout({ changes: new Set(), info })]);
 					if (reset.output.length > 0) {
-						await write(output, reset.output);
+						await platform.write(reset.output);
 					}
 				}
 			} finally {
-				await write(output, setup.revert);
+				await platform.write(setup.revert);
 			}
 		}
 	};
@@ -70,19 +90,7 @@ export async function createUI(options: UIOptions): Promise<UI> {
 	return {
 		document,
 		main() {
-			return running ? running : signal.aborted ? Promise.resolve() : (running = run());
+			return running ? running : lifetime.aborted ? Promise.resolve() : (running = run());
 		},
 	};
-}
-
-function write(stream: Writable, bytes: Uint8Array): Promise<void> {
-	const result = Promise.withResolvers<void>();
-	stream.write(bytes, (err) => {
-		if (err) {
-			result.reject(err);
-		} else {
-			result.resolve();
-		}
-	});
-	return result.promise;
 }
