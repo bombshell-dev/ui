@@ -5,6 +5,7 @@ import {
 	getFocusOrder,
 	incrementFocus,
 	editText,
+	moveCaret,
 	KeyboardEvent,
 	transitionActiveElement,
 	type Document,
@@ -41,7 +42,16 @@ export function createNativeDispatch(document: Document): NativeEventDispatch {
 					transitionActiveElement(document, next);
 				}
 			} else if (performDefaultAction && event.type === 'keydown') {
-				editText(document, event);
+				switch (event.key) {
+					case 'ArrowLeft':
+					case 'ArrowRight':
+					case 'ArrowUp':
+					case 'ArrowDown':
+						moveCaret(document, event);
+						break;
+					default:
+						editText(document, event);
+				}
 			}
 		}
 	};
