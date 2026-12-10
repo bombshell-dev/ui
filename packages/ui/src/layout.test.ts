@@ -92,6 +92,41 @@ describe('Layout', () => {
 		controller.abort();
 	});
 
+	it('lays out a subtree edited in another document and moved back in the same frame', async () => {
+		const controller = new AbortController();
+		const render = new RenderApi(controller.signal);
+		const frames = render[Symbol.asyncIterator]();
+		const document = createHTMLDocument((nodes) => render.request(nodes));
+		const other = createHTMLDocument(() => {});
+		const root = document.createElement('document');
+		const moved = document.createElement('document');
+		const inner = document.createElement('document');
+		const value = document.createTextNode('before');
+		inner.appendChild(value);
+		moved.appendChild(inner);
+		root.appendChild(moved);
+		document.body!.appendChild(root);
+		const layout = new Layout(root);
+		const term = await createTerm({ width: 80, height: 24 });
+		const reference = await createTerm({ width: 80, height: 24 });
+		await frames.next();
+		const initial = [...layout.layout()];
+		const result = term.render(initial);
+		reference.render(initial);
+
+		other.body!.appendChild(moved);
+		value.data = 'after';
+		root.appendChild(moved);
+		expect(moved.ownerDocument).toBe(document);
+		const { value: changes } = await frames.next();
+		assert(changes);
+		const output = term.render([...layout.layout({ changes, info: result.info })]);
+		const expected = reference.render([...layout.layout()]);
+		expect(output.errors).toEqual([]);
+		expect(output.output).toEqual(expected.output);
+		controller.abort();
+	});
+
 	it('lays out uncached elements and falls back when render info is missing', async () => {
 		const document = createHTMLDocument(() => {});
 		const root = document.createElement('document');
