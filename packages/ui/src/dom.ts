@@ -407,8 +407,8 @@ export abstract class Node implements EventTarget {
 		if (node === anchor) {
 			return node;
 		}
-		const document = this instanceof Document ? this : this.ownerDocument!;
-		if (node.ownerDocument !== document) {
+		const document = this instanceof Document ? this : this.ownerDocument;
+		if (document && node.ownerDocument !== document) {
 			adopt(node, document);
 		}
 		if (node.parentNode) {
