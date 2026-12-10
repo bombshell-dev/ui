@@ -1,7 +1,7 @@
 import { PassThrough, Writable } from 'node:stream';
 import { describe, expect, it, vi } from 'vitest';
 import { createTestUI } from '../test/ui.ts';
-import { createUI } from './ui.ts';
+import { createUI } from './index.ts';
 import { Document, type HTMLTitleElement } from './dom.ts';
 
 describe('UI', () => {
