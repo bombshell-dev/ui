@@ -1,6 +1,6 @@
 import { close, createTerm, open, pack, text, type Op } from '@bomb.sh/tty';
 import { assert, describe, expect, it, vi } from 'vitest';
-import { createHTMLDocument } from './dom.ts';
+import { createHTMLDocument, type HTMLTemplateElement } from './dom.ts';
 import { asap } from './frame-clock.ts';
 import { Layout } from './layout.ts';
 import { RenderApi } from './render.ts';
@@ -124,6 +124,36 @@ describe('Layout', () => {
 		const expected = reference.render([...layout.layout()]);
 		expect(output.errors).toEqual([]);
 		expect(output.output).toEqual(expected.output);
+		controller.abort();
+	});
+
+	it('lays out clones of template contents inserted in the next frame', async () => {
+		const controller = new AbortController();
+		const render = new RenderApi({ signal: controller.signal, clock: asap() });
+		const frames = render[Symbol.asyncIterator]();
+		const document = createHTMLDocument((nodes) => render.request(nodes));
+		const root = document.createElement('document');
+		root.appendChild(document.createTextNode('start'));
+		document.body!.appendChild(root);
+		const template = document.createElement('template') as HTMLTemplateElement;
+		template.innerHTML = '<document>row<document>nested</document></document>';
+		const layout = new Layout(root);
+		const term = await createTerm({ width: 80, height: 24 });
+		const reference = await createTerm({ width: 80, height: 24 });
+		await frames.next();
+		const initial = [...layout.layout()];
+		const result = term.render(initial);
+		reference.render(initial);
+
+		root.appendChild(template.content.firstChild!.cloneNode(true));
+		root.appendChild(document.importNode(template.content, true));
+		const { value: changes } = await frames.next();
+		assert(changes);
+		const output = term.render([...layout.layout({ changes, info: result.info })]);
+		const expected = reference.render([...layout.layout()]);
+		expect(output.errors).toEqual([]);
+		expect(output.output).toEqual(expected.output);
+		expect(output.output).not.toEqual(result.output);
 		controller.abort();
 	});
 

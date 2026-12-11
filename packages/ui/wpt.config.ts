@@ -25,6 +25,7 @@ import {
 	HTMLUnknownElement,
 	InputEvent,
 	Node,
+	ProcessingInstruction,
 	Text,
 	XMLDocument,
 } from './src/dom.ts';
@@ -92,6 +93,7 @@ const config: WPTConfig<Document> = {
 		KeyboardEvent,
 		NamedNodeMap,
 		Node,
+		ProcessingInstruction,
 		Text,
 		Window,
 		XMLDocument,
@@ -261,6 +263,15 @@ const config: WPTConfig<Document> = {
 			// Case 25 expects a scripting-enabled document. @clack/ui documents never run script, so
 			// <noscript> text is escaped, as the escaping.html createHTMLDocument case expects.
 		],
+		'html/semantics/scripting-1/the-template-element/additions-to-the-steps-to-clone-a-node/template-clone-children.html': true,
+		'html/semantics/scripting-1/the-template-element/additions-to-the-steps-to-clone-a-node/templates-copy-document-owner.html':
+			[
+				'ownerDocument of cloned template content is set to template content owner. Test cloning with children',
+				'ownerDocument of cloned template content is set to template content owner. Test cloning without children',
+				'ownerDocument of cloned template content is set to template content owner. Test cloneNode() with no arguments (false by default)',
+				'ownerDocument of cloned template content is set to template content owner. Test cloning nested template',
+				// The other case loads a document in an iframe.
+			],
 		'html/semantics/scripting-1/the-template-element/definitions/template-contents-owner-test-001.html': true,
 		'html/semantics/scripting-1/the-template-element/innerhtml-on-templates/innerhtml.html': [
 			'innerHTML of template element replaces all referenced by the content attribute',
@@ -533,6 +544,32 @@ const config: WPTConfig<Document> = {
 		'dom/nodes/ParentNode-querySelector-case-insensitive.html': true,
 		'dom/nodes/ParentNode-querySelector-empty-attribute-value.html': true,
 		'dom/nodes/ParentNode-querySelector-innerHTML.html': true,
+		'dom/nodes/adoption.window.js': [
+			'appendChild() and DocumentFragment',
+			'adoptNode() and DocumentFragment',
+			// The ShadowRoot cases need attachShadow.
+		],
+		'dom/nodes/Document-adoptNode.html': true,
+		'dom/nodes/Document-adoptNode-DocumentFragment-with-host.window.js': [
+			/^(?!adoptNode\(\) shadow root)/,
+			// The shadow root case needs attachShadow.
+		],
+		'dom/nodes/Document-importNode.html': true,
+		'dom/nodes/Element-tagName-adopt.html': true,
+		'dom/nodes/Node-cloneNode.html': [
+			/^(?!createElement\((a|area|audio|base|br|canvas|caption|col|colgroup|data|datalist|dialog|del|dir|dl|embed|fieldset|font|form|frame|frameset|h[1-6]|hr|iframe|img|input|ins|legend|li|link|map|meta|meter|object|ol|optgroup|option|output|p|param|pre|progress|q|script|select|source|style|table|tbody|td|textarea|th|time|tr|track|ul|video)\)$|implementation\.create(HTML)?Document$)/,
+			// The excluded createElement cases expect element interfaces that @clack/ui doesn't expose,
+			// and the document cases read charset, contentType, URL, compatMode and title.
+		],
+		'dom/nodes/Node-cloneNode-document-with-doctype.html': [
+			'Created with the createDocument/createDocumentType',
+			'Created with the createHTMLDocument',
+			// The other case needs DOMParser.
+		],
+		'dom/nodes/Node-cloneNode-parser-created-names.html': true,
+		'dom/nodes/Node-cloneNode-svg.html': true,
+		'dom/nodes/Node-cloneNode-XMLDocument.html': true,
+		'dom/nodes/Node-mutation-adoptNode.html': true,
 		'dom/nodes/ParentNode-querySelector-invalid-comment-like.html': true,
 		'dom/nodes/ParentNode-querySelector-is-nested-pseudo-class.html': true,
 		'dom/nodes/ParentNode-querySelector-orphan-scope.html': true,
@@ -902,10 +939,7 @@ const config: WPTConfig<Document> = {
 		'dom/nodes/DocumentType-remove.html': true,
 		'dom/nodes/Element-childElement-null.html': true,
 		'dom/nodes/Element-matches-active-pseudo-class.html': true,
-		'dom/nodes/Element-tagName.html': [
-			/^(?!(?:tagName should be updated when changing ownerDocument \(createDocument without prefix\)|tagName should be updated when changing ownerDocument \(createDocument with prefix\))$)/,
-			// Adopting into an XML document does not update tagName.
-		],
+		'dom/nodes/Element-tagName.html': true,
 		'dom/nodes/Node-childNodes-cache.html': true,
 		'dom/nodes/Node-properties.html': [
 			/^(?!.*\.(?:previousElementSibling|nextElementSibling|className|compatMode|characterSet|contentType|inputEncoding|charset|wholeText)$)(?!(?:foreignDoc|xmlDoc)\.(?:URL|documentURI)$)(?!(?:detachedXml|xml)Element\.(?:namespaceURI|tagName|nodeName)$)(?!xmlDoctype\.ownerDocument$)/,
