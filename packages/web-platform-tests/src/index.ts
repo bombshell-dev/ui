@@ -1,4 +1,9 @@
-export { CompatibilityConfigurationError, type WPTConfig, type WPTSelectors } from './config.ts';
+export {
+	CompatibilityConfigurationError,
+	type WPTConfig,
+	type WPTKeyboardEvent,
+	type WPTSelectors,
+} from './config.ts';
 export { features, type DOMFeature } from './frameworks/features.ts';
 export {
 	frameworks,

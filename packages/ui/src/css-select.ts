@@ -1,6 +1,6 @@
 import type { Options } from 'css-select';
 import { compile as compileSelector, selectAll, selectOne } from 'css-select';
-import { Element, Node } from './dom.ts';
+import { Element, getActiveElement, Node } from './dom.ts';
 
 type Adapter = NonNullable<Options<Node, Element>['adapter']>;
 
@@ -61,9 +61,23 @@ const adapter: Adapter = {
 	},
 };
 
-export function compile(selector: string): (node: Node) => boolean {
+export function compile(selector: string, context?: Node): (node: Node) => boolean {
+	if (selector.trim() === '') {
+		throw new DOMException('A selector must not be empty', 'SyntaxError');
+	}
 	try {
-		return compileSelector(selector, { adapter });
+		return compileSelector(selector, {
+			adapter,
+			context,
+			relativeSelector: false,
+			cacheResults: false,
+			pseudos: {
+				focus: (element) => getActiveElement(element.ownerDocument) === element,
+				// Focused elements always indicate focus in the terminal.
+				'focus-visible': ':focus',
+				'focus-within': (element) => element.contains(getActiveElement(element.ownerDocument)),
+			},
+		});
 	} catch (error) {
 		throw new DOMException(
 			error instanceof Error ? error.message : 'Invalid selector',
@@ -83,12 +97,14 @@ export function findElements(nodes: Node[], predicate: (element: Element) => boo
 	return selectAll(predicate, nodes, { adapter, xmlMode: true });
 }
 
-export function querySelector(nodes: Node[], selector: string): Element | null {
-	const query = compile(selector);
-	return selectOne(query, nodes, { adapter });
+type Query = { selector: string; scope?: Node | null };
+
+export function querySelector(root: Node, { selector, scope }: Query): Element | null {
+	const query = compile(selector, scope ?? root);
+	return selectOne(query, [...root.childNodes], { adapter });
 }
 
-export function querySelectorAll(nodes: Node[], selector: string): Element[] {
-	const query = compile(selector);
-	return selectAll(query, nodes, { adapter });
+export function querySelectorAll(root: Node, { selector, scope }: Query): Element[] {
+	const query = compile(selector, scope ?? root);
+	return selectAll(query, [...root.childNodes], { adapter });
 }

@@ -1,7 +1,19 @@
 export { createUI } from './ui.ts';
+export { fps, asap, type FrameClock } from './frame-clock.ts';
+export {
+	type NativeEventDispatch,
+	type NativeEvent,
+	type NativeKeyboardEvent,
+	type NativeEventModifiers,
+} from './dispatch.ts';
 export {
 	Document,
 	Element,
+	ParentNode,
+	InputEvent,
+	type InputEventInit,
+	KeyboardEvent,
+	type KeyboardEventInit,
 	Text,
 	createHTMLDocument,
 	HTMLDocument,
@@ -9,6 +21,18 @@ export {
 	HTMLHtmlElement,
 	HTMLHeadElement,
 	HTMLBodyElement,
+	HTMLButtonElement,
+	HTMLAnchorElement,
+	HTMLInputElement,
+	HTMLSelectElement,
+	HTMLTextAreaElement,
+	HTMLFieldSetElement,
+	HTMLOptionElement,
+	HTMLOptGroupElement,
+	HTMLIFrameElement,
+	HTMLDetailsElement,
+	HTMLSummaryElement,
+	HTMLLabelElement,
 	HTMLSpanElement,
 	HTMLTitleElement,
 	HTMLUnknownElement,

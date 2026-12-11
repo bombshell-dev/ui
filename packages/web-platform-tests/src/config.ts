@@ -1,9 +1,30 @@
 /** Source globs select files; arrays select original WPT names within each file. */
 export type WPTSelectors = Readonly<Record<string, true | readonly (string | RegExp)[]>>;
 
-export interface WPTConfig {
-	/** Create a fresh implementation document for each upstream source file. */
-	createDocument(): unknown;
+export interface WPTKeyboardEvent {
+	type: 'keydown' | 'keyup';
+	key: string;
+	code?: string;
+	location?: number;
+	repeat?: boolean;
+	altKey?: boolean;
+	ctrlKey?: boolean;
+	metaKey?: boolean;
+	shiftKey?: boolean;
+}
+
+export interface WPTConfig<TDocument = unknown> {
+	/** Initialize and return the supplied worker global with a fresh associated document. */
+	createWindow(scope: object): EventTarget & { readonly document: TDocument };
+	/** Dispatch host events, including trusted lifecycle events and load's document target. */
+	dispatchEvent?(
+		target: EventTarget,
+		options: { event: Event; isTrusted: boolean; target?: EventTarget },
+	): boolean;
+	/** Create the native input dispatcher used by testdriver Actions and send_keys. */
+	createNativeDispatch?(document: TDocument): (event: WPTKeyboardEvent) => void;
+	/** Determine focusability before send_keys focuses its target and runs focus handlers. */
+	isFocusable?(element: unknown): boolean;
 	/** DOM constructors and other implementation bindings exposed to upstream scripts. */
 	globals?: Record<string, unknown>;
 	include?: WPTSelectors;
@@ -13,7 +34,7 @@ export interface WPTConfig {
 	 * Maps exact source paths to arrays of original case names.
 	 */
 	forceTimeout?: Readonly<Record<string, readonly string[]>>;
-	/** Maximum execution time per source file, in milliseconds. Defaults to 15 seconds. */
+	/** Maximum execution time per source variant, in milliseconds. Defaults to 15 seconds. */
 	timeout?: number;
 }
 

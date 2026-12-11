@@ -1,10 +1,30 @@
 /* oxlint-disable bombshell-dev/no-generic-error -- Web IDL requires TypeError for missing arguments. */
+/* oxlint-disable bombshell-dev/exported-function-async -- DOM apis are synchronous. */
 
-import { findElement, findElements, querySelector } from './css-select.ts';
+import {
+	compile,
+	findElement,
+	findElements,
+	querySelector,
+	querySelectorAll,
+} from './css-select.ts';
 import { asciiUppercase, asciiLowercase } from './ascii.ts';
-import { NamedNodeMap } from './named-node-map.ts';
+import { exposeAttributes, NamedNodeMap } from './named-node-map.ts';
 import { HTMLCollection } from './html-collection.ts';
 import { StyleDeclaration } from './style.ts';
+import type { Window } from './window.ts';
+import { serialize, serializeOuter } from './serialize.ts';
+import { parseFragment } from './parse.ts';
+import { createMixin, mixin, type Constructor } from './mixin.ts';
+import { parseTabIndex } from './parse-tab-index.ts';
+import {
+	addEventListener,
+	removeEventListener,
+	createEvent,
+	dispatch,
+	type ListenerCallback,
+	type ListenerOptions,
+} from './events.ts';
 import {
 	validateElementName,
 	validateElementNamespace,
@@ -12,27 +32,100 @@ import {
 	validateAttributeNamespace,
 	validateDocumentTypeName,
 } from './validation.ts';
+import { DOMStringMap } from './dom-string-map.ts';
+import { traverse } from './traverse.ts';
 
 export const HTML_NS = 'http://www.w3.org/1999/xhtml';
+const SVG_NS = 'http://www.w3.org/2000/svg';
 
-export abstract class Node extends EventTarget {
+interface ElementName {
+	namespaceURI: string;
+	localName: string;
+}
+
+const HTML_HTML: ElementName = { namespaceURI: HTML_NS, localName: 'html' };
+const HTML_HEAD: ElementName = { namespaceURI: HTML_NS, localName: 'head' };
+const HTML_TITLE: ElementName = { namespaceURI: HTML_NS, localName: 'title' };
+const SVG_SVG: ElementName = { namespaceURI: SVG_NS, localName: 'svg' };
+const SVG_TITLE: ElementName = { namespaceURI: SVG_NS, localName: 'title' };
+
+const NODE_TYPE_NAMES = [
+	'ELEMENT_NODE',
+	'ATTRIBUTE_NODE',
+	'TEXT_NODE',
+	'CDATA_SECTION_NODE',
+	'PROCESSING_INSTRUCTION_NODE',
+	'COMMENT_NODE',
+	'DOCUMENT_NODE',
+	'DOCUMENT_TYPE_NODE',
+	'DOCUMENT_FRAGMENT_NODE',
+] as const;
+
+const DOCUMENT_POSITION_NAMES = [
+	'DOCUMENT_POSITION_DISCONNECTED',
+	'DOCUMENT_POSITION_PRECEDING',
+	'DOCUMENT_POSITION_FOLLOWING',
+	'DOCUMENT_POSITION_CONTAINS',
+	'DOCUMENT_POSITION_CONTAINED_BY',
+	'DOCUMENT_POSITION_IMPLEMENTATION_SPECIFIC',
+] as const;
+
+/** Arbitrary but stable order between disconnected trees, keyed by root. */
+const treeOrder = new WeakMap<Node, number>();
+let nextTreeOrder = 0;
+
+function treeOrderOf(root: Node): number {
+	let order = treeOrder.get(root);
+	if (order === undefined) {
+		order = nextTreeOrder++;
+		treeOrder.set(root, order);
+	}
+	return order;
+}
+
+/** Inclusive ancestors from the root down to `node`. */
+function ancestry(node: Node): Node[] {
+	const path: Node[] = [];
+	for (let current: Node | null = node; current; current = current.parentNode) {
+		path.push(current);
+	}
+	return path.toReversed();
+}
+
+export abstract class Node implements EventTarget {
 	static readonly ELEMENT_NODE = 1;
 	static readonly ATTRIBUTE_NODE = 2;
 	static readonly TEXT_NODE = 3;
+	static readonly CDATA_SECTION_NODE = 4;
 	static readonly PROCESSING_INSTRUCTION_NODE = 7;
 	static readonly COMMENT_NODE = 8;
 	static readonly DOCUMENT_NODE = 9;
 	static readonly DOCUMENT_TYPE_NODE = 10;
 	static readonly DOCUMENT_FRAGMENT_NODE = 11;
 
-	readonly ELEMENT_NODE = Node.ELEMENT_NODE;
-	readonly ATTRIBUTE_NODE = Node.ATTRIBUTE_NODE;
-	readonly TEXT_NODE = Node.TEXT_NODE;
-	readonly PROCESSING_INSTRUCTION_NODE = Node.PROCESSING_INSTRUCTION_NODE;
-	readonly COMMENT_NODE = Node.COMMENT_NODE;
-	readonly DOCUMENT_NODE = Node.DOCUMENT_NODE;
-	readonly DOCUMENT_TYPE_NODE = Node.DOCUMENT_TYPE_NODE;
-	readonly DOCUMENT_FRAGMENT_NODE = Node.DOCUMENT_FRAGMENT_NODE;
+	static readonly DOCUMENT_POSITION_DISCONNECTED = 0x01;
+	static readonly DOCUMENT_POSITION_PRECEDING = 0x02;
+	static readonly DOCUMENT_POSITION_FOLLOWING = 0x04;
+	static readonly DOCUMENT_POSITION_CONTAINS = 0x08;
+	static readonly DOCUMENT_POSITION_CONTAINED_BY = 0x10;
+	static readonly DOCUMENT_POSITION_IMPLEMENTATION_SPECIFIC = 0x20;
+
+	declare readonly ELEMENT_NODE: 1;
+	declare readonly ATTRIBUTE_NODE: 2;
+	declare readonly TEXT_NODE: 3;
+	declare readonly CDATA_SECTION_NODE: 4;
+	declare readonly PROCESSING_INSTRUCTION_NODE: 7;
+	declare readonly COMMENT_NODE: 8;
+	declare readonly DOCUMENT_NODE: 9;
+	declare readonly DOCUMENT_TYPE_NODE: 10;
+	declare readonly DOCUMENT_FRAGMENT_NODE: 11;
+
+	declare readonly DOCUMENT_POSITION_DISCONNECTED: 0x01;
+	declare readonly DOCUMENT_POSITION_PRECEDING: 0x02;
+	declare readonly DOCUMENT_POSITION_FOLLOWING: 0x04;
+	declare readonly DOCUMENT_POSITION_CONTAINS: 0x08;
+	declare readonly DOCUMENT_POSITION_CONTAINED_BY: 0x10;
+	declare readonly DOCUMENT_POSITION_IMPLEMENTATION_SPECIFIC: 0x20;
 
 	readonly #childNodes: Node[] = [];
 	readonly ownerDocument: Document | null;
@@ -40,67 +133,146 @@ export abstract class Node extends EventTarget {
 	abstract readonly nodeType: number;
 	abstract readonly nodeName: string;
 
-	protected readonly notify: () => void;
-
 	#parentNode: Node | null = null;
 
-	constructor(owner: Document | null, notify: Node['notify']) {
-		super();
-		this.notify = notify;
+	constructor(owner: Document | null) {
 		this.ownerDocument = owner;
 	}
 
-	// Adds bubbling to the host EventTarget. Capture traversal and resetting the
-	// host's propagation flags after dispatch are not implemented here.
-	override dispatchEvent(event: Event): boolean {
-		if (event.eventPhase !== Event.NONE) {
-			throw new DOMException('Cannot redispatch an active event', 'InvalidStateError');
+	static {
+		// Web IDL constants live on the interface object and its prototype, not on each instance.
+		for (const name of [...NODE_TYPE_NAMES, ...DOCUMENT_POSITION_NAMES]) {
+			Object.defineProperty(Node.prototype, name, { value: Node[name], enumerable: true });
 		}
+	}
 
-		const path: Node[] = [this];
-		for (let current = this.parentNode; current; current = current.parentNode) {
-			path.push(current);
+	protected notify(nodes: Iterable<Node>): void {
+		this.ownerDocument?.notify(nodes);
+	}
+
+	addEventListener(
+		this: EventTarget,
+		type: string,
+		listener: ListenerCallback | null,
+		options: ListenerOptions | boolean = false,
+	): void {
+		if (arguments.length < 2) {
+			throw new TypeError('addEventListener requires two arguments');
 		}
+		addEventListener(this, { type, listener, options });
+	}
 
-		// Native dispatch retargets on each node. Keep the tree's original target
-		// and expose its current node and phase while each native dispatch runs.
-		Object.defineProperty(event, 'target', { configurable: true, value: this });
-		const originals = Object.getOwnPropertyDescriptors(event);
-
-		try {
-			Object.defineProperty(event, 'composedPath', {
-				value: () => [...path],
-				configurable: true,
-			});
-			const end = event.bubbles ? path.length : 1;
-			for (let i = 0; i < end; i++) {
-				Object.defineProperties(event, {
-					currentTarget: { value: path[i], configurable: true },
-					eventPhase: {
-						value: i === 0 ? Event.AT_TARGET : Event.BUBBLING_PHASE,
-						configurable: true,
-					},
-				});
-				super.dispatchEvent.call(path[i], event);
-				if (event.cancelBubble) {
-					break;
-				}
-			}
-			return !event.defaultPrevented;
-		} finally {
-			for (const name of ['currentTarget', 'eventPhase', 'composedPath']) {
-				const original = originals[name];
-				if (original) {
-					Object.defineProperty(event, name, original);
-				} else {
-					Reflect.deleteProperty(event, name);
-				}
-			}
+	removeEventListener(
+		this: EventTarget,
+		type: string,
+		listener: ListenerCallback | null,
+		options: EventListenerOptions | boolean = false,
+	): void {
+		if (arguments.length < 2) {
+			throw new TypeError('removeEventListener requires two arguments');
 		}
+		removeEventListener(this, { type, listener, options });
+	}
+
+	dispatchEvent(this: EventTarget, event: Event): boolean {
+		return dispatch(this, { event, isTrusted: false });
 	}
 
 	hasChildNodes(): boolean {
 		return this.#childNodes.length > 0;
+	}
+
+	contains(node: Node | null): boolean {
+		if (arguments.length === 0) {
+			throw new TypeError('contains requires an argument');
+		}
+		if (node == null) {
+			return false;
+		}
+		if (!(node instanceof Node)) {
+			throw new TypeError('contains requires a Node or null');
+		}
+		for (let ancestor: Node | null = node; ancestor; ancestor = ancestor.parentNode) {
+			if (ancestor === this) {
+				return true;
+			}
+		}
+		return false;
+	}
+
+	/** https://dom.spec.whatwg.org/#dom-node-comparedocumentposition */
+	compareDocumentPosition(other: Node): number {
+		if (arguments.length === 0) {
+			throw new TypeError('compareDocumentPosition requires an argument');
+		}
+		if (!(other instanceof Node)) {
+			throw new TypeError('compareDocumentPosition requires a Node');
+		}
+		if (other === this) {
+			return 0;
+		}
+
+		let node1: Node | null = other;
+		// oxlint-disable-next-line typescript/no-this-alias -- The spec rebinds node2 to an attribute's element.
+		let node2: Node | null = this;
+		let attr1: Attr | null = null;
+		let attr2: Attr | null = null;
+
+		if (node1 instanceof Attr) {
+			attr1 = node1;
+			node1 = attr1.ownerElement;
+		}
+		if (node2 instanceof Attr) {
+			attr2 = node2;
+			node2 = attr2.ownerElement;
+			if (attr1 && node1 && node2 === node1) {
+				const { attributes } = node1;
+				for (let index = 0; index < attributes.length; index++) {
+					const attr = attributes.item(index);
+					if (attr === attr1) {
+						return (
+							Node.DOCUMENT_POSITION_IMPLEMENTATION_SPECIFIC | Node.DOCUMENT_POSITION_PRECEDING
+						);
+					}
+					if (attr === attr2) {
+						return (
+							Node.DOCUMENT_POSITION_IMPLEMENTATION_SPECIFIC | Node.DOCUMENT_POSITION_FOLLOWING
+						);
+					}
+				}
+			}
+		}
+
+		const path1 = ancestry(node1 ?? other);
+		const path2 = ancestry(node2 ?? this);
+		if (!node1 || !node2 || path1[0] !== path2[0]) {
+			const direction =
+				treeOrderOf(path1[0]!) < treeOrderOf(path2[0]!)
+					? Node.DOCUMENT_POSITION_PRECEDING
+					: Node.DOCUMENT_POSITION_FOLLOWING;
+			return (
+				Node.DOCUMENT_POSITION_DISCONNECTED |
+				Node.DOCUMENT_POSITION_IMPLEMENTATION_SPECIFIC |
+				direction
+			);
+		}
+
+		if ((!attr1 && path2.includes(node1)) || (node1 === node2 && attr2)) {
+			return Node.DOCUMENT_POSITION_CONTAINS | Node.DOCUMENT_POSITION_PRECEDING;
+		}
+		if ((!attr2 && path1.includes(node2)) || (node1 === node2 && attr1)) {
+			return Node.DOCUMENT_POSITION_CONTAINED_BY | Node.DOCUMENT_POSITION_FOLLOWING;
+		}
+
+		// Both paths share a root and neither contains the other, so they diverge below a common parent.
+		let depth = 0;
+		while (path1[depth] === path2[depth]) {
+			depth++;
+		}
+		const siblings = path1[depth - 1]!.childNodes;
+		return siblings.indexOf(path1[depth]!) < siblings.indexOf(path2[depth]!)
+			? Node.DOCUMENT_POSITION_PRECEDING
+			: Node.DOCUMENT_POSITION_FOLLOWING;
 	}
 
 	get parentNode(): Node | null {
@@ -155,6 +327,26 @@ export abstract class Node extends EventTarget {
 		//ignore
 	}
 
+	get isConnected(): boolean {
+		// oxlint-disable-next-line typescript/no-this-alias -- This cursor walks the node's ancestry.
+		for (let current: Node | null = this; current; current = current.parentNode) {
+			if (current instanceof Document) {
+				return true;
+			}
+		}
+		return false;
+	}
+
+	getRootNode(): Node {
+		// oxlint-disable-next-line typescript/no-this-alias -- This cursor walks the node's ancestry.
+		for (let node: Node | null = this; node; node = node.parentNode) {
+			if (!node.parentNode) {
+				return node;
+			}
+		}
+		return this;
+	}
+
 	appendChild(node: Node): Node {
 		return this.insertBefore(node, null);
 	}
@@ -171,7 +363,14 @@ export abstract class Node extends EventTarget {
 		this.#childNodes.splice(currentIndex, 1);
 		node.#parentNode = null;
 
-		this.notify();
+		// Removing the focused subtree clears focus without dispatching focus events.
+		const document = this instanceof Document ? this : this.ownerDocument;
+		const activeElement = document ? getActiveElement(document) : null;
+		if (document && activeElement && node.contains(activeElement)) {
+			setActiveElement(document, null);
+		}
+
+		this.notify([this]);
 		return node;
 	}
 
@@ -208,6 +407,10 @@ export abstract class Node extends EventTarget {
 		if (node === anchor) {
 			return node;
 		}
+		const document = this instanceof Document ? this : this.ownerDocument;
+		if (document && node.ownerDocument !== document) {
+			adopt(node, document);
+		}
 		if (node.parentNode) {
 			if (node.parentNode === this) {
 				const currentIndex = this.childNodes.indexOf(node);
@@ -216,22 +419,95 @@ export abstract class Node extends EventTarget {
 				node.parentNode.removeChild(node);
 			}
 		}
-		const anchorIndex = anchor ? this.childNodes.indexOf(anchor) : this.childNodes.length;
-		this.#childNodes.splice(anchorIndex, 0, node);
+		if (anchor) this.#childNodes.splice(this.#childNodes.indexOf(anchor), 0, node);
+		else this.#childNodes.push(node);
 
 		node.#parentNode = this;
-		this.notify();
+		// Mark the new parent even if the child was already dirty while detached.
+		this.notify([this, node]);
 
 		return node;
 	}
 }
 
+Object.setPrototypeOf(Node, EventTarget);
+Object.setPrototypeOf(Node.prototype, EventTarget.prototype);
+
+export interface ParentNode extends Node {
+	readonly children: HTMLCollection;
+	readonly firstElementChild: Element | null;
+	readonly lastElementChild: Element | null;
+	readonly childElementCount: number;
+	querySelector(selector: string): Element | null;
+	querySelectorAll(selector: string): Element[];
+	append(...nodes: (Node | string)[]): void;
+}
+
+export const ParentNode = createMixin<ParentNode, Constructor<Node>>((Base) => {
+	abstract class ParentNodeMixin extends Base {
+		#children?: HTMLCollection;
+
+		get children(): HTMLCollection {
+			return (this.#children ??= new HTMLCollection(() =>
+				this.childNodes.filter((node) => node instanceof Element),
+			));
+		}
+
+		get firstElementChild(): Element | null {
+			return this.childNodes.find((node) => node instanceof Element) ?? null;
+		}
+
+		get lastElementChild(): Element | null {
+			return this.childNodes.findLast((node) => node instanceof Element) ?? null;
+		}
+
+		get childElementCount(): number {
+			return this.children.length;
+		}
+
+		querySelector(selector: string): Element | null {
+			if (arguments.length === 0) {
+				throw new TypeError('querySelector requires a selector');
+			}
+			return querySelector(this, {
+				selector: `${selector}`,
+				scope: this instanceof Document ? this.documentElement : this,
+			});
+		}
+
+		querySelectorAll(selector: string): Element[] {
+			if (arguments.length === 0) {
+				throw new TypeError('querySelectorAll requires a selector');
+			}
+			return querySelectorAll(this, {
+				selector: `${selector}`,
+				scope: this instanceof Document ? this.documentElement : this,
+			});
+		}
+
+		append(...nodes: (Node | string)[]): void {
+			const document = this instanceof Document ? this : this.ownerDocument!;
+			const converted = nodes.map((node) =>
+				node instanceof Node ? node : document.createTextNode(`${node}`),
+			);
+			if (converted.length === 1) {
+				this.appendChild(converted[0]!);
+				return;
+			}
+			const fragment = document.createDocumentFragment();
+			for (const node of converted) {
+				fragment.appendChild(node);
+			}
+			this.appendChild(fragment);
+		}
+	}
+	return ParentNodeMixin;
+});
+
 export class DOMImplementation {
 	#document: Document;
-	#notify: Node['notify'];
-	constructor(document: Document, notify: Node['notify']) {
+	constructor(document: Document) {
 		this.#document = document;
-		this.#notify = notify;
 	}
 
 	// oxlint-disable-next-line bombshell-dev/max-params -- DOMImplementation.createDocument uses three positional arguments.
@@ -249,7 +525,7 @@ export class DOMImplementation {
 			throw new TypeError('createDocument requires a DocumentType or null for its doctype');
 		}
 
-		const document = new XMLDocument(this.#notify);
+		const document = new XMLDocument((nodes) => this.#document.notify(nodes));
 		const element = name === '' ? null : document.createElementNS(namespaceURI, name);
 		if (doctype !== null) {
 			document.appendChild(doctype);
@@ -261,7 +537,7 @@ export class DOMImplementation {
 	}
 
 	createHTMLDocument(title?: string): HTMLDocument {
-		return createHTMLDocument(this.#notify, title);
+		return createHTMLDocument((nodes) => this.#document.notify(nodes), title);
 	}
 
 	// oxlint-disable-next-line bombshell-dev/max-params -- DOMImplementation.createDocumentType requires three positional arguments.
@@ -274,27 +550,88 @@ export class DOMImplementation {
 			name: `${name}`,
 			publicId: `${publicId}`,
 			systemId: `${systemId}`,
-			notify: this.#notify,
 		};
 		validateDocumentTypeName(options.name);
 		return new DocumentType(options);
 	}
 }
 
-export class Document extends Node {
+/** Reads an element's attributes without exposing them the way `Element.attributes` does. */
+let attributesOf: (element: Element) => NamedNodeMap;
+
+/** Documents only the fragment parser builds in. Their nodes have never been laid out. */
+const parserDocuments = new WeakSet<Document>();
+
+/**
+ * @internal
+ * Creates a document for the fragment parser to build in. It notifies nobody, and nodes adopted out of it need no
+ * change marks.
+ */
+export function createParserDocument(): HTMLDocument {
+	const document = new HTMLDocument(() => {});
+	parserDocuments.add(document);
+	return document;
+}
+
+/**
+ * [Adopts](https://dom.spec.whatwg.org/#concept-node-adopt) `node` into `document`: removes it from its parent, then
+ * moves it, its descendants, and their attributes to `document`. Moved nodes are marked changed, since layout may hold
+ * output for them from an earlier frame and any edits made since were reported to the old document. Nodes from a
+ * parser document were never laid out, so they skip the marks.
+ */
+function adopt(node: Node, document: Document): void {
+	node.parentNode?.removeChild(node);
+	const previous = node.ownerDocument!;
+	if (previous === document) {
+		return;
+	}
+	const moved = [node];
+	for (let index = 0; index < moved.length; index++) {
+		const current = moved[index]!;
+		(current as NodeDocument).ownerDocument = document;
+		if (current instanceof Element) {
+			const attributes = attributesOf(current);
+			for (let attr = 0; attr < attributes.length; attr++) {
+				(attributes.item(attr) as NodeDocument).ownerDocument = document;
+			}
+		}
+		for (const child of current.childNodes) {
+			moved.push(child);
+		}
+	}
+	if (!parserDocuments.has(previous)) {
+		document.notify(moved);
+	}
+}
+
+/** The DOM keeps `ownerDocument` readonly to script; adoption is the one place that changes it. */
+type NodeDocument = { ownerDocument: Document | null };
+
+export class Document extends mixin(Node, [ParentNode]) {
 	declare readonly ownerDocument: null;
 
 	readonly implementation: DOMImplementation;
+	readonly #forms = new HTMLCollection(() =>
+		findElements(
+			Array.from(this.childNodes),
+			(element) => element.namespaceURI === HTML_NS && element.localName === 'form',
+		),
+	);
 
-	#factory: (...params: ConstructorParameters<typeof Element>) => Element;
+	get defaultView(): Window | null {
+		return null;
+	}
 
-	constructor(
-		notify: () => void,
-		factory?: (...params: ConstructorParameters<typeof Element>) => Element,
-	) {
-		super(null, notify);
-		this.#factory = factory ?? ((...params) => new Element(...params));
-		this.implementation = new DOMImplementation(this, notify);
+	readonly #notify: (nodes: Iterable<Node>) => void;
+
+	constructor(notify: Node['notify']) {
+		super(null);
+		this.#notify = notify;
+		this.implementation = new DOMImplementation(this);
+	}
+
+	override notify(nodes: Iterable<Node>): void {
+		this.#notify(nodes);
 	}
 
 	get nodeType(): number {
@@ -303,6 +640,14 @@ export class Document extends Node {
 
 	get nodeName(): string {
 		return '#document';
+	}
+
+	get activeElement(): Element | null {
+		return (
+			getActiveElement(this) ??
+			(this instanceof HTMLDocument ? this.body : null) ??
+			this.documentElement
+		);
 	}
 
 	get doctype(): DocumentType | null {
@@ -323,8 +668,42 @@ export class Document extends Node {
 		return null;
 	}
 
-	querySelector(selector: string): Element | null {
-		return querySelector(Array.from(this.childNodes), selector);
+	get forms(): HTMLCollection {
+		return this.#forms;
+	}
+
+	get title(): string {
+		const root = this.documentElement;
+		const element = isElement(root, SVG_SVG)
+			? childElement(root, SVG_TITLE)
+			: findElement(Array.from(this.childNodes), (node) => isElement(node, HTML_TITLE));
+		return stripAndCollapseAsciiWhitespace(element ? childTextContent(element) : '');
+	}
+
+	set title(value: string) {
+		const root = this.documentElement;
+		let element: Element | null;
+		if (isElement(root, SVG_SVG)) {
+			element = childElement(root, SVG_TITLE);
+			if (!element) {
+				element = root.insertBefore(
+					this.createElementNS(SVG_NS, SVG_TITLE.localName),
+					root.firstChild,
+				) as Element;
+			}
+		} else if (root?.namespaceURI === HTML_NS) {
+			element = findElement(Array.from(this.childNodes), (node) => isElement(node, HTML_TITLE));
+			if (!element) {
+				const head = isElement(root, HTML_HTML) ? childElement(root, HTML_HEAD) : null;
+				if (!head) {
+					return;
+				}
+				element = head.appendChild(this.createElementNS(HTML_NS, HTML_TITLE.localName)) as Element;
+			}
+		} else {
+			return;
+		}
+		setTextContent(element, `${value}`);
 	}
 
 	getElementsByTagName(qualifiedName: string): HTMLCollection {
@@ -363,7 +742,18 @@ export class Document extends Node {
 		}
 		const localName = `${tagName}`;
 		validateElementName(localName);
-		return this.#createElement(asciiLowercase(localName), { namespaceURI: HTML_NS, prefix: null });
+		return createElementUnchecked(this, {
+			localName: asciiLowercase(localName),
+			namespaceURI: HTML_NS,
+			prefix: null,
+		});
+	}
+
+	createEvent(eventInterface: string): Event {
+		if (arguments.length === 0) {
+			throw new TypeError('createEvent requires an event interface');
+		}
+		return createEvent(eventInterface);
 	}
 
 	createElementNS(namespace: string | null, qualifiedName: string): Element {
@@ -373,13 +763,13 @@ export class Document extends Node {
 		const namespaceURI = namespace == null ? null : `${namespace}` || null;
 		const name = `${qualifiedName}`;
 		const { prefix, localName } = validateElementNamespace(namespaceURI, name);
-		return this.#createElement(localName, { namespaceURI, prefix });
+		return createElementUnchecked(this, { localName, namespaceURI, prefix });
 	}
 
 	createAttribute(localName: string): Attr {
 		const name = `${localName}`;
 		validateAttributeName(name);
-		return new Attr(this, asciiLowercase(name), this.notify);
+		return new Attr(this, asciiLowercase(name));
 	}
 
 	createAttributeNS(namespace: string | null, qualifiedName: string): Attr {
@@ -389,39 +779,45 @@ export class Document extends Node {
 		const namespaceURI = namespace == null ? null : `${namespace}` || null;
 		const name = `${qualifiedName}`;
 		const { prefix, localName } = validateAttributeNamespace(namespaceURI, name);
-		return new Attr(this, localName, this.notify, { namespaceURI, prefix });
+		return new Attr(this, localName, { namespaceURI, prefix });
 	}
 
 	createTextNode(data: string): Text {
-		return new Text(this, String(data), this.notify);
+		return new Text(this, String(data));
+	}
+
+	createCDATASection(data: string): CDATASection {
+		if (arguments.length === 0) {
+			throw new TypeError('createCDATASection requires data');
+		}
+		const content = `${data}`;
+		if (this instanceof HTMLDocument) {
+			throw new DOMException('HTML documents cannot create CDATA sections', 'NotSupportedError');
+		}
+		if (content.includes(']]>')) {
+			throw new DOMException('CDATA sections cannot contain ]]>', 'InvalidCharacterError');
+		}
+		return new CDATASection(this, content);
 	}
 
 	createDocumentFragment(): DocumentFragment {
-		return new DocumentFragment(this, this.notify);
+		return new DocumentFragment(this);
 	}
 
 	createComment(data: string): Text {
-		return new Comment(this, String(data), this.notify);
+		return new Comment(this, String(data));
 	}
 
 	createProcessingInstruction(target: string, data: string): ProcessingInstruction {
-		return new ProcessingInstruction(this, target, data, this.notify);
-	}
-
-	#createElement(localName: string, namespace: ElementNamespace): Element {
-		if (namespace.namespaceURI !== HTML_NS) {
-			return new Element(this, localName, this.notify, namespace);
-		} else {
-			return this.#factory(this, localName, this.notify, namespace);
-		}
+		return new ProcessingInstruction(this, target, data);
 	}
 }
 
-export class DocumentFragment extends Node {
+export class DocumentFragment extends mixin(Node, [ParentNode]) {
 	declare readonly ownerDocument: Document;
 
-	constructor(owner: Document, notify: Node['notify']) {
-		super(owner, notify);
+	constructor(owner: Document) {
+		super(owner);
 	}
 
 	get nodeType(): number {
@@ -448,14 +844,8 @@ export class DocumentType extends Node {
 	readonly publicId: string;
 	readonly systemId: string;
 
-	constructor(options: {
-		owner: Document;
-		name: string;
-		publicId: string;
-		systemId: string;
-		notify: Node['notify'];
-	}) {
-		super(options.owner, options.notify);
+	constructor(options: { owner: Document; name: string; publicId: string; systemId: string }) {
+		super(options.owner);
 		this.name = options.name;
 		this.publicId = options.publicId;
 		this.systemId = options.systemId;
@@ -468,10 +858,6 @@ export class DocumentType extends Node {
 	get nodeName(): string {
 		return this.name;
 	}
-}
-
-export interface EventListener {
-	(this: EventTarget, event: Event): void;
 }
 
 /** Mirrors the DOM spec's attribute change steps: https://dom.spec.whatwg.org/#concept-element-attributes-change-ext */
@@ -487,7 +873,7 @@ function attributeChanged(attr: Attr, value: string | null): void {
 	}
 }
 
-export class Element extends Node {
+export class Element extends mixin(Node, [ParentNode]) {
 	declare readonly ownerDocument: Document;
 
 	readonly style: StyleDeclaration;
@@ -498,14 +884,17 @@ export class Element extends Node {
 
 	readonly #attributes: NamedNodeMap;
 
+	static {
+		attributesOf = (element) => element.#attributes;
+	}
+
 	constructor(
 		owner: Document,
 		localName: string,
-		notify: Node['notify'],
 		{ namespaceURI = HTML_NS, prefix = null }: Partial<ElementNamespace> = {},
 	) {
-		super(owner, notify);
-		this.style = new StyleDeclaration(this.notify);
+		super(owner);
+		this.style = new StyleDeclaration(() => this.notify([this]));
 		this.localName = localName;
 		this.namespaceURI = namespaceURI;
 		this.prefix = prefix;
@@ -513,8 +902,7 @@ export class Element extends Node {
 		this.nodeName = namespaceURI === HTML_NS ? asciiUppercase(qualifiedName) : qualifiedName;
 		this.#attributes = new NamedNodeMap({
 			ownerElement: this,
-			createAttribute: (name, namespace) => new Attr(owner, name, notify, namespace),
-			notify,
+			createAttribute: (name, namespace) => new Attr(this.ownerDocument, name, namespace),
 			attributeChanged,
 		});
 	}
@@ -527,6 +915,29 @@ export class Element extends Node {
 		return this.nodeName;
 	}
 
+	get innerHTML(): string {
+		return serialize(this);
+	}
+
+	set innerHTML(value: string | null) {
+		if (this.namespaceURI === HTML_NS && this.localName === 'template') {
+			throw new DOMException('Template contents are not supported', 'NotSupportedError');
+		}
+		// Parse fully before touching the children, so a parse error leaves them in place.
+		replaceAll(this, parseFragment(this, value === null ? '' : `${value}`));
+	}
+
+	get outerHTML(): string {
+		return serializeOuter(this);
+	}
+
+	matches(selector: string): boolean {
+		if (arguments.length === 0) {
+			throw new TypeError('matches requires a selector');
+		}
+		return compile(`${selector}`, this)(this);
+	}
+
 	override get textContent(): string {
 		return getTextContent(this);
 	}
@@ -535,12 +946,8 @@ export class Element extends Node {
 		setTextContent(this, value == null ? '' : `${value}`);
 	}
 
-	get children(): Element[] {
-		return this.childNodes.filter((node) => node instanceof Element);
-	}
-
 	get attributes(): NamedNodeMap {
-		return this.#attributes;
+		return exposeAttributes(this.#attributes);
 	}
 
 	getAttribute(name: string): string | null {
@@ -635,7 +1042,6 @@ export class Attr extends Node {
 	constructor(
 		owner: Document,
 		localName: string,
-		notify: Node['notify'],
 		{
 			namespaceURI = null,
 			prefix = null,
@@ -643,12 +1049,16 @@ export class Attr extends Node {
 			value = '',
 		}: Partial<ElementNamespace> & { ownerElement?: Element | null; value?: string } = {},
 	) {
-		super(owner, notify);
+		super(owner);
 		this.localName = localName;
 		this.namespaceURI = namespaceURI;
 		this.prefix = prefix;
 		this.ownerElement = ownerElement;
 		this.#value = value;
+	}
+
+	protected override notify(nodes: Iterable<Node>): void {
+		this.ownerElement?.ownerDocument.notify(nodes);
 	}
 
 	get nodeType(): number {
@@ -672,7 +1082,7 @@ export class Attr extends Node {
 		if (this.#value !== normal) {
 			this.#value = normal;
 			attributeChanged(this, normal);
-			this.notify();
+			this.notify([this.ownerElement ?? this]);
 		}
 	}
 
@@ -689,8 +1099,8 @@ export abstract class CharacterData extends Node {
 	declare readonly ownerDocument: Document;
 
 	#data: string;
-	constructor(owner: Document, data: string, notify: Node['notify']) {
-		super(owner, notify);
+	constructor(owner: Document, data: string) {
+		super(owner);
 		this.#data = data;
 	}
 
@@ -702,7 +1112,7 @@ export abstract class CharacterData extends Node {
 		const normal = data === null ? '' : String(data);
 		if (normal !== this.data) {
 			this.#data = normal;
-			this.notify();
+			this.notify([this]);
 		}
 	}
 
@@ -737,6 +1147,16 @@ export class Text extends CharacterData {
 	}
 }
 
+export class CDATASection extends Text {
+	override get nodeType(): number {
+		return Node.CDATA_SECTION_NODE;
+	}
+
+	override get nodeName(): string {
+		return '#cdata-section';
+	}
+}
+
 export class Comment extends CharacterData {
 	get nodeType(): number {
 		return Node.COMMENT_NODE;
@@ -750,8 +1170,8 @@ export class Comment extends CharacterData {
 export class ProcessingInstruction extends CharacterData {
 	readonly target: string;
 
-	constructor(owner: Document, target: string, data: string, notify: Node['notify']) {
-		super(owner, data, notify);
+	constructor(owner: Document, target: string, data: string) {
+		super(owner, data);
 		this.target = target;
 	}
 
@@ -769,19 +1189,137 @@ interface ElementNamespace {
 	prefix: string | null;
 }
 
+/** Events */
+
+export interface EventListener {
+	(this: EventTarget, event: Event): void;
+}
+
 export interface EventOptions {
 	bubbles?: boolean;
 	cancelable?: boolean;
 	composed?: boolean;
 }
 
-// Node exposes these constants at runtime, but its type declarations omit them.
-const Event = globalThis.Event as typeof globalThis.Event & {
-	readonly NONE: 0;
-	readonly CAPTURING_PHASE: 1;
-	readonly AT_TARGET: 2;
-	readonly BUBBLING_PHASE: 3;
-};
+export class FocusEvent extends Event {
+	override readonly type: 'focus' | 'focusin' | 'focusout' | 'blur';
+	readonly relatedTarget: Element | null;
+
+	constructor(
+		type: 'focus' | 'focusin' | 'focusout' | 'blur',
+		options: { relatedTarget?: Element | null } = {},
+	) {
+		super(type, {
+			bubbles: type === 'focusin' || type === 'focusout',
+			cancelable: false,
+		});
+		this.type = type;
+		this.relatedTarget = options.relatedTarget ?? null;
+	}
+}
+
+export interface KeyboardEventInit extends EventOptions {
+	key?: string;
+	code?: string;
+	keyCode?: number;
+	charCode?: number;
+	location?: number;
+	repeat?: boolean;
+	isComposing?: boolean;
+	altKey?: boolean;
+	ctrlKey?: boolean;
+	metaKey?: boolean;
+	shiftKey?: boolean;
+}
+
+export class KeyboardEvent extends Event {
+	static readonly DOM_KEY_LOCATION_STANDARD = 0;
+	static readonly DOM_KEY_LOCATION_LEFT = 1;
+	static readonly DOM_KEY_LOCATION_RIGHT = 2;
+	static readonly DOM_KEY_LOCATION_NUMPAD = 3;
+
+	readonly DOM_KEY_LOCATION_STANDARD = KeyboardEvent.DOM_KEY_LOCATION_STANDARD;
+	readonly DOM_KEY_LOCATION_LEFT = KeyboardEvent.DOM_KEY_LOCATION_LEFT;
+	readonly DOM_KEY_LOCATION_RIGHT = KeyboardEvent.DOM_KEY_LOCATION_RIGHT;
+	readonly DOM_KEY_LOCATION_NUMPAD = KeyboardEvent.DOM_KEY_LOCATION_NUMPAD;
+
+	readonly #keyCode: number;
+	readonly #charCode: number;
+	readonly key: string;
+	readonly code: string;
+	readonly location: number;
+	readonly repeat: boolean;
+	readonly isComposing: boolean;
+	readonly altKey: boolean;
+	readonly ctrlKey: boolean;
+	readonly metaKey: boolean;
+	readonly shiftKey: boolean;
+
+	constructor(type: string, options: KeyboardEventInit = {}) {
+		if (arguments.length === 0) {
+			throw new TypeError('KeyboardEvent requires a type');
+		}
+		options ??= {};
+		super(type, options);
+		this.key = options.key === undefined ? '' : `${options.key}`;
+		this.code = options.code === undefined ? '' : `${options.code}`;
+		this.#keyCode = (options.keyCode ?? 0) >>> 0;
+		this.#charCode = (options.charCode ?? 0) >>> 0;
+		this.location = (options.location ?? 0) >>> 0;
+		this.repeat = Boolean(options.repeat);
+		this.isComposing = Boolean(options.isComposing);
+		this.altKey = Boolean(options.altKey);
+		this.ctrlKey = Boolean(options.ctrlKey);
+		this.metaKey = Boolean(options.metaKey);
+		this.shiftKey = Boolean(options.shiftKey);
+	}
+
+	get keyCode(): number {
+		return this.#keyCode;
+	}
+
+	get charCode(): number {
+		return this.#charCode;
+	}
+
+	getModifierState(key: string): boolean {
+		switch (key) {
+			case 'Alt':
+				return this.altKey;
+			case 'Control':
+				return this.ctrlKey;
+			case 'Meta':
+				return this.metaKey;
+			case 'Shift':
+				return this.shiftKey;
+			default:
+				return false;
+		}
+	}
+}
+
+export interface InputEventInit extends EventOptions {
+	data?: string | null;
+	inputType?: string;
+	isComposing?: boolean;
+}
+
+export class InputEvent extends Event {
+	readonly data: string | null;
+	readonly inputType: string;
+	readonly isComposing: boolean;
+
+	constructor(type: string, options: InputEventInit = {}) {
+		if (arguments.length === 0) {
+			throw new TypeError('InputEvent requires a type');
+		}
+		options ??= {};
+		super(type, options);
+		this.data = options.data == null ? null : `${options.data}`;
+		this.inputType = options.inputType === undefined ? '' : `${options.inputType}`;
+		this.isComposing = Boolean(options.isComposing);
+	}
+}
 
 /* HTML */
 
@@ -808,22 +1346,6 @@ export function createHTMLDocument(notify: Node['notify'], title?: string): HTML
 }
 
 export class HTMLDocument extends Document {
-	#elements = new Map<string, typeof HTMLElement>([
-		['html', HTMLHtmlElement],
-		['head', HTMLHeadElement],
-		['title', HTMLTitleElement],
-		['body', HTMLBodyElement],
-		['span', HTMLSpanElement],
-		['div', HTMLDivElement],
-	]);
-	constructor(notify: Node['notify']) {
-		super(notify, (owner, localName, notifyElement, namespace) => {
-			const ElementConstructor = this.#elements.get(localName) ?? HTMLUnknownElement;
-
-			return new ElementConstructor(owner, localName, notifyElement, namespace);
-		});
-	}
-
 	get head(): HTMLHeadElement | null {
 		const root = this.documentElement;
 		if (root instanceof HTMLHtmlElement) {
@@ -849,13 +1371,123 @@ export class HTMLDocument extends Document {
 	}
 }
 
-export class HTMLElement extends Element {}
+export class HTMLElement extends Element {
+	#dataset = new DOMStringMap(this);
+	#onfocus: EventListener | undefined = undefined;
+	#onblur: EventListener | undefined = undefined;
+
+	get dataset(): DOMStringMap {
+		return this.#dataset;
+	}
+
+	get tabIndex(): number {
+		return parseTabIndex(this.getAttributeNS(null, 'tabindex')) ?? -1;
+	}
+
+	set tabIndex(value: number) {
+		this.setAttributeNS(null, 'tabindex', String(value | 0));
+	}
+
+	get inert(): boolean {
+		return this.hasAttributeNS(null, 'inert');
+	}
+
+	set inert(value: boolean) {
+		if (value) {
+			this.setAttributeNS(null, 'inert', '');
+		} else {
+			this.removeAttributeNS(null, 'inert');
+		}
+	}
+
+	focus(): void {
+		if (isFocusable(this)) {
+			transitionActiveElement(this.ownerDocument, this);
+		}
+	}
+
+	blur(): void {
+		if (!this.isConnected) {
+			return;
+		} else if (this === this.ownerDocument.activeElement) {
+			transitionActiveElement(this.ownerDocument, null);
+		}
+	}
+
+	get onfocus(): EventListener | undefined {
+		return this.#onfocus;
+	}
+
+	set onfocus(listener: EventListener) {
+		if (this.#onfocus) {
+			this.removeEventListener('focus', this.#onfocus);
+		}
+		this.#onfocus = listener;
+		this.addEventListener('focus', listener);
+	}
+
+	get onblur(): EventListener | undefined {
+		return this.#onblur;
+	}
+
+	set onblur(listener: EventListener) {
+		if (this.#onblur) {
+			this.removeEventListener('blur', this.#onblur);
+		}
+		this.#onblur = listener;
+		this.addEventListener('blur', listener);
+	}
+}
+
+export interface Focusable extends HTMLElement {}
+
+export const Focusable = createMixin<Focusable, Constructor<HTMLElement>>(
+	(Base) =>
+		class extends Base {
+			override get tabIndex(): number {
+				return parseTabIndex(this.getAttributeNS(null, 'tabindex')) ?? 0;
+			}
+
+			override set tabIndex(value: number) {
+				super.tabIndex = value;
+			}
+		},
+);
+
+export interface Disablable extends HTMLElement {
+	disabled: boolean;
+}
+
+export const Disablable = createMixin<Disablable, Constructor<HTMLElement>>(
+	(Base) =>
+		class extends Base implements Disablable {
+			get disabled(): boolean {
+				return this.hasAttributeNS(null, 'disabled');
+			}
+
+			set disabled(value: boolean) {
+				if (value) {
+					this.setAttributeNS(null, 'disabled', '');
+				} else {
+					this.removeAttributeNS(null, 'disabled');
+				}
+			}
+		},
+);
 
 export class HTMLHtmlElement extends HTMLElement {}
 
 export class HTMLHeadElement extends HTMLElement {}
 
-export class HTMLTitleElement extends HTMLElement {}
+export class HTMLTitleElement extends HTMLElement {
+	get text(): string {
+		return childTextContent(this);
+	}
+
+	set text(value: string) {
+		setTextContent(this, `${value}`);
+	}
+}
 
 export class HTMLBodyElement extends HTMLElement {}
 
@@ -863,11 +1495,656 @@ export class HTMLSpanElement extends HTMLElement {}
 
 export class HTMLDivElement extends HTMLElement {}
 
+export class HTMLAnchorElement extends mixin(HTMLElement, [Focusable]) {}
+
+export class HTMLButtonElement extends mixin(HTMLElement, [Disablable, Focusable]) {}
+
+function insertText(
+	input: HTMLInputElement,
+	...args: [text: string, range: { start: number; end: number }]
+): void {
+	Reflect.get(input, Symbol.for('insertText')).call(input, ...args);
+}
+
+function moveInputCaret(input: HTMLInputElement, ...args: [key: ArrowKey, extend?: boolean]): void {
+	Reflect.get(input, Symbol.for('moveCaret')).call(input, ...args);
+}
+
+export class HTMLInputElement extends mixin(HTMLElement, [Disablable, Focusable]) {
+	#value: string | null = null;
+	#selectionStart = 0;
+	#selectionEnd = 0;
+	#selectionDirection: SelectionDirection = 'none';
+	#selectionChangeQueued = false;
+	#onselect: EventListener | null = null;
+
+	get type(): string {
+		const type = asciiLowercase(this.getAttributeNS(null, 'type') ?? 'text');
+		return inputTypes.has(type) ? type : 'text';
+	}
+
+	set type(value: string) {
+		this.setAttributeNS(null, 'type', value);
+	}
+
+	get defaultValue(): string {
+		return this.getAttributeNS(null, 'value') ?? '';
+	}
+
+	set defaultValue(value: string) {
+		this.setAttributeNS(null, 'value', value);
+	}
+
+	get value(): string {
+		return this.#value ?? this.#sanitizeValue(this.defaultValue);
+	}
+
+	set value(value: string) {
+		const previous = this.value;
+		this.#value = this.#sanitizeValue(value === null ? '' : `${value}`);
+		if (this.#value !== previous) {
+			this.#setSelectionRange(this.#value.length, this.#value.length, 'none', false);
+			this.notify([this]);
+		}
+	}
+
+	get readOnly(): boolean {
+		return this.hasAttributeNS(null, 'readonly');
+	}
+
+	set readOnly(value: boolean) {
+		this.toggleAttribute('readonly', Boolean(value));
+	}
+
+	get selectionStart(): number | null {
+		return textInputTypes.has(this.type) ? Math.min(this.#selectionStart, this.value.length) : null;
+	}
+
+	set selectionStart(value: number | null) {
+		const start = (value ?? 0) >>> 0;
+		this.setSelectionRange(
+			start,
+			Math.max(start, this.selectionEnd ?? 0),
+			this.#selectionDirection,
+		);
+	}
+
+	get selectionEnd(): number | null {
+		return textInputTypes.has(this.type) ? Math.min(this.#selectionEnd, this.value.length) : null;
+	}
+
+	set selectionEnd(value: number | null) {
+		this.setSelectionRange(this.selectionStart ?? 0, (value ?? 0) >>> 0, this.#selectionDirection);
+	}
+
+	get selectionDirection(): SelectionDirection | null {
+		return textInputTypes.has(this.type) ? this.#selectionDirection : null;
+	}
+
+	set selectionDirection(value: string | null) {
+		this.setSelectionRange(this.selectionStart ?? 0, this.selectionEnd ?? 0, `${value}`);
+	}
+
+	setSelectionRange(start: number, end: number, direction = 'none'): void {
+		if (arguments.length < 2) {
+			throw new TypeError('setSelectionRange requires a start and end');
+		}
+		start = start >>> 0;
+		end = end >>> 0;
+		direction = `${direction}`;
+		this.#requireTextSelection();
+		this.#setSelectionRange(start, end, direction);
+	}
+
+	select(): void {
+		if (textInputTypes.has(this.type)) {
+			this.#setSelectionRange(0, this.value.length);
+		}
+	}
+
+	setRangeText(replacement: string): void;
+	setRangeText(replacement: string, start: number, end: number, mode?: SelectionMode): void;
+	setRangeText(
+		replacement: string,
+		start?: number,
+		end?: number,
+		mode: SelectionMode = 'preserve',
+	): void {
+		if (arguments.length === 0 || arguments.length === 2) {
+			throw new TypeError(
+				'setRangeText requires replacement text and either both endpoints or neither',
+			);
+		}
+		replacement = `${replacement}`;
+		start = arguments.length === 1 ? (this.selectionStart ?? 0) : start! >>> 0;
+		end = arguments.length === 1 ? (this.selectionEnd ?? 0) : end! >>> 0;
+		mode = `${mode}` as SelectionMode;
+		if (!['select', 'start', 'end', 'preserve'].includes(mode)) {
+			throw new TypeError('Invalid selection mode');
+		}
+		this.#requireTextSelection();
+		const value = this.value;
+		this.#value = value;
+		if (start > end) {
+			throw new DOMException('The start must not be greater than the end', 'IndexSizeError');
+		}
+		start = Math.min(start, value.length);
+		end = Math.min(end, value.length);
+		let selectionStart = this.selectionStart!;
+		let selectionEnd = this.selectionEnd!;
+		this.#value = this.#sanitizeValue(value.slice(0, start) + replacement + value.slice(end));
+		const newEnd = start + replacement.length;
+		switch (mode) {
+			case 'select':
+				selectionStart = start;
+				selectionEnd = newEnd;
+				break;
+			case 'start':
+				selectionStart = selectionEnd = start;
+				break;
+			case 'end':
+				selectionStart = selectionEnd = newEnd;
+				break;
+			case 'preserve': {
+				const delta = replacement.length - (end - start);
+				if (selectionStart > end) {
+					selectionStart += delta;
+				} else if (selectionStart > start) {
+					selectionStart = start;
+				}
+				if (selectionEnd > end) {
+					selectionEnd += delta;
+				} else if (selectionEnd > start) {
+					selectionEnd = newEnd;
+				}
+				break;
+			}
+		}
+		this.#setSelectionRange(selectionStart, selectionEnd);
+		if (this.#value !== value) {
+			this.notify([this]);
+		}
+	}
+
+	get onselect(): EventListener | null {
+		return this.#onselect;
+	}
+
+	set onselect(listener: EventListener | null) {
+		if (this.#onselect) {
+			this.removeEventListener('select', this.#onselect);
+		}
+		this.#onselect = listener;
+		this.addEventListener('select', listener);
+	}
+
+	[Symbol.for('insertText')](
+		text: string,
+		{ start, end } = { start: this.selectionStart!, end: this.selectionEnd! },
+	): void {
+		const value = this.value;
+		this.#value = this.#sanitizeValue(value.slice(0, start) + text + value.slice(end));
+		this.#setSelectionRange(start + text.length, start + text.length, 'none', false);
+		this.notify([this]);
+	}
+
+	[Symbol.for('moveCaret')](key: ArrowKey, extend = false): void {
+		const start = this.selectionStart!;
+		const end = this.selectionEnd!;
+		const direction = this.selectionDirection!;
+		const backward = key === 'ArrowLeft' || key === 'ArrowUp';
+		const anchor = direction === 'backward' || (direction === 'none' && backward) ? end : start;
+		const focus = anchor === start ? end : start;
+		let offset = extend ? focus : backward ? start : end;
+		switch (key) {
+			case 'ArrowLeft':
+			case 'ArrowRight':
+				if (extend || start === end) {
+					offset = adjacentGraphemeOffset(this.value, { offset, direction: backward ? -1 : 1 });
+				}
+				break;
+			case 'ArrowUp':
+				offset = 0;
+				break;
+			case 'ArrowDown':
+				offset = this.value.length;
+				break;
+		}
+		if (!extend) {
+			this.#setSelectionRange(offset, offset, 'none', false);
+		} else if (offset !== focus) {
+			this.#setSelectionRange(
+				Math.min(anchor, offset),
+				Math.max(anchor, offset),
+				offset < anchor ? 'backward' : offset > anchor ? 'forward' : direction,
+				offset !== anchor,
+			);
+		}
+	}
+
+	#requireTextSelection(): void {
+		if (!textInputTypes.has(this.type)) {
+			throw new DOMException(
+				'This input type does not support text selection',
+				'InvalidStateError',
+			);
+		}
+	}
+
+	#sanitizeValue(value: string): string {
+		if (textInputTypes.has(this.type)) {
+			value = value.replace(/[\r\n]/g, '');
+		}
+		return this.type === 'url' ? value.replace(/^[\t\n\f\r ]+|[\t\n\f\r ]+$/g, '') : value;
+	}
+
+	#setSelectionRange(start: number, end: number, direction = 'none', fireSelect = true): void {
+		end = Math.min(end, this.value.length);
+		start = Math.min(start, end);
+		const normalizedDirection =
+			direction === 'forward' || direction === 'backward' ? direction : 'none';
+		if (
+			start === this.#selectionStart &&
+			end === this.#selectionEnd &&
+			normalizedDirection === this.#selectionDirection
+		) {
+			return;
+		}
+		this.#selectionStart = start;
+		this.#selectionEnd = end;
+		this.#selectionDirection = normalizedDirection;
+		this.notify([this]);
+		if (fireSelect) {
+			setTimeout(() => {
+				dispatch(this, { event: new Event('select', { bubbles: true }), isTrusted: true });
+			}, 0);
+		}
+		if (!this.#selectionChangeQueued) {
+			this.#selectionChangeQueued = true;
+			setTimeout(() => {
+				this.#selectionChangeQueued = false;
+				dispatch(this, {
+					event: new Event('selectionchange', { bubbles: true }),
+					isTrusted: true,
+				});
+			}, 0);
+		}
+	}
+}
+
+export function editText(document: Document, event: KeyboardEvent): void {
+	if (event.ctrlKey || event.metaKey || event.altKey || event.isComposing) {
+		return;
+	}
+	const inputType =
+		event.key === 'Backspace'
+			? 'deleteContentBackward'
+			: event.key === 'Delete'
+				? 'deleteContentForward'
+				: 'insertText';
+	if (
+		inputType === 'insertText' &&
+		([...event.key].length !== 1 || /[\p{Cc}\p{Cs}]/u.test(event.key))
+	) {
+		return;
+	}
+	const target = getActiveElement(document);
+	if (
+		!(target instanceof HTMLInputElement) ||
+		!isFocusable(target) ||
+		target.readOnly ||
+		target.selectionStart === null
+	) {
+		return;
+	}
+	const init = {
+		data: inputType === 'insertText' ? event.key : null,
+		inputType,
+		bubbles: true,
+		composed: true,
+	};
+	if (
+		!dispatch(target, {
+			event: new InputEvent('beforeinput', { ...init, cancelable: true }),
+			isTrusted: true,
+		})
+	) {
+		return;
+	}
+	if (!isFocusable(target) || target.readOnly || target.selectionStart === null) {
+		return;
+	}
+	let start = target.selectionStart;
+	let end = target.selectionEnd!;
+	if (inputType !== 'insertText' && start === end) {
+		if (inputType === 'deleteContentBackward') {
+			start = adjacentGraphemeOffset(target.value, { offset: start, direction: -1 });
+		} else {
+			end = adjacentGraphemeOffset(target.value, { offset: end, direction: 1 });
+		}
+		if (start === end) {
+			return;
+		}
+	}
+	insertText(target, init.data ?? '', { start, end });
+	dispatch(target, { event: new InputEvent('input', init), isTrusted: true });
+}
+
+export function moveCaret(document: Document, event: KeyboardEvent): void {
+	if (event.ctrlKey || event.metaKey || event.altKey || event.isComposing) {
+		return;
+	}
+	const target = getActiveElement(document);
+	if (
+		!(target instanceof HTMLInputElement) ||
+		!isFocusable(target) ||
+		target.selectionStart === null
+	) {
+		return;
+	}
+	switch (event.key) {
+		case 'ArrowLeft':
+		case 'ArrowRight':
+		case 'ArrowUp':
+		case 'ArrowDown':
+			moveInputCaret(target, event.key, event.shiftKey);
+			break;
+	}
+}
+
+function adjacentGraphemeOffset(
+	value: string,
+	{ offset, direction }: { offset: number; direction: 1 | -1 },
+): number {
+	const segments = graphemes.segment(value);
+	if (direction < 0) {
+		return segments.containing(offset - 1)?.index ?? 0;
+	}
+	const segment = segments.containing(offset);
+	return segment ? segment.index + segment.segment.length : value.length;
+}
+
+export class HTMLSelectElement extends mixin(HTMLElement, [Disablable, Focusable]) {}
+
+export class HTMLTextAreaElement extends mixin(HTMLElement, [Disablable, Focusable]) {}
+
+export class HTMLFieldSetElement extends mixin(HTMLElement, [Disablable]) {}
+
+export class HTMLOptionElement extends mixin(HTMLElement, [Disablable]) {}
+
+export class HTMLOptGroupElement extends mixin(HTMLElement, [Disablable]) {}
+
+export class HTMLIFrameElement extends mixin(HTMLElement, [Focusable]) {}
+
+export class HTMLDetailsElement extends HTMLElement {}
+
+export class HTMLSummaryElement extends HTMLElement {
+	override get tabIndex(): number {
+		return parseTabIndex(this.getAttributeNS(null, 'tabindex')) ?? (isMainSummary(this) ? 0 : -1);
+	}
+
+	override set tabIndex(value: number) {
+		super.tabIndex = value;
+	}
+}
+
+export class HTMLLabelElement extends HTMLElement {
+	get control(): HTMLElement | null {
+		const id = this.getAttributeNodeNS(null, 'for');
+		if (id) {
+			if (id.value === '') {
+				return null;
+			}
+
+			const root = this.getRootNode();
+			const nodes = root instanceof Element ? [root] : [...root.childNodes];
+			const target = findElement(nodes, (element) => element.id === id.value);
+
+			return target instanceof HTMLElement && isLabelable(target) ? target : null;
+		} else {
+			return findElement([this], isLabelable) as HTMLElement;
+		}
+	}
+
+	override focus(): void {
+		if (isFocusable(this)) {
+			super.focus();
+		} else {
+			this.control?.focus();
+		}
+	}
+}
+
 export class HTMLUnknownElement extends HTMLElement {}
+
+const HTML_ELEMENTS = new Map<string, typeof HTMLElement>([
+	['html', HTMLHtmlElement],
+	['head', HTMLHeadElement],
+	['title', HTMLTitleElement],
+	['body', HTMLBodyElement],
+	['a', HTMLAnchorElement],
+	['button', HTMLButtonElement],
+	['input', HTMLInputElement],
+	['select', HTMLSelectElement],
+	['textarea', HTMLTextAreaElement],
+	['option', HTMLOptionElement],
+	['optgroup', HTMLOptGroupElement],
+	['fieldset', HTMLFieldSetElement],
+	['iframe', HTMLIFrameElement],
+	['details', HTMLDetailsElement],
+	['summary', HTMLSummaryElement],
+	['label', HTMLLabelElement],
+	['span', HTMLSpanElement],
+	['div', HTMLDivElement],
+]);
+
+/**
+ * @internal
+ * [Creates an element](https://dom.spec.whatwg.org/#concept-create-element) without validating its name.
+ * `createElement` and `createElementNS` validate first; the HTML parser calls this directly.
+ */
+export function createElementUnchecked(
+	document: Document,
+	name: ElementNamespace & { localName: string },
+): Element {
+	if (name.namespaceURI === HTML_NS && document instanceof HTMLDocument) {
+		const ElementConstructor = HTML_ELEMENTS.get(name.localName) ?? HTMLUnknownElement;
+		return new ElementConstructor(document, name.localName, name);
+	}
+	return new Element(document, name.localName, name);
+}
 
 /** XML */
 
 export class XMLDocument extends Document {}
+
+/** Focus */
+
+const activeElements = new WeakMap<Document, Element>();
+
+function setActiveElement(document: Document, element: Element | null): void {
+	if (element === null) {
+		activeElements.delete(document);
+	} else {
+		activeElements.set(document, element);
+	}
+}
+
+export function getActiveElement(document: Document): Element | null {
+	return activeElements.get(document) ?? null;
+}
+
+export function incrementFocus(from: Element, direction: 1 | -1): Element | null {
+	const focusOrder = getFocusOrder(from.ownerDocument);
+	const start = focusOrder.indexOf(from as HTMLElement);
+
+	if (start >= 0) {
+		const index = (start + direction + focusOrder.length) % focusOrder.length;
+		return focusOrder[index] ?? null;
+	}
+
+	const backward = direction < 0;
+	for (const node of traverse(from, { backward })) {
+		if (node instanceof HTMLElement && focusOrder.indexOf(node) >= 0) {
+			return node;
+		}
+	}
+
+	return null;
+}
+
+export function getFocusOrder(document: Document): HTMLElement[] {
+	return document
+		.querySelectorAll('*')
+		.filter(
+			(element): element is HTMLElement => element instanceof HTMLElement && isFocusable(element),
+		)
+		.map((element) => ({
+			element,
+			tabIndex: parseTabIndex(element.getAttributeNS(null, 'tabindex')) ?? 0,
+		}))
+		.filter(({ tabIndex }) => tabIndex >= 0)
+		.toSorted((a, b) => {
+			if (a.tabIndex === b.tabIndex) {
+				return 0;
+			}
+			if (a.tabIndex === 0) {
+				return 1;
+			}
+			if (b.tabIndex === 0) {
+				return -1;
+			}
+			return a.tabIndex - b.tabIndex;
+		})
+		.map(({ element }) => element);
+}
+
+export function transitionActiveElement(document: Document, to: Element | null): void {
+	const current = getActiveElement(document);
+	if (to === current) {
+		return;
+	}
+
+	setActiveElement(document, null);
+
+	try {
+		if (current !== null) {
+			dispatch(current, {
+				event: new FocusEvent('blur', { relatedTarget: to }),
+				isTrusted: true,
+			});
+
+			const detected = getActiveElement(document);
+			dispatch(current, {
+				event: new FocusEvent('focusout', { relatedTarget: detected ? null : to }),
+				isTrusted: true,
+			});
+			if (detected || getActiveElement(document)) {
+				return;
+			}
+		}
+
+		// Blur handlers can also remove or disable the intended target.
+		if (to instanceof HTMLElement && !isFocusable(to)) {
+			return;
+		}
+		setActiveElement(document, to);
+
+		if (to !== null) {
+			dispatch(to, {
+				event: new FocusEvent('focus', { relatedTarget: current }),
+				isTrusted: true,
+			});
+			if (getActiveElement(document) !== to) {
+				return;
+			}
+			dispatch(to, {
+				event: new FocusEvent('focusin', { relatedTarget: current }),
+				isTrusted: true,
+			});
+		}
+	} finally {
+		document.notify([current, to].filter((element) => element !== null));
+	}
+}
+
+function isMainSummary(element: HTMLSummaryElement): boolean {
+	const parent = element.parentElement;
+	return (
+		parent instanceof HTMLDetailsElement &&
+		[...parent.children].find((child) => child instanceof HTMLSummaryElement) === element
+	);
+}
+
+function isEditable(element: HTMLElement | null): boolean {
+	for (let node: Element | null = element; node; node = node.parentElement) {
+		const value = node.getAttributeNS(null, 'contenteditable');
+		if (value === null) continue;
+		const state = asciiLowercase(value);
+		if (state === 'false') return false;
+		if (['', 'true', 'plaintext-only'].includes(state)) return true;
+	}
+	return false;
+}
+
+function isDisabledForFocus(element: HTMLElement): boolean {
+	if (element instanceof HTMLOptionElement || element instanceof HTMLOptGroupElement) {
+		return element.disabled;
+	}
+	if (
+		element instanceof HTMLButtonElement ||
+		element instanceof HTMLInputElement ||
+		element instanceof HTMLSelectElement ||
+		element instanceof HTMLTextAreaElement
+	) {
+		if (element.disabled) return true;
+		for (let node = element.parentNode; node; node = node.parentNode) {
+			if (node instanceof HTMLFieldSetElement && node.disabled) {
+				const legend = [...node.children].find(
+					(child) => child instanceof HTMLElement && child.localName === 'legend',
+				);
+				if (!legend?.contains(element)) return true;
+			}
+		}
+	}
+	return false;
+}
+
+export function isFocusable(element: HTMLElement): boolean {
+	if (!element.isConnected || isDisabledForFocus(element)) return false;
+	for (let node: Node | null = element; node; node = node.parentNode) {
+		if (node instanceof HTMLElement && node.inert) return false;
+	}
+	if (
+		element instanceof HTMLInputElement &&
+		asciiLowercase(element.getAttributeNS(null, 'type') ?? '') === 'hidden'
+	)
+		return false;
+
+	if (parseTabIndex(element.getAttributeNS(null, 'tabindex')) !== null) return true;
+	const parent = element.parentElement;
+	if (isEditable(element) && !isEditable(parent instanceof HTMLElement ? parent : null))
+		return true;
+
+	if (element instanceof HTMLAnchorElement) return element.hasAttributeNS(null, 'href');
+	if (element instanceof HTMLSummaryElement) return isMainSummary(element);
+	return element instanceof Focusable;
+}
+
+function isLabelable(element: Element): element is HTMLElement {
+	if (element instanceof HTMLElement) {
+		if (
+			element.localName === 'input' &&
+			asciiLowercase(element.getAttributeNS(null, 'type') ?? '') === 'hidden'
+		) {
+			return false;
+		}
+		return ['button', 'input', 'meter', 'output', 'progress', 'select', 'textarea'].includes(
+			element.localName,
+		);
+	}
+	return false;
+}
 
 /** internal helpers **/
 
@@ -886,11 +2163,75 @@ function getTextContent(node: Element | DocumentFragment): string {
 	return parts.join('');
 }
 
-function setTextContent(node: Element | DocumentFragment, content: string): void {
-	while (node.firstChild) {
-		node.removeChild(node.firstChild);
+function isElement(node: Node | null, name: ElementName): node is Element {
+	return (
+		node instanceof Element &&
+		node.namespaceURI === name.namespaceURI &&
+		node.localName === name.localName
+	);
+}
+
+function childElement(parent: Element, name: ElementName): Element | null {
+	for (const child of parent.children) {
+		if (isElement(child, name)) {
+			return child;
+		}
 	}
-	if (content !== '') {
-		node.appendChild(node.ownerDocument.createTextNode(content));
+	return null;
+}
+
+/** https://dom.spec.whatwg.org/#concept-child-text-content */
+function childTextContent(node: Element): string {
+	let content = '';
+	for (const child of node.childNodes) {
+		if (child instanceof Text) {
+			content += child.data;
+		}
+	}
+	return content;
+}
+
+/** https://infra.spec.whatwg.org/#strip-and-collapse-ascii-whitespace */
+function stripAndCollapseAsciiWhitespace(value: string): string {
+	return value.replace(/[\t\n\f\r ]+/g, ' ').replace(/^ | $/g, '');
+}
+
+function setTextContent(node: Element | DocumentFragment, content: string): void {
+	replaceAll(node, content === '' ? null : node.ownerDocument.createTextNode(content));
+}
+
+function replaceAll(parent: Element | DocumentFragment, node: Node | null): void {
+	while (parent.firstChild) {
+		parent.removeChild(parent.firstChild);
+	}
+	if (node) {
+		parent.appendChild(node);
 	}
 }
+
+type SelectionDirection = 'none' | 'forward' | 'backward';
+type SelectionMode = 'select' | 'start' | 'end' | 'preserve';
+type ArrowKey = 'ArrowLeft' | 'ArrowRight' | 'ArrowUp' | 'ArrowDown';
+
+const textInputTypes = new Set(['text', 'search', 'tel', 'url', 'password']);
+const graphemes = new Intl.Segmenter(undefined, { granularity: 'grapheme' });
+const inputTypes = new Set([
+	...textInputTypes,
+	'hidden',
+	'email',
+	'date',
+	'month',
+	'week',
+	'time',
+	'datetime-local',
+	'number',
+	'range',
+	'color',
+	'checkbox',
+	'radio',
+	'file',
+	'submit',
+	'image',
+	'reset',
+	'button',
+]);
