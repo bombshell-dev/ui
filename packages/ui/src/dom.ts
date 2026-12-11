@@ -35,7 +35,7 @@ import {
 import { DOMStringMap } from './dom-string-map.ts';
 import { traverse } from './traverse.ts';
 
-export const HTML_NS = 'http://www.w3.org/1999/xhtml';
+const HTML_NS = 'http://www.w3.org/1999/xhtml';
 const SVG_NS = 'http://www.w3.org/2000/svg';
 
 interface ElementName {
