@@ -867,6 +867,15 @@ function attributeChanged(attr: Attr, value: string | null): void {
 		return;
 	}
 	switch (attr.localName) {
+		case 'inert':
+			if (value !== null && element instanceof HTMLElement) {
+				const document = element.ownerDocument;
+				const activeElement = getActiveElement(document);
+				if (activeElement && element.contains(activeElement)) {
+					transitionActiveElement(document, null);
+				}
+			}
+			break;
 		case 'style':
 			element.style.cssText = value ?? '';
 			break;
