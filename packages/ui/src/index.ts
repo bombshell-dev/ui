@@ -32,6 +32,7 @@ export {
 	HTMLIFrameElement,
 	HTMLDetailsElement,
 	HTMLSummaryElement,
+	HTMLTemplateElement,
 	HTMLLabelElement,
 	HTMLSpanElement,
 	HTMLTitleElement,
