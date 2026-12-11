@@ -94,7 +94,7 @@ describe('Layout', () => {
 
 	it('lays out a subtree edited in another document and moved back in the same frame', async () => {
 		const controller = new AbortController();
-		const render = new RenderApi(controller.signal);
+		const render = new RenderApi({ signal: controller.signal, clock: asap() });
 		const frames = render[Symbol.asyncIterator]();
 		const document = createHTMLDocument((nodes) => render.request(nodes));
 		const other = createHTMLDocument(() => {});
