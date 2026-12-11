@@ -35,6 +35,7 @@ import { StyleDeclaration } from './src/style.ts';
 import { dispatch } from './src/events.ts';
 import { Window } from './src/window.ts';
 import { DOMStringMap } from './src/dom-string-map.ts';
+import { DOMParser } from './src/dom-parser.ts';
 import { createNativeDispatch } from './src/dispatch.ts';
 import { RenderApi } from './src/render.ts';
 import { fps } from './src/frame-clock.ts';
@@ -72,6 +73,7 @@ const config: WPTConfig<Document> = {
 		DocumentFragment,
 		DocumentType,
 		DOMException: globalThis.DOMException,
+		DOMParser,
 		DOMStringMap,
 		Element,
 		Event: globalThis.Event,
@@ -143,12 +145,25 @@ const config: WPTConfig<Document> = {
 		],
 		'dom/nodes/ParentNode-querySelector-matches.html': true,
 		'html/syntax/parsing/the-end.html': ['DOMContentLoaded', 'load'],
+		'domparsing/DOMParser-parseFromString-html.html': [
+			'Parsing of id attribute',
+			'compatMode',
+			'compatMode for a proper DOCTYPE',
+			'DOMParser parses HTML tag soup with no problems',
+			'DOMParser should handle the content of <noembed> as raw text',
+			'DOMParser throws on an invalid enum value',
+			'script is found synchronously even when there is a css import',
+			// The others read contentType and location, which @clack/ui documents don't track, or
+			// expect HTMLParagraphElement.
+		],
+		'domparsing/domparser-spurious-attributes.html': true,
 		'html/browsers/the-window-object/Document-defaultView.html': [
 			'Document in a browsing context',
 			'Document created with the Document constructor',
 			'Document created with createDocument',
 			'Document created with createHTMLDocument',
-			// DOMParser remains unsupported.
+			'Document created with HTML DOMParser',
+			// The XML DOMParser case needs an XML parser.
 		],
 		'uievents/constructors/inputevent-constructor.html': true,
 		'uievents/keyboard/keydown-input-events.html': true,
@@ -246,16 +261,17 @@ const config: WPTConfig<Document> = {
 		],
 		'html/syntax/serializing-html-fragments/initial-linefeed-pre.html': true,
 		'html/syntax/serializing-html-fragments/escaping.html': [
+			'DOMParser.parseFromString',
 			'template.innerHTML',
 			'document.implementation.createHTMLDocument and innerHTML',
-			// The others need DOMParser, insertAdjacentHTML, document.write, ranges, XMLHttpRequest,
-			// or a scripting-enabled document.
+			// The others need insertAdjacentHTML, document.write, ranges, XMLHttpRequest, or a
+			// scripting-enabled document.
 		],
 		'html/syntax/serializing-html-fragments/outerHTML.html': true,
 		'html/syntax/serializing-html-fragments/processing-instructions.html': [
 			'PI with empty data',
 			'PI with non-empty data',
-			// Adopting a PI from an XML document requires DOMParser.
+			// Adopting a PI from an XML document requires an XML parser.
 		],
 		'html/syntax/serializing-html-fragments/serializing-lt-gt.html': true,
 		'html/syntax/serializing-html-fragments/serializing.html': [
@@ -537,7 +553,7 @@ const config: WPTConfig<Document> = {
 			'querySelectorAll comma separated',
 			'querySelector with :scope > child should not match descendants',
 			'querySelectorAll with :scope > child should only match direct children',
-			// Remaining cases require DOMParser.
+			// Remaining cases parse XML with DOMParser.
 		],
 		'dom/nodes/ParentNode-querySelector-argument-stringification.html': true,
 		'dom/nodes/ParentNode-querySelector-attribute-change.html': true,
@@ -561,11 +577,7 @@ const config: WPTConfig<Document> = {
 			// The excluded createElement cases expect element interfaces that @clack/ui doesn't expose,
 			// and the document cases read charset, contentType, URL, compatMode and title.
 		],
-		'dom/nodes/Node-cloneNode-document-with-doctype.html': [
-			'Created with the createDocument/createDocumentType',
-			'Created with the createHTMLDocument',
-			// The other case needs DOMParser.
-		],
+		'dom/nodes/Node-cloneNode-document-with-doctype.html': true,
 		'dom/nodes/Node-cloneNode-parser-created-names.html': true,
 		'dom/nodes/Node-cloneNode-svg.html': true,
 		'dom/nodes/Node-cloneNode-XMLDocument.html': true,
@@ -939,7 +951,10 @@ const config: WPTConfig<Document> = {
 		'dom/nodes/DocumentType-remove.html': true,
 		'dom/nodes/Element-childElement-null.html': true,
 		'dom/nodes/Element-matches-active-pseudo-class.html': true,
-		'dom/nodes/Element-tagName.html': true,
+		'dom/nodes/Element-tagName.html': [
+			/^(?!tagName should be updated when changing ownerDocument$)/,
+			// That case parses XML with DOMParser.
+		],
 		'dom/nodes/Node-childNodes-cache.html': true,
 		'dom/nodes/Node-properties.html': [
 			/^(?!.*\.(?:previousElementSibling|nextElementSibling|className|compatMode|characterSet|contentType|inputEncoding|charset|wholeText)$)(?!(?:foreignDoc|xmlDoc)\.(?:URL|documentURI)$)(?!(?:detachedXml|xml)Element\.(?:namespaceURI|tagName|nodeName)$)(?!xmlDoctype\.ownerDocument$)/,

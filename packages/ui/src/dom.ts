@@ -695,7 +695,9 @@ function copyNode(node: Node, document: Document): Node {
 	if (node instanceof Document) {
 		// Like documents from `document.implementation`, a clone forwards its notifications to the original.
 		const notify = (nodes: Iterable<Node>): void => node.notify(nodes);
-		return node instanceof HTMLDocument ? new HTMLDocument(notify) : new XMLDocument(notify);
+		const copy = node instanceof HTMLDocument ? new HTMLDocument(notify) : new XMLDocument(notify);
+		setDocumentMode(copy, getDocumentMode(node));
+		return copy;
 	}
 	throw new DOMException(`Cannot clone a ${node.nodeName} node`, 'NotSupportedError');
 }
@@ -718,6 +720,10 @@ export class Document extends mixin(Node, [ParentNode]) {
 
 	get defaultView(): Window | null {
 		return null;
+	}
+
+	get compatMode(): string {
+		return getDocumentMode(this) === 'quirks' ? 'BackCompat' : 'CSS1Compat';
 	}
 
 	readonly #notify: (nodes: Iterable<Node>) => void;
@@ -2092,6 +2098,24 @@ export function createElementUnchecked(
 /** XML */
 
 export class XMLDocument extends Document {}
+
+/** Document mode */
+
+/** A document's [mode](https://dom.spec.whatwg.org/#concept-document-mode), which the HTML parser sets. */
+export type DocumentMode = 'no-quirks' | 'limited-quirks' | 'quirks';
+
+/** Documents the parser put in a mode other than no-quirks. */
+const documentModes = new WeakMap<Document, DocumentMode>();
+
+/** @internal */
+export function getDocumentMode(document: Document): DocumentMode {
+	return documentModes.get(document) ?? 'no-quirks';
+}
+
+/** @internal */
+export function setDocumentMode(document: Document, mode: DocumentMode): void {
+	documentModes.set(document, mode);
+}
 
 /** Focus */
 
