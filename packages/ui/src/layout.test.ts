@@ -386,6 +386,23 @@ describe('sparse layout options', () => {
 			close(),
 		]);
 	});
+
+	it('applies the user-agent span rule only in the HTML namespace', () => {
+		const document = createHTMLDocument(() => {});
+		const body = document.body!;
+		const foreign = document.createElementNS('urn:test', 'span');
+		foreign.appendChild(document.createTextNode('foreign'));
+		body.appendChild(foreign);
+		const layout = new Layout(body);
+		const ops = [...layout.layout()];
+		expect(ops).toEqual([
+			open(rootId(ops)),
+			open(expect.any(String)),
+			text('foreign'),
+			close(),
+			close(),
+		]);
+	});
 });
 
 function rootId(ops: Op[]): string {

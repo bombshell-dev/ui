@@ -1,7 +1,9 @@
 /* oxlint-disable bombshell-dev/max-params -- Layout helpers pass the element and rendering context explicitly. */
 import { close, open, text, type Op, type RenderInfo } from '@bomb.sh/tty';
 import { Element, Text, type Node } from './dom.ts';
-import type { StyleValues } from './style.ts';
+import { compile } from './css-select.ts';
+import { StyleDeclaration, type StyleValues } from './style.ts';
+import { stylesheet } from './user-agent.css.ts';
 
 type TTYContainerOptions = NonNullable<Parameters<typeof open>[1]>;
 type TTYTextOptions = NonNullable<Parameters<typeof text>[1]>;
@@ -212,40 +214,63 @@ function ttyTextOptions(style: StyleValues): TTYTextOptions {
 }
 
 function computeStyle(element: Element): StyleValues {
-	const defaults = computeDefaultStyles(element);
-	return applyInlineStyles(element, defaults);
+	return { ...DEFAULTS, ...userAgentStyles(element), ...element.style.values };
 }
-
-function computeDefaultStyles(element: Element): StyleValues {
-	return element.namespaceURI === 'http://www.w3.org/1999/xhtml' && element.localName === 'span'
-		? INLINE_DEFAULTS
-		: FLEX_DEFAULTS;
-}
-
-const FLEX_DEFAULTS = defaultStyles('flex');
-const INLINE_DEFAULTS = defaultStyles('inline');
 
 /** Defaults are shared, so they must never be mutated. */
-function defaultStyles(display: StyleValues['display']['value']): StyleValues {
-	const styles: StyleValues = {
-		color: { value: 'currentColor', representation: 'currentColor' },
-		display: { value: display, representation: display },
-		flexDirection: { value: 'row', representation: 'row' },
-		gap: { value: 0, representation: '0px' },
-		paddingTop: { value: 0, representation: '0px' },
-		paddingRight: { value: 0, representation: '0px' },
-		paddingBottom: { value: 0, representation: '0px' },
-		paddingLeft: { value: 0, representation: '0px' },
-		borderStyle: { value: 'none', representation: 'none' },
-		borderTopWidth: { value: 1, representation: '1px' },
-		borderRightWidth: { value: 1, representation: '1px' },
-		borderBottomWidth: { value: 1, representation: '1px' },
-		borderLeftWidth: { value: 1, representation: '1px' },
-		borderColor: { value: 'currentColor', representation: 'currentColor' },
-	};
-	return Object.freeze(styles);
+const DEFAULTS = Object.freeze<StyleValues>({
+	color: { value: 'currentColor', representation: 'currentColor' },
+	display: { value: 'flex', representation: 'flex' },
+	flexDirection: { value: 'row', representation: 'row' },
+	gap: { value: 0, representation: '0px' },
+	paddingTop: { value: 0, representation: '0px' },
+	paddingRight: { value: 0, representation: '0px' },
+	paddingBottom: { value: 0, representation: '0px' },
+	paddingLeft: { value: 0, representation: '0px' },
+	borderStyle: { value: 'none', representation: 'none' },
+	borderTopWidth: { value: 1, representation: '1px' },
+	borderRightWidth: { value: 1, representation: '1px' },
+	borderBottomWidth: { value: 1, representation: '1px' },
+	borderLeftWidth: { value: 1, representation: '1px' },
+	borderColor: { value: 'currentColor', representation: 'currentColor' },
+});
+
+interface UserAgentRule {
+	matches: (node: Node) => boolean;
+	values: Readonly<Partial<StyleValues>>;
 }
 
-function applyInlineStyles(element: Element, defaults: StyleValues): StyleValues {
-	return { ...defaults, ...element.style.values };
+/** User-agent rules grouped by the tag name their selector starts with, so an element only checks its own. */
+const USER_AGENT_RULES = new Map<string, UserAgentRule[]>();
+
+for (const [selector, cssText] of Object.entries(stylesheet)) {
+	const tag = /^[a-z][a-z0-9-]*/.exec(selector)?.[0];
+	if (tag === undefined) {
+		throw new DOMException(
+			`User-agent selector must start with a tag name: ${selector}`,
+			'SyntaxError',
+		);
+	}
+	const declaration = new StyleDeclaration();
+	declaration.cssText = cssText;
+	const rules = USER_AGENT_RULES.get(tag) ?? [];
+	rules.push({ matches: compile(selector), values: declaration.values });
+	USER_AGENT_RULES.set(tag, rules);
+}
+
+const NO_STYLES: Readonly<Partial<StyleValues>> = Object.freeze({});
+
+/** The merged values of the user-agent rules that match an HTML element. */
+function userAgentStyles(element: Element): Readonly<Partial<StyleValues>> {
+	const rules = USER_AGENT_RULES.get(element.localName);
+	if (rules === undefined || element.namespaceURI !== 'http://www.w3.org/1999/xhtml') {
+		return NO_STYLES;
+	}
+	const values: Partial<StyleValues> = {};
+	for (const rule of rules) {
+		if (rule.matches(element)) {
+			Object.assign(values, rule.values);
+		}
+	}
+	return values;
 }
