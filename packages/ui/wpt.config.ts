@@ -160,6 +160,22 @@ const config: WPTConfig<Document> = {
 			// expect HTMLParagraphElement.
 		],
 		'domparsing/domparser-spurious-attributes.html': true,
+		'domparsing/DOMParser-parseFromString-xml-scripting-support-disabled.html': [
+			/^parseFromString as HTML,/,
+			// The others need an XML parser.
+		],
+		'domparsing/style_attribute_html.html': [
+			'Parsing of initial style attribute',
+			'Parsing of invalid style attribute',
+			'Parsing of style attribute',
+			// background-color is not a supported style property.
+		],
+		'domparsing/svg-template.html': true,
+		'dom/nodes/ParentNode-querySelector-dupe-id.html': true,
+		'html/dom/documents/resource-metadata-management/document-compatmode-01.html': true,
+		'html/dom/documents/resource-metadata-management/document-compatmode-02.html': true,
+		'html/syntax/parsing/empty-doctype-ids.html': true,
+		'html/syntax/parsing/newline-normalization-cr-then-lf.html': true,
 		'html/browsers/the-window-object/Document-defaultView.html': [
 			'Document in a browsing context',
 			'Document created with the Document constructor',
@@ -634,11 +650,7 @@ const config: WPTConfig<Document> = {
 			'Document.append() with only one element as an argument, on a Document having no child.',
 			// The others need pre-insertion validity checks.
 		],
-		'html/browsers/the-window-object/named-access-on-the-window-object/scoped-to-associated-document.html':
-			[
-				/^(?!Elements of a document created by DOMParser)/,
-				// DOMParser remains unsupported.
-			],
+		'html/browsers/the-window-object/named-access-on-the-window-object/scoped-to-associated-document.html': true,
 		'html/syntax/serializing-html-fragments/template.html': [
 			'HTML fragment serialization algorithm should be applied to the template content',
 			// The other case needs insertAdjacentHTML.
@@ -1015,7 +1027,7 @@ const config: WPTConfig<Document> = {
 		],
 		'dom/nodes/Node-childNodes-cache.html': true,
 		'dom/nodes/Node-properties.html': [
-			/^(?!.*\.(?:previousElementSibling|nextElementSibling|className|compatMode|characterSet|contentType|inputEncoding|charset|wholeText)$)(?!(?:foreignDoc|xmlDoc)\.(?:URL|documentURI)$)(?!(?:detachedXml|xml)Element\.namespaceURI$)(?!xmlDoctype\.ownerDocument$)/,
+			/^(?!.*\.(?:previousElementSibling|nextElementSibling|className|characterSet|contentType|inputEncoding|charset|wholeText)$)(?!(?:foreignDoc|xmlDoc)\.(?:URL|documentURI)$)(?!(?:detachedXml|xml)Element\.namespaceURI$)(?!xmlDoctype\.ownerDocument$)/,
 			// Element sibling traversal, className, wholeText, document metadata, and XML document element
 			// namespaces remain unsupported.
 		],
