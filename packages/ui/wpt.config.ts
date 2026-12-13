@@ -38,6 +38,9 @@ import { createNativeDispatch } from './src/dispatch.ts';
 import { RenderApi } from './src/render.ts';
 import { fps } from './src/frame-clock.ts';
 
+// Cases that load a document from a file need an iframe.
+const notLoadedFromFile = /^(?!.*(?:from a file|from file|loading a HTML file))/;
+
 const config: WPTConfig<Document> = {
 	createWindow(scope) {
 		const render = new RenderApi({ clock: fps(60), signal: new AbortController().signal });
@@ -262,6 +265,11 @@ const config: WPTConfig<Document> = {
 			// <noscript> text is escaped, as the escaping.html createHTMLDocument case expects.
 		],
 		'html/semantics/scripting-1/the-template-element/definitions/template-contents-owner-test-001.html': true,
+		'html/semantics/scripting-1/the-template-element/definitions/template-contents.html': [
+			'The template contents must be a DocumentFragment (non empty template containing div which is an Element instance)',
+			// The others check Symbol.toStringTag, which @clack/ui interfaces don't define, or load
+			// documents in iframes.
+		],
 		'html/semantics/scripting-1/the-template-element/innerhtml-on-templates/innerhtml.html': [
 			'innerHTML of template element replaces all referenced by the content attribute',
 			'innerHTML of template element replaces all referenced by the content attribute. Test empty HTML string',
@@ -273,6 +281,8 @@ const config: WPTConfig<Document> = {
 			'Content attribute of template element is read-only. Test empty template',
 			'Content attribute of template element is read-only. Test not empty template populated by appendchild()',
 			'Content attribute of template element is read-only. Test not empty template populated by innerHTML',
+			"Content attribute of template element is read-only. Test that custom content attribute named 'content' doesn't make content IDL attribute writable",
+			"Content attribute of template element is read-only. Test that custom content attribute named 'content' doesn't affect content IDL attribute",
 			// The others load documents in iframes.
 		],
 		'html/semantics/scripting-1/the-template-element/template-element/node-document-changes.html': [
@@ -289,6 +299,34 @@ const config: WPTConfig<Document> = {
 				// The others load documents in iframes.
 			],
 		'html/semantics/scripting-1/the-template-element/template-element/template-content.html': true,
+		'html/syntax/parsing/template/additions-to-foster-parenting/template-is-a-foster-parent-element.html': true,
+		'html/syntax/parsing/template/additions-to-foster-parenting/template-is-not-a-foster-parent-element.html': true,
+		'html/syntax/parsing/template/additions-to-the-in-body-insertion-mode/generating-of-implied-end-tags.html':
+			[notLoadedFromFile],
+		'html/syntax/parsing/template/additions-to-the-in-body-insertion-mode/ignore-body-token.html': [
+			notLoadedFromFile,
+		],
+		'html/syntax/parsing/template/additions-to-the-in-body-insertion-mode/ignore-frameset-token.html':
+			[notLoadedFromFile],
+		'html/syntax/parsing/template/additions-to-the-in-body-insertion-mode/ignore-head-token.html': [
+			notLoadedFromFile,
+		],
+		'html/syntax/parsing/template/additions-to-the-in-body-insertion-mode/ignore-html-token.html': [
+			notLoadedFromFile,
+		],
+		'html/syntax/parsing/template/additions-to-the-in-body-insertion-mode/start-tag-body.html': true,
+		'html/syntax/parsing/template/additions-to-the-in-body-insertion-mode/template-end-tag-without-start-one.html':
+			[notLoadedFromFile],
+		'html/syntax/parsing/template/additions-to-the-in-head-insertion-mode/generating-of-implied-end-tags.html':
+			[notLoadedFromFile],
+		'html/syntax/parsing/template/additions-to-the-in-head-insertion-mode/template-end-tag-without-start-one.html':
+			[notLoadedFromFile],
+		'html/syntax/parsing/template/appending-to-a-template/template-child-nodes.html': [
+			notLoadedFromFile,
+		],
+		// The clearing-the-stack-back-to-a-given-context cases, start-tag-html.html, end-tag-frameset.html,
+		// and end-tag-table.html remain unsupported. template-owner-document.html creates an iframe
+		// document outside a test.
 		'html/dom/elements/global-attributes/id-name.html': true,
 		'html/dom/elements/global-attributes/id-attribute.html': [
 			'After setting id via id attribute, getElementById find the element by the new id.',
@@ -533,6 +571,14 @@ const config: WPTConfig<Document> = {
 		'dom/nodes/ParentNode-querySelector-case-insensitive.html': true,
 		'dom/nodes/ParentNode-querySelector-empty-attribute-value.html': true,
 		'dom/nodes/ParentNode-querySelector-innerHTML.html': true,
+		'dom/nodes/adoption.window.js': [
+			'appendChild() and DocumentFragment with host',
+			// The others need adoptNode, attachShadow, or a `new Document()` that accepts insertions.
+		],
+		'dom/nodes/Document-adoptNode-DocumentFragment-with-host.window.js': [
+			'appendChild() template.content: moves children, fragment ownerDocument stays',
+			// The others need adoptNode or attachShadow.
+		],
 		'dom/nodes/ParentNode-querySelector-invalid-comment-like.html': true,
 		'dom/nodes/ParentNode-querySelector-is-nested-pseudo-class.html': true,
 		'dom/nodes/ParentNode-querySelector-orphan-scope.html': true,
