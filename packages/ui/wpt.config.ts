@@ -594,9 +594,9 @@ const config: WPTConfig<Document> = {
 		'dom/nodes/Document-importNode.html': true,
 		'dom/nodes/Element-tagName-adopt.html': true,
 		'dom/nodes/Node-cloneNode.html': [
-			/^(?!createElement\((a|area|audio|base|br|canvas|caption|col|colgroup|data|datalist|dialog|del|dir|dl|embed|fieldset|font|form|frame|frameset|h[1-6]|hr|iframe|img|input|ins|legend|li|link|map|meta|meter|object|ol|optgroup|option|output|p|param|pre|progress|q|script|select|source|style|table|tbody|td|textarea|th|time|tr|track|ul|video)\)$|implementation\.create(HTML)?Document$)/,
+			/^(?!createElement\((a|area|audio|base|br|canvas|caption|col|colgroup|data|datalist|dialog|del|dir|dl|embed|fieldset|font|form|frame|frameset|h[1-6]|hr|iframe|img|ins|legend|li|link|map|meta|meter|object|ol|optgroup|option|output|p|param|pre|progress|q|script|select|source|style|table|tbody|td|textarea|th|time|tr|track|ul|video)\)$|implementation\.createDocument$)/,
 			// The excluded createElement cases expect element interfaces that @clack/ui doesn't expose,
-			// and the document cases read charset, contentType, URL, compatMode and title.
+			// and the createDocument case reads charset, contentType, URL, and compatMode.
 		],
 		'dom/nodes/Node-cloneNode-document-with-doctype.html': [
 			'Created with the createDocument/createDocumentType',
@@ -607,6 +607,30 @@ const config: WPTConfig<Document> = {
 		'dom/nodes/Node-cloneNode-svg.html': true,
 		'dom/nodes/Node-cloneNode-XMLDocument.html': true,
 		'dom/nodes/Node-mutation-adoptNode.html': true,
+		'dom/events/Event-dispatch-bubbles-false.html': true,
+		'dom/events/Event-dispatch-bubbles-true.html': true,
+		'dom/nodes/Document-createProcessingInstruction.html': [
+			/^(?!Should throw an INVALID_CHARACTER_ERR )/,
+			// ProcessingInstruction target validation remains unsupported.
+		],
+		'dom/nodes/ParentNode-append.html': [
+			/\.append\(\)|ancestor of parent/,
+			// The other pre-insertion validity checks remain unsupported.
+		],
+		'dom/nodes/append-on-Document.html': [
+			'Document.append() without any argument, on a Document having no child.',
+			'Document.append() with only one element as an argument, on a Document having no child.',
+			// The others need pre-insertion validity checks.
+		],
+		'html/browsers/the-window-object/named-access-on-the-window-object/scoped-to-associated-document.html':
+			[
+				/^(?!Elements of a document created by DOMParser)/,
+				// DOMParser remains unsupported.
+			],
+		'html/syntax/serializing-html-fragments/template.html': [
+			'HTML fragment serialization algorithm should be applied to the template content',
+			// The other case needs insertAdjacentHTML.
+		],
 		'dom/nodes/ParentNode-querySelector-invalid-comment-like.html': true,
 		'dom/nodes/ParentNode-querySelector-is-nested-pseudo-class.html': true,
 		'dom/nodes/ParentNode-querySelector-orphan-scope.html': true,
@@ -960,10 +984,7 @@ const config: WPTConfig<Document> = {
 		'dom/nodes/Attr-prefix.html': true,
 		'dom/nodes/DOMImplementation-createDocumentType.html': true,
 		'dom/nodes/Document-createEvent-touchevent.window.js': true,
-		'dom/nodes/Document-doctype.html': [
-			'Window document with doctype',
-			// The Document constructor case remains unsupported.
-		],
+		'dom/nodes/Document-doctype.html': true,
 		'dom/nodes/Document-implementation.html': [
 			'Getting implementation off different documents',
 			// DOMImplementation is not cached per document.
@@ -979,9 +1000,9 @@ const config: WPTConfig<Document> = {
 		'dom/nodes/Element-tagName.html': true,
 		'dom/nodes/Node-childNodes-cache.html': true,
 		'dom/nodes/Node-properties.html': [
-			/^(?!.*\.(?:previousElementSibling|nextElementSibling|className|compatMode|characterSet|contentType|inputEncoding|charset|wholeText)$)(?!(?:foreignDoc|xmlDoc)\.(?:URL|documentURI)$)(?!(?:detachedXml|xml)Element\.(?:namespaceURI|tagName|nodeName)$)(?!xmlDoctype\.ownerDocument$)/,
+			/^(?!.*\.(?:previousElementSibling|nextElementSibling|className|compatMode|characterSet|contentType|inputEncoding|charset|wholeText)$)(?!(?:foreignDoc|xmlDoc)\.(?:URL|documentURI)$)(?!(?:detachedXml|xml)Element\.namespaceURI$)(?!xmlDoctype\.ownerDocument$)/,
 			// Element sibling traversal, className, wholeText, document metadata, and XML document element
-			// names remain unsupported.
+			// namespaces remain unsupported.
 		],
 		'dom/nodes/Node-removeChild.html': [
 			/^(?!.* from a frame document )(?!Passing a value that is not a Node )/,
