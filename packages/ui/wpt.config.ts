@@ -19,6 +19,7 @@ import {
 	HTMLHtmlElement,
 	HTMLInputElement,
 	HTMLLabelElement,
+	HTMLParagraphElement,
 	HTMLSpanElement,
 	HTMLTemplateElement,
 	HTMLTitleElement,
@@ -90,6 +91,7 @@ const config: WPTConfig<Document> = {
 		HTMLHtmlElement,
 		HTMLInputElement,
 		HTMLLabelElement,
+		HTMLParagraphElement,
 		HTMLSpanElement,
 		HTMLTemplateElement,
 		HTMLTitleElement,
@@ -156,8 +158,10 @@ const config: WPTConfig<Document> = {
 			'DOMParser should handle the content of <noembed> as raw text',
 			'DOMParser throws on an invalid enum value',
 			'script is found synchronously even when there is a css import',
-			// The compatMode cases need quirks mode, and the noscript case expects HTMLParagraphElement.
+			'must be parsed with scripting disabled, so noscript works',
+			// The compatMode cases need quirks mode.
 		],
+		'html/semantics/grouping-content/the-p-element/grouping-p.html': true,
 		'domparsing/domparser-spurious-attributes.html': true,
 		'dom/nodes/Document-contentType/contentType/createDocument.html': true,
 		'dom/nodes/Document-contentType/contentType/createHTMLDocument.html': true,
@@ -624,7 +628,7 @@ const config: WPTConfig<Document> = {
 		'dom/nodes/Document-importNode.html': true,
 		'dom/nodes/Element-tagName-adopt.html': true,
 		'dom/nodes/Node-cloneNode.html': [
-			/^(?!createElement\((a|area|audio|base|br|canvas|caption|col|colgroup|data|datalist|dialog|del|dir|dl|embed|fieldset|font|form|frame|frameset|h[1-6]|hr|iframe|img|ins|legend|li|link|map|meta|meter|object|ol|optgroup|option|output|p|param|pre|progress|q|script|select|source|style|table|tbody|td|textarea|th|time|tr|track|ul|video)\)$|implementation\.createDocument$)/,
+			/^(?!createElement\((a|area|audio|base|br|canvas|caption|col|colgroup|data|datalist|dialog|del|dir|dl|embed|fieldset|font|form|frame|frameset|h[1-6]|hr|iframe|img|ins|legend|li|link|map|meta|meter|object|ol|optgroup|option|output|param|pre|progress|q|script|select|source|style|table|tbody|td|textarea|th|time|tr|track|ul|video)\)$|implementation\.createDocument$)/,
 			// The excluded createElement cases expect element interfaces that @clack/ui doesn't expose,
 			// and the createDocument case reads charset, URL, and compatMode.
 		],
