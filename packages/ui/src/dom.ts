@@ -34,6 +34,7 @@ import {
 } from './validation.ts';
 import { DOMStringMap } from './dom-string-map.ts';
 import { traverse } from './traverse.ts';
+import { getUserAgentStates, hasUserAgentState } from './element-state.ts';
 
 const HTML_NS = 'http://www.w3.org/1999/xhtml';
 const SVG_NS = 'http://www.w3.org/2000/svg';
@@ -374,6 +375,8 @@ export abstract class Node implements EventTarget {
 		if (document && activeElement && node.contains(activeElement)) {
 			setActiveElement(document, null);
 		}
+		// A removed subtree is no longer under the pointer.
+		clearHover(node);
 
 		this.notify([this]);
 		return node;
@@ -2123,10 +2126,24 @@ export class XMLDocument extends Document {}
 const activeElements = new WeakMap<Document, Element>();
 
 function setActiveElement(document: Document, element: Element | null): void {
+	const current = activeElements.get(document);
+	if (current) {
+		getUserAgentStates(current).delete('focus');
+	}
 	if (element === null) {
 		activeElements.delete(document);
 	} else {
 		activeElements.set(document, element);
+		getUserAgentStates(element).add('focus');
+	}
+}
+
+/** Clear `hover` along the hovered chain inside `node`, which is a single path. */
+function clearHover(node: Node): void {
+	let hovered = node instanceof Element && hasUserAgentState(node, 'hover') ? node : null;
+	while (hovered) {
+		getUserAgentStates(hovered).delete('hover');
+		hovered = [...hovered.children].find((child) => hasUserAgentState(child, 'hover')) ?? null;
 	}
 }
 
