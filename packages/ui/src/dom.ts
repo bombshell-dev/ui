@@ -509,6 +509,12 @@ export const ParentNode = createMixin<ParentNode, Constructor<Node>>((Base) => {
 	return ParentNodeMixin;
 });
 
+/** The content type `createDocument` gives a document, by the namespace of its element. */
+const XML_CONTENT_TYPES: Record<string, string> = {
+	[HTML_NS]: 'application/xhtml+xml',
+	[SVG_NS]: 'image/svg+xml',
+};
+
 export class DOMImplementation {
 	#document: Document;
 	constructor(document: Document) {
@@ -530,7 +536,10 @@ export class DOMImplementation {
 			throw new TypeError('createDocument requires a DocumentType or null for its doctype');
 		}
 
-		const document = new XMLDocument((nodes) => this.#document.notify(nodes));
+		const document = new XMLDocument(
+			(nodes) => this.#document.notify(nodes),
+			XML_CONTENT_TYPES[namespaceURI ?? ''] ?? 'application/xml',
+		);
 		const element = name === '' ? null : document.createElementNS(namespaceURI, name);
 		if (doctype !== null) {
 			document.appendChild(doctype);
@@ -616,11 +625,22 @@ export class Document extends mixin(Node, [ParentNode]) {
 		return null;
 	}
 
+	/** @clack/ui documents have no browsing context, so they have no location. */
+	get location(): null {
+		return null;
+	}
+
+	get contentType(): string {
+		return this.#contentType;
+	}
+
+	readonly #contentType: string;
 	readonly #notify: (nodes: Iterable<Node>) => void;
 
-	constructor(notify: Node['notify'] = () => {}) {
+	constructor(notify: Node['notify'] = () => {}, contentType = 'application/xml') {
 		super(null);
 		this.#notify = notify;
+		this.#contentType = contentType;
 		this.implementation = new DOMImplementation(this);
 	}
 
@@ -801,7 +821,10 @@ export class Document extends mixin(Node, [ParentNode]) {
 	/** A cloned document is the document of its own descendants, and forwards its notifications to this one. */
 	override cloneNode(subtree = false): Document {
 		const notify = (nodes: Iterable<Node>): void => this.notify(nodes);
-		const copy = this instanceof HTMLDocument ? new HTMLDocument(notify) : new XMLDocument(notify);
+		const copy =
+			this instanceof HTMLDocument
+				? new HTMLDocument(notify)
+				: new XMLDocument(notify, this.contentType);
 		if (subtree) {
 			for (const child of this.childNodes) {
 				copy.appendChild(copy.importNode(child, true));
@@ -1466,6 +1489,10 @@ export function createHTMLDocument(notify: Node['notify'], title?: string): HTML
 }
 
 export class HTMLDocument extends Document {
+	constructor(notify?: Node['notify']) {
+		super(notify, 'text/html');
+	}
+
 	get head(): HTMLHeadElement | null {
 		const root = this.documentElement;
 		if (root instanceof HTMLHtmlElement) {
