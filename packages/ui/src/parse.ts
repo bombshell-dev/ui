@@ -17,11 +17,9 @@ import {
 	type DocumentFragment,
 	DocumentType,
 	Element,
-	getDocumentMode,
 	HTMLDocument,
 	type HTMLTemplateElement,
 	type Node,
-	setDocumentMode,
 	type Text,
 	XMLDocument,
 } from './dom.ts';
@@ -61,7 +59,6 @@ function fragmentContext(element: Element): FragmentContext {
 		namespace,
 		inForm: isInForm(element),
 		htmlIntegrationPoint: isHTMLIntegrationPoint(element),
-		quirksMode: getDocumentMode(element.ownerDocument),
 	};
 }
 
@@ -125,7 +122,8 @@ function createSink(document: Document): TreeSink<Node> {
 			(text as Text).data += data;
 		},
 		addAttributes: (element, attributes) => setAttributes(element as Element, attributes),
-		setQuirksMode: (mode) => setDocumentMode(document, mode),
+		// @clack/ui documents are always in no-quirks mode.
+		setQuirksMode() {},
 	};
 }
 

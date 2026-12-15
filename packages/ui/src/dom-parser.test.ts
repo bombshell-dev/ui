@@ -30,21 +30,6 @@ describe('DOMParser', () => {
 		expect(template.content.firstChild!.ownerDocument).toBe(template.content.ownerDocument);
 	});
 
-	it("parses innerHTML in the document's quirks mode", () => {
-		const quirks = new DOMParser().parseFromString('', 'text/html');
-		const standards = new DOMParser().parseFromString('<!DOCTYPE html>', 'text/html');
-		expect(quirks.compatMode).toBe('BackCompat');
-		expect(standards.compatMode).toBe('CSS1Compat');
-		for (const [document, nested] of [
-			[quirks, true],
-			[standards, false],
-		] as const) {
-			const host = document.createElement('div');
-			host.innerHTML = '<p><table></table>';
-			expect(host.firstChild!.firstChild?.nodeName === 'TABLE').toBe(nested);
-		}
-	});
-
 	it('rejects XML types it cannot parse and types outside the enum', () => {
 		const parser = new DOMParser();
 		for (const type of ['text/xml', 'application/xml', 'application/xhtml+xml', 'image/svg+xml']) {

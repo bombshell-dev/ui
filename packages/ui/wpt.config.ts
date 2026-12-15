@@ -150,14 +150,12 @@ const config: WPTConfig<Document> = {
 		'html/syntax/parsing/the-end.html': ['DOMContentLoaded', 'load'],
 		'domparsing/DOMParser-parseFromString-html.html': [
 			'Parsing of id attribute',
-			'compatMode',
-			'compatMode for a proper DOCTYPE',
 			'DOMParser parses HTML tag soup with no problems',
 			'DOMParser should handle the content of <noembed> as raw text',
 			'DOMParser throws on an invalid enum value',
 			'script is found synchronously even when there is a css import',
-			// The others read contentType and location, which @clack/ui documents don't track, or
-			// expect HTMLParagraphElement.
+			// The others read compatMode, contentType, and location, which @clack/ui documents don't
+			// track, or expect HTMLParagraphElement.
 		],
 		'domparsing/domparser-spurious-attributes.html': true,
 		'domparsing/DOMParser-parseFromString-xml-scripting-support-disabled.html': [
@@ -172,9 +170,6 @@ const config: WPTConfig<Document> = {
 		],
 		'domparsing/svg-template.html': true,
 		'dom/nodes/ParentNode-querySelector-dupe-id.html': true,
-		'html/dom/documents/resource-metadata-management/document-compatmode-01.html': true,
-		'html/dom/documents/resource-metadata-management/document-compatmode-02.html': true,
-		'html/syntax/parsing/empty-doctype-ids.html': true,
 		'html/syntax/parsing/newline-normalization-cr-then-lf.html': true,
 		'html/browsers/the-window-object/Document-defaultView.html': [
 			'Document in a browsing context',
@@ -1027,7 +1022,7 @@ const config: WPTConfig<Document> = {
 		],
 		'dom/nodes/Node-childNodes-cache.html': true,
 		'dom/nodes/Node-properties.html': [
-			/^(?!.*\.(?:previousElementSibling|nextElementSibling|className|characterSet|contentType|inputEncoding|charset|wholeText)$)(?!(?:foreignDoc|xmlDoc)\.(?:URL|documentURI)$)(?!(?:detachedXml|xml)Element\.namespaceURI$)(?!xmlDoctype\.ownerDocument$)/,
+			/^(?!.*\.(?:previousElementSibling|nextElementSibling|className|compatMode|characterSet|contentType|inputEncoding|charset|wholeText)$)(?!(?:foreignDoc|xmlDoc)\.(?:URL|documentURI)$)(?!(?:detachedXml|xml)Element\.namespaceURI$)(?!xmlDoctype\.ownerDocument$)/,
 			// Element sibling traversal, className, wholeText, document metadata, and XML document element
 			// namespaces remain unsupported.
 		],

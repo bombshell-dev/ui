@@ -616,10 +616,6 @@ export class Document extends mixin(Node, [ParentNode]) {
 		return null;
 	}
 
-	get compatMode(): string {
-		return getDocumentMode(this) === 'quirks' ? 'BackCompat' : 'CSS1Compat';
-	}
-
 	readonly #notify: (nodes: Iterable<Node>) => void;
 
 	constructor(notify: Node['notify'] = () => {}) {
@@ -2091,24 +2087,6 @@ export function createElementUnchecked(
 /** XML */
 
 export class XMLDocument extends Document {}
-
-/** Document mode */
-
-/** A document's [mode](https://dom.spec.whatwg.org/#concept-document-mode), which the HTML parser sets. */
-export type DocumentMode = 'no-quirks' | 'limited-quirks' | 'quirks';
-
-/** Documents the parser put in a mode other than no-quirks. */
-const documentModes = new WeakMap<Document, DocumentMode>();
-
-/** @internal */
-export function getDocumentMode(document: Document): DocumentMode {
-	return documentModes.get(document) ?? 'no-quirks';
-}
-
-/** @internal */
-export function setDocumentMode(document: Document, mode: DocumentMode): void {
-	documentModes.set(document, mode);
-}
 
 /** Focus */
 
