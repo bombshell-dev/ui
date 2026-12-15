@@ -1,12 +1,13 @@
 import { once } from 'node:events';
 import { PassThrough, Writable } from 'node:stream';
-import { alternateBuffer, cursor, settings } from '@bomb.sh/tty';
+import { alternateBuffer, cursor, detectTerminal, settings } from '@bomb.sh/tty';
 import { describe, expect, test, vi } from 'vitest';
 import { createUI } from './ui.ts';
 
 const terminalSettings = settings(cursor(false), alternateBuffer());
 const apply = Buffer.from(terminalSettings.apply).toString('utf8');
 const restore = Buffer.from(terminalSettings.revert).toString('utf8');
+const probe = Buffer.from((await detectTerminal()).probe).toString('utf8');
 
 describe('UI lifecycle', () => {
 	test('does not change terminal settings when main was never called', async () => {
@@ -48,7 +49,7 @@ describe('UI lifecycle', () => {
 		}
 
 		expect(ui.main()).toBe(running);
-		expect(writes).toEqual([apply, restore]);
+		expect(writes).toEqual([apply, probe, restore]);
 	});
 
 	test('main waits for pending output and terminal restoration after abort', async () => {
@@ -56,7 +57,7 @@ describe('UI lifecycle', () => {
 		const restoration = Promise.withResolvers<void>();
 		let frames = 0;
 		using io = setup((chunk, complete) => {
-			if (chunk === apply) {
+			if (chunk === apply || chunk === probe) {
 				complete();
 			} else if (chunk === restore) {
 				void restoration.promise.then(() => complete());
@@ -135,7 +136,7 @@ describe('UI lifecycle', () => {
 			controller.abort();
 			expect(ui.main()).toBe(running);
 			await expect(ui.main()).rejects.toBe(failure);
-			expect(writes).toEqual([apply, restore]);
+			expect(writes).toEqual([apply, probe, restore]);
 		} finally {
 			controller.abort();
 			await running.catch(() => {});
