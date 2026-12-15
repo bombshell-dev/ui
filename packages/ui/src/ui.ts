@@ -4,10 +4,11 @@ import {
 	cursor,
 	detectTerminal,
 	settings,
+	type BoundingBox,
 	type RenderInfo,
 } from '@bomb.sh/tty';
 import type { Readable, Writable } from 'node:stream';
-import { createHTMLDocument, type HTMLDocument } from './dom.ts';
+import { createHTMLDocument, type Element, type HTMLDocument } from './dom.ts';
 import { RenderApi } from './render.ts';
 import { Layout } from './layout.ts';
 import { asap, type FrameClock } from './frame-clock.ts';
@@ -24,10 +25,32 @@ export interface UIOptions {
 	output: Writable;
 	signal: AbortSignal;
 	clock?: FrameClock;
+	/** Extensions run in registration order for each rendered frame. */
+	extensions?: readonly UIExtension[];
+}
+
+/** An optional observer of completed layouts, local to one UI. */
+export interface UIExtension {
+	/**
+	 * Read the shared frame synchronously, without mutating the document.
+	 * UI appends returned bytes in order and writes the complete frame once.
+	 * Throwing stops the remaining hooks and rejects main() after cleanup.
+	 */
+	onRender?(frame: RenderFrame): Uint8Array | void;
+}
+
+/** The document is live. Read it and its geometry during the synchronous hook. */
+export interface RenderFrame {
+	readonly document: HTMLDocument;
+	readonly width: number;
+	readonly height: number;
+	/** Undefined for elements without their own rendered box, such as inline spans. */
+	bounds(element: Element): Readonly<BoundingBox> | undefined;
 }
 
 export async function createUI(options: UIOptions): Promise<UI> {
 	const { output, width = 80, height = 24, signal, clock = asap() } = options;
+	const extensions = options.extensions?.slice();
 
 	const setup = settings(cursor(false), alternateBuffer());
 
@@ -50,7 +73,22 @@ export async function createUI(options: UIOptions): Promise<UI> {
 				const ops = [...layout.layout({ changes, info })];
 				const result = term.render(ops, { title: document.title });
 				info = result.info;
-				await write(output, result.output);
+				let bytes = result.output;
+				if (extensions?.length) {
+					const frame: RenderFrame = {
+						document,
+						width,
+						height,
+						bounds: (element) => layout.bounds(element, result.info),
+					};
+					const chunks = [bytes];
+					for (const extension of extensions) {
+						const extra = extension.onRender?.(frame);
+						if (extra?.length) chunks.push(extra);
+					}
+					if (chunks.length > 1) bytes = Buffer.concat(chunks);
+				}
+				await write(output, bytes);
 			}
 		} finally {
 			try {
