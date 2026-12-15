@@ -620,8 +620,8 @@ const config: WPTConfig<Document> = {
 		'focus/focus-double-sync-calls.html': [
 			'Element.focus() in focus listener when focus has moved away',
 		],
-		// inert/inert-node-is-unfocusable.html requires testdriver click setup:
-		// real layout, hit testing, and an input backend are not available yet.
+		'inert/dynamic-inert-on-focused-element.html': true,
+		'inert/inert-node-is-unfocusable.html': true,
 		'inert/nested-inert-unfocusable.html': true,
 		'inert/inert-canvas-fallback-content.html': [
 			/^\s*(?:normal|inert) `/,
