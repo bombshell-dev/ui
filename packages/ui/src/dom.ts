@@ -351,6 +351,11 @@ export abstract class Node implements EventTarget {
 		return this.insertBefore(node, null);
 	}
 
+	/** [Clones](https://dom.spec.whatwg.org/#concept-node-clone) this node into its own document. */
+	cloneNode(subtree = false): Node {
+		return this.ownerDocument!.importNode(this, subtree);
+	}
+
 	removeChild(node: Node): Node {
 		const currentIndex = this.childNodes.indexOf(node);
 		if (currentIndex < 0) {
@@ -409,7 +414,7 @@ export abstract class Node implements EventTarget {
 		}
 		const document = this instanceof Document ? this : this.ownerDocument;
 		if (document && node.ownerDocument !== document) {
-			adopt(node, document);
+			document.adoptNode(node);
 		}
 		if (node.parentNode) {
 			if (node.parentNode === this) {
@@ -593,40 +598,6 @@ function templateContentsOwner(document: Document): Document {
 	return owner;
 }
 
-/**
- * [Adopts](https://dom.spec.whatwg.org/#concept-node-adopt) `node` into `document`: removes it from its parent, then
- * moves it, its descendants, and their attributes to `document`. Moved nodes are marked changed, since layout may hold
- * output for them from an earlier frame and any edits made since were reported to the old document. Nodes from a
- * parser document were never laid out, so they skip the marks.
- */
-function adopt(node: Node, document: Document): void {
-	node.parentNode?.removeChild(node);
-	const previous = node.ownerDocument!;
-	if (previous === document) {
-		return;
-	}
-	const moved = [node];
-	for (let index = 0; index < moved.length; index++) {
-		const current = moved[index]!;
-		(current as NodeDocument).ownerDocument = document;
-		if (current instanceof Element) {
-			const attributes = attributesOf(current);
-			for (let attr = 0; attr < attributes.length; attr++) {
-				(attributes.item(attr) as NodeDocument).ownerDocument = document;
-			}
-		}
-		if (current instanceof HTMLTemplateElement) {
-			adopt(current.content, templateContentsOwner(document));
-		}
-		for (const child of current.childNodes) {
-			moved.push(child);
-		}
-	}
-	if (!parserDocuments.has(previous)) {
-		document.notify(moved);
-	}
-}
-
 /** The DOM keeps `ownerDocument` readonly to script; adoption is the one place that changes it. */
 type NodeDocument = { ownerDocument: Document | null };
 
@@ -647,7 +618,7 @@ export class Document extends mixin(Node, [ParentNode]) {
 
 	readonly #notify: (nodes: Iterable<Node>) => void;
 
-	constructor(notify: Node['notify']) {
+	constructor(notify: Node['notify'] = () => {}) {
 		super(null);
 		this.#notify = notify;
 		this.implementation = new DOMImplementation(this);
@@ -827,6 +798,117 @@ export class Document extends mixin(Node, [ParentNode]) {
 		return new DocumentFragment(this);
 	}
 
+	/** A cloned document is the document of its own descendants, and forwards its notifications to this one. */
+	override cloneNode(subtree = false): Document {
+		const notify = (nodes: Iterable<Node>): void => this.notify(nodes);
+		const copy = this instanceof HTMLDocument ? new HTMLDocument(notify) : new XMLDocument(notify);
+		if (subtree) {
+			for (const child of this.childNodes) {
+				copy.appendChild(copy.importNode(child, true));
+			}
+		}
+		return copy;
+	}
+
+	/**
+	 * [Clones](https://dom.spec.whatwg.org/#concept-node-clone) `node` into this document: its name, data, and
+	 * attributes, and its descendants when `subtree` is set.
+	 */
+	importNode(node: Node, subtree = false): Node {
+		if (!(node instanceof Node)) {
+			throw new TypeError('importNode requires a Node');
+		}
+		const copy = this.#copy(node);
+		if (subtree) {
+			if (node instanceof HTMLTemplateElement) {
+				const { content } = copy as HTMLTemplateElement;
+				for (const child of node.content.childNodes) {
+					content.appendChild(content.ownerDocument.importNode(child, true));
+				}
+			}
+			for (const child of node.childNodes) {
+				copy.appendChild(this.importNode(child, true));
+			}
+		}
+		return copy;
+	}
+
+	#copy(node: Node): Node {
+		if (node instanceof Element) {
+			const copy = createElementUnchecked(this, node);
+			const attributes = attributesOf(node);
+			for (let index = 0; index < attributes.length; index++) {
+				copy.setAttributeNodeNS(this.#copy(attributes.item(index)!) as Attr);
+			}
+			return copy;
+		}
+		if (node instanceof Attr) {
+			const { localName, namespaceURI, prefix, value } = node;
+			return new Attr(this, localName, { namespaceURI, prefix, value });
+		}
+		if (node instanceof CDATASection) {
+			return new CDATASection(this, node.data);
+		}
+		if (node instanceof Text) {
+			return new Text(this, node.data);
+		}
+		if (node instanceof Comment) {
+			return new Comment(this, node.data);
+		}
+		if (node instanceof ProcessingInstruction) {
+			return new ProcessingInstruction(this, node.target, node.data);
+		}
+		if (node instanceof DocumentType) {
+			const { name, publicId, systemId } = node;
+			return new DocumentType({ owner: this, name, publicId, systemId });
+		}
+		if (node instanceof DocumentFragment) {
+			return new DocumentFragment(this);
+		}
+		throw new DOMException(`Cannot import a ${node.nodeName} node`, 'NotSupportedError');
+	}
+
+	/**
+	 * [Adopts](https://dom.spec.whatwg.org/#concept-node-adopt) `node`: removes it from its parent, then moves it, its
+	 * descendants, and their attributes to this document. Moved nodes are marked changed, since layout may hold output
+	 * for them from an earlier frame and any edits made since were reported to the old document. Nodes from a parser
+	 * document were never laid out, so they skip the marks.
+	 */
+	adoptNode<T extends Node>(node: T): T {
+		if (!(node instanceof Node)) {
+			throw new TypeError('adoptNode requires a Node');
+		}
+		if (node instanceof Document) {
+			throw new DOMException('Documents cannot be adopted', 'NotSupportedError');
+		}
+		node.parentNode?.removeChild(node);
+		const previous = node.ownerDocument!;
+		if (previous === this) {
+			return node;
+		}
+		const moved: Node[] = [node];
+		for (let index = 0; index < moved.length; index++) {
+			const current = moved[index]!;
+			(current as NodeDocument).ownerDocument = this;
+			if (current instanceof Element) {
+				const attributes = attributesOf(current);
+				for (let attr = 0; attr < attributes.length; attr++) {
+					(attributes.item(attr) as NodeDocument).ownerDocument = this;
+				}
+			}
+			if (current instanceof HTMLTemplateElement) {
+				templateContentsOwner(this).adoptNode(current.content);
+			}
+			for (const child of current.childNodes) {
+				moved.push(child);
+			}
+		}
+		if (!parserDocuments.has(previous)) {
+			this.notify(moved);
+		}
+		return node;
+	}
+
 	createComment(data: string): Text {
 		return new Comment(this, String(data));
 	}
@@ -910,11 +992,13 @@ export class Element extends mixin(Node, [ParentNode]) {
 
 	readonly style: StyleDeclaration;
 	readonly localName: string;
-	readonly nodeName: string;
 	readonly namespaceURI: string | null;
 	readonly prefix: string | null;
 
 	readonly #attributes: NamedNodeMap;
+	readonly #qualifiedName: string;
+	/** The uppercased qualified name of an HTML element, which it uses as its name only in an HTML document. */
+	readonly #htmlName: string | null;
 
 	static {
 		attributesOf = (element) => element.#attributes;
@@ -930,8 +1014,8 @@ export class Element extends mixin(Node, [ParentNode]) {
 		this.localName = localName;
 		this.namespaceURI = namespaceURI;
 		this.prefix = prefix;
-		const qualifiedName = prefix === null ? localName : `${prefix}:${localName}`;
-		this.nodeName = namespaceURI === HTML_NS ? asciiUppercase(qualifiedName) : qualifiedName;
+		this.#qualifiedName = prefix === null ? localName : `${prefix}:${localName}`;
+		this.#htmlName = namespaceURI === HTML_NS ? asciiUppercase(this.#qualifiedName) : null;
 		this.#attributes = new NamedNodeMap({
 			ownerElement: this,
 			createAttribute: (name, namespace) => new Attr(this.ownerDocument, name, namespace),
@@ -941,6 +1025,12 @@ export class Element extends mixin(Node, [ParentNode]) {
 
 	get nodeType(): number {
 		return Node.ELEMENT_NODE;
+	}
+
+	get nodeName(): string {
+		return this.#htmlName !== null && this.ownerDocument instanceof HTMLDocument
+			? this.#htmlName
+			: this.#qualifiedName;
 	}
 
 	get tagName(): string {
