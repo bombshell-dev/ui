@@ -88,7 +88,11 @@ describe('UI', () => {
 		await expect(running).rejects.toThrow('transfer buffer capacity exceeded');
 
 		expect(recorder.titles()).toEqual([PUSH, osc('app'), POP]);
-		expect(recorder.written().endsWith(`${POP}${LEAVE_ALTERNATE_BUFFER}${SHOW_CURSOR}`)).toBe(true);
+		expect(
+			recorder
+				.written()
+				.endsWith(`${POP}${STOP_MOUSE_TRACKING}${LEAVE_ALTERNATE_BUFFER}${SHOW_CURSOR}`),
+		).toBe(true);
 	});
 
 	it('renders hello world in the terminal', async () => {
@@ -178,6 +182,7 @@ describe('UI', () => {
 
 const PUSH = '\u001b[22;2t';
 const POP = '\u001b[23;2t';
+const STOP_MOUSE_TRACKING = '\x1b[?1006l\x1b[?1003l';
 const LEAVE_ALTERNATE_BUFFER = '\u001b[?1049l';
 const SHOW_CURSOR = '\u001b[?25h';
 

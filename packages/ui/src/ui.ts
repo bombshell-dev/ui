@@ -4,6 +4,7 @@ import {
 	createTerm,
 	cursor,
 	detectTerminal,
+	mouseTracking,
 	settings,
 	type RenderInfo,
 } from '@bomb.sh/tty';
@@ -14,6 +15,7 @@ import { Layout } from './layout.ts';
 import { asap, type FrameClock } from './frame-clock.ts';
 import { createNativeDispatch } from './dispatch.ts';
 import { nativeKeyboardEvents, readInput } from './input.ts';
+import { createPointerDispatch } from './pointer.ts';
 
 export interface UI {
 	document: HTMLDocument;
@@ -34,7 +36,7 @@ export interface UIOptions {
 export async function createUI(options: UIOptions): Promise<UI> {
 	const { input, output, width = 80, height = 24, signal, clock = asap() } = options;
 
-	const setup = settings(cursor(false), alternateBuffer());
+	const setup = settings(cursor(false), alternateBuffer(), mouseTracking());
 
 	const terminfo = await detectTerminal({ signal });
 	const term = await createTerm({ width, height, terminfo });
@@ -53,11 +55,25 @@ export async function createUI(options: UIOptions): Promise<UI> {
 	const run = async (): Promise<void> => {
 		await write(output, setup.apply);
 
+		let info: RenderInfo | undefined;
+		// Pointer input targets what is on screen: the boxes of the last rendered frame.
+		const pointer = createPointerDispatch(document, (x, y) =>
+			info ? layout.hitTest(x, y, info) : null,
+		);
 		const reading = readInput(input, {
 			parser,
 			handle: (events) => {
 				term.update(events);
 				for (const event of events) {
+					if (
+						event.type === 'mousedown' ||
+						event.type === 'mouseup' ||
+						event.type === 'mousemove' ||
+						event.type === 'wheel'
+					) {
+						pointer(event);
+						continue;
+					}
 					if (event.type !== 'keydown' && event.type !== 'keyrepeat' && event.type !== 'keyup') {
 						continue;
 					}
@@ -78,7 +94,6 @@ export async function createUI(options: UIOptions): Promise<UI> {
 			},
 		});
 
-		let info: RenderInfo | undefined;
 		try {
 			// Replies arrive on the input as capability events, which term.update folds in.
 			await write(output, terminfo.probe);

@@ -1441,6 +1441,166 @@ export class KeyboardEvent extends Event {
 	}
 }
 
+export interface MouseEventInit extends EventOptions {
+	screenX?: number;
+	screenY?: number;
+	clientX?: number;
+	clientY?: number;
+	button?: number;
+	buttons?: number;
+	relatedTarget?: EventTarget | null;
+	detail?: number;
+	altKey?: boolean;
+	ctrlKey?: boolean;
+	metaKey?: boolean;
+	shiftKey?: boolean;
+}
+
+/** Positions are terminal cells, 0-based from the top-left of the UI. */
+export class MouseEvent extends Event {
+	readonly screenX: number;
+	readonly screenY: number;
+	readonly clientX: number;
+	readonly clientY: number;
+	readonly button: number;
+	readonly buttons: number;
+	readonly relatedTarget: EventTarget | null;
+	readonly detail: number;
+	readonly altKey: boolean;
+	readonly ctrlKey: boolean;
+	readonly metaKey: boolean;
+	readonly shiftKey: boolean;
+
+	constructor(type: string, options: MouseEventInit = {}) {
+		if (arguments.length === 0) {
+			throw new TypeError('MouseEvent requires a type');
+		}
+		options ??= {};
+		super(type, options);
+		this.screenX = Number(options.screenX ?? 0);
+		this.screenY = Number(options.screenY ?? 0);
+		this.clientX = Number(options.clientX ?? 0);
+		this.clientY = Number(options.clientY ?? 0);
+		this.button = (Number(options.button ?? 0) << 16) >> 16;
+		this.buttons = Number(options.buttons ?? 0) & 0xffff;
+		this.relatedTarget = options.relatedTarget ?? null;
+		this.detail = Number(options.detail ?? 0) | 0;
+		this.altKey = Boolean(options.altKey);
+		this.ctrlKey = Boolean(options.ctrlKey);
+		this.metaKey = Boolean(options.metaKey);
+		this.shiftKey = Boolean(options.shiftKey);
+	}
+
+	get x(): number {
+		return this.clientX;
+	}
+
+	get y(): number {
+		return this.clientY;
+	}
+
+	get pageX(): number {
+		return this.clientX;
+	}
+
+	get pageY(): number {
+		return this.clientY;
+	}
+
+	getModifierState(key: string): boolean {
+		switch (key) {
+			case 'Alt':
+				return this.altKey;
+			case 'Control':
+				return this.ctrlKey;
+			case 'Meta':
+				return this.metaKey;
+			case 'Shift':
+				return this.shiftKey;
+			default:
+				return false;
+		}
+	}
+}
+
+export interface PointerEventInit extends MouseEventInit {
+	pointerId?: number;
+	width?: number;
+	height?: number;
+	pressure?: number;
+	tangentialPressure?: number;
+	tiltX?: number;
+	tiltY?: number;
+	twist?: number;
+	pointerType?: string;
+	isPrimary?: boolean;
+}
+
+export class PointerEvent extends MouseEvent {
+	readonly pointerId: number;
+	readonly width: number;
+	readonly height: number;
+	readonly pressure: number;
+	readonly tangentialPressure: number;
+	readonly tiltX: number;
+	readonly tiltY: number;
+	readonly twist: number;
+	readonly pointerType: string;
+	readonly isPrimary: boolean;
+
+	constructor(type: string, options: PointerEventInit = {}) {
+		if (arguments.length === 0) {
+			throw new TypeError('PointerEvent requires a type');
+		}
+		options ??= {};
+		super(type, options);
+		this.pointerId = Number(options.pointerId ?? 0) | 0;
+		this.width = Number(options.width ?? 1);
+		this.height = Number(options.height ?? 1);
+		this.pressure = Number(options.pressure ?? 0);
+		this.tangentialPressure = Number(options.tangentialPressure ?? 0);
+		this.tiltX = Number(options.tiltX ?? 0) | 0;
+		this.tiltY = Number(options.tiltY ?? 0) | 0;
+		this.twist = Number(options.twist ?? 0) | 0;
+		this.pointerType = options.pointerType === undefined ? '' : `${options.pointerType}`;
+		this.isPrimary = Boolean(options.isPrimary);
+	}
+}
+
+export interface WheelEventInit extends MouseEventInit {
+	deltaX?: number;
+	deltaY?: number;
+	deltaZ?: number;
+	deltaMode?: number;
+}
+
+export class WheelEvent extends MouseEvent {
+	static readonly DOM_DELTA_PIXEL = 0;
+	static readonly DOM_DELTA_LINE = 1;
+	static readonly DOM_DELTA_PAGE = 2;
+
+	readonly DOM_DELTA_PIXEL = WheelEvent.DOM_DELTA_PIXEL;
+	readonly DOM_DELTA_LINE = WheelEvent.DOM_DELTA_LINE;
+	readonly DOM_DELTA_PAGE = WheelEvent.DOM_DELTA_PAGE;
+
+	readonly deltaX: number;
+	readonly deltaY: number;
+	readonly deltaZ: number;
+	readonly deltaMode: number;
+
+	constructor(type: string, options: WheelEventInit = {}) {
+		if (arguments.length === 0) {
+			throw new TypeError('WheelEvent requires a type');
+		}
+		options ??= {};
+		super(type, options);
+		this.deltaX = Number(options.deltaX ?? 0);
+		this.deltaY = Number(options.deltaY ?? 0);
+		this.deltaZ = Number(options.deltaZ ?? 0);
+		this.deltaMode = Number(options.deltaMode ?? 0) >>> 0;
+	}
+}
+
 export interface InputEventInit extends EventOptions {
 	data?: string | null;
 	inputType?: string;
