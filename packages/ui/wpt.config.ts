@@ -150,14 +150,17 @@ const config: WPTConfig<Document> = {
 		'html/syntax/parsing/the-end.html': ['DOMContentLoaded', 'load'],
 		'domparsing/DOMParser-parseFromString-html.html': [
 			'Parsing of id attribute',
+			'contentType',
+			'Location value',
 			'DOMParser parses HTML tag soup with no problems',
 			'DOMParser should handle the content of <noembed> as raw text',
 			'DOMParser throws on an invalid enum value',
 			'script is found synchronously even when there is a css import',
-			// The others read compatMode, contentType, and location, which @clack/ui documents don't
-			// track, or expect HTMLParagraphElement.
+			// The compatMode cases need quirks mode, and the noscript case expects HTMLParagraphElement.
 		],
 		'domparsing/domparser-spurious-attributes.html': true,
+		'dom/nodes/Document-contentType/contentType/createDocument.html': true,
+		'dom/nodes/Document-contentType/contentType/createHTMLDocument.html': true,
 		'domparsing/DOMParser-parseFromString-xml-scripting-support-disabled.html': [
 			/^parseFromString as HTML,/,
 			// The others need an XML parser.
@@ -623,7 +626,7 @@ const config: WPTConfig<Document> = {
 		'dom/nodes/Node-cloneNode.html': [
 			/^(?!createElement\((a|area|audio|base|br|canvas|caption|col|colgroup|data|datalist|dialog|del|dir|dl|embed|fieldset|font|form|frame|frameset|h[1-6]|hr|iframe|img|ins|legend|li|link|map|meta|meter|object|ol|optgroup|option|output|p|param|pre|progress|q|script|select|source|style|table|tbody|td|textarea|th|time|tr|track|ul|video)\)$|implementation\.createDocument$)/,
 			// The excluded createElement cases expect element interfaces that @clack/ui doesn't expose,
-			// and the createDocument case reads charset, contentType, URL, and compatMode.
+			// and the createDocument case reads charset, URL, and compatMode.
 		],
 		'dom/nodes/Node-cloneNode-document-with-doctype.html': true,
 		'dom/nodes/Node-cloneNode-parser-created-names.html': true,
@@ -781,6 +784,8 @@ const config: WPTConfig<Document> = {
 		'dom/nodes/DOMImplementation-createHTMLDocument.html': [
 			/^createHTMLDocument test [0-7]:/,
 			'Missing title argument',
+			'createHTMLDocument(): document location getter is null',
+			// The others read characterSet and URL, which @clack/ui documents don't track.
 		],
 		'dom/nodes/Document-createAttribute.html': [
 			/^(?!XML document\.createAttribute\("(?:X|invalid\^Name|TITLE)"\)$)/,
@@ -1022,7 +1027,7 @@ const config: WPTConfig<Document> = {
 		],
 		'dom/nodes/Node-childNodes-cache.html': true,
 		'dom/nodes/Node-properties.html': [
-			/^(?!.*\.(?:previousElementSibling|nextElementSibling|className|compatMode|characterSet|contentType|inputEncoding|charset|wholeText)$)(?!(?:foreignDoc|xmlDoc)\.(?:URL|documentURI)$)(?!(?:detachedXml|xml)Element\.namespaceURI$)(?!xmlDoctype\.ownerDocument$)/,
+			/^(?!.*\.(?:previousElementSibling|nextElementSibling|className|compatMode|characterSet|inputEncoding|charset|wholeText)$)(?!(?:foreignDoc|xmlDoc)\.(?:URL|documentURI)$)(?!(?:detachedXml|xml)Element\.namespaceURI$)(?!xmlDoctype\.ownerDocument$)/,
 			// Element sibling traversal, className, wholeText, document metadata, and XML document element
 			// namespaces remain unsupported.
 		],
