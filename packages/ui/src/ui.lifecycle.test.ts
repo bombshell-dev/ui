@@ -1,10 +1,10 @@
 import { once } from 'node:events';
 import { PassThrough, Writable } from 'node:stream';
-import { alternateBuffer, cursor, settings } from '@bomb.sh/tty';
+import { alternateBuffer, cursor, mouseTracking, settings } from '@bomb.sh/tty';
 import { describe, expect, test, vi } from 'vitest';
 import { createUI } from './ui.ts';
 
-const terminalSettings = settings(cursor(false), alternateBuffer());
+const terminalSettings = settings(cursor(false), alternateBuffer(), mouseTracking());
 const apply = Buffer.from(terminalSettings.apply).toString('utf8');
 const restore = Buffer.from(terminalSettings.revert).toString('utf8');
 
