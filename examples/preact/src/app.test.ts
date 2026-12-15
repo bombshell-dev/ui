@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { createTestUI, type TestUI } from '../../../packages/ui/test/ui.ts';
-import { createNativeDispatch } from '../../../packages/ui/src/dispatch.ts';
-import type { HTMLInputElement, HTMLSelectElement, HTMLTextAreaElement } from '@clack/ui';
+import type { HTMLInputElement } from '@clack/ui';
 import { mount, type AppProps } from './app.ts';
 
 const props: AppProps = {
@@ -18,7 +17,6 @@ async function setup(initial: AppProps = props) {
 	const root = document.createElement('div');
 	document.documentElement!.appendChild(root);
 	const unmount = mount(root, initial);
-	const dispatch = createNativeDispatch(document);
 
 	return {
 		...ui,
@@ -27,16 +25,6 @@ async function setup(initial: AppProps = props) {
 		lines: () => ui.terminal.screen.getLines().map((line) => line.trimEnd()),
 		query<T>(selector: string): T {
 			return root.querySelector(selector) as T;
-		},
-		/** Press a key the way the WPT input adapter does, through native dispatch. */
-		press(key: string, modifiers: { shiftKey?: boolean } = {}) {
-			dispatch({ type: 'keydown', key, ...modifiers });
-			dispatch({ type: 'keyup', key, ...modifiers });
-		},
-		type(text: string) {
-			for (const key of text) {
-				this.press(key);
-			}
 		},
 		async [Symbol.asyncDispose]() {
 			unmount();
@@ -62,5 +50,22 @@ describe('preact example', () => {
 			'',
 			'',
 		]);
+	});
+
+	it('types a task through the terminal and adds it with Enter', async () => {
+		await using ui = await setup();
+		const draft = ui.query<HTMLInputElement>('input[name=draft]');
+
+		ui.terminal.press('Tab');
+		await expect.poll(() => ui.document.activeElement).toBe(draft);
+
+		ui.terminal.type('ship it');
+		await expect.poll(ui.lines).toContain('new  ship it');
+
+		ui.terminal.press('Enter');
+		await expect.poll(ui.lines).toContain(' [ ] ship it');
+		expect(ui.lines()).toContain('tasks · 2 left');
+		expect(ui.lines()).toContain('new  …');
+		expect(draft.value).toBe('');
 	});
 });
