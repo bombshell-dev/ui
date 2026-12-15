@@ -5,8 +5,21 @@ export {
 	type NativeEventDispatch,
 	type NativeEvent,
 	type NativeKeyboardEvent,
+	type NativePointerEvent,
+	type NativeWheelEvent,
 	type NativeEventModifiers,
 } from './dispatch.ts';
+export {
+	UIEvent,
+	type UIEventInit,
+	MouseEvent,
+	type MouseEventInit,
+	PointerEvent,
+	type PointerEventInit,
+	WheelEvent,
+	type WheelEventInit,
+	type EventModifierInit,
+} from './ui-events.ts';
 export {
 	Document,
 	Element,

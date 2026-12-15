@@ -37,6 +37,7 @@ import { Window } from './src/window.ts';
 import { DOMStringMap } from './src/dom-string-map.ts';
 import { DOMParser } from './src/dom-parser.ts';
 import { createNativeDispatch } from './src/dispatch.ts';
+import { MouseEvent, PointerEvent, UIEvent, WheelEvent } from './src/ui-events.ts';
 import { RenderApi } from './src/render.ts';
 import { fps } from './src/frame-clock.ts';
 
@@ -96,10 +97,14 @@ const config: WPTConfig<Document> = {
 		HTMLUnknownElement,
 		InputEvent,
 		KeyboardEvent,
+		MouseEvent,
 		NamedNodeMap,
 		Node,
+		PointerEvent,
 		ProcessingInstruction,
 		Text,
+		UIEvent,
+		WheelEvent,
 		Window,
 		XMLDocument,
 	},
@@ -123,7 +128,12 @@ const config: WPTConfig<Document> = {
 			"KeyboardEvent.getModifierState('Shift') reflects shiftKey in isolation",
 			"KeyboardEvent.getModifierState('Alt') reflects altKey in isolation",
 			"KeyboardEvent.getModifierState('Meta') reflects metaKey in isolation",
-			// Other cases require AltGraph/CapsLock modifiers or MouseEvent.
+			'MouseEvent.getModifierState() returns false for every modifier when none are set',
+			"MouseEvent.getModifierState('Control') reflects ctrlKey in isolation",
+			"MouseEvent.getModifierState('Shift') reflects shiftKey in isolation",
+			"MouseEvent.getModifierState('Alt') reflects altKey in isolation",
+			"MouseEvent.getModifierState('Meta') reflects metaKey in isolation",
+			// Other cases require AltGraph/CapsLock modifiers.
 		],
 		'dom/events/KeyEvent-initKeyEvent.html': [
 			"KeyboardEvent.initKeyEvent shouldn't be defined (created by constructor)",
@@ -131,8 +141,8 @@ const config: WPTConfig<Document> = {
 			// The legacy construction case requires KeyboardEvent factory support.
 		],
 		'dom/events/Event-timestamp-high-resolution.html': [
-			'Constructed KeyboardEvent timestamp should be high resolution and have the same time origin as performance.now()',
-			// Other event constructors are not exposed by this fixture.
+			/^Constructed (?:KeyboardEvent|MouseEvent|WheelEvent) timestamp /,
+			// FocusEvent is not exposed by this fixture.
 		],
 		'css/selectors/child-indexed-pseudo-class.html': [
 			/^Expected (?:HTML|DIV) element (?!.*\(n\))/,
@@ -456,10 +466,14 @@ const config: WPTConfig<Document> = {
 		],
 		'dom/events/Event-initEvent.html': true,
 		'dom/events/Event-propagation.html': true,
+		'pointerevents/pointerevent_constructor.html': [
+			/^(?!getCoalescedEvents in event$|getPredictedEvents\(\)\[\d\]\.offset[XY]$)/,
+			// getCoalescedEvents() is exposed as in a secure context, and offsetX/Y need layout.
+		],
 		'dom/events/Event-returnValue.html': true,
 		'dom/events/Event-subclasses-constructors.html': [
-			/^(?:Event|SubclassedEvent) constructor /,
-			// Other event classes and inherited UIEvent properties remain unsupported.
+			/^(?:Event|SubclassedEvent|UIEvent|MouseEvent|WheelEvent) constructor /,
+			// FocusEvent and CompositionEvent aren't exposed, and KeyboardEvent doesn't inherit UIEvent yet.
 		],
 		'dom/events/Event-type-empty.html': true,
 		'dom/events/Event-type.html': true,
@@ -472,8 +486,8 @@ const config: WPTConfig<Document> = {
 		'dom/events/window-composed-path.html': true,
 		'dom/events/non-cancelable-when-passive/generic-events-stay-cancelable.html': true,
 		'dom/events/non-cancelable-when-passive/synthetic-events-cancelable.html': [
-			/ with interface Event is not cancelable$/,
-			// WheelEvent and TouchEvent constructors remain unsupported.
+			/ with interface (?:Event|WheelEvent) is not cancelable$/,
+			// The TouchEvent constructor remains unsupported.
 		],
 		'uievents/focusevents/blur-relatedTarget.html': true,
 		'dom/events/Event-constructors.any.js': true,

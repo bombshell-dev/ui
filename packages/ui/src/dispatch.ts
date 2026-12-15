@@ -12,14 +12,23 @@ import {
 	type KeyboardEventInit,
 } from './dom.ts';
 import { dispatch } from './events.ts';
+import { createPointerDispatch, type PointerDispatchOptions } from './pointer.ts';
 
 export interface NativeEventDispatch {
 	(event: NativeEvent): void;
 }
 
-export function createNativeDispatch(document: Document): NativeEventDispatch {
+export interface NativeDispatchOptions extends PointerDispatchOptions {}
+
+export function createNativeDispatch(
+	document: Document,
+	options: NativeDispatchOptions = {},
+): NativeEventDispatch {
+	const dispatchPointer = createPointerDispatch(document, options);
 	return (nativeEvent: NativeEvent): void => {
-		if (document.activeElement) {
+		if (!isKeyboardEvent(nativeEvent)) {
+			dispatchPointer(nativeEvent);
+		} else if (document.activeElement) {
 			const event = new KeyboardEvent(nativeEvent.type, {
 				...nativeEvent,
 				keyCode: nativeKeyCode(nativeEvent),
@@ -57,7 +66,7 @@ export function createNativeDispatch(document: Document): NativeEventDispatch {
 	};
 }
 
-export type NativeEvent = NativeKeyboardEvent;
+export type NativeEvent = NativeKeyboardEvent | NativePointerEvent | NativeWheelEvent;
 
 export interface NativeKeyboardEvent extends NativeEventModifiers {
 	type: 'keydown' | 'keyup';
@@ -67,10 +76,33 @@ export interface NativeKeyboardEvent extends NativeEventModifiers {
 	repeat?: boolean;
 }
 
+/** A pointer report from the host, in viewport cells. */
+export interface NativePointerEvent extends NativeEventModifiers {
+	type: 'pointerdown' | 'pointerup' | 'pointermove';
+	x: number;
+	y: number;
+	/** The button that changed: 0 primary, 1 auxiliary, 2 secondary. Ignored on a move. */
+	button?: number;
+}
+
+export interface NativeWheelEvent extends NativeEventModifiers {
+	type: 'wheel';
+	x: number;
+	y: number;
+	deltaX?: number;
+	deltaY?: number;
+	/** A `WheelEvent` delta mode. Defaults to lines, which is what a terminal reports. */
+	deltaMode?: number;
+}
+
 export type NativeEventModifiers = Pick<
 	KeyboardEventInit,
 	'altKey' | 'ctrlKey' | 'metaKey' | 'shiftKey'
 >;
+
+function isKeyboardEvent(event: NativeEvent): event is NativeKeyboardEvent {
+	return event.type === 'keydown' || event.type === 'keyup';
+}
 
 function nativeKeyCode(event: { key: string; code?: string }): number {
 	if (/^[a-z]$/i.test(event.key)) {
