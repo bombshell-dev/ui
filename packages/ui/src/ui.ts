@@ -1,5 +1,6 @@
 import {
 	alternateBuffer,
+	createInput,
 	createTerm,
 	cursor,
 	detectTerminal,
@@ -11,6 +12,8 @@ import { createHTMLDocument, type HTMLDocument } from './dom.ts';
 import { RenderApi } from './render.ts';
 import { Layout } from './layout.ts';
 import { asap, type FrameClock } from './frame-clock.ts';
+import { createNativeDispatch } from './dispatch.ts';
+import { nativeKeyboardEvents, readInput } from './input.ts';
 
 export interface UI {
 	document: HTMLDocument;
@@ -20,22 +23,28 @@ export interface UI {
 export interface UIOptions {
 	height?: number;
 	width?: number;
+	/** Read from `main()` until it ends; a TTY is put into raw mode meanwhile. */
 	input: Readable;
 	output: Writable;
+	/** Ends the UI. An unhandled Ctrl+C also ends it, without aborting this signal. */
 	signal: AbortSignal;
 	clock?: FrameClock;
 }
 
 export async function createUI(options: UIOptions): Promise<UI> {
-	const { output, width = 80, height = 24, signal, clock = asap() } = options;
+	const { input, output, width = 80, height = 24, signal, clock = asap() } = options;
 
 	const setup = settings(cursor(false), alternateBuffer());
 
 	const terminfo = await detectTerminal({ signal });
 	const term = await createTerm({ width, height, terminfo });
-	const render = new RenderApi({ signal, clock });
+	const parser = await createInput({ terminfo });
+	const interrupt = new AbortController();
+	const lifetime = AbortSignal.any([signal, interrupt.signal]);
+	const render = new RenderApi({ signal: lifetime, clock });
 
 	const document = createHTMLDocument((nodes) => render.request(nodes));
+	const dispatch = createNativeDispatch(document);
 
 	const layout = new Layout(document.documentElement!);
 
@@ -43,6 +52,31 @@ export async function createUI(options: UIOptions): Promise<UI> {
 
 	const run = async (): Promise<void> => {
 		await write(output, setup.apply);
+
+		const reading = readInput(input, {
+			parser,
+			handle: (events) => {
+				term.update(events);
+				for (const event of events) {
+					if (event.type !== 'keydown' && event.type !== 'keyrepeat' && event.type !== 'keyup') {
+						continue;
+					}
+					for (const native of nativeKeyboardEvents(event)) {
+						const performDefaultAction = dispatch(native);
+						// Raw mode delivers Ctrl+C as a key; its default action is to end the UI.
+						if (
+							performDefaultAction &&
+							native.type === 'keydown' &&
+							native.ctrlKey &&
+							!native.altKey &&
+							native.key === 'c'
+						) {
+							interrupt.abort();
+						}
+					}
+				}
+			},
+		});
 
 		let info: RenderInfo | undefined;
 		try {
@@ -62,6 +96,7 @@ export async function createUI(options: UIOptions): Promise<UI> {
 					}
 				}
 			} finally {
+				reading[Symbol.dispose]();
 				await write(output, setup.revert);
 			}
 		}
@@ -70,7 +105,7 @@ export async function createUI(options: UIOptions): Promise<UI> {
 	return {
 		document,
 		main() {
-			return running ? running : signal.aborted ? Promise.resolve() : (running = run());
+			return running ? running : lifetime.aborted ? Promise.resolve() : (running = run());
 		},
 	};
 }
