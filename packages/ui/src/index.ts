@@ -42,6 +42,7 @@ export {
 	HTMLTemplateElement,
 	HTMLLabelElement,
 	HTMLSpanElement,
+	HTMLParagraphElement,
 	HTMLTitleElement,
 	HTMLUnknownElement,
 } from './dom.ts';

@@ -1802,6 +1802,8 @@ export class HTMLSpanElement extends HTMLElement {}
 
 export class HTMLDivElement extends HTMLElement {}
 
+export class HTMLParagraphElement extends HTMLElement {}
+
 export class HTMLAnchorElement extends mixin(HTMLElement, [Focusable]) {}
 
 export class HTMLButtonElement extends mixin(HTMLElement, [Disablable, Focusable]) {}
@@ -2253,6 +2255,7 @@ const HTML_ELEMENTS = new Map<string, typeof HTMLElement>([
 	['label', HTMLLabelElement],
 	['span', HTMLSpanElement],
 	['div', HTMLDivElement],
+	['p', HTMLParagraphElement],
 ]);
 
 /**
