@@ -93,7 +93,7 @@ export function App({ tasks: initialTasks = [], notes: initialNotes = '' }: AppP
 						{
 							key: task.id,
 							class: task.done ? 'task done' : 'task',
-							style: { gap: '1px' },
+							style: { gap: '1px', cursor: 'pointer' },
 							// Clicking a checkbox does not toggle it yet, so the whole row does.
 							onClick: () => toggle(task.id),
 							onPointerEnter: () => setHovered(task.id),
