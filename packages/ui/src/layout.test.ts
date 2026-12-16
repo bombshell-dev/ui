@@ -435,6 +435,58 @@ describe('sparse layout options', () => {
 	});
 });
 
+describe('cursor', () => {
+	it('passes cursor to the container and leaves auto to the ancestors', () => {
+		const document = createHTMLDocument(() => {});
+		const body = document.body!;
+		body.style.cursor = 'auto';
+		const child = document.createElement('div');
+		body.appendChild(child);
+		child.style.cursor = 'grab';
+		const ops = [...new Layout(body).layout()];
+		expect(ops).toEqual([
+			open(rootId(ops)),
+			open(expect.any(String), { cursor: 'grab' }),
+			close(),
+			close(),
+		]);
+	});
+
+	it('ignores unknown cursor keywords and maps keywords TTY lacks to the closest shape', () => {
+		const document = createHTMLDocument(() => {});
+		const body = document.body!;
+		body.style.cssText = 'cursor: col-resize; cursor: hand';
+		expect(body.style.cursor).toBe('col-resize');
+		const ops = [...new Layout(body).layout()];
+		expect(ops).toEqual([open(rootId(ops), { cursor: 'ew-resize' }), close()]);
+	});
+
+	it('gives links and clickable form controls a pointer and disabled controls not-allowed', () => {
+		const document = createHTMLDocument(() => {});
+		const body = document.body!;
+		body.innerHTML =
+			'<a href="/">link</a><a>anchor</a><button>go</button><input type="CHECKBOX"><input type="text"><select disabled></select>';
+		const ops = [...new Layout(body).layout()];
+		const cursors = ops.flatMap((op) => ('id' in op && op !== ops[0] ? [op.cursor] : []));
+		expect(cursors).toEqual(['pointer', undefined, 'pointer', 'pointer', undefined, 'not-allowed']);
+	});
+
+	it('lets inline styles override the user-agent cursor and follows disabled changes', () => {
+		const document = createHTMLDocument(() => {});
+		const body = document.body!;
+		const button = document.createElement('button');
+		body.appendChild(button);
+		const layout = new Layout(body);
+		const cursor = (): Op | undefined =>
+			[...layout.layout({ changes: new Set([body, button]) })][1];
+		expect(cursor()).toMatchObject({ cursor: 'pointer' });
+		button.setAttribute('disabled', '');
+		expect(cursor()).toMatchObject({ cursor: 'not-allowed' });
+		button.style.cursor = 'help';
+		expect(cursor()).toMatchObject({ cursor: 'help' });
+	});
+});
+
 function rootId(ops: Op[]): string {
 	const root = ops[0];
 	assert(root && 'id' in root);
