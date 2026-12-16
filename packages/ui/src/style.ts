@@ -20,6 +20,48 @@ export type LengthValue = `${number}px`;
 export type BorderWidthValue = '0px' | '1px';
 export type BorderStyleValue = 'solid' | 'none';
 
+/** The CSS `cursor` keywords. */
+const CURSOR_KEYWORDS = [
+	'auto',
+	'default',
+	'none',
+	'context-menu',
+	'help',
+	'pointer',
+	'progress',
+	'wait',
+	'cell',
+	'crosshair',
+	'text',
+	'vertical-text',
+	'alias',
+	'copy',
+	'move',
+	'no-drop',
+	'not-allowed',
+	'grab',
+	'grabbing',
+	'e-resize',
+	'n-resize',
+	'ne-resize',
+	'nw-resize',
+	's-resize',
+	'se-resize',
+	'sw-resize',
+	'w-resize',
+	'ew-resize',
+	'ns-resize',
+	'nesw-resize',
+	'nwse-resize',
+	'col-resize',
+	'row-resize',
+	'all-scroll',
+	'zoom-in',
+	'zoom-out',
+] as const;
+
+export type CursorValue = (typeof CURSOR_KEYWORDS)[number];
+
 export interface StyleValues {
 	color: StyleValue<ParseResult | 'currentColor', ColorValue>;
 	display: StyleValue<DisplayValue>;
@@ -35,6 +77,7 @@ export interface StyleValues {
 	borderBottomWidth: StyleValue<number, BorderWidthValue>;
 	borderLeftWidth: StyleValue<number, BorderWidthValue>;
 	borderColor: StyleValue<ParseResult | 'currentColor', ColorValue>;
+	cursor: StyleValue<CursorValue>;
 }
 
 export interface StyleValue<T, R extends string = T extends string ? T : never> {
@@ -310,6 +353,14 @@ export class StyleDeclaration {
 		return this.borderColor;
 	}
 
+	set cursor(value: CursorValue | '') {
+		this.#setProperty('cursor', value);
+	}
+
+	get cursor(): CursorValue | '' {
+		return this.#getProperty('cursor');
+	}
+
 	#declare(declaration: string): void {
 		const colon = declaration.indexOf(':');
 		const key = colon === -1 ? undefined : styleProperty(declaration.slice(0, colon).trim());
@@ -381,6 +432,7 @@ const propertyNames = {
 	'border-bottom-width': 'borderBottomWidth',
 	'border-left-width': 'borderLeftWidth',
 	'border-color': 'borderColor',
+	cursor: 'cursor',
 } as const satisfies Record<string, keyof StyleValues>;
 
 const dashedNames = Object.fromEntries(
@@ -491,6 +543,7 @@ const propertySchemas = {
 	borderBottomWidth: schema.borderWidth,
 	borderLeftWidth: schema.borderWidth,
 	borderColor: schema.borderColor,
+	cursor: schema.enum(...CURSOR_KEYWORDS),
 } satisfies {
 	[K in keyof StyleValues]: StandardSchemaV1<
 		StyleValues[K]['representation'],
