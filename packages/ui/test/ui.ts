@@ -7,18 +7,25 @@ export interface TestUI extends AsyncDisposable {
 	document: UI['document'];
 }
 
+export interface TestUIOptions extends SyncTestTerminalOptions {
+	/** Pin the viewport columns instead of following the terminal. */
+	width?: number;
+	/** Pin the viewport rows instead of following the terminal. */
+	height?: number;
+}
+
 /** A running UI and its terminal, owned and disposed together. */
-export async function createTestUI(options: SyncTestTerminalOptions = {}): Promise<TestUI> {
-	const { cols = 80, rows = 24 } = options;
-	const terminal = createTestTerminal({ ...options, cols, rows });
+export async function createTestUI(options: TestUIOptions = {}): Promise<TestUI> {
+	const { cols = 80, rows = 24, width, height, ...rest } = options;
+	const terminal = createTestTerminal({ ...rest, cols, rows });
 	const controller = new AbortController();
 
 	try {
 		const ui = await createUI({
 			input: terminal.input,
 			output: terminal.output,
-			width: cols,
-			height: rows,
+			width,
+			height,
 			signal: controller.signal,
 		});
 		const running = ui.main();
