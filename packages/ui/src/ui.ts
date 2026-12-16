@@ -59,6 +59,8 @@ export async function createUI(options: UIOptions): Promise<UI> {
 		await write(output, setup.apply);
 
 		let info: RenderInfo | undefined;
+		// The renderer sets the terminal's pointer shape from the cursor of the box under the pointer.
+		let pointerAt: { x: number; y: number; down: boolean } | undefined;
 		// Pointer input targets what is on screen: the boxes of the last rendered frame.
 		const pointer = createPointerDispatch(document, (x, y) =>
 			info ? layout.hitTest(x, y, info) : null,
@@ -74,7 +76,15 @@ export async function createUI(options: UIOptions): Promise<UI> {
 						event.type === 'mousemove' ||
 						event.type === 'wheel'
 					) {
+						const moved = pointerAt?.x !== event.x || pointerAt?.y !== event.y;
+						const down =
+							event.type === 'mousedown' || (event.type !== 'mouseup' && pointerAt?.down === true);
+						pointerAt = { x: event.x, y: event.y, down };
 						pointer(event);
+						// A new cell can need a new shape even when the DOM did not change.
+						if (moved && term.capabilities.pointerShape) {
+							render.request();
+						}
 						continue;
 					}
 					if (event.type !== 'keydown' && event.type !== 'keyrepeat' && event.type !== 'keyup') {
@@ -113,7 +123,7 @@ export async function createUI(options: UIOptions): Promise<UI> {
 			resize();
 			for await (const changes of render) {
 				const ops = [...layout.layout({ changes, info })];
-				const result = term.render(ops, { title: document.title });
+				const result = term.render(ops, { title: document.title, pointer: pointerAt });
 				info = result.info;
 				await write(output, result.output);
 			}
