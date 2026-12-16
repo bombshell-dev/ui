@@ -1,3 +1,7 @@
 {
-	"extends": "@bomb.sh/tools/tsconfig.json"
+	"extends": "@bomb.sh/tools/tsconfig.json",
+	"exclude": ["packages/web-platform-tests/wpt"],
+	"watchOptions": {
+		"excludeDirectories": ["packages/web-platform-tests/wpt"]
+	}
 }
