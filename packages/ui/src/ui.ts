@@ -14,7 +14,7 @@ import { RenderApi } from './render.ts';
 import { Layout } from './layout.ts';
 import { asap, type FrameClock } from './frame-clock.ts';
 import { createNativeDispatch } from './dispatch.ts';
-import { nativeKeyboardEvents, useRaw, useTerminalEvents } from './input.ts';
+import { nativeKeyboardEvents, makeRaw, onTerminalEvents } from './input.ts';
 
 export interface UI {
 	document: HTMLDocument;
@@ -84,7 +84,7 @@ export async function createUI(options: UIOptions): Promise<UI> {
 		if (lifetime.aborted) {
 			return;
 		}
-		for await (const events of useTerminalEvents({ parser, readable: input, signal: lifetime })) {
+		for await (const events of onTerminalEvents({ parser, readable: input, signal: lifetime })) {
 			term.update(events);
 
 			for (const event of events) {
@@ -109,7 +109,7 @@ export async function createUI(options: UIOptions): Promise<UI> {
 	}
 
 	const run = async (): Promise<void> => {
-		using _ = useRaw(input);
+		using _ = makeRaw(input);
 
 		await using __ = await withSettings(output, cursor(false), alternateBuffer());
 

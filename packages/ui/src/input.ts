@@ -13,7 +13,7 @@ interface MaybeTTY {
  * An explicitly managed resource to place a stream in raw mode and
  * then return it to whichever state it was previously.
  */
-export function useRaw(stream: Readable & MaybeTTY) {
+export function makeRaw(stream: Readable & MaybeTTY): Disposable {
 	const raw = stream.isTTY === true && typeof stream.setRawMode === 'function';
 	const wasRaw = stream.isRaw === true;
 	const wasFlowing = stream.readableFlowing === true;
@@ -43,7 +43,7 @@ export interface TerminalEventsOptions {
 /**
  * Loop over a series of TTY events coming from an input stream
  */
-export function useTerminalEvents(
+export function onTerminalEvents(
 	options: TerminalEventsOptions,
 ): AsyncIterable<TerminalEvent[], void, void> {
 	const { parser, readable, signal } = options;
@@ -54,9 +54,9 @@ export function useTerminalEvents(
 				return;
 			}
 
-			using bytes = useBytes({ readable, signal });
+			using bytes = onBytes({ readable, signal });
 
-			using flushable = useFlushable(bytes, signal);
+			using flushable = createFlushable(bytes, signal);
 
 			for await (const bytes of flushable) {
 				if (signal.aborted) {
@@ -120,7 +120,7 @@ function just<T, TReturn, TNext>(
 	};
 }
 
-function useFlushable<T, TReturn, TNext>(
+function createFlushable<T, TReturn, TNext>(
 	iterable: AsyncIterable<T, TReturn, TNext>,
 	signal: AbortSignal,
 ): AsyncIterable<Maybe<T>, TReturn | undefined, TNext> & Flush {
@@ -178,7 +178,7 @@ function useFlushable<T, TReturn, TNext>(
 /**
  * Convert any event emitter event stream into a async iterable
  */
-function useListener<T>(
+function onEvent<T>(
 	target: EventEmitter,
 	{ event, signal }: { event: string; signal: AbortSignal },
 ): AsyncIterable<T> & Disposable {
@@ -223,9 +223,9 @@ function useListener<T>(
 	};
 }
 
-function useBytes(options: { readable: Readable; signal: AbortSignal }) {
+function onBytes(options: { readable: Readable; signal: AbortSignal }) {
 	const { readable, signal } = options;
-	const listener = useListener<Uint8Array | string>(readable, { event: 'data', signal });
+	const listener = onEvent<Uint8Array | string>(readable, { event: 'data', signal });
 	return {
 		async *[Symbol.asyncIterator]() {
 			for await (const chunk of listener) {

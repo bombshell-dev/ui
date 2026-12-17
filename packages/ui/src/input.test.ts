@@ -2,7 +2,7 @@ import { PassThrough } from 'node:stream';
 import { createInput, type KeyEvent } from '@bomb.sh/tty';
 import { describe, expect, it, onTestFinished, vi } from 'vitest';
 import type { NativeKeyboardEvent } from './dispatch.ts';
-import { nativeKeyboardEvents, useRaw, useTerminalEvents } from './input.ts';
+import { nativeKeyboardEvents, makeRaw, onTerminalEvents } from './input.ts';
 
 async function parse(bytes: string): Promise<NativeKeyboardEvent[]> {
 	const parser = await createInput();
@@ -74,7 +74,7 @@ describe('useTerminalEvents', () => {
 		const controller = new AbortController();
 		onTestFinished(() => controller.abort());
 		const parser = await createInput({ escLatency: 5 });
-		const events = useTerminalEvents({ readable: stream, parser, signal: controller.signal });
+		const events = onTerminalEvents({ readable: stream, parser, signal: controller.signal });
 		return { stream, controller, iterator: events[Symbol.asyncIterator]() };
 	}
 
@@ -113,7 +113,7 @@ describe('useTerminalEvents', () => {
 
 	it('stops reading on abort and pauses the stream on disposal', async () => {
 		const { stream, iterator, controller } = await setup();
-		const raw = useRaw(stream);
+		const raw = makeRaw(stream);
 		const pending = iterator.next();
 		expect(stream.listenerCount('data')).toBe(1);
 		controller.abort();
@@ -129,7 +129,7 @@ describe('useRaw', () => {
 	it('leaves a stream that was already flowing in flowing mode', () => {
 		const stream = new PassThrough();
 		stream.resume();
-		const raw = useRaw(stream);
+		const raw = makeRaw(stream);
 		raw[Symbol.dispose]();
 		expect(stream.isPaused()).toBe(false);
 	});
@@ -140,7 +140,7 @@ describe('useRaw', () => {
 			isRaw: wasRaw,
 			setRawMode: vi.fn(),
 		});
-		const raw = useRaw(stream);
+		const raw = makeRaw(stream);
 		expect(stream.setRawMode.mock.calls).toEqual([[true]]);
 		raw[Symbol.dispose]();
 		expect(stream.setRawMode.mock.calls).toEqual([[true], [wasRaw]]);
