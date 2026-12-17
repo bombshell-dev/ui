@@ -1,8 +1,8 @@
 import { PassThrough } from 'node:stream';
-import { createInput, type InputEvent as TerminalEvent, type KeyEvent } from '@bomb.sh/tty';
-import { describe, expect, it, vi } from 'vitest';
+import { createInput, type KeyEvent } from '@bomb.sh/tty';
+import { describe, expect, it, onTestFinished, vi } from 'vitest';
 import type { NativeKeyboardEvent } from './dispatch.ts';
-import { nativeKeyboardEvents, readInput } from './input.ts';
+import { nativeKeyboardEvents, makeRaw, onTerminalEvents } from './input.ts';
 
 async function parse(bytes: string): Promise<NativeKeyboardEvent[]> {
 	const parser = await createInput();
@@ -68,72 +68,81 @@ describe('nativeKeyboardEvents', () => {
 	});
 });
 
-describe('readInput', () => {
-	interface Reading<T> {
-		stream: T;
-		received: TerminalEvent[];
-		reading: Disposable;
-	}
-
-	async function setup<T extends PassThrough>(
-		stream: T = new PassThrough() as T,
-	): Promise<Reading<T>> {
+describe('onTerminalEvents', () => {
+	async function setup() {
+		const stream = new PassThrough();
+		const controller = new AbortController();
+		onTestFinished(() => controller.abort());
 		const parser = await createInput({ escLatency: 5 });
-		const received: TerminalEvent[] = [];
-		const reading = readInput(stream, {
-			parser,
-			handle: (events) => received.push(...events),
-		});
-		return { stream, received, reading };
+		const events = onTerminalEvents({ readable: stream, parser, signal: controller.signal });
+		return { stream, controller, iterator: events[Symbol.asyncIterator]() };
 	}
 
 	it('scans chunks from the stream', async () => {
-		const { stream, received, reading } = await setup();
+		const { stream, iterator } = await setup();
+		const batch = iterator.next();
 		stream.write('ab');
-		await vi.waitFor(() =>
-			expect(received.map((event) => event.type)).toEqual(['keydown', 'keydown']),
-		);
-		reading[Symbol.dispose]();
+		await expect(batch).resolves.toEqual({
+			done: false,
+			value: [
+				expect.objectContaining({ type: 'keydown', key: 'a' }),
+				expect.objectContaining({ type: 'keydown', key: 'b' }),
+			],
+		});
 	});
 
 	it('resolves a lone ESC as Escape after the parser latency', async () => {
-		const { stream, received, reading } = await setup();
-		stream.write('\x1b');
-		await new Promise((resolve) => setImmediate(resolve));
-		expect(received).toEqual([]);
-		await vi.waitFor(() =>
-			expect(received).toEqual([expect.objectContaining({ type: 'keydown', key: 'Escape' })]),
-		);
-		reading[Symbol.dispose]();
+		const { stream, iterator } = await setup();
+		vi.useFakeTimers();
+		try {
+			const received = vi.fn();
+			const batch = iterator.next().then(received);
+			stream.write('\x1b');
+			await vi.advanceTimersByTimeAsync(4);
+			expect(received).not.toHaveBeenCalled();
+			await vi.advanceTimersByTimeAsync(1);
+			await batch;
+			expect(received).toHaveBeenCalledWith({
+				done: false,
+				value: [expect.objectContaining({ type: 'keydown', key: 'Escape' })],
+			});
+		} finally {
+			vi.useRealTimers();
+		}
 	});
 
-	it('stops reading and pauses the stream when disposed', async () => {
-		const { stream, received, reading } = await setup();
-		reading[Symbol.dispose]();
+	it('stops reading on abort and pauses the stream on disposal', async () => {
+		const { stream, iterator, controller } = await setup();
+		const raw = makeRaw(stream);
+		const pending = iterator.next();
+		expect(stream.listenerCount('data')).toBe(1);
+		controller.abort();
+		raw[Symbol.dispose]();
 		stream.write('a');
-		await new Promise((resolve) => setImmediate(resolve));
-		expect(received).toEqual([]);
+		await expect(pending).resolves.toEqual({ done: true, value: undefined });
 		expect(stream.listenerCount('data')).toBe(0);
 		expect(stream.isPaused()).toBe(true);
 	});
+});
 
-	it('leaves a stream that was already flowing in flowing mode', async () => {
+describe('makeRaw', () => {
+	it('leaves a stream that was already flowing in flowing mode', () => {
 		const stream = new PassThrough();
 		stream.resume();
-		const { reading } = await setup(stream);
-		reading[Symbol.dispose]();
+		const raw = makeRaw(stream);
+		raw[Symbol.dispose]();
 		expect(stream.isPaused()).toBe(false);
 	});
 
-	it.each([false, true])('enters raw mode on a TTY and restores isRaw=%s', async (wasRaw) => {
+	it.each([false, true])('enters raw mode on a TTY and restores isRaw=%s', (wasRaw) => {
 		const stream = Object.assign(new PassThrough(), {
 			isTTY: true,
 			isRaw: wasRaw,
 			setRawMode: vi.fn(),
 		});
-		const { reading } = await setup(stream);
+		const raw = makeRaw(stream);
 		expect(stream.setRawMode.mock.calls).toEqual([[true]]);
-		reading[Symbol.dispose]();
+		raw[Symbol.dispose]();
 		expect(stream.setRawMode.mock.calls).toEqual([[true], [wasRaw]]);
 	});
 });

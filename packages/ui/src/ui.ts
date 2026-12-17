@@ -6,6 +6,7 @@ import {
 	detectTerminal,
 	settings,
 	type RenderInfo,
+	type Setting,
 } from '@bomb.sh/tty';
 import type { Readable, Writable } from 'node:stream';
 import { createHTMLDocument, type HTMLDocument } from './dom.ts';
@@ -13,7 +14,7 @@ import { RenderApi } from './render.ts';
 import { Layout } from './layout.ts';
 import { asap, type FrameClock } from './frame-clock.ts';
 import { createNativeDispatch } from './dispatch.ts';
-import { nativeKeyboardEvents, readInput } from './input.ts';
+import { nativeKeyboardEvents, makeRaw, onTerminalEvents } from './input.ts';
 
 export interface UI {
 	document: HTMLDocument;
@@ -34,8 +35,6 @@ export interface UIOptions {
 export async function createUI(options: UIOptions): Promise<UI> {
 	const { input, output, width = 80, height = 24, signal, clock = asap() } = options;
 
-	const setup = settings(cursor(false), alternateBuffer());
-
 	const terminfo = await detectTerminal({ signal });
 	const term = await createTerm({ width, height, terminfo });
 	const parser = await createInput({ terminfo });
@@ -49,45 +48,27 @@ export async function createUI(options: UIOptions): Promise<UI> {
 	const layout = new Layout(document.documentElement!);
 
 	let running: Promise<void> | undefined = undefined;
+	const exit = Promise.withResolvers<void>();
 
-	const run = async (): Promise<void> => {
-		await write(output, setup.apply);
-
-		const reading = readInput(input, {
-			parser,
-			handle: (events) => {
-				term.update(events);
-				for (const event of events) {
-					if (event.type !== 'keydown' && event.type !== 'keyrepeat' && event.type !== 'keyup') {
-						continue;
-					}
-					for (const native of nativeKeyboardEvents(event)) {
-						const performDefaultAction = dispatch(native);
-						// Raw mode delivers Ctrl+C as a key; its default action is to end the UI.
-						if (
-							performDefaultAction &&
-							native.type === 'keydown' &&
-							native.ctrlKey &&
-							!native.altKey &&
-							native.key === 'c'
-						) {
-							interrupt.abort();
-						}
-					}
-				}
-			},
-		});
-
-		let info: RenderInfo | undefined;
-		try {
-			for await (const changes of render) {
-				const ops = [...layout.layout({ changes, info })];
-				const result = term.render(ops, { title: document.title });
-				info = result.info;
-				await write(output, result.output);
-			}
-		} finally {
+	function renderLoop() {
+		let info: RenderInfo | undefined = undefined;
+		(async function start() {
 			try {
+				for await (const changes of render) {
+					const ops = [...layout.layout({ changes, info })];
+					const result = term.render(ops, { title: document.title });
+					info = result.info;
+					await write(output, result.output);
+				}
+				exit.resolve();
+			} catch (cause) {
+				exit.reject(cause);
+				interrupt.abort();
+			}
+		})();
+
+		return {
+			async [Symbol.asyncDispose]() {
 				if (info) {
 					// A frame without a title restores the terminal's own; replay keeps the cells.
 					const reset = term.render([...layout.layout({ changes: new Set(), info })]);
@@ -95,11 +76,48 @@ export async function createUI(options: UIOptions): Promise<UI> {
 						await write(output, reset.output);
 					}
 				}
-			} finally {
-				reading[Symbol.dispose]();
-				await write(output, setup.revert);
+			},
+		};
+	}
+
+	async function scanLoop() {
+		if (lifetime.aborted) {
+			return;
+		}
+		for await (const events of onTerminalEvents({ parser, readable: input, signal: lifetime })) {
+			term.update(events);
+
+			for (const event of events) {
+				if (event.type !== 'keydown' && event.type !== 'keyrepeat' && event.type !== 'keyup') {
+					continue;
+				}
+				for (const native of nativeKeyboardEvents(event)) {
+					const performDefaultAction = dispatch(native);
+					// Raw mode delivers Ctrl+C as a key; its default action is to end the UI.
+					if (
+						performDefaultAction &&
+						native.type === 'keydown' &&
+						native.ctrlKey &&
+						!native.altKey &&
+						native.key === 'c'
+					) {
+						interrupt.abort();
+					}
+				}
 			}
 		}
+	}
+
+	const run = async (): Promise<void> => {
+		using _ = makeRaw(input);
+
+		await using __ = await withSettings(output, cursor(false), alternateBuffer());
+
+		await using ___ = renderLoop();
+
+		await scanLoop();
+
+		await exit.promise;
 	};
 
 	return {
@@ -120,4 +138,14 @@ function write(stream: Writable, bytes: Uint8Array): Promise<void> {
 		}
 	});
 	return result.promise;
+}
+
+async function withSettings(stream: Writable, ...sequence: Setting[]): Promise<AsyncDisposable> {
+	const setup = settings(...sequence);
+	await write(stream, setup.apply);
+	return {
+		[Symbol.asyncDispose]() {
+			return write(stream, setup.revert);
+		},
+	};
 }
