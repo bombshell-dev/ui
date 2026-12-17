@@ -70,7 +70,10 @@ export async function createUI(options: UIOptions): Promise<UI> {
 		(async function start() {
 			try {
 				// Replies arrive on the input as capability events, which term.update folds in.
-				await write(output, terminfo.probe);
+				// Only a terminal answers, and a piped input would leave the replies for the shell.
+				if ((input as { isTTY?: boolean }).isTTY === true) {
+					await write(output, terminfo.probe);
+				}
 				for await (const changes of render) {
 					const ops = [...layout.layout({ changes, info })];
 					const result = term.render(ops, { title: document.title });

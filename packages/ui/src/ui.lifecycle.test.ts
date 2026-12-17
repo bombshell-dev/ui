@@ -234,7 +234,8 @@ interface TestIO extends Disposable {
 
 function setup(onWrite?: (chunk: string, complete: CompleteWrite) => void): TestIO {
 	const writes: string[] = [];
-	const input = new PassThrough();
+	// A terminal input; createUI only probes a TTY.
+	const input = Object.assign(new PassThrough(), { isTTY: true });
 	const output = new Writable({
 		write(bytes: Buffer, _encoding, complete) {
 			const chunk = bytes.toString('utf8');
