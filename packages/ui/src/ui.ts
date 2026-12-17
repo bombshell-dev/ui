@@ -22,7 +22,9 @@ export interface UI {
 }
 
 export interface UIOptions {
+	/** Viewport rows. Defaults to the output terminal's rows, following resizes. */
 	height?: number;
+	/** Viewport columns. Defaults to the output terminal's columns, following resizes. */
 	width?: number;
 	/** Read from `main()` until it ends; a TTY is put into raw mode meanwhile. */
 	input: Readable;
@@ -33,7 +35,8 @@ export interface UIOptions {
 }
 
 export async function createUI(options: UIOptions): Promise<UI> {
-	const { input, output, width = 80, height = 24, signal, clock = asap() } = options;
+	const { input, output, signal, clock = asap() } = options;
+	let { width, height } = viewport(options);
 
 	const terminfo = await detectTerminal({ signal });
 	const term = await createTerm({ width, height, terminfo });
@@ -50,8 +53,20 @@ export async function createUI(options: UIOptions): Promise<UI> {
 	let running: Promise<void> | undefined = undefined;
 	const exit = Promise.withResolvers<void>();
 
+	/** Lay out again at a new size; replays re-run Clay layout, so unchanged subtrees reflow too. */
+	function resize(next: { width: number; height: number }): void {
+		if (next.width === width && next.height === height) return;
+		({ width, height } = next);
+		term.update([{ type: 'resize', width, height }]);
+		render.request();
+	}
+
 	function renderLoop() {
 		let info: RenderInfo | undefined = undefined;
+		const onResize = (): void => resize(viewport(options));
+		output.on('resize', onResize);
+		// The terminal may have changed size between createUI and main.
+		onResize();
 		(async function start() {
 			try {
 				for await (const changes of render) {
@@ -69,6 +84,7 @@ export async function createUI(options: UIOptions): Promise<UI> {
 
 		return {
 			async [Symbol.asyncDispose]() {
+				output.off('resize', onResize);
 				if (info) {
 					// A frame without a title restores the terminal's own; replay keeps the cells.
 					const reset = term.render([...layout.layout({ changes: new Set(), info })]);
@@ -85,7 +101,13 @@ export async function createUI(options: UIOptions): Promise<UI> {
 			return;
 		}
 		for await (const events of onTerminalEvents({ parser, readable: input, signal: lifetime })) {
-			term.update(events);
+			// In-band size reports go through resize() so pinned dimensions hold.
+			term.update(events.filter((event) => event.type !== 'resize'));
+			for (const event of events) {
+				if (event.type === 'resize') {
+					resize({ width: options.width ?? event.width, height: options.height ?? event.height });
+				}
+			}
 
 			for (const event of events) {
 				if (event.type !== 'keydown' && event.type !== 'keyrepeat' && event.type !== 'keyup') {
@@ -126,6 +148,24 @@ export async function createUI(options: UIOptions): Promise<UI> {
 			return running ? running : lifetime.aborted ? Promise.resolve() : (running = run());
 		},
 	};
+}
+
+interface TTYOutput extends Writable {
+	columns?: number;
+	rows?: number;
+}
+
+/** Explicit dimensions win; the rest come from a TTY output, falling back to 80x24. */
+function viewport({ output, width, height }: UIOptions): { width: number; height: number } {
+	const tty = output as TTYOutput;
+	return {
+		width: width ?? dimension(tty.columns) ?? 80,
+		height: height ?? dimension(tty.rows) ?? 24,
+	};
+}
+
+function dimension(value: number | undefined): number | undefined {
+	return Number.isInteger(value) && value! > 0 ? value : undefined;
 }
 
 function write(stream: Writable, bytes: Uint8Array): Promise<void> {
