@@ -19,6 +19,7 @@ describe('inline style declarations', () => {
 			['borderLeftWidth', 'border-left-width', '0px', '1px'],
 			['borderStyle', 'border-style', 'none', 'solid'],
 			['borderColor', 'border-color', 'red', 'blue'],
+			['cursor', 'cursor', 'pointer', 'text'],
 		] as const;
 		for (const [camel, dashed, first, second] of properties) {
 			Reflect.set(style, camel, first);

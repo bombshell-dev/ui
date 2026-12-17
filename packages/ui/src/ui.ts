@@ -1,16 +1,20 @@
 import {
 	alternateBuffer,
+	createInput,
 	createTerm,
 	cursor,
 	detectTerminal,
 	settings,
 	type RenderInfo,
+	type Setting,
 } from '@bomb.sh/tty';
 import type { Readable, Writable } from 'node:stream';
 import { createHTMLDocument, type HTMLDocument } from './dom.ts';
 import { RenderApi } from './render.ts';
 import { Layout } from './layout.ts';
 import { asap, type FrameClock } from './frame-clock.ts';
+import { createNativeDispatch } from './dispatch.ts';
+import { nativeKeyboardEvents, makeRaw, onTerminalEvents } from './input.ts';
 
 export interface UI {
 	document: HTMLDocument;
@@ -22,53 +26,65 @@ export interface UIOptions {
 	height?: number;
 	/** Viewport columns. Defaults to the output terminal's columns, following resizes. */
 	width?: number;
+	/** Read from `main()` until it ends; a TTY is put into raw mode meanwhile. */
 	input: Readable;
 	output: Writable;
+	/** Ends the UI. An unhandled Ctrl+C also ends it, without aborting this signal. */
 	signal: AbortSignal;
 	clock?: FrameClock;
 }
 
 export async function createUI(options: UIOptions): Promise<UI> {
-	const { output, signal, clock = asap() } = options;
+	const { input, output, signal, clock = asap() } = options;
 	let { width, height } = viewport(options);
-
-	const setup = settings(cursor(false), alternateBuffer());
 
 	const terminfo = await detectTerminal({ signal });
 	const term = await createTerm({ width, height, terminfo });
-	const render = new RenderApi({ signal, clock });
+	const parser = await createInput({ terminfo });
+	const interrupt = new AbortController();
+	const lifetime = AbortSignal.any([signal, interrupt.signal]);
+	const render = new RenderApi({ signal: lifetime, clock });
 
 	const document = createHTMLDocument((nodes) => render.request(nodes));
+	const dispatch = createNativeDispatch(document);
 
 	const layout = new Layout(document.documentElement!);
 
 	let running: Promise<void> | undefined = undefined;
+	const exit = Promise.withResolvers<void>();
 
-	const run = async (): Promise<void> => {
-		await write(output, setup.apply);
+	/** Lay out again at a new size; replays re-run Clay layout, so unchanged subtrees reflow too. */
+	function resize(next: { width: number; height: number }): void {
+		if (next.width === width && next.height === height) return;
+		({ width, height } = next);
+		term.update([{ type: 'resize', width, height }]);
+		render.request();
+	}
 
-		let info: RenderInfo | undefined;
-		const resize = (): void => {
-			const next = viewport(options);
-			if (next.width === width && next.height === height) return;
-			({ width, height } = next);
-			// Replays re-run Clay layout, so unchanged subtrees reflow at the new size too.
-			term.update([{ type: 'resize', width, height }]);
-			render.request();
-		};
-		output.on('resize', resize);
-		try {
-			// The terminal may have changed size between createUI and main.
-			resize();
-			for await (const changes of render) {
-				const ops = [...layout.layout({ changes, info })];
-				const result = term.render(ops, { title: document.title });
-				info = result.info;
-				await write(output, result.output);
-			}
-		} finally {
-			output.off('resize', resize);
+	function renderLoop() {
+		let info: RenderInfo | undefined = undefined;
+		const onResize = (): void => resize(viewport(options));
+		output.on('resize', onResize);
+		// The terminal may have changed size between createUI and main.
+		onResize();
+		(async function start() {
 			try {
+				for await (const changes of render) {
+					const ops = [...layout.layout({ changes, info })];
+					const result = term.render(ops, { title: document.title });
+					info = result.info;
+					await write(output, result.output);
+				}
+				exit.resolve();
+			} catch (cause) {
+				exit.reject(cause);
+				interrupt.abort();
+			}
+		})();
+
+		return {
+			async [Symbol.asyncDispose]() {
+				output.off('resize', onResize);
 				if (info) {
 					// A frame without a title restores the terminal's own; replay keeps the cells.
 					const reset = term.render([...layout.layout({ changes: new Set(), info })]);
@@ -76,16 +92,60 @@ export async function createUI(options: UIOptions): Promise<UI> {
 						await write(output, reset.output);
 					}
 				}
-			} finally {
-				await write(output, setup.revert);
+			},
+		};
+	}
+
+	async function scanLoop() {
+		if (lifetime.aborted) {
+			return;
+		}
+		for await (const events of onTerminalEvents({ parser, readable: input, signal: lifetime })) {
+			// In-band size reports go through resize() so pinned dimensions hold.
+			term.update(events.filter((event) => event.type !== 'resize'));
+			for (const event of events) {
+				if (event.type === 'resize') {
+					resize({ width: options.width ?? event.width, height: options.height ?? event.height });
+				}
+			}
+
+			for (const event of events) {
+				if (event.type !== 'keydown' && event.type !== 'keyrepeat' && event.type !== 'keyup') {
+					continue;
+				}
+				for (const native of nativeKeyboardEvents(event)) {
+					const performDefaultAction = dispatch(native);
+					// Raw mode delivers Ctrl+C as a key; its default action is to end the UI.
+					if (
+						performDefaultAction &&
+						native.type === 'keydown' &&
+						native.ctrlKey &&
+						!native.altKey &&
+						native.key === 'c'
+					) {
+						interrupt.abort();
+					}
+				}
 			}
 		}
+	}
+
+	const run = async (): Promise<void> => {
+		using _ = makeRaw(input);
+
+		await using __ = await withSettings(output, cursor(false), alternateBuffer());
+
+		await using ___ = renderLoop();
+
+		await scanLoop();
+
+		await exit.promise;
 	};
 
 	return {
 		document,
 		main() {
-			return running ? running : signal.aborted ? Promise.resolve() : (running = run());
+			return running ? running : lifetime.aborted ? Promise.resolve() : (running = run());
 		},
 	};
 }
@@ -118,4 +178,14 @@ function write(stream: Writable, bytes: Uint8Array): Promise<void> {
 		}
 	});
 	return result.promise;
+}
+
+async function withSettings(stream: Writable, ...sequence: Setting[]): Promise<AsyncDisposable> {
+	const setup = settings(...sequence);
+	await write(stream, setup.apply);
+	return {
+		[Symbol.asyncDispose]() {
+			return write(stream, setup.revert);
+		},
+	};
 }

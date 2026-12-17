@@ -1,7 +1,6 @@
 /* oxlint-disable bombshell-dev/exported-function-async */
 import { PassThrough, Writable } from 'node:stream';
-import type { Document, Element, Text } from '../src/dom.ts';
-import { createUI, type UI } from '../src/ui.ts';
+import { createUI, type Document, type Element, type Text } from '@clack/ui';
 
 /** Wait until an asynchronous render callback has completed. */
 export async function waitFor(predicate: () => boolean): Promise<void> {
@@ -29,7 +28,7 @@ interface WorkloadFixture {
 }
 
 export interface UIWorkloadFixture extends WorkloadFixture {
-	ui: UI;
+	ui: Awaited<ReturnType<typeof createUI>>;
 	input: PassThrough;
 	output: Writable;
 	completedWrites(): number;
