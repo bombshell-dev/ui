@@ -1,5 +1,5 @@
 /* oxlint-disable bombshell-dev/max-params -- Layout helpers pass the element and rendering context explicitly. */
-import { close, open, text, type Op, type RenderInfo } from '@bomb.sh/tty';
+import { close, open, text, type BoundingBox, type Op, type RenderInfo } from '@bomb.sh/tty';
 import { Element, Text, type Node } from './dom.ts';
 import { compile } from './css-select.ts';
 import { StyleDeclaration, type CursorValue, type StyleValues } from './style.ts';
@@ -22,6 +22,12 @@ export class Layout {
 
 	constructor(root: Element) {
 		this.#root = root;
+	}
+
+	/** Geometry for an element represented in this render, including replayed subtrees. */
+	bounds(element: Element, info: RenderInfo): Readonly<BoundingBox> | undefined {
+		const id = this.#stableIds.get(element);
+		return id === undefined ? undefined : info.get(id)?.bounds;
 	}
 
 	/** Serialize the root to TTY Ops, replaying subtrees absent from changes. */
