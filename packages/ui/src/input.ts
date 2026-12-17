@@ -1,62 +1,75 @@
 import type { Input, InputEvent as TerminalEvent, KeyEvent } from '@bomb.sh/tty';
 import type { Readable } from 'node:stream';
 import type { NativeKeyboardEvent } from './dispatch.ts';
+import type { EventEmitter } from 'node:events';
 
-/** The terminal-side members of a TTY input stream; absent on pipes and test streams. */
 interface MaybeTTY {
 	isTTY?: boolean;
 	isRaw?: boolean;
 	setRawMode?(mode: boolean): unknown;
 }
 
-export interface ReadInputOptions {
-	parser: Input;
-	/** Receives every event the parser produces, in order. */
-	handle(events: TerminalEvent[]): void;
-}
-
 /**
- * Read `stream` through the terminal input parser until disposed.
- *
- * Puts a TTY into raw mode so keys arrive unbuffered and Ctrl+C reaches the parser instead of
- * raising SIGINT. Disposal restores raw mode and pauses a stream that was not flowing before.
+ * An explicitly managed resource to place a stream in raw mode and
+ * then return it to whichever state it was previously.
  */
-export function readInput(stream: Readable, { parser, handle }: ReadInputOptions): Disposable {
-	const tty = stream as Readable & MaybeTTY;
-	const raw = tty.isTTY === true && typeof tty.setRawMode === 'function';
-	const wasRaw = tty.isRaw === true;
+export function useRaw(stream: Readable & MaybeTTY) {
+	const raw = stream.isTTY === true && typeof stream.setRawMode === 'function';
+	const wasRaw = stream.isRaw === true;
 	const wasFlowing = stream.readableFlowing === true;
-	let flush: ReturnType<typeof setTimeout> | undefined;
-
-	const scan = (bytes?: Uint8Array): void => {
-		clearTimeout(flush);
-		const { events, pending } = parser.scan(bytes);
-		if (pending) {
-			// A lone ESC may start a sequence; it is only the Escape key once nothing follows it.
-			flush = setTimeout(scan, pending.delay);
-		}
-		if (events.length > 0) {
-			handle(events);
-		}
-	};
-	const onData = (chunk: Uint8Array | string): void => {
-		scan(typeof chunk === 'string' ? Buffer.from(chunk) : chunk);
-	};
 
 	if (raw) {
-		tty.setRawMode!(true);
+		stream.setRawMode!(true);
 	}
-	stream.on('data', onData);
 
 	return {
 		[Symbol.dispose]() {
-			clearTimeout(flush);
-			stream.off('data', onData);
+			if (raw) {
+				stream.setRawMode!(wasRaw);
+			}
 			if (!wasFlowing) {
 				stream.pause();
 			}
-			if (raw) {
-				tty.setRawMode!(wasRaw);
+		},
+	};
+}
+
+export interface TerminalEventsOptions {
+	parser: Input;
+	readable: Readable;
+	signal: AbortSignal;
+}
+
+/**
+ * Loop over a series of TTY events coming from an input stream
+ */
+export function useTerminalEvents(
+	options: TerminalEventsOptions,
+): AsyncIterable<TerminalEvent[], void, void> {
+	const { parser, readable, signal } = options;
+
+	return {
+		async *[Symbol.asyncIterator]() {
+			if (signal.aborted) {
+				return;
+			}
+
+			const bytes = useBytes({ readable, signal });
+
+			using flushable = useFlushable(bytes, signal);
+
+			for await (const bytes of flushable) {
+				if (signal.aborted) {
+					break;
+				}
+
+				const { events, pending } = parser.scan(bytes.value);
+				if (pending) {
+					flushable.flushAt(pending.delay);
+				}
+				if (events.length > 0) {
+					yield events;
+				}
 			}
 		},
 	};
@@ -88,6 +101,154 @@ export function nativeKeyboardEvents(event: KeyEvent): NativeKeyboardEvent[] {
 		{ type: 'keyup', ...init },
 	];
 }
+
+interface Flush extends Disposable {
+	flushAt: (delay: number) => void;
+}
+
+function just<T, TReturn, TNext>(
+	source: AsyncIterator<T, TReturn, TNext>,
+): AsyncIterator<Just<T>, TReturn, TNext> {
+	return {
+		async next(...args) {
+			const result = await source.next(...args);
+			if (result.done) {
+				return result;
+			}
+			return { done: false, value: { type: 'just', value: result.value } };
+		},
+	};
+}
+
+function useFlushable<T, TReturn, TNext>(
+	iterable: AsyncIterable<T, TReturn, TNext>,
+	signal: AbortSignal,
+): AsyncIterable<Maybe<T>, TReturn | undefined, TNext> & Flush {
+	type Wake = IteratorReturnResult<undefined> | IteratorYieldResult<Nothing>;
+	let wake = Promise.withResolvers<Wake>();
+	let stopped = signal.aborted;
+	const onAbort = () => {
+		stopped = true;
+		wake.resolve({ done: true, value: undefined });
+	};
+	signal.addEventListener('abort', onAbort);
+	let deadline: ReturnType<typeof setTimeout> | undefined = undefined;
+
+	const nothing = {
+		done: false,
+		value: { type: 'nothing', value: undefined },
+	} as const;
+
+	return {
+		flushAt: (delay) => {
+			clearTimeout(deadline);
+			deadline = setTimeout(wake.resolve, delay, nothing);
+		},
+		[Symbol.asyncIterator]() {
+			const source = just(iterable[Symbol.asyncIterator]());
+			let next = source.next();
+			return {
+				async next() {
+					if (stopped) {
+						return { done: true, value: undefined };
+					}
+
+					const outcome = await Promise.race([next, wake.promise]);
+
+					if (!outcome.done) {
+						clearTimeout(deadline);
+						wake = Promise.withResolvers<Wake>();
+						if (outcome.value.type === 'just') {
+							next = source.next();
+						}
+					}
+
+					return outcome;
+				},
+			};
+		},
+		[Symbol.dispose]() {
+			clearTimeout(deadline);
+			onAbort();
+			signal.removeEventListener('abort', onAbort);
+		},
+	};
+}
+
+/**
+ * Convert any event emitter event stream into a async iterable
+ */
+function useListener<T>(
+	target: EventEmitter,
+	{ event, signal }: { event: string; signal: AbortSignal },
+): AsyncIterable<T> & Disposable {
+	let buffer: T[] = [];
+	let available = Promise.withResolvers<'events' | 'aborted'>();
+	const onEvent = (event: T) => {
+		buffer.push(event);
+		available.resolve('events');
+	};
+
+	target.on(event, onEvent);
+
+	const onAbort = () => {
+		available.resolve('aborted');
+		target.off(event, onEvent);
+		signal.removeEventListener('abort', onAbort);
+	};
+
+	signal.addEventListener('abort', onAbort);
+
+	return {
+		async *[Symbol.asyncIterator]() {
+			while (!signal.aborted) {
+				const result = await available.promise;
+				available = Promise.withResolvers();
+				if (result === 'aborted') {
+					return;
+				}
+				const events = buffer;
+				buffer = [];
+				for (const event of events) {
+					yield event;
+					if (signal.aborted) {
+						return;
+					}
+				}
+			}
+		},
+		[Symbol.dispose]() {
+			onAbort();
+		},
+	};
+}
+
+function useBytes(options: { readable: Readable; signal: AbortSignal }) {
+	const { readable, signal } = options;
+	return {
+		async *[Symbol.asyncIterator]() {
+			using listener = useListener<Uint8Array | string>(readable, { event: 'data', signal });
+			for await (const chunk of listener) {
+				if (signal.aborted) {
+					return;
+				}
+				yield typeof chunk === 'string' ? Buffer.from(chunk) : chunk;
+			}
+		},
+	};
+}
+
+type Nothing = {
+	type: 'nothing';
+	value: undefined;
+};
+
+type Just<T> = {
+	type: 'just';
+	value: T;
+};
+
+type Maybe<T> = Just<T> | Nothing;
 
 const punctuationCodes = new Map([
 	['`', 'Backquote'],

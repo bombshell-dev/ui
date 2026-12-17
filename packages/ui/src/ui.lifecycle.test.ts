@@ -113,6 +113,35 @@ describe('UI lifecycle', () => {
 		}
 	});
 
+	test('Ctrl+C propagates a frame failure during shutdown', async () => {
+		using io = setup();
+		const controller = new AbortController();
+		const started = Promise.withResolvers<void>();
+		const failure = new TestRenderError();
+		const ui = await createUI({
+			...io,
+			signal: controller.signal,
+			clock: {
+				async next(signal) {
+					started.resolve();
+					await once(signal, 'abort');
+					throw failure;
+				},
+			},
+		});
+		const running = ui.main();
+		try {
+			ui.document.documentElement!.appendChild(ui.document.createTextNode('pending'));
+			await started.promise;
+			io.input.write('\x03');
+			await expect(running).rejects.toBe(failure);
+			expect(io.writes).toEqual([apply, restore]);
+		} finally {
+			controller.abort();
+			await running.catch(() => {});
+		}
+	});
+
 	test('main propagates a render failure after restoring terminal settings', async () => {
 		using io = setup();
 		const { writes } = io;
