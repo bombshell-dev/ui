@@ -184,16 +184,16 @@ function onEvent<T>(
 ): AsyncIterable<T> & Disposable {
 	let buffer: T[] = [];
 	let available = Promise.withResolvers<'events' | 'aborted'>();
-	const onEvent = (event: T) => {
+	const handleEvent = (event: T) => {
 		buffer.push(event);
 		available.resolve('events');
 	};
 
-	target.on(event, onEvent);
+	target.on(event, handleEvent);
 
 	const onAbort = () => {
 		available.resolve('aborted');
-		target.off(event, onEvent);
+		target.off(event, handleEvent);
 		signal.removeEventListener('abort', onAbort);
 	};
 

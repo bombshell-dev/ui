@@ -68,7 +68,7 @@ describe('nativeKeyboardEvents', () => {
 	});
 });
 
-describe('useTerminalEvents', () => {
+describe('onTerminalEvents', () => {
 	async function setup() {
 		const stream = new PassThrough();
 		const controller = new AbortController();
@@ -125,7 +125,7 @@ describe('useTerminalEvents', () => {
 	});
 });
 
-describe('useRaw', () => {
+describe('makeRaw', () => {
 	it('leaves a stream that was already flowing in flowing mode', () => {
 		const stream = new PassThrough();
 		stream.resume();
