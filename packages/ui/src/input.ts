@@ -54,7 +54,7 @@ export function useTerminalEvents(
 				return;
 			}
 
-			const bytes = useBytes({ readable, signal });
+			using bytes = useBytes({ readable, signal });
 
 			using flushable = useFlushable(bytes, signal);
 
@@ -225,15 +225,18 @@ function useListener<T>(
 
 function useBytes(options: { readable: Readable; signal: AbortSignal }) {
 	const { readable, signal } = options;
+	const listener = useListener<Uint8Array | string>(readable, { event: 'data', signal });
 	return {
 		async *[Symbol.asyncIterator]() {
-			using listener = useListener<Uint8Array | string>(readable, { event: 'data', signal });
 			for await (const chunk of listener) {
 				if (signal.aborted) {
 					return;
 				}
 				yield typeof chunk === 'string' ? Buffer.from(chunk) : chunk;
 			}
+		},
+		[Symbol.dispose]() {
+			listener[Symbol.dispose]();
 		},
 	};
 }
