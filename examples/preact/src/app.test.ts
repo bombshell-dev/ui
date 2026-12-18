@@ -237,6 +237,19 @@ describe('preact example', () => {
 		expect(focused()).not.toBe('active');
 	});
 
+	it('bolds a task while it is hovered', async () => {
+		await using ui = await setup();
+		await expect.poll(ui.lines).toContain('      □ demo @clack/ui');
+		const row = ui.lines().indexOf('      □ demo @clack/ui');
+
+		ui.terminal.type(`\x1b[<35;12;${row + 1}M`);
+		await expect.poll(() => ui.terminal.getCell(row, 8).bold).toBe(true);
+		expect(ui.terminal.getCell(row + 1, 8).bold).toBeFalsy();
+		ui.terminal.type(`\x1b[<35;12;${row + 2}M`);
+		await expect.poll(() => ui.terminal.getCell(row, 8).bold).toBeFalsy();
+		expect(ui.terminal.getCell(row + 1, 8).bold).toBe(true);
+	});
+
 	it('tracks the pointer over blank cells outside the app at a fixed width', async () => {
 		await using ui = await setup();
 		await expect.poll(ui.pane).toEqual(['pointer   -   -']);

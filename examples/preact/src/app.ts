@@ -260,6 +260,7 @@ export function App({ tasks: initialTasks = [] }: AppProps) {
 								{
 									key: task.id,
 									class: task.done ? 'task done' : 'task',
+									...hoverable(`task-${task.id}`),
 									style: { gap: '1px', cursor: 'pointer' },
 									// Clicking a checkbox does not toggle it yet, so the whole row does.
 									onClick: () => toggle(task.id),
@@ -278,6 +279,7 @@ export function App({ tasks: initialTasks = [] }: AppProps) {
 										style: {
 											color: rowColor(task),
 											textDecoration: task.done ? 'line-through' : '',
+											fontWeight: hoveredField === `task-${task.id}` ? 'bold' : 'normal',
 										},
 									},
 									task.text,
