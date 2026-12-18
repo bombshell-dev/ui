@@ -2166,13 +2166,47 @@ function setActiveElement(document: Document, element: Element | null): void {
 	const current = activeElements.get(document);
 	if (current) {
 		getUserAgentStates(current).delete('focus');
+		getUserAgentStates(current).delete('focus-visible');
 	}
 	if (element === null) {
 		activeElements.delete(document);
 	} else {
 		activeElements.set(document, element);
 		getUserAgentStates(element).add('focus');
+		if (!pointerModality.has(document) || acceptsTextInput(element)) {
+			getUserAgentStates(element).add('focus-visible');
+		}
 	}
+}
+
+/** Documents whose last user interaction was with a pointer rather than the keyboard. */
+const pointerModality = new WeakSet<Document>();
+
+/**
+ * Record how the user last interacted with `document`, which decides whether focus is indicated.
+ * Keyboard interaction also indicates the focus already in place.
+ * https://html.spec.whatwg.org/multipage/interaction.html#tracking-the-focus-indication
+ * https://drafts.csswg.org/selectors-4/#the-focus-visible-pseudo
+ */
+export function setInputModality(document: Document, modality: 'keyboard' | 'pointer'): void {
+	if (modality === 'pointer') {
+		pointerModality.add(document);
+		return;
+	}
+	pointerModality.delete(document);
+	const current = activeElements.get(document);
+	if (current) {
+		getUserAgentStates(current).add('focus-visible');
+	}
+}
+
+/** Whether `element` takes typed text, so focus is indicated however it was focused. */
+function acceptsTextInput(element: Element): boolean {
+	return (
+		(element instanceof HTMLInputElement && element.selectionStart !== null) ||
+		element instanceof HTMLTextAreaElement ||
+		(element instanceof HTMLElement && isEditable(element))
+	);
 }
 
 /** Clear `hover` along the hovered chain inside `node`, which is a single path. */

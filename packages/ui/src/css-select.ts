@@ -75,8 +75,7 @@ export function compile(selector: string, context?: Node): (node: Node) => boole
 			pseudos: {
 				focus: (element) => hasUserAgentState(element, 'focus'),
 				hover: (element) => hasUserAgentState(element, 'hover'),
-				// Focused elements always indicate focus in the terminal.
-				'focus-visible': ':focus',
+				'focus-visible': (element) => hasUserAgentState(element, 'focus-visible'),
 				'focus-within': (element) => element.contains(getActiveElement(element.ownerDocument)),
 			},
 		});
