@@ -10,9 +10,9 @@ export interface Task {
 	done: boolean;
 	/**
 	 * Checks the task off on its own when this happens: `input` when text is typed into the draft,
-	 * `check` when another task is checked off by hand.
+	 * `tabs` when the filter tabs switch.
 	 */
-	completesOn?: 'input' | 'check';
+	completesOn?: 'input' | 'tabs';
 }
 
 export interface AppProps {
@@ -155,13 +155,14 @@ export function App({ tasks: initialTasks = [] }: AppProps) {
 	}
 
 	function toggle(id: number) {
-		const checked = tasks.some((task) => task.id === id && !task.done);
-		setTasks((current) =>
-			complete(
-				current.map((task) => (task.id === id ? { ...task, done: !task.done } : task)),
-				checked ? 'check' : undefined,
-			),
-		);
+		setTasks(tasks.map((task) => (task.id === id ? { ...task, done: !task.done } : task)));
+	}
+
+	function selectFilter(next: Filter) {
+		if (next !== filter) {
+			setFilter(next);
+			setTasks((current) => complete(current, 'tabs'));
+		}
 	}
 
 	return h(
@@ -234,12 +235,12 @@ export function App({ tasks: initialTasks = [] }: AppProps) {
 								onFocus: () => setFocusedField(`tab-${option}`),
 								onBlur: () =>
 									setFocusedField((current) => (current === `tab-${option}` ? null : current)),
-								onClick: () => setFilter(option),
+								onClick: () => selectFilter(option),
 								onKeyDown: (event: KeyboardEvent) => {
 									const next = adjacentFilter(option, event.key);
 									if (next) {
 										event.preventDefault();
-										setFilter(next);
+										selectFilter(next);
 										tabs.current[next]?.focus();
 									}
 								},

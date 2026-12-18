@@ -17,7 +17,7 @@ const unmount = mount(root, {
 	tasks: [
 		{ id: 1, text: 'render with preact', done: true },
 		{ id: 2, text: 'type into an input', done: false, completesOn: 'input' },
-		{ id: 3, text: 'check off an item manually', done: false, completesOn: 'check' },
+		{ id: 3, text: 'switch tabs', done: false, completesOn: 'tabs' },
 		{ id: 4, text: 'demo @clack/ui', done: false },
 	],
 });

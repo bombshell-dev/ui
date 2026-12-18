@@ -8,7 +8,7 @@ const props: AppProps = {
 	tasks: [
 		{ id: 1, text: 'render with preact', done: true },
 		{ id: 2, text: 'type into an input', done: false, completesOn: 'input' },
-		{ id: 3, text: 'check off an item manually', done: false, completesOn: 'check' },
+		{ id: 3, text: 'switch tabs', done: false, completesOn: 'tabs' },
 		{ id: 4, text: 'demo @clack/ui', done: false },
 	],
 };
@@ -68,7 +68,7 @@ describe('preact example', () => {
 			'',
 			// Newest first, with finished tasks at the bottom.
 			'      □ demo @clack/ui',
-			'      □ check off an item manually',
+			'      □ switch tabs',
 			'      □ type into an input',
 			'      ■ render with preact',
 			'',
@@ -108,16 +108,16 @@ describe('preact example', () => {
 
 		// Hit testing uses the last painted frame, so wait for the first one.
 		await expect.poll(ui.lines).toContain('      □ demo @clack/ui');
-		// Checking off a task by hand also checks off the task that asks for that, and both sink.
+		// A checked-off task sinks below the unfinished ones.
 		click(8, 6);
 		await expect.poll(ui.lines).toContain('      ■ demo @clack/ui');
 		expect(ui.lines().slice(6, 10)).toEqual([
+			'      □ switch tabs',
 			'      □ type into an input',
 			'      ■ demo @clack/ui',
-			'      ■ check off an item manually',
 			'      ■ render with preact',
 		]);
-		expect(ui.lines()).toContain('tasks · 1 left');
+		expect(ui.lines()).toContain('tasks · 2 left');
 		expect(ui.pane()).toEqual([
 			'pointer   8   6',
 			'click    8   6',
@@ -134,6 +134,8 @@ describe('preact example', () => {
 		click(23, 4);
 		await expect.poll(ui.lines).not.toContain('      □ by mouse');
 		expect(ui.lines()).toContain('      ■ type into an input');
+		// Switching tabs checks off the task that asks for it.
+		expect(ui.lines()).toContain('      ■ switch tabs');
 	});
 
 	it('rules fields and inactive tabs, and strikes out done tasks', async () => {
