@@ -22,6 +22,7 @@ export function App({ tasks: initialTasks = [], notes: initialNotes = '' }: AppP
 	const [filter, setFilter] = useState<Filter>('all');
 	const [notes, setNotes] = useState(initialNotes);
 	const [hovered, setHovered] = useState<number | null>(null);
+	const [hoveredField, setHoveredField] = useState<string | null>(null);
 	const [pointer, setPointer] = useState('move the mouse');
 	const app = useRef<Element>(null);
 
@@ -62,6 +63,19 @@ export function App({ tasks: initialTasks = [], notes: initialNotes = '' }: AppP
 		setDraft('');
 	}
 
+	/** Underlines a text field while the pointer is over it. */
+	function hoverable(name: string): {
+		style: Rule | Record<string, never>;
+		onPointerEnter: () => void;
+		onPointerLeave: () => void;
+	} {
+		return {
+			style: hoveredField === name ? rule(ACCENT) : {},
+			onPointerEnter: () => setHoveredField(name),
+			onPointerLeave: () => setHoveredField((current) => (current === name ? null : current)),
+		};
+	}
+
 	function toggle(id: number) {
 		setTasks(tasks.map((task) => (task.id === id ? { ...task, done: !task.done } : task)));
 	}
@@ -82,6 +96,7 @@ export function App({ tasks: initialTasks = [], notes: initialNotes = '' }: AppP
 		field(
 			'new',
 			h('input', {
+				...hoverable('draft'),
 				name: 'draft',
 				placeholder: 'what needs doing?',
 				value: draft,
@@ -139,8 +154,8 @@ export function App({ tasks: initialTasks = [], notes: initialNotes = '' }: AppP
 								{
 									style: {
 										color: rowColor(task, hovered),
-										// The hovered row reads as clickable, like a link.
-										textDecoration: hovered === task.id ? 'underline' : '',
+										// The hovered row reads as clickable, like a link; done tasks are struck out.
+										textDecoration: decoration(task, hovered),
 									},
 								},
 								task.text,
@@ -154,6 +169,7 @@ export function App({ tasks: initialTasks = [], notes: initialNotes = '' }: AppP
 				'div',
 				{ style: { flexDirection: 'column' } },
 				h('textarea', {
+					...hoverable('notes'),
 					name: 'notes',
 					value: notes,
 					onInput: (event: Event) => setNotes((event.currentTarget as HTMLTextAreaElement).value),
@@ -186,9 +202,43 @@ function field(label: string, ...controls: ComponentChildren[]): ComponentChildr
 	);
 }
 
-/** The selected filter keeps the button's accent fill; the rest sit flat on the canvas. */
-function tabStyle(selected: boolean): { backgroundColor?: ColorValue; color?: ColorValue } {
-	return selected ? {} : { backgroundColor: 'transparent', color: 'gray' };
+/** The color of the rule under a selected tab or a hovered field. */
+const ACCENT: ColorValue = 'cyan';
+
+/**
+ * A thin bottom border, which a terminal draws as an underline across the box's bottom row, so it
+ * takes no space. Every other side's width is zeroed, since border widths start at one cell.
+ */
+interface Rule {
+	borderStyle: 'solid';
+	borderColor: ColorValue;
+	borderTopWidth: '0px';
+	borderRightWidth: '0px';
+	borderLeftWidth: '0px';
+	borderBottomWidth: 'thin';
+}
+
+function rule(color: ColorValue): Rule {
+	return {
+		borderStyle: 'solid',
+		borderColor: color,
+		borderTopWidth: '0px',
+		borderRightWidth: '0px',
+		borderLeftWidth: '0px',
+		borderBottomWidth: 'thin',
+	};
+}
+
+/** Tabs sit flat on the canvas; the selected one is underlined with a rule. */
+function tabStyle(selected: boolean): { backgroundColor: ColorValue; color: ColorValue } {
+	return selected
+		? { backgroundColor: 'transparent', color: 'white', ...rule(ACCENT) }
+		: { backgroundColor: 'transparent', color: 'gray' };
+}
+
+function decoration(task: Task, hovered: number | null): string {
+	const lines = [hovered === task.id ? 'underline' : '', task.done ? 'line-through' : ''];
+	return lines.filter(Boolean).join(' ');
 }
 
 function rowColor(task: Task, hovered: number | null): ColorValue {

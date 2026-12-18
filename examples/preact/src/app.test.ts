@@ -121,6 +121,27 @@ describe('preact example', () => {
 		await expect.poll(() => ui.terminal.getCell(row, 8).underline).toBeFalsy();
 	});
 
+	it('rules the selected tab and the hovered field, and strikes out done tasks', async () => {
+		await using ui = await setup();
+		await expect.poll(ui.lines).toContain(EMPTY_DRAFT);
+		const tabs = ui.lines().findIndex((line) => line.startsWith('show'));
+		const done = ui.lines().indexOf('      ■ render with preact');
+		const draft = ui.lines().indexOf(EMPTY_DRAFT);
+
+		// The selected tab's rule spans its padding; the others have none.
+		for (const col of [6, 8, 10]) {
+			expect(ui.terminal.getCell(tabs, col).underline).toBe('single');
+		}
+		expect(ui.terminal.getCell(tabs, 14).underline).toBeFalsy();
+		expect(ui.terminal.getCell(done, 8).strikethrough).toBe(true);
+
+		expect(ui.terminal.getCell(draft, 26).underline).toBeFalsy();
+		ui.terminal.type(`\x1b[<35;10;${draft + 1}M`);
+		// The rule runs under the whole field, past the placeholder text.
+		await expect.poll(() => ui.terminal.getCell(draft, 26).underline).toBe('single');
+		expect(ui.terminal.getCell(draft, 8).underline).toBe('single');
+	});
+
 	it('tracks the pointer over blank cells outside the app', async () => {
 		await using ui = await setup();
 		await expect.poll(ui.lines).toContain('move the mouse');
