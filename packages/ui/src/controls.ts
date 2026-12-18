@@ -19,8 +19,14 @@ export interface ControlPaint {
 	corner?: string;
 }
 
+/** What a control inherits from layout for painting. */
+export interface PaintContext {
+	/** The TTY color of the element's inherited `accent-color`. */
+	accent: string;
+}
+
 /** The paint for a form control, or undefined to lay the element out from its children. */
-export function paintControl(element: Element): ControlPaint | undefined {
+export function paintControl(element: Element, _context: PaintContext): ControlPaint | undefined {
 	if (element instanceof HTMLInputElement && TEXT_FIELD_TYPES.has(element.type)) {
 		return paintTextField(element);
 	}

@@ -657,7 +657,7 @@ describe('cursor', () => {
 		]);
 	});
 
-	it('brightens filled controls on hover and inverts them on focus', () => {
+	it('brightens filled controls on hover and fills them with the accent on focus', () => {
 		const document = createHTMLDocument(() => {});
 		const body = document.body!;
 		body.innerHTML = '<input><input type="checkbox">';
@@ -672,7 +672,45 @@ describe('cursor', () => {
 		expect(opened()[1]).not.toHaveProperty('color');
 
 		field!.focus();
-		expect(opened()[0]).toMatchObject({ bg: '-ansi-white', color: '-ansi-black' });
+		expect(opened()[0]).toMatchObject({ bg: '-ansi-cyan', color: '-ansi-black' });
+	});
+
+	it('maps AccentColor and AccentColorText to the palette', () => {
+		const document = createHTMLDocument(() => {});
+		const body = document.body!;
+		body.style.backgroundColor = 'AccentColor' as ColorValue;
+		body.style.color = 'accentcolortext' as ColorValue;
+		const ops = [...new Layout(body).layout()];
+		expect(ops[0]).toMatchObject({ bg: '-ansi-cyan', color: '-ansi-black' });
+	});
+
+	it('lays out again subtrees whose inherited accent-color changed', async () => {
+		const document = createHTMLDocument(() => {});
+		const body = document.body!;
+		body.innerHTML = '<div><div>a</div></div><div>b</div>';
+		const outer = body.firstChild as typeof body;
+		const layout = new Layout(body);
+		const term = await createTerm({ width: 20, height: 4 });
+		let { info } = term.render([...layout.layout()]);
+		const kinds = (changes: Set<typeof body>): string[] =>
+			[...layout.layout({ changes, info })].map((op) =>
+				'id' in op ? 'open' : 'offset' in op ? 'replay' : 'content' in op ? 'text' : 'close',
+			);
+
+		outer.style.accentColor = 'red';
+		// The inner div is unchanged but inherits a new accent, so it lays out again.
+		expect(kinds(new Set([body, outer]))).toEqual([
+			'open',
+			'open',
+			'open',
+			'text',
+			'close',
+			'close',
+			'replay',
+			'close',
+		]);
+		({ info } = term.render([...layout.layout()]));
+		expect(kinds(new Set([body]))).toEqual(['open', 'replay', 'replay', 'close']);
 	});
 
 	it('lets inline styles override the user-agent cursor and follows disabled changes', () => {
