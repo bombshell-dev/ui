@@ -126,6 +126,18 @@ describe('preact example', () => {
 		expect(ui.terminal.getCell(done, 6).strikethrough).toBeFalsy();
 	});
 
+	it('keeps the selected tab on accent text once clicking has focused it', async () => {
+		await using ui = await setup();
+		await expect.poll(ui.lines).toContain('show   all  active  done');
+		const tabs = ui.lines().findIndex((line) => line.startsWith('show'));
+		const black = { r: 0, g: 0, b: 0 };
+
+		// Clicking a tab focuses it, which mustn't turn its accent-filled text white.
+		ui.terminal.type(`\x1b[<0;22;${tabs + 1}M\x1b[<0;22;${tabs + 1}m`);
+		await expect.poll(() => ui.terminal.getCell(tabs, 21).underline).toBeFalsy();
+		expect(ui.terminal.getCell(tabs, 21).fg).toMatchObject(black);
+	});
+
 	it('tracks the pointer over blank cells outside the app', async () => {
 		await using ui = await setup();
 		await expect.poll(ui.lines).toContain('move the mouse');

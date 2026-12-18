@@ -265,20 +265,21 @@ function rule(color: ColorValue): Rule {
 }
 
 /**
- * Inactive tabs sit flat on a subtle rule that brightens while hovered. The selected tab keeps the
- * button's accent fill and has no rule.
+ * Inactive tabs sit flat on a subtle rule, and their rule and text brighten while hovered. The
+ * selected tab keeps the button's accent fill with no rule, and its text stays AccentColorText even
+ * once clicking it has focused it, where the UA's focused-button text would otherwise turn it white.
  */
 function tabStyle(
 	selected: boolean,
 	hovered: boolean,
 ): Partial<Rule> & { backgroundColor?: ColorValue; color?: ColorValue } {
 	if (selected) {
-		return {};
+		return { color: 'accentcolortext' };
 	}
 	return {
 		...rule(hovered ? BRIGHT : SUBTLE_RULE),
 		backgroundColor: 'transparent',
-		color: SUBTLE,
+		color: hovered ? BRIGHT : SUBTLE,
 	};
 }
 
