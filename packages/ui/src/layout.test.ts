@@ -479,7 +479,7 @@ describe('cursor', () => {
 		const ops = [...new Layout(body).layout()];
 		// Only the fields' own boxes: painted fields can open boxes of their own inside.
 		const cursors = ops.flatMap((op) =>
-			'id' in op && /^(?:INPUT|TEXTAREA):/.test(op.id) ? [op.cursor] : [],
+			'id' in op && /^(?:INPUT|TEXTAREA): \d+$/.test(op.id) ? [op.cursor] : [],
 		);
 		expect(cursors).toEqual([
 			'text',
