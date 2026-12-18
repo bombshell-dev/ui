@@ -57,6 +57,25 @@ describe('UI capability probes', () => {
 	});
 
 	it.each([
+		['the background color', '\x1b]11;rgb:1111/2222/3333\x07'],
+		['the color depth', '\x1bP1+r524742=382F382F38\x1b\\'],
+	])('renders again when the terminal reports %s', async (_name, reply) => {
+		using io = setup();
+		const controller = new AbortController();
+		const ui = await createUI({ ...io, signal: controller.signal });
+		const running = ui.main();
+		ui.document.documentElement!.appendChild(ui.document.createTextNode('one'));
+		await expect.poll(() => io.writes.join('')).toContain('one');
+		const frames = io.writes.length;
+
+		io.input.write(reply);
+
+		await expect.poll(() => io.writes.length).toBeGreaterThan(frames);
+		controller.abort();
+		await running;
+	});
+
+	it.each([
 		['wraps frames in synchronized output once the terminal reports it', '\x1b[?2026;2$y', true],
 		['leaves frames unwrapped without a reply', '', false],
 	])('%s', async (_name, reply, synchronized) => {
