@@ -2,7 +2,12 @@ import { PassThrough } from 'node:stream';
 import { createInput, type KeyEvent } from '@bomb.sh/tty';
 import { describe, expect, it, onTestFinished, vi } from 'vitest';
 import type { NativeKeyboardEvent } from './dispatch.ts';
-import { nativeKeyboardEvents, makeRaw, onTerminalEvents } from './input.ts';
+import {
+	createPointerTranslator,
+	nativeKeyboardEvents,
+	makeRaw,
+	onTerminalEvents,
+} from './input.ts';
 
 async function parse(bytes: string): Promise<NativeKeyboardEvent[]> {
 	const parser = await createInput();
@@ -144,5 +149,28 @@ describe('makeRaw', () => {
 		expect(stream.setRawMode.mock.calls).toEqual([[true]]);
 		raw[Symbol.dispose]();
 		expect(stream.setRawMode.mock.calls).toEqual([[true], [wasRaw]]);
+	});
+});
+
+describe('createPointerTranslator', () => {
+	it('releases every held button for a release report without a button', () => {
+		const translate = createPointerTranslator();
+		translate({ type: 'mousedown', button: 'left', x: 0, y: 0 });
+		translate({ type: 'mousedown', button: 'right', x: 0, y: 0 });
+		expect(translate({ type: 'mouseup', button: 'release', x: 1, y: 2, ctrl: true })).toEqual([
+			{ type: 'pointerup', button: 0, x: 1, y: 2, altKey: false, ctrlKey: true, shiftKey: false },
+			{ type: 'pointerup', button: 2, x: 1, y: 2, altKey: false, ctrlKey: true, shiftKey: false },
+		]);
+		expect(translate({ type: 'mouseup', button: 'release', x: 1, y: 2 })).toEqual([]);
+	});
+
+	it('reports wheel ticks as line deltas and drags as moves', () => {
+		const translate = createPointerTranslator();
+		expect(translate({ type: 'wheel', direction: 'up', x: 0, y: 0 })).toMatchObject([
+			{ type: 'wheel', deltaY: -1 },
+		]);
+		expect(translate({ type: 'mousemove', button: 'left', x: 3, y: 0 })).toMatchObject([
+			{ type: 'pointermove', x: 3 },
+		]);
 	});
 });

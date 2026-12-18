@@ -1,10 +1,10 @@
 import { once } from 'node:events';
 import { PassThrough, Writable } from 'node:stream';
-import { alternateBuffer, cursor, detectTerminal, settings } from '@bomb.sh/tty';
+import { alternateBuffer, cursor, detectTerminal, mouseTracking, settings } from '@bomb.sh/tty';
 import { describe, expect, test, vi } from 'vitest';
 import { createUI } from './ui.ts';
 
-const terminalSettings = settings(cursor(false), alternateBuffer());
+const terminalSettings = settings(cursor(false), alternateBuffer(), mouseTracking());
 const apply = Buffer.from(terminalSettings.apply).toString('utf8');
 const restore = Buffer.from(terminalSettings.revert).toString('utf8');
 const probe = Buffer.from((await detectTerminal()).probe).toString('utf8');
@@ -50,6 +50,21 @@ describe('UI lifecycle', () => {
 
 		expect(ui.main()).toBe(running);
 		expect(writes).toEqual([apply, restore]);
+	});
+
+	test('leaves mouse tracking off with mouse: false', async () => {
+		using io = setup();
+		const controller = new AbortController();
+		const ui = await createUI({ ...io, signal: controller.signal, mouse: false });
+		const running = ui.main();
+		controller.abort();
+		await running;
+
+		const plain = settings(cursor(false), alternateBuffer());
+		expect(io.writes).toEqual([
+			Buffer.from(plain.apply).toString('utf8'),
+			Buffer.from(plain.revert).toString('utf8'),
+		]);
 	});
 
 	test('does not probe after abort while applying terminal settings', async () => {

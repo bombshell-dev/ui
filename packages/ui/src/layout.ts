@@ -90,6 +90,39 @@ export class Layout {
 		}
 	}
 
+	/**
+	 * The innermost rendered box at cell (`x`, `y`) in the frame `info` describes. Inline
+	 * elements are laid out as text inside their box, so a point over one resolves to that box.
+	 */
+	elementFromPoint(x: number, y: number, info: RenderInfo): Element | null {
+		let hit: Element | null = null;
+		const stack: Element[] = [this.#root];
+		while (stack.length > 0) {
+			const element = stack.pop()!;
+			const id = this.#stableIds.get(element);
+			const bounds = id === undefined ? undefined : info.get(id)?.bounds;
+			if (
+				bounds &&
+				x >= bounds.x &&
+				y >= bounds.y &&
+				x < bounds.x + bounds.width &&
+				y < bounds.y + bounds.height
+			) {
+				// Later boxes in document order paint over earlier ones and their ancestors.
+				hit = element;
+			}
+			// `children` filters `childNodes` on every index, so walk the nodes directly.
+			const nodes = element.childNodes;
+			for (let index = nodes.length - 1; index >= 0; index--) {
+				const child = nodes[index];
+				if (child instanceof Element && isRendered(child)) {
+					stack.push(child);
+				}
+			}
+		}
+		return hit;
+	}
+
 	#replay(element: Element, { changes, info }: LayoutOptions): Op | undefined {
 		if (!changes || changes.has(element) || !info) return;
 		const id = this.#stableIds.get(element);

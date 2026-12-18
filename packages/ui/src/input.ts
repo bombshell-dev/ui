@@ -1,6 +1,14 @@
-import type { Input, InputEvent as TerminalEvent, KeyEvent } from '@bomb.sh/tty';
+import type {
+	Input,
+	InputEvent as TerminalEvent,
+	KeyEvent,
+	MouseDownEvent,
+	MouseMoveEvent,
+	MouseUpEvent,
+	WheelEvent as TerminalWheelEvent,
+} from '@bomb.sh/tty';
 import type { Readable } from 'node:stream';
-import type { NativeKeyboardEvent } from './dispatch.ts';
+import type { NativeKeyboardEvent, NativePointerEvent, NativeWheelEvent } from './dispatch.ts';
 import type { EventEmitter } from 'node:events';
 
 interface MaybeTTY {
@@ -100,6 +108,62 @@ export function nativeKeyboardEvents(event: KeyEvent): NativeKeyboardEvent[] {
 		{ type: 'keydown', ...init, repeat: event.type === 'keyrepeat' },
 		{ type: 'keyup', ...init },
 	];
+}
+
+export type TerminalMouseEvent =
+	| MouseDownEvent
+	| MouseUpEvent
+	| MouseMoveEvent
+	| TerminalWheelEvent;
+
+/** `MouseEvent.button` values for the buttons a terminal reports. */
+const BUTTONS = { left: 0, middle: 1, right: 2 } as const;
+
+/**
+ * Translates parsed terminal mouse reports to native pointer events. It remembers the
+ * pressed buttons, because older protocols report one release for all of them.
+ */
+export function createPointerTranslator(): (
+	event: TerminalMouseEvent,
+) => (NativePointerEvent | NativeWheelEvent)[] {
+	const pressed = new Set<number>();
+	return (event) => {
+		const init = {
+			x: event.x,
+			y: event.y,
+			altKey: event.alt === true,
+			ctrlKey: event.ctrl === true,
+			shiftKey: event.shift === true,
+		};
+		switch (event.type) {
+			case 'wheel':
+				return [{ type: 'wheel', ...init, deltaY: event.direction === 'up' ? -1 : 1 }];
+			// The dispatch tracks held buttons itself, so a drag is a plain move.
+			case 'mousemove':
+				return [{ type: 'pointermove', ...init }];
+			case 'mousedown': {
+				const button = BUTTONS[event.button];
+				pressed.add(button);
+				return [{ type: 'pointerdown', ...init, button }];
+			}
+			case 'mouseup': {
+				const released = event.button === 'release' ? [...pressed] : [BUTTONS[event.button]];
+				for (const button of released) {
+					pressed.delete(button);
+				}
+				return released.map((button) => ({ type: 'pointerup', ...init, button }));
+			}
+		}
+	};
+}
+
+export function isTerminalMouseEvent(event: TerminalEvent): event is TerminalMouseEvent {
+	return (
+		event.type === 'mousedown' ||
+		event.type === 'mouseup' ||
+		event.type === 'mousemove' ||
+		event.type === 'wheel'
+	);
 }
 
 interface Flush extends Disposable {
