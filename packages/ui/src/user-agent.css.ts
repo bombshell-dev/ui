@@ -5,6 +5,9 @@ export const stylesheet: Record<string, string> = {
 	// Browsers' own UA stylesheets give links a pointer.
 	'a:any-link': 'cursor: pointer',
 
+	// Text fields paint as filled cells rather than a bordered box, so they stay one row tall.
+	input: 'background-color: -ansi-bright-black',
+
 	// Form control cursors from https://github.com/w3c/csswg-drafts/issues/14251.
 	button: 'cursor: pointer',
 	select: 'cursor: pointer',

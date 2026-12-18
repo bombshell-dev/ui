@@ -1,8 +1,9 @@
 /* oxlint-disable bombshell-dev/max-params -- Layout helpers pass the element and rendering context explicitly. */
-import { close, open, text, type Op, type RenderInfo } from '@bomb.sh/tty';
+import { close, fixed, open, text, type Op, type RenderInfo } from '@bomb.sh/tty';
 import { parse } from 'hueful';
 import { asciiLowercase } from './ascii.ts';
-import { Element, Text, type Node } from './dom.ts';
+import { paintControl, type ControlPaint } from './controls.ts';
+import { Element, HTMLInputElement, Text, type Node } from './dom.ts';
 import { compile } from './css-select.ts';
 import { StyleDeclaration, type CursorValue, type StyleValues } from './style.ts';
 import { stylesheet } from './user-agent.css.ts';
@@ -44,9 +45,13 @@ export class Layout {
 			return;
 		}
 
-		const stack = [element.childNodes[Symbol.iterator]()];
+		const control = paintControl(element);
+		const stack = [control ? NO_CHILDREN : element.childNodes[Symbol.iterator]()];
 		try {
-			yield this.#open(element, style);
+			yield this.#open(element, style, control);
+			if (control) {
+				yield* control.content;
+			}
 			let content = '';
 			while (stack.length > 0) {
 				const next = stack[stack.length - 1]!.next();
@@ -78,8 +83,12 @@ export class Layout {
 						if (childReplay) {
 							yield childReplay;
 						} else {
-							stack.push(child.childNodes[Symbol.iterator]());
-							yield this.#open(child, childStyle);
+							const childControl = paintControl(child);
+							stack.push(childControl ? NO_CHILDREN : child.childNodes[Symbol.iterator]());
+							yield this.#open(child, childStyle, childControl);
+							if (childControl) {
+								yield* childControl.content;
+							}
 						}
 					}
 				}
@@ -137,21 +146,54 @@ export class Layout {
 		return cached ?? computeStyle(element);
 	}
 
-	#open(element: Element, style: StyleValues): Op {
+	#open(element: Element, style: StyleValues, control?: ControlPaint): Op {
 		let stableId = this.#stableIds.get(element);
 		if (!stableId) {
 			stableId = `${element.nodeName}: ${this.#lastIdNumber++}`;
 			this.#stableIds.set(element, stableId);
 		}
 		this.#styles.set(element, style);
-		return open(stableId, ttyContainerOptions(style));
+		const props = ttyContainerOptions(style);
+		if (control) {
+			// Controls clip what overflows their default size, as a browser's native widgets do.
+			// The default size is the content box, so padding and borders add to it.
+			const [horizontal, vertical] = boxEdges(style);
+			props.layout = {
+				...props.layout,
+				width: fixed(control.width + horizontal),
+				height: fixed(control.height + vertical),
+			};
+			props.clip = { horizontal: true, vertical: true };
+		}
+		return open(stableId, props);
 	}
+}
+
+/** The cells padding and borders take up across and down an element's box. */
+function boxEdges(style: StyleValues): [number, number] {
+	const bordered = style.borderStyle.value === 'solid';
+	const border = (width: { value: number }): number => (bordered ? width.value : 0);
+	return [
+		style.paddingLeft.value +
+			style.paddingRight.value +
+			border(style.borderLeftWidth) +
+			border(style.borderRightWidth),
+		style.paddingTop.value +
+			style.paddingBottom.value +
+			border(style.borderTopWidth) +
+			border(style.borderBottomWidth),
+	];
 }
 
 // Elements the UA stylesheet hides with `display: none` that can hold text.
 const UNRENDERED_HTML_ELEMENTS = new Set(['head', 'title']);
 
+const NO_CHILDREN: Iterator<Node> = [][Symbol.iterator]();
+
 function isRendered(element: Element): boolean {
+	if (element instanceof HTMLInputElement) {
+		return element.type !== 'hidden';
+	}
 	return !(
 		element.namespaceURI === 'http://www.w3.org/1999/xhtml' &&
 		UNRENDERED_HTML_ELEMENTS.has(element.localName)
