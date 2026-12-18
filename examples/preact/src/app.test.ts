@@ -7,7 +7,9 @@ import { mount, type AppProps } from './app.ts';
 const props: AppProps = {
 	tasks: [
 		{ id: 1, text: 'render with preact', done: true },
-		{ id: 2, text: 'type into an input', done: false },
+		{ id: 2, text: 'type into an input', done: false, completesOn: 'input' },
+		{ id: 3, text: 'check off an item manually', done: false, completesOn: 'check' },
+		{ id: 4, text: 'demo @clack/ui', done: false },
 	],
 };
 
@@ -57,26 +59,25 @@ describe('preact example', () => {
 	it('mounts, styles, and paints the initial tree', async () => {
 		await using ui = await setup();
 
-		await expect
-			.poll(ui.lines, { timeout: 2000 })
-			.toEqual([
-				'tasks · 1 left',
-				'',
-				EMPTY_DRAFT,
-				'',
-				'show   all  active  done',
-				'',
-				'      ■ render with preact',
-				'      □ type into an input',
-				'',
-				'',
-				'',
-				'',
-				'',
-				'',
-				'',
-				'',
-			]);
+		await expect.poll(ui.lines, { timeout: 2000 }).toEqual([
+			'tasks · 3 left',
+			'',
+			EMPTY_DRAFT,
+			'',
+			'show   all  active  done',
+			'',
+			// Newest first, with finished tasks at the bottom.
+			'      □ demo @clack/ui',
+			'      □ check off an item manually',
+			'      □ type into an input',
+			'      ■ render with preact',
+			'',
+			'',
+			'',
+			'',
+			'',
+			'',
+		]);
 	});
 
 	it('types a task through the terminal and adds it with Enter', async () => {
@@ -88,10 +89,13 @@ describe('preact example', () => {
 
 		ui.terminal.type('ship it');
 		await expect.poll(ui.lines).toContain(draftRow('ship it'));
+		// Typing into the input checks off the task that asks for it.
+		expect(ui.lines()).toContain('      ■ type into an input');
 
 		ui.terminal.press('Enter');
 		await expect.poll(ui.lines).toContain('      □ ship it');
-		expect(ui.lines()).toContain('tasks · 2 left');
+		expect(ui.lines().indexOf('      □ ship it')).toBe(6);
+		expect(ui.lines()).toContain('tasks · 3 left');
 		expect(ui.lines()).toContain(EMPTY_DRAFT);
 		expect(draft.value).toBe('');
 	});
@@ -103,15 +107,22 @@ describe('preact example', () => {
 			ui.terminal.type(`\x1b[<0;${x + 1};${y + 1}M\x1b[<0;${x + 1};${y + 1}m`);
 
 		// Hit testing uses the last painted frame, so wait for the first one.
-		await expect.poll(ui.lines).toContain('      □ type into an input');
-		click(8, 7);
-		await expect.poll(ui.lines).toContain('      ■ type into an input');
-		expect(ui.lines()).toContain('tasks · 0 left');
+		await expect.poll(ui.lines).toContain('      □ demo @clack/ui');
+		// Checking off a task by hand also checks off the task that asks for that, and both sink.
+		click(8, 6);
+		await expect.poll(ui.lines).toContain('      ■ demo @clack/ui');
+		expect(ui.lines().slice(6, 10)).toEqual([
+			'      □ type into an input',
+			'      ■ demo @clack/ui',
+			'      ■ check off an item manually',
+			'      ■ render with preact',
+		]);
+		expect(ui.lines()).toContain('tasks · 1 left');
 		expect(ui.pane()).toEqual([
-			'pointer   8   7',
-			'click    8   7',
-			'up   0   8   7',
-			'down 0   8   7',
+			'pointer   8   6',
+			'click    8   6',
+			'up   0   8   6',
+			'down 0   8   6',
 		]);
 
 		ui.terminal.press('Tab');

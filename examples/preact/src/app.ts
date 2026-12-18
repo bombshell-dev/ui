@@ -8,6 +8,11 @@ export interface Task {
 	id: number;
 	text: string;
 	done: boolean;
+	/**
+	 * Checks the task off on its own when this happens: `input` when text is typed into the draft,
+	 * `check` when another task is checked off by hand.
+	 */
+	completesOn?: 'input' | 'check';
 }
 
 export interface AppProps {
@@ -102,9 +107,10 @@ export function App({ tasks: initialTasks = [] }: AppProps) {
 	}, [fading]);
 
 	const remaining = tasks.filter((task) => !task.done).length;
-	const visible = tasks.filter((task) =>
-		filter === 'all' ? true : filter === 'done' ? task.done : !task.done,
-	);
+	// Newest first, with finished tasks sinking to the bottom.
+	const visible = tasks
+		.filter((task) => (filter === 'all' ? true : filter === 'done' ? task.done : !task.done))
+		.toSorted((a, b) => Number(a.done) - Number(b.done) || b.id - a.id);
 
 	function add() {
 		const text = draft.trim();
@@ -149,7 +155,13 @@ export function App({ tasks: initialTasks = [] }: AppProps) {
 	}
 
 	function toggle(id: number) {
-		setTasks(tasks.map((task) => (task.id === id ? { ...task, done: !task.done } : task)));
+		const checked = tasks.some((task) => task.id === id && !task.done);
+		setTasks((current) =>
+			complete(
+				current.map((task) => (task.id === id ? { ...task, done: !task.done } : task)),
+				checked ? 'check' : undefined,
+			),
+		);
 	}
 
 	return h(
@@ -178,7 +190,10 @@ export function App({ tasks: initialTasks = [] }: AppProps) {
 					name: 'draft',
 					placeholder: 'what needs doing?',
 					value: draft,
-					onInput: (event: Event) => setDraft((event.currentTarget as HTMLInputElement).value),
+					onInput: (event: Event) => {
+						setDraft((event.currentTarget as HTMLInputElement).value);
+						setTasks((current) => complete(current, 'input'));
+					},
 					onKeyDown: (event: KeyboardEvent) => {
 						if (event.key === 'Enter') {
 							add();
@@ -465,6 +480,16 @@ function tabStyle(
 		backgroundColor: 'transparent',
 		color: hovered ? BRIGHT : SUBTLE,
 	};
+}
+
+/** `tasks` with every unfinished task that completes on `event` checked off. */
+function complete(tasks: Task[], event: Task['completesOn']): Task[] {
+	if (event === undefined || !tasks.some((task) => !task.done && task.completesOn === event)) {
+		return tasks;
+	}
+	return tasks.map((task) =>
+		!task.done && task.completesOn === event ? { ...task, done: true } : task,
+	);
 }
 
 function rowColor(task: Task): ColorValue {
