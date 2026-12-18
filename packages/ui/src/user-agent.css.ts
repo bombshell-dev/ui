@@ -10,9 +10,10 @@ export const stylesheet: Record<string, string> = {
 	input: 'background-color: -ansi-bright-black; padding-left: 1px; padding-right: 1px',
 
 	// Form control cursors from https://github.com/w3c/csswg-drafts/issues/14251.
-	// Buttons paint as a filled row rather than a bordered box, so they stay one row tall.
+	// Buttons paint as a row filled with the accent rather than a bordered box, so they stay
+	// one row tall.
 	button:
-		'cursor: pointer; background-color: -ansi-bright-black; padding-left: 1px; padding-right: 1px',
+		'cursor: pointer; background-color: AccentColor; color: AccentColorText; padding-left: 1px; padding-right: 1px',
 	select: 'cursor: pointer',
 	option: 'cursor: pointer',
 	'input:is([type=checkbox i], [type=radio i], [type=button i], [type=submit i], [type=reset i], [type=color i], [type=image i])':
