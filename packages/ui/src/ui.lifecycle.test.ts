@@ -1,12 +1,13 @@
 import { once } from 'node:events';
 import { PassThrough, Writable } from 'node:stream';
-import { alternateBuffer, cursor, settings } from '@bomb.sh/tty';
+import { alternateBuffer, cursor, detectTerminal, settings } from '@bomb.sh/tty';
 import { describe, expect, test, vi } from 'vitest';
 import { createUI } from './ui.ts';
 
 const terminalSettings = settings(cursor(false), alternateBuffer());
 const apply = Buffer.from(terminalSettings.apply).toString('utf8');
 const restore = Buffer.from(terminalSettings.revert).toString('utf8');
+const probe = Buffer.from((await detectTerminal()).probe).toString('utf8');
 
 describe('UI lifecycle', () => {
 	test('does not change terminal settings when main was never called', async () => {
@@ -51,12 +52,40 @@ describe('UI lifecycle', () => {
 		expect(writes).toEqual([apply, restore]);
 	});
 
+	test('does not probe after abort while applying terminal settings', async () => {
+		const applied = Promise.withResolvers<void>();
+		using io = setup((chunk, complete) => {
+			if (chunk === apply) {
+				void applied.promise.then(() => complete());
+			} else {
+				complete();
+			}
+		});
+		const controller = new AbortController();
+		const ui = await createUI({ ...io, signal: controller.signal });
+		const running = ui.main();
+
+		try {
+			expect(io.writes).toEqual([apply]);
+			controller.abort();
+			applied.resolve();
+			await running;
+
+			expect(io.writes).toEqual([apply, restore]);
+			expect(io.input.listenerCount('data')).toBe(0);
+		} finally {
+			controller.abort();
+			applied.resolve();
+			await running;
+		}
+	});
+
 	test('main waits for pending output and terminal restoration after abort', async () => {
 		const output = Promise.withResolvers<void>();
 		const restoration = Promise.withResolvers<void>();
 		let frames = 0;
 		using io = setup((chunk, complete) => {
-			if (chunk === apply) {
+			if (chunk === apply || chunk === probe) {
 				complete();
 			} else if (chunk === restore) {
 				void restoration.promise.then(() => complete());
@@ -135,7 +164,7 @@ describe('UI lifecycle', () => {
 			await started.promise;
 			io.input.write('\x03');
 			await expect(running).rejects.toBe(failure);
-			expect(io.writes).toEqual([apply, restore]);
+			expect(io.writes).toEqual([apply, probe, restore]);
 		} finally {
 			controller.abort();
 			await running.catch(() => {});
@@ -164,7 +193,7 @@ describe('UI lifecycle', () => {
 			controller.abort();
 			expect(ui.main()).toBe(running);
 			await expect(ui.main()).rejects.toBe(failure);
-			expect(writes).toEqual([apply, restore]);
+			expect(writes).toEqual([apply, probe, restore]);
 		} finally {
 			controller.abort();
 			await running.catch(() => {});
@@ -205,7 +234,8 @@ interface TestIO extends Disposable {
 
 function setup(onWrite?: (chunk: string, complete: CompleteWrite) => void): TestIO {
 	const writes: string[] = [];
-	const input = new PassThrough();
+	// A terminal input; createUI only probes a TTY.
+	const input = Object.assign(new PassThrough(), { isTTY: true });
 	const output = new Writable({
 		write(bytes: Buffer, _encoding, complete) {
 			const chunk = bytes.toString('utf8');

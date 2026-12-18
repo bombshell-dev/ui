@@ -69,6 +69,11 @@ export async function createUI(options: UIOptions): Promise<UI> {
 		onResize();
 		(async function start() {
 			try {
+				// Replies arrive on the input as capability events, which term.update folds in.
+				// Only a terminal answers, and a piped input would leave the replies for the shell.
+				if ((input as { isTTY?: boolean }).isTTY === true) {
+					await write(output, terminfo.probe);
+				}
 				for await (const changes of render) {
 					const ops = [...layout.layout({ changes, info })];
 					const result = term.render(ops, { title: document.title });
@@ -135,9 +140,15 @@ export async function createUI(options: UIOptions): Promise<UI> {
 
 		await using __ = await withSettings(output, cursor(false), alternateBuffer());
 
+		if (lifetime.aborted) {
+			return;
+		}
+
+		const scanning = scanLoop();
+
 		await using ___ = renderLoop();
 
-		await scanLoop();
+		await scanning;
 
 		await exit.promise;
 	};
