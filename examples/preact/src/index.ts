@@ -1,4 +1,4 @@
-import { createUI } from '@clack/ui';
+import { createUI, fps } from '@clack/ui';
 import { mount } from './app.ts';
 
 const controller = new AbortController();
@@ -6,6 +6,8 @@ const ui = await createUI({
 	input: process.stdin,
 	output: process.stdout,
 	signal: controller.signal,
+	// Paint at a steady rate, so the event log's fade doesn't redraw as fast as the output drains.
+	clock: fps(60),
 });
 
 const stop = (): void => controller.abort();

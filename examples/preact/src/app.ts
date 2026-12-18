@@ -85,18 +85,20 @@ export function App({ tasks: initialTasks = [] }: AppProps) {
 		};
 	}, []);
 
-	// While any entry is still fading, tick the clock and drop the ones that have faded out.
+	// While any entry is still fading, step the fade on each animation frame and drop the entries
+	// that have faded out.
 	const fading = log.length > 0;
 	useEffect(() => {
-		if (!fading) {
+		const window = app.current?.ownerDocument.defaultView;
+		if (!fading || !window) {
 			return;
 		}
-		const timer = setInterval(() => {
-			const at = performance.now();
-			setNow(at);
-			setLog((entries) => entries.filter((entry) => at - entry.at < LOG_LIFETIME));
-		}, LOG_TICK);
-		return () => clearInterval(timer);
+		let frame = window.requestAnimationFrame(function step(timestamp) {
+			setNow(timestamp);
+			setLog((entries) => entries.filter((entry) => timestamp - entry.at < LOG_LIFETIME));
+			frame = window.requestAnimationFrame(step);
+		});
+		return () => window.cancelAnimationFrame(frame);
 	}, [fading]);
 
 	const remaining = tasks.filter((task) => !task.done).length;
@@ -286,8 +288,6 @@ interface LogEntry {
 const LOG_LIMIT = 8;
 /** How long, in milliseconds, an event takes to fade out of the log. */
 const LOG_LIFETIME = 600;
-/** How often, in milliseconds, the log's fade steps. */
-const LOG_TICK = 60;
 
 /** A coordinate right-aligned in a fixed width, so the readout doesn't shift as it changes. */
 function padded(value: number | undefined): string {
@@ -307,10 +307,31 @@ function coordinate(value: number | undefined): ComponentChildren {
 /** The readout's coordinate fill: the app's white over the terminal's background. */
 const READOUT_FILL: ColorValue = 'rgb(255 255 255 / 0.12)';
 
-/** The app's white, fading from opaque to clear over the log's lifetime, in tenths. */
+/** The app's white, fading out with CSS `ease-in` over the log's lifetime. */
 function faded(age: number): ColorValue {
-	const alpha = Math.max(0, Math.ceil((1 - age / LOG_LIFETIME) * 10) / 10);
-	return `rgb(255 255 255 / ${alpha})`;
+	const alpha = 1 - easeIn(Math.min(1, Math.max(0, age / LOG_LIFETIME)));
+	return `rgb(255 255 255 / ${alpha.toFixed(2)})`;
+}
+
+/**
+ * CSS `ease-in`, `cubic-bezier(0.42, 0, 1, 1)`: the curve's y where its x is `t`. The curve's x
+ * rises monotonically, so bisection finds its parameter.
+ * https://drafts.csswg.org/css-easing/#cubic-bezier-easing-functions
+ */
+function easeIn(t: number): number {
+	const bezier = (u: number, p1: number, p2: number): number =>
+		3 * (1 - u) ** 2 * u * p1 + 3 * (1 - u) * u ** 2 * p2 + u ** 3;
+	let low = 0;
+	let high = 1;
+	for (let i = 0; i < 20; i++) {
+		const mid = (low + high) / 2;
+		if (bezier(mid, 0.42, 1) < t) {
+			low = mid;
+		} else {
+			high = mid;
+		}
+	}
+	return bezier((low + high) / 2, 0, 1);
 }
 
 const FILTERS: readonly Filter[] = ['all', 'active', 'done'];

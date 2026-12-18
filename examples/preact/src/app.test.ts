@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { createTestUI, type TestUI } from '../../../packages/ui/test/ui.ts';
+import { fps } from '../../../packages/ui/src/frame-clock.ts';
 import type { HTMLInputElement } from '@clack/ui';
 import { mount, type AppProps } from './app.ts';
 
@@ -11,7 +12,7 @@ const props: AppProps = {
 };
 
 async function setup(initial: AppProps = props) {
-	const ui = await createTestUI({ cols: 64, rows: 16 });
+	const ui = await createTestUI({ cols: 64, rows: 16, clock: fps(60) });
 	const { document } = ui;
 	const root = document.createElement('div');
 	document.documentElement!.appendChild(root);
