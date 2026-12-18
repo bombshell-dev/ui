@@ -477,7 +477,10 @@ describe('cursor', () => {
 		body.innerHTML =
 			'<input><input type="Search"><input type="bogus"><textarea></textarea><input type="range"><input type="text" disabled><textarea disabled></textarea>';
 		const ops = [...new Layout(body).layout()];
-		const cursors = ops.flatMap((op) => ('id' in op && op !== ops[0] ? [op.cursor] : []));
+		// Only the fields' own boxes: painted fields can open boxes of their own inside.
+		const cursors = ops.flatMap((op) =>
+			'id' in op && /^(?:INPUT|TEXTAREA):/.test(op.id) ? [op.cursor] : [],
+		);
 		expect(cursors).toEqual([
 			'text',
 			'text',
