@@ -9,8 +9,10 @@ type TTYContainerOptions = NonNullable<Parameters<typeof open>[1]>;
 type TTYTextOptions = NonNullable<Parameters<typeof text>[1]>;
 type TTYPointerShape = NonNullable<TTYContainerOptions['cursor']>;
 
-/** TTY's underline text attribute (renderer-spec §12.2). */
-const UNDERLINE = 0x08;
+/** The underline a decorating box propagates to the text inside it. */
+type Decoration = Readonly<Pick<TTYTextOptions, 'underline' | 'underlineColor'>>;
+
+const NO_DECORATION: Decoration = Object.freeze({});
 
 interface LayoutOptions {
 	changes?: ReadonlySet<Node>;
@@ -21,8 +23,8 @@ export class Layout {
 	#lastIdNumber = 0;
 	#stableIds = new WeakMap<Element, string>();
 	#styles = new WeakMap<Element, StyleValues>();
-	/** The text attributes each container was opened with, from its own and its ancestors' decorations. */
-	#attrs = new WeakMap<Element, number>();
+	/** The decoration each container was opened with, from its own and its ancestors' styles. */
+	#decorations = new WeakMap<Element, Decoration>();
 	#root: Element;
 
 	constructor(root: Element) {
@@ -36,12 +38,12 @@ export class Layout {
 		if (style.display.value === 'inline') {
 			const content = collectInlineText(element);
 			if (content !== '') {
-				yield text(content, ttyTextOptions(style, textAttrs(style, 0)));
+				yield text(content, ttyTextOptions(style, textDecoration(style, NO_DECORATION)));
 			}
 			return;
 		}
 
-		const replay = this.#replay(element, 0, options);
+		const replay = this.#replay(element, NO_DECORATION, options);
 		if (replay) {
 			yield replay;
 			return;
@@ -49,20 +51,20 @@ export class Layout {
 
 		// Decorations propagate to the text of every descendant, so each open container carries its attributes.
 		const stack = [element.childNodes[Symbol.iterator]()];
-		const attrs = [textAttrs(style, 0)];
+		const decorations = [textDecoration(style, NO_DECORATION)];
 		try {
-			yield this.#open(element, style, attrs[0]!);
+			yield this.#open(element, style, decorations[0]!);
 			let content = '';
 			while (stack.length > 0) {
 				const next = stack[stack.length - 1]!.next();
-				const inherited = attrs[attrs.length - 1]!;
+				const inherited = decorations[decorations.length - 1]!;
 				if (next.done) {
 					if (content !== '') {
-						yield text(content, attrsOption(inherited));
+						yield text(content, { ...inherited });
 						content = '';
 					}
 					stack.pop();
-					attrs.pop();
+					decorations.pop();
 					yield close();
 					continue;
 				}
@@ -71,7 +73,7 @@ export class Layout {
 					content += child.data;
 				} else if (child instanceof Element && isRendered(child)) {
 					if (content !== '') {
-						yield text(content, attrsOption(inherited));
+						yield text(content, { ...inherited });
 						content = '';
 					}
 					const childStyle = this.#style(child, options);
@@ -80,7 +82,7 @@ export class Layout {
 						if (inlineContent !== '') {
 							yield text(
 								inlineContent,
-								ttyTextOptions(childStyle, textAttrs(childStyle, inherited)),
+								ttyTextOptions(childStyle, textDecoration(childStyle, inherited)),
 							);
 						}
 					} else {
@@ -88,10 +90,10 @@ export class Layout {
 						if (childReplay) {
 							yield childReplay;
 						} else {
-							const childAttrs = textAttrs(childStyle, inherited);
+							const childDecoration = textDecoration(childStyle, inherited);
 							stack.push(child.childNodes[Symbol.iterator]());
-							attrs.push(childAttrs);
-							yield this.#open(child, childStyle, childAttrs);
+							decorations.push(childDecoration);
+							yield this.#open(child, childStyle, childDecoration);
 						}
 					}
 				}
@@ -131,11 +133,22 @@ export class Layout {
 		return hit;
 	}
 
-	#replay(element: Element, inherited: number, { changes, info }: LayoutOptions): Op | undefined {
+	#replay(
+		element: Element,
+		inherited: Decoration,
+		{ changes, info }: LayoutOptions,
+	): Op | undefined {
 		if (!changes || changes.has(element) || !info) return;
-		// A replay keeps the attributes its text was packed with, so a changed ancestor decoration re-lays it out.
+		// A replay keeps the decoration its text was packed with, so a changed ancestor decoration re-lays it out.
 		const style = this.#styles.get(element);
-		if (style === undefined || this.#attrs.get(element) !== textAttrs(style, inherited)) return;
+		const opened = this.#decorations.get(element);
+		if (
+			style === undefined ||
+			opened === undefined ||
+			!sameDecoration(opened, textDecoration(style, inherited))
+		) {
+			return;
+		}
 		const id = this.#stableIds.get(element);
 		return id ? info.get(id)?.replay : undefined;
 	}
@@ -146,14 +159,14 @@ export class Layout {
 		return cached ?? computeStyle(element);
 	}
 
-	#open(element: Element, style: StyleValues, attrs: number): Op {
+	#open(element: Element, style: StyleValues, decoration: Decoration): Op {
 		let stableId = this.#stableIds.get(element);
 		if (!stableId) {
 			stableId = `${element.nodeName}: ${this.#lastIdNumber++}`;
 			this.#stableIds.set(element, stableId);
 		}
 		this.#styles.set(element, style);
-		this.#attrs.set(element, attrs);
+		this.#decorations.set(element, decoration);
 		return open(stableId, ttyContainerOptions(style));
 	}
 }
@@ -303,22 +316,31 @@ const POINTER_SHAPES: Record<CursorValue, TTYPointerShape | undefined> = {
 	'zoom-out': 'zoom-out',
 };
 
-function ttyTextOptions(style: StyleValues, attrs: number): TTYTextOptions {
-	const options = attrsOption(attrs);
+function ttyTextOptions(style: StyleValues, decoration: Decoration): TTYTextOptions {
+	const options: TTYTextOptions = { ...decoration };
 	if (style.color.value !== 'currentColor') {
 		options.color = style.color.representation;
 	}
 	return options;
 }
 
-/** The text attributes for an element's text: its own decoration added to those its ancestors propagate. */
-function textAttrs(style: StyleValues, inherited: number): number {
-	return style.textDecorationLine.value === 'underline' ? inherited | UNDERLINE : inherited;
+/**
+ * The underline for an element's text. An element's own underline replaces the one its ancestors
+ * propagate, since a terminal cell holds one underline; `none` cannot remove a propagated one.
+ * A `currentColor` underline follows the text's color.
+ */
+function textDecoration(style: StyleValues, inherited: Decoration): Decoration {
+	if (style.textDecorationLine.value !== 'underline') {
+		return inherited;
+	}
+	const color = style.textDecorationColor;
+	return color.value === 'currentColor'
+		? { underline: style.textDecorationStyle.value }
+		: { underline: style.textDecorationStyle.value, underlineColor: color.representation };
 }
 
-/** Leaves `attrs` out when it is 0, so plain text packs as it did before. */
-function attrsOption(attrs: number): TTYTextOptions {
-	return attrs === 0 ? {} : { attrs };
+function sameDecoration(a: Decoration, b: Decoration): boolean {
+	return a.underline === b.underline && a.underlineColor === b.underlineColor;
 }
 
 function computeStyle(element: Element): StyleValues {
@@ -343,6 +365,8 @@ const DEFAULTS = Object.freeze<StyleValues>({
 	borderColor: { value: 'currentColor', representation: 'currentColor' },
 	cursor: { value: 'auto', representation: 'auto' },
 	textDecorationLine: { value: 'none', representation: 'none' },
+	textDecorationStyle: { value: 'solid', representation: 'solid' },
+	textDecorationColor: { value: 'currentColor', representation: 'currentColor' },
 });
 
 interface UserAgentRule {

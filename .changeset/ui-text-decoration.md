@@ -2,4 +2,4 @@
 '@clack/ui': minor
 ---
 
-Support `text-decoration-line: underline` and the `text-decoration` shorthand. Underlines propagate to the text of descendants, as in browsers, and the user-agent stylesheet underlines links.
+Support underlines with `text-decoration-line`, `text-decoration-style`, `text-decoration-color`, and the `text-decoration` shorthand. Underlines propagate to the text of descendants, as in browsers, and the user-agent stylesheet underlines links. Styles other than solid, and underline colors, show on terminals that support styled underlines.

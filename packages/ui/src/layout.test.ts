@@ -510,12 +510,12 @@ describe('text-decoration', () => {
 		body.innerHTML =
 			'<div style="text-decoration: underline">a<span>b</span><div>c</div></div><span style="text-decoration-line: underline">d</span>e';
 		const ops = [...new Layout(body).layout()];
-		const texts = ops.flatMap((op) => ('content' in op ? [[op.content, op.attrs]] : []));
+		const texts = ops.flatMap((op) => ('content' in op ? [[op.content, op.underline]] : []));
 		expect(texts).toEqual([
-			['a', 0x08],
-			['b', 0x08],
-			['c', 0x08],
-			['d', 0x08],
+			['a', 'solid'],
+			['b', 'solid'],
+			['c', 'solid'],
+			['d', 'solid'],
 			['e', undefined],
 		]);
 	});
@@ -526,7 +526,18 @@ describe('text-decoration', () => {
 		body.style.textDecoration = 'underline';
 		body.innerHTML = '<span style="text-decoration: none">a</span>';
 		const ops = [...new Layout(body).layout()];
-		expect(ops).toContainEqual(text('a', { attrs: 0x08 }));
+		expect(ops).toContainEqual(text('a', { underline: 'solid' }));
+	});
+
+	it('passes the style and color, and lets an inner underline replace an outer one', () => {
+		const document = createHTMLDocument(() => {});
+		const body = document.body!;
+		body.innerHTML =
+			'<div style="text-decoration: wavy underline red">a<span style="text-decoration: dotted underline">b</span></div><span style="text-decoration: underline currentColor double">c</span>';
+		const ops = [...new Layout(body).layout()];
+		expect(ops).toContainEqual(text('a', { underline: 'wavy', underlineColor: 'red' }));
+		expect(ops).toContainEqual(text('b', { underline: 'dotted' }));
+		expect(ops).toContainEqual(text('c', { underline: 'double' }));
 	});
 
 	it('underlines links', () => {
@@ -534,7 +545,7 @@ describe('text-decoration', () => {
 		const body = document.body!;
 		body.innerHTML = '<a href="/">link</a><a>anchor</a>';
 		const ops = [...new Layout(body).layout()];
-		expect(ops).toContainEqual(text('link', { attrs: 0x08 }));
+		expect(ops).toContainEqual(text('link', { underline: 'solid' }));
 		expect(ops).toContainEqual(text('anchor'));
 	});
 
@@ -554,7 +565,7 @@ describe('text-decoration', () => {
 		expect(ops).toEqual([
 			open('DOCUMENT: 0'),
 			open('DOCUMENT: 1'),
-			text('a', { attrs: 0x08 }),
+			text('a', { underline: 'solid' }),
 			close(),
 			close(),
 		]);

@@ -21,6 +21,8 @@ describe('inline style declarations', () => {
 			['borderColor', 'border-color', 'red', 'blue'],
 			['cursor', 'cursor', 'pointer', 'text'],
 			['textDecorationLine', 'text-decoration-line', 'underline', 'none'],
+			['textDecorationStyle', 'text-decoration-style', 'wavy', 'dotted'],
+			['textDecorationColor', 'text-decoration-color', 'red', 'blue'],
 			['textDecoration', 'text-decoration', 'underline', 'none'],
 		] as const;
 		for (const [camel, dashed, first, second] of properties) {
@@ -35,6 +37,37 @@ describe('inline style declarations', () => {
 			style.setProperty(dashed, '');
 			expect(style[camel], camel).toBe('');
 		}
+	});
+
+	it('parses the text-decoration shorthand into its longhands', () => {
+		const style = new StyleDeclaration();
+		style.textDecoration = 'red wavy underline';
+		expect([
+			style.textDecorationLine,
+			style.textDecorationStyle,
+			style.textDecorationColor,
+		]).toEqual(['underline', 'wavy', 'red']);
+		expect(style.textDecoration).toBe('underline wavy red');
+
+		style.setProperty('text-decoration', 'underline rgb(0 0 255)', 'important');
+		expect(style.textDecorationStyle).toBe('solid');
+		expect(style.textDecorationColor).toBe('rgb(0 0 255)');
+		expect(style.getPropertyValue('text-decoration')).toBe('underline rgb(0 0 255)');
+		expect(style.getPropertyPriority('text-decoration')).toBe('important');
+
+		// Invalid values change nothing, and a missing longhand leaves the shorthand empty.
+		style.textDecoration = 'underline overline';
+		style.textDecoration = 'wavy dotted';
+		expect(style.textDecoration).toBe('underline rgb(0 0 255)');
+		style.textDecorationStyle = '';
+		expect(style.textDecoration).toBe('');
+		style.textDecoration = '';
+		expect(style.textDecorationLine).toBe('');
+		expect(style.cssText).toBe('');
+
+		style.cssText = 'text-decoration: dashed';
+		expect(style.textDecoration).toBe('dashed');
+		expect(style.textDecorationLine).toBe('none');
 	});
 
 	it('commits values and priorities together before notifying the terminal', () => {
