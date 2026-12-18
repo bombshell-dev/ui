@@ -80,6 +80,8 @@ export const stylesheet: Record<string, string> = {
 	'input:not([type=checkbox i], [type=radio i]):focus': paint(form.focus),
 	'textarea:focus': paint(form.focus),
 	'select:focus': paint(form.focus),
-	// Buttons keep their accent fill when focused.
-	'button:focus': 'color: -ansi-bright-white',
+	// Buttons brighten their accent on hover, and turn white while focused. Both stay palette
+	// colors, as the accent is, so the text keeps AccentColorText.
+	'button:hover': 'background-color: -ansi-bright-cyan',
+	'button:focus': 'background-color: -ansi-white; color: -ansi-black',
 };

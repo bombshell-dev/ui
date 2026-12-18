@@ -3,6 +3,7 @@ import { assert, describe, expect, it, vi } from 'vitest';
 import {
 	createHTMLDocument,
 	type Element,
+	type HTMLButtonElement,
 	type HTMLInputElement,
 	type HTMLTemplateElement,
 	type HTMLTextAreaElement,
@@ -873,6 +874,22 @@ describe('cursor', () => {
 			close(),
 			close(),
 		]);
+	});
+
+	it('brightens buttons on hover and turns them white while focused', () => {
+		const document = createHTMLDocument(() => {});
+		const body = document.body!;
+		body.innerHTML = '<button>go</button>';
+		const button = body.firstElementChild as HTMLButtonElement;
+		const layout = new Layout(body);
+		const changes = new Set([body, button]);
+		const opened = (): Op[] => [...layout.layout({ changes })].filter((op) => 'id' in op).slice(1);
+
+		getUserAgentStates(button).add('hover');
+		expect(opened()[0]).toMatchObject({ bg: '-ansi-bright-cyan', color: '-ansi-black' });
+
+		button.focus();
+		expect(opened()[0]).toMatchObject({ bg: '-ansi-white', color: '-ansi-black' });
 	});
 
 	it('gives text fields a text cursor', () => {
