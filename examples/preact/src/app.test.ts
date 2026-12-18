@@ -11,7 +11,7 @@ const props: AppProps = {
 };
 
 async function setup(initial: AppProps = props) {
-	const ui = await createTestUI({ cols: 40, rows: 16 });
+	const ui = await createTestUI({ cols: 64, rows: 16 });
 	const { document } = ui;
 	const root = document.createElement('div');
 	document.documentElement!.appendChild(root);
@@ -21,7 +21,14 @@ async function setup(initial: AppProps = props) {
 		...ui,
 		root,
 		unmount,
-		lines: () => ui.terminal.screen.getLines().map((line) => line.trimEnd()),
+		/** The app's own column, left of the event pane. */
+		lines: () => ui.terminal.screen.getLines().map((line) => line.slice(0, PANE).trimEnd()),
+		/** The event pane: the pointer readout, then the log, newest first. */
+		pane: () =>
+			ui.terminal.screen
+				.getLines()
+				.map((line) => line.slice(PANE).trimEnd())
+				.filter(Boolean),
 		query<T>(selector: string): T {
 			return root.querySelector(selector) as T;
 		},
@@ -39,6 +46,9 @@ function draftRow(value: string): string {
 
 const EMPTY_DRAFT = draftRow('what needs doing?');
 
+/** The column the event pane starts on, right of the app. */
+const PANE = 39;
+
 describe('preact example', () => {
 	it('mounts, styles, and paints the initial tree', async () => {
 		await using ui = await setup();
@@ -55,7 +65,7 @@ describe('preact example', () => {
 				'      ■ render with preact',
 				'      □ type into an input',
 				'',
-				'move the mouse',
+				'',
 				'',
 				'',
 				'',
@@ -93,7 +103,12 @@ describe('preact example', () => {
 		click(8, 7);
 		await expect.poll(ui.lines).toContain('      ■ type into an input');
 		expect(ui.lines()).toContain('tasks · 0 left');
-		expect(ui.lines()).toContain('button 0 down 8,7');
+		expect(ui.pane()).toEqual([
+			'pointer   8,  7',
+			'click    8,  7',
+			'up   0   8,  7',
+			'down 0   8,  7',
+		]);
 
 		ui.terminal.press('Tab');
 		ui.terminal.type('by mouse');
@@ -137,12 +152,25 @@ describe('preact example', () => {
 		expect(ui.terminal.getCell(tabs, 21).fg).toMatchObject(black);
 	});
 
-	it('tracks the pointer over blank cells outside the app', async () => {
+	it('tracks the pointer over blank cells outside the app at a fixed width', async () => {
 		await using ui = await setup();
-		await expect.poll(ui.lines).toContain('move the mouse');
+		await expect.poll(ui.pane).toEqual(['pointer   -,  -']);
 
-		// A motion report with no button held, at the bottom-right cell of the 40x10 terminal.
-		ui.terminal.type('\x1b[<35;40;10M');
-		await expect.poll(ui.lines).toContain('pointer 39,9');
+		// A motion report with no button held, at the bottom-right cell of the 64x16 terminal.
+		ui.terminal.type('\x1b[<35;64;16M');
+		await expect.poll(ui.pane).toEqual(['pointer  63, 15']);
+		ui.terminal.type('\x1b[<35;1;1M');
+		await expect.poll(ui.pane).toEqual(['pointer   0,  0']);
+	});
+
+	it('logs events newest first and fades them out', async () => {
+		await using ui = await setup();
+		await expect.poll(ui.lines).toContain(EMPTY_DRAFT);
+
+		ui.terminal.type('\x1b[<0;2;2M\x1b[<0;2;2m');
+		await expect
+			.poll(ui.pane)
+			.toEqual(['pointer   1,  1', 'click    1,  1', 'up   0   1,  1', 'down 0   1,  1']);
+		await expect.poll(ui.pane, { timeout: 4000 }).toEqual(['pointer   1,  1']);
 	});
 });

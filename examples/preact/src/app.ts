@@ -21,8 +21,11 @@ export function App({ tasks: initialTasks = [] }: AppProps) {
 	const [filter, setFilter] = useState<Filter>('all');
 	const [hoveredField, setHoveredField] = useState<string | null>(null);
 	const [focusedField, setFocusedField] = useState<string | null>(null);
-	const [pointer, setPointer] = useState('move the mouse');
+	const [pointer, setPointer] = useState<string | null>(null);
+	const [log, setLog] = useState<readonly LogEntry[]>([]);
+	const [now, setNow] = useState(() => performance.now());
 	const app = useRef<Element>(null);
+	const nextEntry = useRef(0);
 
 	// The readout listens on the document, so it tracks the pointer over every cell, not just the app.
 	useEffect(() => {
@@ -30,21 +33,69 @@ export function App({ tasks: initialTasks = [] }: AppProps) {
 		if (!document) {
 			return;
 		}
+		const record = (text: string, x?: number, y?: number): void => {
+			if (x !== undefined && y !== undefined) {
+				setPointer(coords(x, y));
+			}
+			const at = performance.now();
+			const id = nextEntry.current++;
+			setNow(at);
+			setLog((entries) => [{ id, text, at }, ...entries].slice(0, LOG_LIMIT));
+		};
 		const onMove = (event: Event): void => {
 			const { clientX, clientY } = event as PointerEvent;
-			setPointer(`pointer ${clientX},${clientY}`);
+			setPointer(coords(clientX, clientY));
 		};
 		const onDown = (event: Event): void => {
 			const { button, clientX, clientY } = event as PointerEvent;
-			setPointer(`button ${button} down ${clientX},${clientY}`);
+			record(`down ${button} ${coords(clientX, clientY)}`, clientX, clientY);
 		};
-		document.addEventListener('pointermove', onMove);
-		document.addEventListener('pointerdown', onDown);
+		const onUp = (event: Event): void => {
+			const { button, clientX, clientY } = event as PointerEvent;
+			record(`up   ${button} ${coords(clientX, clientY)}`, clientX, clientY);
+		};
+		const onClick = (event: Event): void => {
+			const { clientX, clientY } = event as MouseEvent;
+			record(`click  ${coords(clientX, clientY)}`, clientX, clientY);
+		};
+		const onWheel = (event: Event): void => {
+			const { deltaY, clientX, clientY } = event as WheelEvent;
+			record(`wheel${deltaY < 0 ? '↑' : '↓'} ${coords(clientX, clientY)}`, clientX, clientY);
+		};
+		const onKey = (event: Event): void => {
+			record(`key  ${(event as KeyboardEvent).key}`);
+		};
+		const listeners: [string, (event: Event) => void][] = [
+			['pointermove', onMove],
+			['pointerdown', onDown],
+			['pointerup', onUp],
+			['click', onClick],
+			['wheel', onWheel],
+			['keydown', onKey],
+		];
+		for (const [type, listener] of listeners) {
+			document.addEventListener(type, listener);
+		}
 		return () => {
-			document.removeEventListener('pointermove', onMove);
-			document.removeEventListener('pointerdown', onDown);
+			for (const [type, listener] of listeners) {
+				document.removeEventListener(type, listener);
+			}
 		};
 	}, []);
+
+	// While any entry is still fading, tick the clock and drop the ones that have faded out.
+	const fading = log.length > 0;
+	useEffect(() => {
+		if (!fading) {
+			return;
+		}
+		const timer = setInterval(() => {
+			const at = performance.now();
+			setNow(at);
+			setLog((entries) => entries.filter((entry) => at - entry.at < LOG_LIFETIME));
+		}, LOG_TICK);
+		return () => clearInterval(timer);
+	}, [fading]);
 
 	const remaining = tasks.filter((task) => !task.done).length;
 	const visible = tasks.filter((task) =>
@@ -99,95 +150,126 @@ export function App({ tasks: initialTasks = [] }: AppProps) {
 
 	return h(
 		'div',
-		{
-			class: 'app',
-			ref: app,
-			style: { flexDirection: 'column', gap: '1px', color: 'white' },
-		},
+		{ ref: app, style: { gap: '3px', color: 'white' } },
 		h(
 			'div',
-			{ style: { gap: '1px' } },
-			h('span', { style: { color: 'cyan' } }, 'tasks'),
-			h('span', { style: { color: SUBTLE } }, `· ${remaining} left`),
-		),
-		field(
-			'new',
-			h('input', {
-				...hoverable('draft'),
-				...fieldRule('draft', draft),
-				name: 'draft',
-				placeholder: 'what needs doing?',
-				value: draft,
-				onInput: (event: Event) => setDraft((event.currentTarget as HTMLInputElement).value),
-				onKeyDown: (event: KeyboardEvent) => {
-					if (event.key === 'Enter') {
-						add();
-					}
-				},
-			}),
-			h('button', { name: 'add', onClick: add }, `${ICON_ADD} add`),
-		),
-		field(
-			'show',
-			// The tabs sit flush against each other.
+			{ class: 'app', style: { flexDirection: 'column', gap: '1px' } },
 			h(
 				'div',
-				{},
-				...FILTERS.map((option) =>
-					h(
-						'button',
-						{
-							key: option,
-							name: 'filter',
-							value: option,
-							'aria-pressed': String(option === filter),
-							...hoverable(`tab-${option}`),
-							style: tabStyle(option === filter, hoveredField === `tab-${option}`),
-							onClick: () => setFilter(option),
-						},
-						option,
+				{ style: { gap: '1px' } },
+				h('span', { style: { color: 'cyan' } }, 'tasks'),
+				h('span', { style: { color: SUBTLE } }, `· ${remaining} left`),
+			),
+			field(
+				'new',
+				h('input', {
+					...hoverable('draft'),
+					...fieldRule('draft', draft),
+					name: 'draft',
+					placeholder: 'what needs doing?',
+					value: draft,
+					onInput: (event: Event) => setDraft((event.currentTarget as HTMLInputElement).value),
+					onKeyDown: (event: KeyboardEvent) => {
+						if (event.key === 'Enter') {
+							add();
+						}
+					},
+				}),
+				h('button', { name: 'add', onClick: add }, `${ICON_ADD} add`),
+			),
+			field(
+				'show',
+				// The tabs sit flush against each other.
+				h(
+					'div',
+					{},
+					...FILTERS.map((option) =>
+						h(
+							'button',
+							{
+								key: option,
+								name: 'filter',
+								value: option,
+								'aria-pressed': String(option === filter),
+								...hoverable(`tab-${option}`),
+								style: tabStyle(option === filter, hoveredField === `tab-${option}`),
+								onClick: () => setFilter(option),
+							},
+							option,
+						),
 					),
 				),
+			),
+			h(
+				'div',
+				{ class: 'tasks', style: { flexDirection: 'column', paddingLeft: KEYLINE } },
+				visible.length === 0
+					? h('span', { style: { color: SUBTLE } }, 'nothing here')
+					: visible.map((task) =>
+							h(
+								'div',
+								{
+									key: task.id,
+									class: task.done ? 'task done' : 'task',
+									style: { gap: '1px', cursor: 'pointer' },
+									// Clicking a checkbox does not toggle it yet, so the whole row does.
+									onClick: () => toggle(task.id),
+								},
+								h('input', {
+									type: 'checkbox',
+									// Its mark takes the row's color, checked or not.
+									style: { color: rowColor(task) },
+									name: `task-${task.id}`,
+									checked: task.done,
+									onChange: () => toggle(task.id),
+								}),
+								h(
+									'span',
+									{
+										style: {
+											color: rowColor(task),
+											textDecoration: task.done ? 'line-through' : '',
+										},
+									},
+									task.text,
+								),
+							),
+						),
 			),
 		),
 		h(
 			'div',
-			{ class: 'tasks', style: { flexDirection: 'column', paddingLeft: KEYLINE } },
-			visible.length === 0
-				? h('span', { style: { color: SUBTLE } }, 'nothing here')
-				: visible.map((task) =>
-						h(
-							'div',
-							{
-								key: task.id,
-								class: task.done ? 'task done' : 'task',
-								style: { gap: '1px', cursor: 'pointer' },
-								// Clicking a checkbox does not toggle it yet, so the whole row does.
-								onClick: () => toggle(task.id),
-							},
-							h('input', {
-								type: 'checkbox',
-								// Its mark takes the row's color, checked or not.
-								style: { color: rowColor(task) },
-								name: `task-${task.id}`,
-								checked: task.done,
-								onChange: () => toggle(task.id),
-							}),
-							h(
-								'span',
-								{
-									style: {
-										color: rowColor(task),
-										textDecoration: task.done ? 'line-through' : '',
-									},
-								},
-								task.text,
-							),
-						),
-					),
+			{ class: 'events', style: { flexDirection: 'column' } },
+			h('span', { style: { color: SUBTLE } }, `pointer ${pointer ?? coords(null, null)}`),
+			...log.map((entry) =>
+				h('span', { key: entry.id, style: { color: faded(now - entry.at) } }, entry.text),
+			),
 		),
-		h('span', { style: { color: SUBTLE } }, pointer),
 	);
+}
+
+interface LogEntry {
+	id: number;
+	text: string;
+	at: number;
+}
+
+/** How many events the log keeps, newest first. */
+const LOG_LIMIT = 8;
+/** How long, in milliseconds, an event takes to fade out of the log. */
+const LOG_LIFETIME = 3000;
+/** How often, in milliseconds, the log's fade steps. */
+const LOG_TICK = 100;
+
+/** Pointer coordinates padded to a fixed width, so the readout doesn't shift as they change. */
+function coords(x: number | null, y: number | null): string {
+	return `${String(x ?? '-').padStart(3)},${String(y ?? '-').padStart(3)}`;
+}
+
+/** The app's white, fading from opaque to clear over the log's lifetime, in tenths. */
+function faded(age: number): ColorValue {
+	const alpha = Math.max(0, Math.ceil((1 - age / LOG_LIFETIME) * 10) / 10);
+	return `rgb(255 255 255 / ${alpha})`;
 }
 
 const FILTERS: readonly Filter[] = ['all', 'active', 'done'];
