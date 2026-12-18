@@ -27,7 +27,7 @@ export function App({ tasks: initialTasks = [] }: AppProps) {
 	const app = useRef<Element>(null);
 	const nextEntry = useRef(0);
 	const draftInput = useRef<HTMLInputElement>(null);
-	const selectedTab = useRef<HTMLButtonElement>(null);
+	const tabs = useRef<Partial<Record<Filter, HTMLButtonElement | null>>>({});
 
 	// The readout listens on the document, so it tracks the pointer over every cell, not just the app.
 	useEffect(() => {
@@ -197,7 +197,7 @@ export function App({ tasks: initialTasks = [] }: AppProps) {
 							focusedField?.startsWith('tab-') ?? false,
 						),
 					},
-					onClick: () => selectedTab.current?.focus(),
+					onClick: () => tabs.current[filter]?.focus(),
 				},
 				// The tabs sit flush against each other.
 				h(
@@ -208,7 +208,11 @@ export function App({ tasks: initialTasks = [] }: AppProps) {
 							'button',
 							{
 								key: option,
-								ref: option === filter ? selectedTab : undefined,
+								ref: (button: HTMLButtonElement | null) => {
+									tabs.current[option] = button;
+								},
+								// Only the selected tab is in the tab order; arrow keys move between them.
+								tabindex: option === filter ? '0' : '-1',
 								name: 'filter',
 								value: option,
 								'aria-pressed': String(option === filter),
@@ -218,6 +222,14 @@ export function App({ tasks: initialTasks = [] }: AppProps) {
 								onBlur: () =>
 									setFocusedField((current) => (current === `tab-${option}` ? null : current)),
 								onClick: () => setFilter(option),
+								onKeyDown: (event: KeyboardEvent) => {
+									const next = adjacentFilter(option, event.key);
+									if (next) {
+										event.preventDefault();
+										setFilter(next);
+										tabs.current[next]?.focus();
+									}
+								},
 							},
 							option,
 						),
@@ -335,6 +347,26 @@ function easeIn(t: number): number {
 }
 
 const FILTERS: readonly Filter[] = ['all', 'active', 'done'];
+
+/**
+ * The tab a key moves to from `option`: the arrows step and wrap, Home and End jump to the ends.
+ * https://www.w3.org/WAI/ARIA/apg/patterns/tabs/
+ */
+function adjacentFilter(option: Filter, key: string): Filter | undefined {
+	const index = FILTERS.indexOf(option);
+	switch (key) {
+		case 'ArrowLeft':
+			return FILTERS[(index + FILTERS.length - 1) % FILTERS.length];
+		case 'ArrowRight':
+			return FILTERS[(index + 1) % FILTERS.length];
+		case 'Home':
+			return FILTERS[0];
+		case 'End':
+			return FILTERS.at(-1);
+		default:
+			return undefined;
+	}
+}
 
 /** Nerd Font `nf-fa-plus`. */
 const ICON_ADD = '\uf067';

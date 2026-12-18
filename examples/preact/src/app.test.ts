@@ -188,6 +188,39 @@ describe('preact example', () => {
 		expect(focused()).toBe('all');
 	});
 
+	it('moves between tabs with arrow keys, and indicates focus only from the keyboard', async () => {
+		await using ui = await setup();
+		await expect.poll(ui.lines).toContain('show   all  active  done');
+		const tabs = ui.lines().findIndex((line) => line.startsWith('show'));
+		const selected = (): string | null | undefined =>
+			ui.root.querySelector('[aria-pressed=true]')?.getAttributeNS(null, 'value');
+		const focused = (): string | null | undefined =>
+			ui.document.activeElement?.getAttributeNS(null, 'value');
+		const visible = (): boolean => ui.document.activeElement?.matches(':focus-visible') ?? false;
+
+		// Clicking a tab focuses it without indicating focus.
+		ui.terminal.type(`\x1b[<0;9;${tabs + 1}M\x1b[<0;9;${tabs + 1}m`);
+		await expect.poll(focused).toBe('all');
+		expect(visible()).toBe(false);
+
+		// Arrows select and focus the next tab, wrapping, and the keyboard indicates focus.
+		ui.terminal.press('ArrowLeft');
+		await expect.poll(selected).toBe('done');
+		expect([focused(), visible()]).toEqual(['done', true]);
+		ui.terminal.press('ArrowRight');
+		await expect.poll(selected).toBe('all');
+		ui.terminal.press('End');
+		await expect.poll(selected).toBe('done');
+		ui.terminal.press('Home');
+		await expect.poll(selected).toBe('all');
+		expect(focused()).toBe('all');
+
+		// Only the selected tab is in the tab order.
+		ui.terminal.press('Tab');
+		await expect.poll(focused).not.toBe('all');
+		expect(focused()).not.toBe('active');
+	});
+
 	it('tracks the pointer over blank cells outside the app at a fixed width', async () => {
 		await using ui = await setup();
 		await expect.poll(ui.pane).toEqual(['pointer   -   -']);

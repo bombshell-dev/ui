@@ -79,9 +79,10 @@ export const stylesheet: Record<string, string> = {
 	'select:hover': paint(form.hover),
 	'input:not([type=checkbox i], [type=radio i]):focus': paint(form.focus),
 	'textarea:focus': paint(form.focus),
-	'select:focus': paint(form.focus),
-	// Buttons brighten their accent on hover, and turn white while focused. Both stay palette
+	// Controls that don't take typed text only indicate focus from the keyboard.
+	'select:focus-visible': paint(form.focus),
+	// Buttons brighten their accent on hover, and turn white while focus is indicated. Both stay palette
 	// colors, as the accent is, so the text keeps AccentColorText.
 	'button:hover': 'background-color: -ansi-bright-cyan',
-	'button:focus': 'background-color: -ansi-white; color: -ansi-black',
+	'button:focus-visible': 'background-color: -ansi-white; color: -ansi-black',
 };
