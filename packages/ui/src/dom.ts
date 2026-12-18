@@ -2202,46 +2202,43 @@ export function transitionActiveElement(document: Document, to: Element | null):
 		return;
 	}
 
+	// Each focus flag change below requests its own render.
 	setActiveElement(document, null);
 
-	try {
-		if (current !== null) {
-			dispatch(current, {
-				event: new FocusEvent('blur', { relatedTarget: to }),
-				isTrusted: true,
-			});
+	if (current !== null) {
+		dispatch(current, {
+			event: new FocusEvent('blur', { relatedTarget: to }),
+			isTrusted: true,
+		});
 
-			const detected = getActiveElement(document);
-			dispatch(current, {
-				event: new FocusEvent('focusout', { relatedTarget: detected ? null : to }),
-				isTrusted: true,
-			});
-			if (detected || getActiveElement(document)) {
-				return;
-			}
-		}
-
-		// Blur handlers can also remove or disable the intended target.
-		if (to instanceof HTMLElement && !isFocusable(to)) {
+		const detected = getActiveElement(document);
+		dispatch(current, {
+			event: new FocusEvent('focusout', { relatedTarget: detected ? null : to }),
+			isTrusted: true,
+		});
+		if (detected || getActiveElement(document)) {
 			return;
 		}
-		setActiveElement(document, to);
+	}
 
-		if (to !== null) {
-			dispatch(to, {
-				event: new FocusEvent('focus', { relatedTarget: current }),
-				isTrusted: true,
-			});
-			if (getActiveElement(document) !== to) {
-				return;
-			}
-			dispatch(to, {
-				event: new FocusEvent('focusin', { relatedTarget: current }),
-				isTrusted: true,
-			});
+	// Blur handlers can also remove or disable the intended target.
+	if (to instanceof HTMLElement && !isFocusable(to)) {
+		return;
+	}
+	setActiveElement(document, to);
+
+	if (to !== null) {
+		dispatch(to, {
+			event: new FocusEvent('focus', { relatedTarget: current }),
+			isTrusted: true,
+		});
+		if (getActiveElement(document) !== to) {
+			return;
 		}
-	} finally {
-		document.notify([current, to].filter((element) => element !== null));
+		dispatch(to, {
+			event: new FocusEvent('focusin', { relatedTarget: current }),
+			isTrusted: true,
+		});
 	}
 }
 
