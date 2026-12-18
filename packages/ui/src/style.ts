@@ -111,6 +111,7 @@ export interface StyleValues {
 	borderBottomWidth: StyleValue<number, BorderWidthValue>;
 	borderLeftWidth: StyleValue<number, BorderWidthValue>;
 	borderColor: StyleValue<ColorComputedValue, ColorValue>;
+	backgroundColor: StyleValue<ColorComputedValue, ColorValue>;
 	cursor: StyleValue<CursorValue>;
 }
 
@@ -387,6 +388,22 @@ export class StyleDeclaration {
 		return this.borderColor;
 	}
 
+	set backgroundColor(value: ColorValue | '') {
+		this.#setProperty('backgroundColor', value);
+	}
+
+	get backgroundColor(): ColorValue | '' {
+		return this.#getProperty('backgroundColor');
+	}
+
+	set 'background-color'(value: ColorValue | '') {
+		this.backgroundColor = value;
+	}
+
+	get 'background-color'(): ColorValue | '' {
+		return this.backgroundColor;
+	}
+
 	set cursor(value: CursorValue | '') {
 		this.#setProperty('cursor', value);
 	}
@@ -466,6 +483,7 @@ const propertyNames = {
 	'border-bottom-width': 'borderBottomWidth',
 	'border-left-width': 'borderLeftWidth',
 	'border-color': 'borderColor',
+	'background-color': 'backgroundColor',
 	cursor: 'cursor',
 } as const satisfies Record<string, keyof StyleValues>;
 
@@ -581,6 +599,7 @@ const propertySchemas = {
 	borderBottomWidth: schema.borderWidth,
 	borderLeftWidth: schema.borderWidth,
 	borderColor: schema.borderColor,
+	backgroundColor: schema.color,
 	cursor: schema.enum(...CURSOR_KEYWORDS),
 } satisfies {
 	[K in keyof StyleValues]: StandardSchemaV1<

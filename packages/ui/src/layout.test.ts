@@ -4,6 +4,7 @@ import { createHTMLDocument, type HTMLTemplateElement } from './dom.ts';
 import { asap } from './frame-clock.ts';
 import { Layout } from './layout.ts';
 import { RenderApi } from './render.ts';
+import type { ColorValue } from './style.ts';
 
 describe('Layout', () => {
 	it('replays unchanged subtrees without reading their children', async () => {
@@ -431,6 +432,28 @@ describe('sparse layout options', () => {
 			}),
 			close(),
 		]);
+	});
+
+	it('paints background-color on containers and inline text and omits transparent', () => {
+		const document = createHTMLDocument(() => {});
+		const body = document.body!;
+		const span = document.createElement('span');
+		span.appendChild(document.createTextNode('inline'));
+		body.appendChild(span);
+		const layout = new Layout(body);
+		const id = rootId([...layout.layout()]);
+
+		body.style.backgroundColor = '-ansi-bright-black';
+		span.style.backgroundColor = 'blue';
+		expect([...layout.layout()]).toEqual([
+			open(id, { bg: '-ansi-bright-black' }),
+			text('inline', { bg: 'blue' }),
+			close(),
+		]);
+
+		body.style.backgroundColor = 'Transparent' as ColorValue;
+		span.style.backgroundColor = '';
+		expect([...layout.layout()]).toEqual([open(id), text('inline'), close()]);
 	});
 
 	it('applies the user-agent span rule only in the HTML namespace', () => {

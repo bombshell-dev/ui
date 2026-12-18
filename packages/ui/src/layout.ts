@@ -1,5 +1,7 @@
 /* oxlint-disable bombshell-dev/max-params -- Layout helpers pass the element and rendering context explicitly. */
 import { close, open, text, type Op, type RenderInfo } from '@bomb.sh/tty';
+import { parse } from 'hueful';
+import { asciiLowercase } from './ascii.ts';
 import { Element, Text, type Node } from './dom.ts';
 import { compile } from './css-select.ts';
 import { StyleDeclaration, type CursorValue, type StyleValues } from './style.ts';
@@ -183,6 +185,9 @@ function ttyContainerOptions(style: StyleValues): TTYContainerOptions {
 	if (style.color.value !== 'currentColor') {
 		props.color = style.color.representation;
 	}
+	if (hasBackground(style)) {
+		props.bg = style.backgroundColor.representation;
+	}
 	const layout: NonNullable<typeof props.layout> = {};
 	if (style.flexDirection.value === 'column') {
 		layout.direction = 'ttb';
@@ -292,12 +297,26 @@ const POINTER_SHAPES: Record<CursorValue, TTYPointerShape | undefined> = {
 };
 
 function ttyTextOptions(style: StyleValues): TTYTextOptions {
-	return style.color.value === 'currentColor' ? {} : { color: style.color.representation };
+	const props: TTYTextOptions = {};
+	if (style.color.value !== 'currentColor') {
+		props.color = style.color.representation;
+	}
+	if (hasBackground(style)) {
+		props.bg = style.backgroundColor.representation;
+	}
+	return props;
+}
+
+/** `transparent`, the initial value, paints nothing, so it isn't sent. */
+function hasBackground(style: StyleValues): boolean {
+	return asciiLowercase(style.backgroundColor.representation) !== 'transparent';
 }
 
 function computeStyle(element: Element): StyleValues {
 	return { ...DEFAULTS, ...userAgentStyles(element), ...element.style.values };
 }
+
+const TRANSPARENT = parse('transparent')!;
 
 /** Defaults are shared, so they must never be mutated. */
 const DEFAULTS = Object.freeze<StyleValues>({
@@ -315,6 +334,7 @@ const DEFAULTS = Object.freeze<StyleValues>({
 	borderBottomWidth: { value: 1, representation: '1px' },
 	borderLeftWidth: { value: 1, representation: '1px' },
 	borderColor: { value: 'currentColor', representation: 'currentColor' },
+	backgroundColor: { value: TRANSPARENT, representation: 'transparent' },
 	cursor: { value: 'auto', representation: 'auto' },
 });
 
