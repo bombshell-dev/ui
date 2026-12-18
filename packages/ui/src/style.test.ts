@@ -448,6 +448,20 @@ describe('inline style declarations', () => {
 		expect(style.color).toBe('');
 	});
 
+	it('accepts terminal system colors in any case for text and border colors', () => {
+		const style = new Document(() => {}).createElement('span').style;
+		style.color = '-ansi-cyan';
+		style.borderColor = 'CanvasText' as ColorValue;
+
+		expect(style.color).toBe('-ansi-cyan');
+		expect(style.borderColor).toBe('CanvasText');
+		expect(style.values.color?.value).toBe('-ansi-cyan');
+		expect(style.values.borderColor?.value).toBe('canvastext');
+
+		Reflect.set(style, 'color', '-ansi-pink');
+		expect(style.color).toBe('-ansi-cyan');
+	});
+
 	it('preserves previous color declarations after invalid assignments', () => {
 		const style = new Document(() => {}).createElement('span').style;
 		style.color = 'green';

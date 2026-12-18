@@ -447,6 +447,22 @@ describe('sparse layout options', () => {
 		]);
 	});
 
+	it('passes terminal system colors to TTY as keywords', () => {
+		const document = createHTMLDocument(() => {});
+		const body = document.body!;
+		body.style.color = '-ansi-cyan';
+		body.style.borderStyle = 'solid';
+		body.style.borderColor = 'canvastext';
+		const ops = [...new Layout(body).layout()];
+		expect(ops).toEqual([
+			open(rootId(ops), {
+				color: '-ansi-cyan',
+				border: { color: 'canvastext', top: 1, right: 1, bottom: 1, left: 1 },
+			}),
+			close(),
+		]);
+	});
+
 	it('applies the user-agent span rule only in the HTML namespace', () => {
 		const document = createHTMLDocument(() => {});
 		const body = document.body!;
@@ -564,6 +580,14 @@ describe('text-decoration', () => {
 		for (const content of ['c', 'd', 'e']) {
 			expect(ops).toContainEqual(text(content, { attrs: 0x40 }));
 		}
+	});
+
+	it('passes a system color underline to tty as a keyword', () => {
+		const document = createHTMLDocument(() => {});
+		const body = document.body!;
+		body.innerHTML = '<span style="text-decoration: underline -ansi-red">a</span>';
+		const ops = [...new Layout(body).layout()];
+		expect(ops).toContainEqual(text('a', { underline: 'solid', underlineColor: '-ansi-red' }));
 	});
 
 	it("keeps an ancestor's underline under a transparent one", () => {
