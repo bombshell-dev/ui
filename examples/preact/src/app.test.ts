@@ -46,6 +46,9 @@ function draftRow(value: string): string {
 
 const EMPTY_DRAFT = draftRow('what needs doing?');
 
+/** The app's subtle text color, which labels rest in. */
+const SUBTLE = 'rgb(255 255 255 / 0.5)';
+
 /** The column the event pane starts on, right of the app. */
 const PANE = 39;
 
@@ -150,6 +153,38 @@ describe('preact example', () => {
 		ui.terminal.type(`\x1b[<0;22;${tabs + 1}M\x1b[<0;22;${tabs + 1}m`);
 		await expect.poll(() => ui.terminal.getCell(tabs, 21).underline).toBeFalsy();
 		expect(ui.terminal.getCell(tabs, 21).fg).toMatchObject(black);
+	});
+
+	it('syncs labels with their controls and focuses the control when clicked', async () => {
+		await using ui = await setup();
+		await expect.poll(ui.lines).toContain(EMPTY_DRAFT);
+		const labels = (): string[] =>
+			[...ui.root.querySelectorAll('.label')].map(
+				(label) => (label as unknown as { style: { color: string } }).style.color,
+			);
+		const row = ui.lines().indexOf(EMPTY_DRAFT);
+		const tabs = ui.lines().findIndex((line) => line.startsWith('show'));
+		expect(labels()).toEqual([SUBTLE, SUBTLE]);
+
+		// Hovering the field brightens its label, and hovering the label rules the field white.
+		ui.terminal.type(`\x1b[<35;10;${row + 1}M`);
+		await expect.poll(labels).toEqual(['-ansi-bright-white', SUBTLE]);
+		ui.terminal.type(`\x1b[<35;2;${row + 1}M`);
+		await expect.poll(labels).toEqual(['-ansi-bright-white', SUBTLE]);
+		expect(ui.terminal.getCell(row, 10).underline).toBe('single');
+
+		// Clicking a label focuses its control, and the label takes the accent.
+		ui.terminal.type(`\x1b[<0;2;${row + 1}M\x1b[<0;2;${row + 1}m`);
+		// The focused control's tab value, or its name.
+		const focused = (): string | null | undefined => {
+			const active = ui.document.activeElement;
+			return active?.getAttributeNS(null, 'value') ?? active?.getAttributeNS(null, 'name');
+		};
+		await expect.poll(focused).toBe('draft');
+		expect(labels()).toEqual(['accentcolor', SUBTLE]);
+		ui.terminal.type(`\x1b[<0;2;${tabs + 1}M\x1b[<0;2;${tabs + 1}m`);
+		await expect.poll(labels).toEqual([SUBTLE, 'accentcolor']);
+		expect(focused()).toBe('all');
 	});
 
 	it('tracks the pointer over blank cells outside the app at a fixed width', async () => {

@@ -26,6 +26,8 @@ export function App({ tasks: initialTasks = [] }: AppProps) {
 	const [now, setNow] = useState(() => performance.now());
 	const app = useRef<Element>(null);
 	const nextEntry = useRef(0);
+	const draftInput = useRef<HTMLInputElement>(null);
+	const selectedTab = useRef<HTMLButtonElement>(null);
 
 	// The readout listens on the document, so it tracks the pointer over every cell, not just the app.
 	useEffect(() => {
@@ -162,7 +164,13 @@ export function App({ tasks: initialTasks = [] }: AppProps) {
 			),
 			field(
 				'new',
+				{
+					...hoverable('draft'),
+					style: { color: labelColor(hoveredField === 'draft', focusedField === 'draft') },
+					onClick: () => draftInput.current?.focus(),
+				},
 				h('input', {
+					ref: draftInput,
 					...hoverable('draft'),
 					...fieldRule('draft', draft),
 					name: 'draft',
@@ -179,6 +187,16 @@ export function App({ tasks: initialTasks = [] }: AppProps) {
 			),
 			field(
 				'show',
+				{
+					...hoverable(`tab-${filter}`),
+					style: {
+						color: labelColor(
+							hoveredField?.startsWith('tab-') ?? false,
+							focusedField?.startsWith('tab-') ?? false,
+						),
+					},
+					onClick: () => selectedTab.current?.focus(),
+				},
 				// The tabs sit flush against each other.
 				h(
 					'div',
@@ -188,11 +206,15 @@ export function App({ tasks: initialTasks = [] }: AppProps) {
 							'button',
 							{
 								key: option,
+								ref: option === filter ? selectedTab : undefined,
 								name: 'filter',
 								value: option,
 								'aria-pressed': String(option === filter),
 								...hoverable(`tab-${option}`),
 								style: tabStyle(option === filter, hoveredField === `tab-${option}`),
+								onFocus: () => setFocusedField(`tab-${option}`),
+								onBlur: () =>
+									setFocusedField((current) => (current === `tab-${option}` ? null : current)),
 								onClick: () => setFilter(option),
 							},
 							option,
@@ -283,14 +305,35 @@ const LABEL_WIDTH = 5;
 /** The column controls start on: the label plus the one-cell gap after it. */
 const KEYLINE = `${LABEL_WIDTH + 1}px` as const;
 
-/** A row with a subtle label in the left gutter and its controls on the keyline. */
-function field(label: string, ...controls: ComponentChildren[]): ComponentChildren {
+/** A row with a label in the left gutter and its controls on the keyline. */
+function field(
+	label: string,
+	labelProps: Record<string, unknown>,
+	...controls: ComponentChildren[]
+): ComponentChildren {
 	return h(
 		'div',
 		{ style: { gap: '1px' } },
-		h('span', { style: { color: SUBTLE } }, label.padEnd(LABEL_WIDTH)),
+		// A flex box rather than inline text, so the label is a pointer target of its own.
+		h(
+			'span',
+			{
+				class: 'label',
+				...labelProps,
+				style: { display: 'flex', ...(labelProps.style as object) },
+			},
+			label.padEnd(LABEL_WIDTH),
+		),
 		...controls,
 	);
+}
+
+/**
+ * A label follows its controls: the accent while one is focused, bright white while one or the
+ * label itself is hovered, and subtle otherwise.
+ */
+function labelColor(hovered: boolean, focused: boolean): ColorValue {
+	return focused ? 'accentcolor' : hovered ? '-ansi-bright-white' : SUBTLE;
 }
 
 /** Subtle text: the app's white at half opacity, which tty blends over what is behind it. */
