@@ -184,6 +184,8 @@ describe('preact example', () => {
 		ui.terminal.type(`\x1b[<35;2;${row + 1}M`);
 		await expect.poll(labels).toEqual(['-ansi-bright-white', SUBTLE]);
 		expect(ui.terminal.getCell(row, 10).underline).toBe('single');
+		expect(ui.terminal.getCell(row, 0).bold).toBe(true);
+		expect(ui.terminal.getCell(row + 2, 0).bold).toBeFalsy();
 
 		// Clicking a label focuses its control, and the label takes the accent.
 		ui.terminal.type(`\x1b[<0;2;${row + 1}M\x1b[<0;2;${row + 1}m`);

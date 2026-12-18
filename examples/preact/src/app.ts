@@ -414,8 +414,8 @@ function field(
 }
 
 /**
- * A label follows its controls: bold in the accent while one is focused, bright white while one
- * or the label itself is hovered, and subtle otherwise.
+ * A label follows its controls: bold in the accent while one is focused, bold bright white while
+ * one or the label itself is hovered, and subtle otherwise.
  */
 function labelStyle(
 	hovered: boolean,
@@ -423,7 +423,7 @@ function labelStyle(
 ): { color: ColorValue; fontWeight: 'bold' | 'normal' } {
 	return {
 		color: focused ? 'accentcolor' : hovered ? '-ansi-bright-white' : SUBTLE,
-		fontWeight: focused ? 'bold' : 'normal',
+		fontWeight: focused || hovered ? 'bold' : 'normal',
 	};
 }
 
