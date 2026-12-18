@@ -183,6 +183,9 @@ describe('preact example', () => {
 		};
 		await expect.poll(focused).toBe('draft');
 		expect(labels()).toEqual(['accentcolor', SUBTLE]);
+		const row0 = ui.lines().indexOf(EMPTY_DRAFT);
+		expect(ui.terminal.getCell(row0, 0).bold).toBe(true);
+		expect(ui.terminal.getCell(row0 + 2, 0).bold).toBeFalsy();
 		ui.terminal.type(`\x1b[<0;2;${tabs + 1}M\x1b[<0;2;${tabs + 1}m`);
 		await expect.poll(labels).toEqual([SUBTLE, 'accentcolor']);
 		expect(focused()).toBe('all');

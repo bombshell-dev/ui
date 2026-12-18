@@ -168,7 +168,7 @@ export function App({ tasks: initialTasks = [] }: AppProps) {
 				'new',
 				{
 					...hoverable('draft'),
-					style: { color: labelColor(hoveredField === 'draft', focusedField === 'draft') },
+					style: labelStyle(hoveredField === 'draft', focusedField === 'draft'),
 					onClick: () => draftInput.current?.focus(),
 				},
 				h('input', {
@@ -191,12 +191,10 @@ export function App({ tasks: initialTasks = [] }: AppProps) {
 				'show',
 				{
 					...hoverable(`tab-${filter}`),
-					style: {
-						color: labelColor(
-							hoveredField?.startsWith('tab-') ?? false,
-							focusedField?.startsWith('tab-') ?? false,
-						),
-					},
+					style: labelStyle(
+						hoveredField?.startsWith('tab-') ?? false,
+						focusedField?.startsWith('tab-') ?? false,
+					),
 					onClick: () => tabs.current[filter]?.focus(),
 				},
 				// The tabs sit flush against each other.
@@ -401,11 +399,17 @@ function field(
 }
 
 /**
- * A label follows its controls: the accent while one is focused, bright white while one or the
- * label itself is hovered, and subtle otherwise.
+ * A label follows its controls: bold in the accent while one is focused, bright white while one
+ * or the label itself is hovered, and subtle otherwise.
  */
-function labelColor(hovered: boolean, focused: boolean): ColorValue {
-	return focused ? 'accentcolor' : hovered ? '-ansi-bright-white' : SUBTLE;
+function labelStyle(
+	hovered: boolean,
+	focused: boolean,
+): { color: ColorValue; fontWeight: 'bold' | 'normal' } {
+	return {
+		color: focused ? 'accentcolor' : hovered ? '-ansi-bright-white' : SUBTLE,
+		fontWeight: focused ? 'bold' : 'normal',
+	};
 }
 
 /** Subtle text: the app's white at half opacity, which tty blends over what is behind it. */
