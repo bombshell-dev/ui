@@ -21,6 +21,8 @@ export class Layout {
 	#lastIdNumber = 0;
 	#stableIds = new WeakMap<Element, string>();
 	#styles = new WeakMap<Element, StyleValues>();
+	/** The inherited accent color each element was last opened with. */
+	#accents = new WeakMap<Element, string>();
 	#root: Element;
 
 	constructor(root: Element) {
@@ -39,22 +41,26 @@ export class Layout {
 			return;
 		}
 
-		const replay = this.#replay(element, options);
+		const accent = resolveAccent(style, inheritedAccent(element));
+		const replay = this.#replay(element, options, accent);
 		if (replay) {
 			yield replay;
 			return;
 		}
 
-		const control = paintControl(element);
-		const stack = [control ? NO_CHILDREN : element.childNodes[Symbol.iterator]()];
+		const control = paintControl(element, { accent });
+		const stack = [
+			{ nodes: control ? NO_CHILDREN : element.childNodes[Symbol.iterator](), accent },
+		];
 		try {
-			yield this.#open(element, style, control);
+			yield this.#open(element, style, { control, accent });
 			if (control) {
 				yield* control.content;
 			}
 			let content = '';
 			while (stack.length > 0) {
-				const next = stack[stack.length - 1]!.next();
+				const parent = stack[stack.length - 1]!;
+				const next = parent.nodes.next();
 				if (next.done) {
 					if (content !== '') {
 						yield text(content);
@@ -79,13 +85,20 @@ export class Layout {
 							yield text(inlineContent, ttyTextOptions(childStyle));
 						}
 					} else {
-						const childReplay = this.#replay(child, options);
+						const childAccent = resolveAccent(childStyle, parent.accent);
+						const childReplay = this.#replay(child, options, childAccent);
 						if (childReplay) {
 							yield childReplay;
 						} else {
-							const childControl = paintControl(child);
-							stack.push(childControl ? NO_CHILDREN : child.childNodes[Symbol.iterator]());
-							yield this.#open(child, childStyle, childControl);
+							const childControl = paintControl(child, { accent: childAccent });
+							stack.push({
+								nodes: childControl ? NO_CHILDREN : child.childNodes[Symbol.iterator](),
+								accent: childAccent,
+							});
+							yield this.#open(child, childStyle, {
+								control: childControl,
+								accent: childAccent,
+							});
 							if (childControl) {
 								yield* childControl.content;
 							}
@@ -134,8 +147,11 @@ export class Layout {
 		return hit;
 	}
 
-	#replay(element: Element, { changes, info }: LayoutOptions): Op | undefined {
-		if (!changes || changes.has(element) || !info) return;
+	/** A subtree replays only if it is unchanged and inherits the accent it was painted with. */
+	#replay(element: Element, { changes, info }: LayoutOptions, accent: string): Op | undefined {
+		if (!changes || changes.has(element) || !info || this.#accents.get(element) !== accent) {
+			return;
+		}
 		const id = this.#stableIds.get(element);
 		return id ? info.get(id)?.replay : undefined;
 	}
@@ -146,13 +162,18 @@ export class Layout {
 		return cached ?? computeStyle(element);
 	}
 
-	#open(element: Element, style: StyleValues, control?: ControlPaint): Op {
+	#open(
+		element: Element,
+		style: StyleValues,
+		{ control, accent }: { control?: ControlPaint; accent: string },
+	): Op {
 		let stableId = this.#stableIds.get(element);
 		if (!stableId) {
 			stableId = `${element.nodeName}: ${this.#lastIdNumber++}`;
 			this.#stableIds.set(element, stableId);
 		}
 		this.#styles.set(element, style);
+		this.#accents.set(element, accent);
 		const props = ttyContainerOptions(style);
 		if (control) {
 			// Controls clip what overflows their default size, as a browser's native widgets do.
@@ -167,6 +188,44 @@ export class Layout {
 		}
 		return open(stableId, props);
 	}
+}
+
+/** The user agent's accent, which `accent-color: auto` and `AccentColor` resolve to. */
+const UA_ACCENT = '-ansi-cyan';
+/** Text drawn on the user agent's accent, which `AccentColorText` resolves to. */
+const UA_ACCENT_TEXT = '-ansi-black';
+
+/** The TTY color for a computed color, resolving the accent system colors to the palette. */
+function ttyColor({ value, representation }: StyleValues['color']): string {
+	return value === 'accentcolor'
+		? UA_ACCENT
+		: value === 'accentcolortext'
+			? UA_ACCENT_TEXT
+			: representation;
+}
+
+/**
+ * `accent-color` is inherited: an element that doesn't declare it takes its parent's.
+ * Undeclared, its computed style holds the shared default.
+ */
+function resolveAccent(style: StyleValues, inherited: string): string {
+	const accentColor = style.accentColor;
+	if (accentColor === DEFAULTS.accentColor) {
+		return inherited;
+	}
+	return accentColor.value === 'auto' ? UA_ACCENT : ttyColor(accentColor as StyleValues['color']);
+}
+
+/** The accent an element inherits from its ancestors outside the layout root. */
+function inheritedAccent(element: Element): string {
+	const ancestors: Element[] = [];
+	for (let parent = element.parentElement; parent; parent = parent.parentElement) {
+		ancestors.unshift(parent);
+	}
+	return ancestors.reduce(
+		(accent, ancestor) => resolveAccent(computeStyle(ancestor), accent),
+		UA_ACCENT,
+	);
 }
 
 /** The cells padding and borders take up across and down an element's box. */
@@ -225,10 +284,10 @@ function collectInlineText(element: Element): string {
 function ttyContainerOptions(style: StyleValues): TTYContainerOptions {
 	const props: TTYContainerOptions = {};
 	if (style.color.value !== 'currentColor') {
-		props.color = style.color.representation;
+		props.color = ttyColor(style.color);
 	}
 	if (hasBackground(style)) {
-		props.bg = style.backgroundColor.representation;
+		props.bg = ttyColor(style.backgroundColor);
 	}
 	const layout: NonNullable<typeof props.layout> = {};
 	if (style.flexDirection.value === 'column') {
@@ -252,7 +311,7 @@ function ttyContainerOptions(style: StyleValues): TTYContainerOptions {
 	) {
 		props.border = {};
 		if (style.borderColor.value !== 'currentColor') {
-			props.border.color = style.borderColor.representation;
+			props.border.color = ttyColor(style.borderColor);
 		}
 		if (borderTop !== 0) {
 			props.border.top = borderTop;
@@ -341,10 +400,10 @@ const POINTER_SHAPES: Record<CursorValue, TTYPointerShape | undefined> = {
 function ttyTextOptions(style: StyleValues): TTYTextOptions {
 	const props: TTYTextOptions = {};
 	if (style.color.value !== 'currentColor') {
-		props.color = style.color.representation;
+		props.color = ttyColor(style.color);
 	}
 	if (hasBackground(style)) {
-		props.bg = style.backgroundColor.representation;
+		props.bg = ttyColor(style.backgroundColor);
 	}
 	return props;
 }
@@ -377,6 +436,7 @@ const DEFAULTS = Object.freeze<StyleValues>({
 	borderLeftWidth: { value: 1, representation: '1px' },
 	borderColor: { value: 'currentColor', representation: 'currentColor' },
 	backgroundColor: { value: TRANSPARENT, representation: 'transparent' },
+	accentColor: { value: 'auto', representation: 'auto' },
 	cursor: { value: 'auto', representation: 'auto' },
 });
 
