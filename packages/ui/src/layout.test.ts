@@ -573,7 +573,7 @@ describe('cursor', () => {
 		const ids = ops.slice(1).flatMap((op) => ('id' in op ? [op.id] : []));
 		const box = (width: number): Parameters<typeof open>[1] => ({
 			bg: '-ansi-bright-black',
-			layout: { width: fixed(width), height: fixed(2) },
+			layout: { width: fixed(width + 2), height: fixed(2), padding: { left: 1, right: 1 } },
 			clip: { vertical: true },
 		});
 		const handle = (id: string): Op[] => [
