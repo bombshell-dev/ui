@@ -33,9 +33,9 @@ async function setup(initial: AppProps = props) {
 	} satisfies TestUI & Record<string, unknown>;
 }
 
-/** The draft row: a label, the 20-cell input showing `value`, and the add button. */
+/** The draft row: a label, the padded 20-cell input showing `value`, and the add button. */
 function draftRow(value: string): string {
-	return `new ${value.padEnd(20)}  add`;
+	return `new  ${value.padEnd(20)}   add`;
 }
 
 describe('preact example', () => {
@@ -47,12 +47,12 @@ describe('preact example', () => {
 			.toEqual([
 				'tasks · 1 left',
 				draftRow(''),
-				'all    ▾',
+				' all    ▾',
 				'showing all',
 				'■ render with preact',
 				'□ type into an input',
-				'hello',
-				'                   ◢',
+				' hello',
+				'                     ◢',
 				'notes · 5 chars',
 				'move the mouse',
 			]);
@@ -91,7 +91,7 @@ describe('preact example', () => {
 		ui.terminal.press('Tab');
 		ui.terminal.type('by mouse');
 		await expect.poll(ui.lines).toContain(draftRow('by mouse'));
-		click(26, 1);
+		click(28, 1);
 		await expect.poll(ui.lines).toContain('□ by mouse');
 	});
 });

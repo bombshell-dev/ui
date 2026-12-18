@@ -7,6 +7,7 @@ import {
 	type HTMLTemplateElement,
 	type HTMLTextAreaElement,
 } from './dom.ts';
+import { getUserAgentStates } from './element-state.ts';
 import { asap } from './frame-clock.ts';
 import { Layout } from './layout.ts';
 import { RenderApi } from './render.ts';
@@ -516,28 +517,7 @@ describe('cursor', () => {
 		expect(cursors).toEqual(['pointer', undefined, 'pointer', 'pointer', 'text', 'not-allowed']);
 	});
 
-	it('gives text fields a text cursor', () => {
-		const document = createHTMLDocument(() => {});
-		const body = document.body!;
-		body.innerHTML =
-			'<input><input type="Search"><input type="bogus"><textarea></textarea><input type="range"><input type="text" disabled><textarea disabled></textarea>';
-		const ops = [...new Layout(body).layout()];
-		// Only the fields' own boxes: painted fields can open boxes of their own inside.
-		const cursors = ops.flatMap((op) =>
-			'id' in op && /^(?:INPUT|TEXTAREA): \d+$/.test(op.id) ? [op.cursor] : [],
-		);
-		expect(cursors).toEqual([
-			'text',
-			'text',
-			'text',
-			'text',
-			undefined,
-			'not-allowed',
-			'not-allowed',
-		]);
-	});
-
-	it('paints text fields as a filled row sized by the size attribute, clipping the value', () => {
+	it('paints text fields as a padded, filled row sized by the size attribute, clipping the value', () => {
 		const document = createHTMLDocument(() => {});
 		const body = document.body!;
 		body.innerHTML =
@@ -547,7 +527,7 @@ describe('cursor', () => {
 		const field = (width: number): Parameters<typeof open>[1] => ({
 			bg: '-ansi-bright-black',
 			cursor: 'text',
-			layout: { width: fixed(width), height: fixed(1) },
+			layout: { width: fixed(width + 2), height: fixed(1), padding: { left: 1, right: 1 } },
 			clip: { horizontal: true, vertical: true },
 		});
 		expect(ops.slice(1)).toEqual([
@@ -572,7 +552,7 @@ describe('cursor', () => {
 		const field = ops[1];
 		assert(field && 'id' in field);
 		expect(ops).toHaveLength(4);
-		expect(field.layout).toMatchObject({ width: fixed(7), height: fixed(3) });
+		expect(field.layout).toMatchObject({ width: fixed(8), height: fixed(3) });
 	});
 
 	it('repaints a text field when its value changes', () => {
@@ -597,7 +577,7 @@ describe('cursor', () => {
 		const box = (width: number): Parameters<typeof open>[1] => ({
 			bg: '-ansi-bright-black',
 			cursor: 'text',
-			layout: { width: fixed(width), height: fixed(2) },
+			layout: { width: fixed(width + 2), height: fixed(2), padding: { left: 1, right: 1 } },
 			clip: { vertical: true },
 		});
 		const handle = (id: string): Op[] => [
@@ -622,26 +602,121 @@ describe('cursor', () => {
 		]);
 	});
 
-	it('paints buttons as a filled row with a cell of padding on each side', () => {
+	it('paints a text area’s value once it is set', () => {
 		const document = createHTMLDocument(() => {});
 		const body = document.body!;
-		body.innerHTML = '<button>go</button>';
-		const ops = [...new Layout(body).layout()];
-		const button = ops[1];
-		assert(button && 'id' in button);
-		expect(ops.slice(1)).toEqual([
-			open(button.id, {
-				bg: '-ansi-bright-black',
-				cursor: 'pointer',
-				layout: { padding: { left: 1, right: 1 } },
-			}),
-			text('go'),
-			close(),
-			close(),
+		body.innerHTML = '<textarea>default</textarea>';
+		const textarea = body.firstChild as HTMLTextAreaElement;
+		const layout = new Layout(body);
+		textarea.value = 'edited\r\nvalue';
+		expect([...layout.layout()].filter((op) => 'content' in op)).toEqual([
+			text('edited\nvalue'),
+			text('◢'),
 		]);
 	});
 
-	it('paints checkboxes as a one-cell mark that turns cyan when checked', () => {
+	it('paints a dimmed placeholder in empty text fields and text areas', () => {
+		const document = createHTMLDocument(() => {});
+		const body = document.body!;
+		body.innerHTML =
+			'<input placeholder="type\nhere"><textarea placeholder="line\r\nbreak"></textarea>';
+		const input = body.firstChild as HTMLInputElement;
+		const layout = new Layout(body);
+		const content = (): Op[] => [...layout.layout()].filter((op) => 'content' in op);
+		expect(content()).toEqual([
+			text('typehere', { wrap: 2, attrs: 0x02 }),
+			text('line\nbreak', { attrs: 0x02 }),
+			text('◢'),
+		]);
+		input.value = 'typed';
+		expect(content()[0]).toEqual(text('typed', { wrap: 2 }));
+	});
+
+	it('places the caret in a focused text field at the selection’s focus end', () => {
+		const document = createHTMLDocument(() => {});
+		const body = document.body!;
+		body.innerHTML = '<input value="a😀bc"><input placeholder="hint"><input>';
+		const [field, hinted, empty] = body.children as unknown as HTMLInputElement[];
+		const layout = new Layout(body);
+		const content = (): Op[] => [...layout.layout()].filter((op) => 'content' in op);
+		expect(content()).toEqual([text('a😀bc', { wrap: 2 }), text('hint', { wrap: 2, attrs: 0x02 })]);
+
+		field!.focus();
+		field!.setSelectionRange(1, 3);
+		expect(content()[0]).toEqual(text('a😀bc', { wrap: 2, caret: 2 }));
+		field!.setSelectionRange(1, 3, 'backward');
+		expect(content()[0]).toEqual(text('a😀bc', { wrap: 2, caret: 1 }));
+
+		hinted!.focus();
+		expect(content()).toEqual([
+			text('a😀bc', { wrap: 2 }),
+			text('hint', { wrap: 2, attrs: 0x02, caret: 0 }),
+		]);
+		empty!.focus();
+		expect(content()).toEqual([
+			text('a😀bc', { wrap: 2 }),
+			text('hint', { wrap: 2, attrs: 0x02 }),
+			text('', { caret: 0 }),
+		]);
+	});
+
+	it('brightens filled controls on hover and fills them with the accent on focus', () => {
+		const document = createHTMLDocument(() => {});
+		const body = document.body!;
+		body.innerHTML = '<input><input type="checkbox">';
+		const [field, checkbox] = body.children as unknown as HTMLInputElement[];
+		const layout = new Layout(body);
+		const changes = new Set([body, field!, checkbox!]);
+		const opened = (): Op[] => [...layout.layout({ changes })].filter((op) => 'id' in op).slice(1);
+
+		getUserAgentStates(field!).add('hover');
+		getUserAgentStates(checkbox!).add('hover');
+		expect(opened()[0]).toMatchObject({ bg: '-ansi-bright-black', color: '-ansi-bright-white' });
+		expect(opened()[1]).not.toHaveProperty('color');
+
+		field!.focus();
+		expect(opened()[0]).toMatchObject({ bg: '-ansi-cyan', color: '-ansi-black' });
+	});
+
+	it('maps AccentColor and AccentColorText to the palette', () => {
+		const document = createHTMLDocument(() => {});
+		const body = document.body!;
+		body.style.backgroundColor = 'AccentColor' as ColorValue;
+		body.style.color = 'accentcolortext' as ColorValue;
+		const ops = [...new Layout(body).layout()];
+		expect(ops[0]).toMatchObject({ bg: '-ansi-cyan', color: '-ansi-black' });
+	});
+
+	it('lays out again subtrees whose inherited accent-color changed', async () => {
+		const document = createHTMLDocument(() => {});
+		const body = document.body!;
+		body.innerHTML = '<div><div>a</div></div><div>b</div>';
+		const outer = body.firstChild as typeof body;
+		const layout = new Layout(body);
+		const term = await createTerm({ width: 20, height: 4 });
+		let { info } = term.render([...layout.layout()]);
+		const kinds = (changes: Set<typeof body>): string[] =>
+			[...layout.layout({ changes, info })].map((op) =>
+				'id' in op ? 'open' : 'offset' in op ? 'replay' : 'content' in op ? 'text' : 'close',
+			);
+
+		outer.style.accentColor = 'red';
+		// The inner div is unchanged but inherits a new accent, so it lays out again.
+		expect(kinds(new Set([body, outer]))).toEqual([
+			'open',
+			'open',
+			'open',
+			'text',
+			'close',
+			'close',
+			'replay',
+			'close',
+		]);
+		({ info } = term.render([...layout.layout()]));
+		expect(kinds(new Set([body]))).toEqual(['open', 'replay', 'replay', 'close']);
+	});
+
+	it('paints checkboxes as a one-cell mark in the accent color when checked', () => {
 		const document = createHTMLDocument(() => {});
 		const body = document.body!;
 		body.innerHTML = '<input type="checkbox"><input type="CHECKBOX" checked>';
@@ -658,18 +733,22 @@ describe('cursor', () => {
 			open(ids[0]!, mark),
 			text('□'),
 			close(),
-			open(ids[1]!, { ...mark, color: '-ansi-cyan' }),
-			text('■'),
+			open(ids[1]!, mark),
+			text('■', { color: '-ansi-cyan' }),
 			close(),
 			close(),
 		]);
 
 		unchecked!.toggleAttribute('checked', true);
 		checked!.toggleAttribute('checked', false);
-		expect([...layout.layout()].filter((op) => 'content' in op)).toEqual([text('■'), text('□')]);
+		body.style.accentColor = '-ansi-magenta';
+		expect([...layout.layout()].filter((op) => 'content' in op)).toEqual([
+			text('■', { color: '-ansi-magenta' }),
+			text('□'),
+		]);
 	});
 
-	it('paints radio buttons as a one-cell mark that turns cyan when checked', () => {
+	it('paints radio buttons as a one-cell mark in the accent color when checked', () => {
 		const document = createHTMLDocument(() => {});
 		const body = document.body!;
 		body.innerHTML = '<input type="radio"><input type="RADIO" checked>';
@@ -686,15 +765,19 @@ describe('cursor', () => {
 			open(ids[0]!, mark),
 			text('○'),
 			close(),
-			open(ids[1]!, { ...mark, color: '-ansi-cyan' }),
-			text('●'),
+			open(ids[1]!, mark),
+			text('●', { color: '-ansi-cyan' }),
 			close(),
 			close(),
 		]);
 
 		unchecked!.toggleAttribute('checked', true);
 		checked!.toggleAttribute('checked', false);
-		expect([...layout.layout()].filter((op) => 'content' in op)).toEqual([text('●'), text('○')]);
+		body.style.accentColor = '-ansi-magenta';
+		expect([...layout.layout()].filter((op) => 'content' in op)).toEqual([
+			text('●', { color: '-ansi-magenta' }),
+			text('○'),
+		]);
 	});
 
 	it('paints a drop-down as its selected option and an arrow, as wide as its widest option', () => {
@@ -711,7 +794,7 @@ describe('cursor', () => {
 			open(id.id, {
 				bg: '-ansi-bright-black',
 				cursor: 'pointer',
-				layout: { width: fixed(12), height: fixed(1) },
+				layout: { width: fixed(14), height: fixed(1), padding: { left: 1, right: 1 } },
 				clip: { horizontal: true, vertical: true },
 			}),
 			text('two words  ▾', { wrap: 2 }),
@@ -735,16 +818,43 @@ describe('cursor', () => {
 		expect(ops.some((op) => 'layout' in op && op.layout?.width)).toBe(false);
 	});
 
-	it('paints a text area’s value once it is set', () => {
+	it('paints buttons as a filled row with a cell of padding on each side', () => {
 		const document = createHTMLDocument(() => {});
 		const body = document.body!;
-		body.innerHTML = '<textarea>default</textarea>';
-		const textarea = body.firstChild as HTMLTextAreaElement;
-		const layout = new Layout(body);
-		textarea.value = 'edited\r\nvalue';
-		expect([...layout.layout()].filter((op) => 'content' in op)).toEqual([
-			text('edited\nvalue'),
-			text('◢'),
+		body.innerHTML = '<button>go</button>';
+		const ops = [...new Layout(body).layout()];
+		const button = ops[1];
+		assert(button && 'id' in button);
+		expect(ops.slice(1)).toEqual([
+			open(button.id, {
+				bg: '-ansi-bright-black',
+				cursor: 'pointer',
+				layout: { padding: { left: 1, right: 1 } },
+			}),
+			text('go'),
+			close(),
+			close(),
+		]);
+	});
+
+	it('gives text fields a text cursor', () => {
+		const document = createHTMLDocument(() => {});
+		const body = document.body!;
+		body.innerHTML =
+			'<input><input type="Search"><input type="bogus"><textarea></textarea><input type="range"><input type="text" disabled><textarea disabled></textarea>';
+		const ops = [...new Layout(body).layout()];
+		// Only the fields' own boxes: painted fields can open boxes of their own inside.
+		const cursors = ops.flatMap((op) =>
+			'id' in op && /^(?:INPUT|TEXTAREA): \d+$/.test(op.id) ? [op.cursor] : [],
+		);
+		expect(cursors).toEqual([
+			'text',
+			'text',
+			'text',
+			'text',
+			undefined,
+			'not-allowed',
+			'not-allowed',
 		]);
 	});
 

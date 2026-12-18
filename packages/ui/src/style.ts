@@ -8,10 +8,14 @@ import { asciiLowercase } from './ascii.ts';
  * The terminal's own colors, which follow its theme: `canvas` and `canvastext` name its
  * default background and foreground, and `-ansi-*` its 16-color palette. They pass
  * through to `@bomb.sh/tty` as keywords, so the terminal resolves them, not Hueful.
+ * `accentcolor` and `accentcolortext` name the user agent's accent and the text drawn on
+ * it, which layout maps to palette colors.
  */
 const SYSTEM_COLOR_KEYWORDS = [
 	'canvas',
 	'canvastext',
+	'accentcolor',
+	'accentcolortext',
 	'-ansi-black',
 	'-ansi-red',
 	'-ansi-green',
@@ -112,6 +116,7 @@ export interface StyleValues {
 	borderLeftWidth: StyleValue<number, BorderWidthValue>;
 	borderColor: StyleValue<ColorComputedValue, ColorValue>;
 	backgroundColor: StyleValue<ColorComputedValue, ColorValue>;
+	accentColor: StyleValue<ColorComputedValue | 'auto', ColorValue | 'auto'>;
 	cursor: StyleValue<CursorValue>;
 }
 
@@ -404,6 +409,22 @@ export class StyleDeclaration {
 		return this.backgroundColor;
 	}
 
+	set accentColor(value: ColorValue | 'auto' | '') {
+		this.#setProperty('accentColor', value);
+	}
+
+	get accentColor(): ColorValue | 'auto' | '' {
+		return this.#getProperty('accentColor');
+	}
+
+	set 'accent-color'(value: ColorValue | 'auto' | '') {
+		this.accentColor = value;
+	}
+
+	get 'accent-color'(): ColorValue | 'auto' | '' {
+		return this.accentColor;
+	}
+
 	set cursor(value: CursorValue | '') {
 		this.#setProperty('cursor', value);
 	}
@@ -484,6 +505,7 @@ const propertyNames = {
 	'border-left-width': 'borderLeftWidth',
 	'border-color': 'borderColor',
 	'background-color': 'backgroundColor',
+	'accent-color': 'accentColor',
 	cursor: 'cursor',
 } as const satisfies Record<string, keyof StyleValues>;
 
@@ -561,6 +583,19 @@ const schema = {
 		},
 	} satisfies StandardSchemaV1<ColorValue, ColorComputedValue>,
 
+	accentColor: {
+		'~standard': {
+			version: 1,
+			vendor: '@clack/ui',
+			validate(input: unknown): StandardSchemaV1.Result<ColorComputedValue | 'auto'> {
+				if (typeof input === 'string' && asciiLowercase(input.trim()) === 'auto') {
+					return { value: 'auto' };
+				}
+				return schema.color['~standard'].validate(input);
+			},
+		},
+	} satisfies StandardSchemaV1<ColorValue | 'auto', ColorComputedValue | 'auto'>,
+
 	color: {
 		'~standard': {
 			version: 1,
@@ -600,6 +635,7 @@ const propertySchemas = {
 	borderLeftWidth: schema.borderWidth,
 	borderColor: schema.borderColor,
 	backgroundColor: schema.color,
+	accentColor: schema.accentColor,
 	cursor: schema.enum(...CURSOR_KEYWORDS),
 } satisfies {
 	[K in keyof StyleValues]: StandardSchemaV1<
