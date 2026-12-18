@@ -1,6 +1,11 @@
 import { close, createTerm, fixed, open, pack, text, type Op } from '@bomb.sh/tty';
 import { assert, describe, expect, it, vi } from 'vitest';
-import { createHTMLDocument, type HTMLInputElement, type HTMLTemplateElement } from './dom.ts';
+import {
+	createHTMLDocument,
+	type Element,
+	type HTMLInputElement,
+	type HTMLTemplateElement,
+} from './dom.ts';
 import { asap } from './frame-clock.ts';
 import { Layout } from './layout.ts';
 import { RenderApi } from './render.ts';
@@ -558,6 +563,44 @@ describe('cursor', () => {
 		expect([...layout.layout()].filter((op) => 'content' in op)).toEqual([
 			text('typed', { wrap: 2 }),
 		]);
+	});
+
+	it('paints a drop-down as its selected option and an arrow, as wide as its widest option', () => {
+		const document = createHTMLDocument(() => {});
+		const body = document.body!;
+		body.innerHTML =
+			'<select><option disabled>no</option><option> two\n words </option><optgroup><option label="widest one">x</option></optgroup></select>';
+		const select = body.firstChild as Element;
+		const layout = new Layout(body);
+		const ops = [...layout.layout()];
+		const id = ops.slice(1).find((op) => 'id' in op);
+		assert(id && 'id' in id);
+		expect(ops.slice(1)).toEqual([
+			open(id.id, {
+				bg: '-ansi-bright-black',
+				cursor: 'pointer',
+				layout: { width: fixed(12), height: fixed(1) },
+				clip: { horizontal: true, vertical: true },
+			}),
+			text('two words  ▾', { wrap: 2 }),
+			close(),
+			close(),
+		]);
+
+		select.querySelector('[label]')!.setAttribute('selected', '');
+		expect([...layout.layout()].filter((op) => 'content' in op)).toEqual([
+			text('widest one ▾', { wrap: 2 }),
+		]);
+	});
+
+	it('leaves list boxes to lay out their options', () => {
+		const document = createHTMLDocument(() => {});
+		const body = document.body!;
+		body.innerHTML =
+			'<select multiple><option>a</option></select><select size="2"><option>b</option></select>';
+		const ops = [...new Layout(body).layout()];
+		expect(ops.filter((op) => 'content' in op)).toEqual([text('a'), text('b')]);
+		expect(ops.some((op) => 'layout' in op && op.layout?.width)).toBe(false);
 	});
 
 	it('lets inline styles override the user-agent cursor and follows disabled changes', () => {
