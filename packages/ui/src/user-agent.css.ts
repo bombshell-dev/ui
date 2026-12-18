@@ -29,6 +29,11 @@ export const stylesheet: Record<string, string> = {
 
 	// Browsers' own UA stylesheets underline links and give them a pointer.
 	'a:any-link': 'cursor: pointer; text-decoration: underline',
+	u: 'text-decoration: underline',
+	ins: 'text-decoration: underline',
+	s: 'text-decoration: line-through',
+	strike: 'text-decoration: line-through',
+	del: 'text-decoration: line-through',
 
 	// Text fields paint as filled cells with a cell of padding on each side rather than a
 	// bordered box, so they stay one row tall.

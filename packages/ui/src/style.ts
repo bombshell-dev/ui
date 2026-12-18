@@ -55,9 +55,27 @@ export type DisplayValue = 'inline' | 'flex';
 export type FlexDirectionValue = 'row' | 'column';
 
 export type LengthValue = `${number}px`;
-export type BorderWidthValue = '0px' | '1px';
-export type BorderStyleValue = 'solid' | 'none';
-export type TextDecorationLineValue = 'none' | 'underline';
+export type BorderWidthValue = '0px' | '1px' | 'thin';
+export type BorderStyleValue = 'solid' | 'double' | 'dotted' | 'dashed' | 'none';
+export type TextDecorationLineValue =
+	| 'none'
+	| 'underline'
+	| 'line-through'
+	| 'underline line-through'
+	| 'line-through underline';
+
+/** The lines a `text-decoration-line` value draws. */
+export interface TextDecorationLines {
+	readonly underline: boolean;
+	readonly lineThrough: boolean;
+}
+
+/**
+ * The computed width of a `thin` border: under one cell, so it takes no layout space. A bottom
+ * border this thin draws as an underline across the box's bottom row; other sides round up to a
+ * cell, since a terminal has no thinner vertical or top line.
+ */
+export const THIN_BORDER_WIDTH = 0.5;
 export type TextDecorationStyleValue = 'solid' | 'double' | 'dotted' | 'dashed' | 'wavy';
 
 /** The CSS `cursor` keywords. */
@@ -120,7 +138,7 @@ export interface StyleValues {
 	backgroundColor: StyleValue<ColorComputedValue, ColorValue>;
 	accentColor: StyleValue<ColorComputedValue | 'auto', ColorValue | 'auto'>;
 	cursor: StyleValue<CursorValue>;
-	textDecorationLine: StyleValue<TextDecorationLineValue>;
+	textDecorationLine: StyleValue<TextDecorationLines, TextDecorationLineValue>;
 	textDecorationStyle: StyleValue<TextDecorationStyleValue>;
 	textDecorationColor: StyleValue<ColorComputedValue, ColorValue>;
 }
@@ -518,7 +536,9 @@ export class StyleDeclaration {
 		const parts: string[] = [];
 		if (style.value !== 'solid') parts.push(style.representation);
 		if (color.value !== 'currentColor') parts.push(color.representation);
-		if (line.value !== 'none' || parts.length === 0) parts.unshift(line.representation);
+		if (line.value.underline || line.value.lineThrough || parts.length === 0) {
+			parts.unshift(line.representation);
+		}
 		return parts.join(' ');
 	}
 
@@ -657,6 +677,22 @@ const TEXT_DECORATION = [
 
 const TEXT_DECORATION_STYLES = ['solid', 'double', 'dotted', 'dashed', 'wavy'] as const;
 
+const TEXT_DECORATION_LINES = ['underline', 'line-through'] as const;
+
+/** The lines of a `text-decoration-line` value: `none`, or each line keyword at most once. */
+function parseTextDecorationLines(lines: readonly string[]): TextDecorationLines | null {
+	if (lines.length === 1 && lines[0] === 'none') {
+		return { underline: false, lineThrough: false };
+	}
+	if (lines.length === 0 || new Set(lines).size !== lines.length) {
+		return null;
+	}
+	if (!lines.every((line) => (TEXT_DECORATION_LINES as readonly string[]).includes(line))) {
+		return null;
+	}
+	return { underline: lines.includes('underline'), lineThrough: lines.includes('line-through') };
+}
+
 /** Splits a value on whitespace outside parentheses, so `rgb(0 0 0)` stays one token. */
 function tokens(value: string): string[] {
 	const result: string[] = [];
@@ -680,12 +716,19 @@ function tokens(value: string): string[] {
 function parseTextDecoration(
 	value: string,
 ): Record<(typeof TEXT_DECORATION)[number], string> | undefined {
-	let line: string | undefined;
+	let line: string[] | undefined;
+	let lineEnded = false;
 	let style: string | undefined;
 	let color: string | undefined;
 	for (const token of tokens(value)) {
-		if (line === undefined && (token === 'none' || token === 'underline')) {
-			line = token;
+		const isLine = token === 'none' || (TEXT_DECORATION_LINES as readonly string[]).includes(token);
+		if (line !== undefined && !isLine) {
+			lineEnded = true;
+		}
+		if (isLine && !lineEnded) {
+			// The line's keywords form one component, so they sit together.
+			line ??= [];
+			line.push(token);
 		} else if (
 			style === undefined &&
 			(TEXT_DECORATION_STYLES as readonly string[]).includes(token)
@@ -700,8 +743,11 @@ function parseTextDecoration(
 			return undefined;
 		}
 	}
+	if (line !== undefined && parseTextDecorationLines(line) === null) {
+		return undefined;
+	}
 	return {
-		textDecorationLine: line ?? 'none',
+		textDecorationLine: line?.join(' ') ?? 'none',
 		textDecorationStyle: style ?? 'solid',
 		textDecorationColor: color ?? 'currentColor',
 	};
@@ -713,6 +759,9 @@ function parseLength(representation: LengthValue): number | null {
 }
 
 function parseBorderWidth(representation: BorderWidthValue): number | null {
+	if (representation === 'thin') {
+		return THIN_BORDER_WIDTH;
+	}
 	const value = parseLength(representation);
 	return value !== null && value <= 1 ? value : null;
 }
@@ -752,7 +801,7 @@ const schema = {
 				const value =
 					typeof input === 'string' ? parseBorderWidth(input as BorderWidthValue) : null;
 				return value === null
-					? { issues: [{ message: 'Expected a border width of 0px or 1px' }] }
+					? { issues: [{ message: 'Expected a border width of 0px, 1px, or thin' }] }
 					: { value };
 			},
 		},
@@ -782,6 +831,23 @@ const schema = {
 			},
 		},
 	} satisfies StandardSchemaV1<ColorValue | 'auto', ColorComputedValue | 'auto'>,
+
+	textDecorationLine: {
+		'~standard': {
+			version: 1,
+			vendor: '@clack/ui',
+			validate(input: unknown): StandardSchemaV1.Result<TextDecorationLines> {
+				const value = typeof input === 'string' ? parseTextDecorationLines(tokens(input)) : null;
+				return value === null
+					? {
+							issues: [
+								{ message: 'Expected none, or underline and line-through at most once each' },
+							],
+						}
+					: { value };
+			},
+		},
+	} satisfies StandardSchemaV1<TextDecorationLineValue, TextDecorationLines>,
 
 	color: {
 		'~standard': {
@@ -815,7 +881,7 @@ const propertySchemas = {
 	paddingRight: schema.length,
 	paddingBottom: schema.length,
 	paddingLeft: schema.length,
-	borderStyle: schema.enum('solid', 'none'),
+	borderStyle: schema.enum('solid', 'double', 'dotted', 'dashed', 'none'),
 	borderTopWidth: schema.borderWidth,
 	borderRightWidth: schema.borderWidth,
 	borderBottomWidth: schema.borderWidth,
@@ -824,7 +890,7 @@ const propertySchemas = {
 	backgroundColor: schema.color,
 	accentColor: schema.accentColor,
 	cursor: schema.enum(...CURSOR_KEYWORDS),
-	textDecorationLine: schema.enum('none', 'underline'),
+	textDecorationLine: schema.textDecorationLine,
 	textDecorationStyle: schema.enum(...TEXT_DECORATION_STYLES),
 	textDecorationColor: schema.color,
 } satisfies {
