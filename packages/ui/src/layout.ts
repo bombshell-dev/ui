@@ -2,15 +2,20 @@
 import { close, open, text, type Op, type RenderInfo } from '@bomb.sh/tty';
 import { Element, Text, type Node } from './dom.ts';
 import { compile } from './css-select.ts';
-import { StyleDeclaration, type CursorValue, type StyleValues } from './style.ts';
+import {
+	StyleDeclaration,
+	THIN_BORDER_WIDTH,
+	type CursorValue,
+	type StyleValues,
+} from './style.ts';
 import { stylesheet } from './user-agent.css.ts';
 
 type TTYContainerOptions = NonNullable<Parameters<typeof open>[1]>;
 type TTYTextOptions = NonNullable<Parameters<typeof text>[1]>;
 type TTYPointerShape = NonNullable<TTYContainerOptions['cursor']>;
 
-/** The underline a decorating box propagates to the text inside it. */
-type Decoration = Readonly<Pick<TTYTextOptions, 'underline' | 'underlineColor'>>;
+/** The lines a decorating box propagates to the text inside it; `attrs` only ever holds strike. */
+type Decoration = Readonly<Pick<TTYTextOptions, 'underline' | 'underlineColor' | 'attrs'>>;
 
 const NO_DECORATION: Decoration = Object.freeze({});
 
@@ -230,25 +235,35 @@ function ttyContainerOptions(style: StyleValues): TTYContainerOptions {
 	const borderRight = style.borderRightWidth.value;
 	const borderBottom = style.borderBottomWidth.value;
 	const borderLeft = style.borderLeftWidth.value;
+	const borderStyle = style.borderStyle.value;
+	if (borderStyle !== 'none' && borderBottom === THIN_BORDER_WIDTH) {
+		// A thin bottom border is the one line a terminal can draw inside a cell: an underline
+		// across the bottom row, which takes no layout space.
+		props.underline = borderStyle;
+		if (style.borderColor.value !== 'currentColor') {
+			props.underlineColor = style.borderColor.representation;
+		}
+	}
+	const cells = (width: number): number => (width === THIN_BORDER_WIDTH ? 1 : width);
 	if (
-		style.borderStyle.value === 'solid' &&
-		(borderTop || borderRight || borderBottom || borderLeft)
+		borderStyle !== 'none' &&
+		(borderTop || borderRight || borderLeft || (borderBottom && borderBottom !== THIN_BORDER_WIDTH))
 	) {
 		props.border = {};
 		if (style.borderColor.value !== 'currentColor') {
 			props.border.color = style.borderColor.representation;
 		}
 		if (borderTop !== 0) {
-			props.border.top = borderTop;
+			props.border.top = cells(borderTop);
 		}
 		if (borderRight !== 0) {
-			props.border.right = borderRight;
+			props.border.right = cells(borderRight);
 		}
-		if (borderBottom !== 0) {
+		if (borderBottom !== 0 && borderBottom !== THIN_BORDER_WIDTH) {
 			props.border.bottom = borderBottom;
 		}
 		if (borderLeft !== 0) {
-			props.border.left = borderLeft;
+			props.border.left = cells(borderLeft);
 		}
 	}
 
@@ -330,23 +345,44 @@ function ttyTextOptions(style: StyleValues, decoration: Decoration): TTYTextOpti
 	return options;
 }
 
+/** The text attribute bit for strikethrough. */
+const ATTR_STRIKE = 0x40;
+
 /**
- * The underline for an element's text. An element's own underline replaces the one its ancestors
- * propagate, since a terminal cell holds one underline; `none` cannot remove a propagated one.
- * A `currentColor` underline follows the text's color.
+ * The lines for an element's text. An element's own underline replaces the one its ancestors
+ * propagate, since a terminal cell holds one underline; a line-through adds to theirs. `none`
+ * cannot remove a propagated line. A `currentColor` underline follows the text's color; a
+ * terminal draws a line-through in the text's color only, so the style and color are the
+ * underline's alone.
  */
 function textDecoration(style: StyleValues, inherited: Decoration): Decoration {
-	if (style.textDecorationLine.value !== 'underline') {
+	const lines = style.textDecorationLine.value;
+	if (!lines.underline && !lines.lineThrough) {
 		return inherited;
 	}
-	const color = style.textDecorationColor;
-	return color.value === 'currentColor'
-		? { underline: style.textDecorationStyle.value }
-		: { underline: style.textDecorationStyle.value, underlineColor: color.representation };
+	const decoration: { -readonly [K in keyof Decoration]: Decoration[K] } = {};
+	if (lines.underline) {
+		decoration.underline = style.textDecorationStyle.value;
+		const color = style.textDecorationColor;
+		if (color.value !== 'currentColor') {
+			decoration.underlineColor = color.representation;
+		}
+	} else if (inherited.underline !== undefined) {
+		decoration.underline = inherited.underline;
+		if (inherited.underlineColor !== undefined) {
+			decoration.underlineColor = inherited.underlineColor;
+		}
+	}
+	if (lines.lineThrough || inherited.attrs !== undefined) {
+		decoration.attrs = ATTR_STRIKE;
+	}
+	return decoration;
 }
 
 function sameDecoration(a: Decoration, b: Decoration): boolean {
-	return a.underline === b.underline && a.underlineColor === b.underlineColor;
+	return (
+		a.underline === b.underline && a.underlineColor === b.underlineColor && a.attrs === b.attrs
+	);
 }
 
 function computeStyle(element: Element): StyleValues {
@@ -370,7 +406,10 @@ const DEFAULTS = Object.freeze<StyleValues>({
 	borderLeftWidth: { value: 1, representation: '1px' },
 	borderColor: { value: 'currentColor', representation: 'currentColor' },
 	cursor: { value: 'auto', representation: 'auto' },
-	textDecorationLine: { value: 'none', representation: 'none' },
+	textDecorationLine: {
+		value: Object.freeze({ underline: false, lineThrough: false }),
+		representation: 'none',
+	},
 	textDecorationStyle: { value: 'solid', representation: 'solid' },
 	textDecorationColor: { value: 'currentColor', representation: 'currentColor' },
 });

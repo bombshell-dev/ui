@@ -4,6 +4,11 @@ export const stylesheet: Record<string, string> = {
 
 	// Browsers' own UA stylesheets underline links and give them a pointer.
 	'a:any-link': 'cursor: pointer; text-decoration: underline',
+	u: 'text-decoration: underline',
+	ins: 'text-decoration: underline',
+	s: 'text-decoration: line-through',
+	strike: 'text-decoration: line-through',
+	del: 'text-decoration: line-through',
 
 	// Form control cursors from https://github.com/w3c/csswg-drafts/issues/14251.
 	button: 'cursor: pointer',

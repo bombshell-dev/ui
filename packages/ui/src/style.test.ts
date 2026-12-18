@@ -331,8 +331,34 @@ describe('inline style declarations', () => {
 		expect(style.borderTopWidth).toBe('1px');
 		expect(style.borderColor).toBe(color);
 
-		Reflect.set(style, 'borderStyle', 'dashed');
+		Reflect.set(style, 'borderStyle', 'groove');
 		expect(style.borderStyle).toBe('none');
+
+		style.borderStyle = 'dashed';
+		style.borderBottomWidth = 'thin';
+		expect(style.borderStyle).toBe('dashed');
+		expect(style.borderBottomWidth).toBe('thin');
+	});
+
+	it('takes underline and line-through together in the line longhand and the shorthand', () => {
+		const style = new Document(() => {}).createElement('span').style;
+		style.textDecorationLine = 'line-through underline';
+		expect(style.textDecorationLine).toBe('line-through underline');
+		Reflect.set(style, 'textDecorationLine', 'underline underline');
+		expect(style.textDecorationLine).toBe('line-through underline');
+		Reflect.set(style, 'textDecorationLine', 'none underline');
+		expect(style.textDecorationLine).toBe('line-through underline');
+
+		style.textDecoration = 'wavy underline line-through red';
+		expect(style.textDecorationLine).toBe('underline line-through');
+		expect(style.textDecorationStyle).toBe('wavy');
+		expect(style.textDecoration).toBe('underline line-through wavy red');
+		style.textDecoration = 'line-through';
+		expect(style.textDecoration).toBe('line-through');
+
+		// The line's keywords sit together, as one component of the shorthand.
+		style.textDecoration = 'underline red line-through';
+		expect(style.textDecoration).toBe('line-through');
 	});
 
 	it.each(['rgb(0 205 0)', 'rgba(0, 205, 0, 0.5)', '#00cd00', 'green', 'hsl(120 100% 40%)'])(
