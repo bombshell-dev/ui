@@ -107,39 +107,20 @@ describe('preact example', () => {
 		expect(ui.lines()).toContain('      ■ type into an input');
 	});
 
-	it('underlines the task under the pointer', async () => {
-		await using ui = await setup();
-		await expect.poll(ui.lines).toContain('      □ type into an input');
-		const row = ui.lines().indexOf('      □ type into an input');
-
-		// A motion report with no button held, over the task's text.
-		ui.terminal.type(`\x1b[<35;10;${row + 1}M`);
-		await expect.poll(() => ui.terminal.getCell(row, 8).underline).toBe('single');
-		expect(ui.terminal.getCell(row, 6).underline).toBeFalsy();
-
-		ui.terminal.type(`\x1b[<35;40;${row + 1}M`);
-		await expect.poll(() => ui.terminal.getCell(row, 8).underline).toBeFalsy();
-	});
-
-	it('rules the selected tab and the hovered field, and strikes out done tasks', async () => {
+	it('rules fields and tabs, fills the selected tab, and strikes out done tasks', async () => {
 		await using ui = await setup();
 		await expect.poll(ui.lines).toContain(EMPTY_DRAFT);
 		const tabs = ui.lines().findIndex((line) => line.startsWith('show'));
 		const done = ui.lines().indexOf('      ■ render with preact');
 		const draft = ui.lines().indexOf(EMPTY_DRAFT);
 
-		// The selected tab's rule spans its padding; the others have none.
-		for (const col of [6, 8, 10]) {
+		// Every tab sits on a rule that spans its padding; the selected one is reversed.
+		for (const col of [6, 8, 10, 12, 14]) {
 			expect(ui.terminal.getCell(tabs, col).underline).toBe('single');
 		}
-		expect(ui.terminal.getCell(tabs, 14).underline).toBeFalsy();
+		expect(ui.terminal.getCell(draft, 26).underline).toBe('single');
 		expect(ui.terminal.getCell(done, 8).strikethrough).toBe(true);
-
-		expect(ui.terminal.getCell(draft, 26).underline).toBeFalsy();
-		ui.terminal.type(`\x1b[<35;10;${draft + 1}M`);
-		// The rule runs under the whole field, past the placeholder text.
-		await expect.poll(() => ui.terminal.getCell(draft, 26).underline).toBe('single');
-		expect(ui.terminal.getCell(draft, 8).underline).toBe('single');
+		expect(ui.terminal.getCell(done, 6).strikethrough).toBeFalsy();
 	});
 
 	it('tracks the pointer over blank cells outside the app', async () => {

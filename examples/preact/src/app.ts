@@ -21,7 +21,6 @@ export function App({ tasks: initialTasks = [], notes: initialNotes = '' }: AppP
 	const [draft, setDraft] = useState('');
 	const [filter, setFilter] = useState<Filter>('all');
 	const [notes, setNotes] = useState(initialNotes);
-	const [hovered, setHovered] = useState<number | null>(null);
 	const [hoveredField, setHoveredField] = useState<string | null>(null);
 	const [pointer, setPointer] = useState('move the mouse');
 	const app = useRef<Element>(null);
@@ -63,14 +62,12 @@ export function App({ tasks: initialTasks = [], notes: initialNotes = '' }: AppP
 		setDraft('');
 	}
 
-	/** Underlines a text field while the pointer is over it. */
+	/** Tracks the pointer over a field or tab, whose rule brightens while it is hovered. */
 	function hoverable(name: string): {
-		style: Rule | Record<string, never>;
 		onPointerEnter: () => void;
 		onPointerLeave: () => void;
 	} {
 		return {
-			style: hoveredField === name ? rule(ACCENT) : {},
 			onPointerEnter: () => setHoveredField(name),
 			onPointerLeave: () => setHoveredField((current) => (current === name ? null : current)),
 		};
@@ -91,12 +88,13 @@ export function App({ tasks: initialTasks = [], notes: initialNotes = '' }: AppP
 			'div',
 			{ style: { gap: '1px' } },
 			h('span', { style: { color: 'cyan' } }, 'tasks'),
-			h('span', { style: { color: 'gray' } }, `· ${remaining} left`),
+			h('span', { style: { color: SUBTLE } }, `· ${remaining} left`),
 		),
 		field(
 			'new',
 			h('input', {
 				...hoverable('draft'),
+				style: rule(hoveredField === 'draft' ? BRIGHT : SUBTLE_RULE),
 				name: 'draft',
 				placeholder: 'what needs doing?',
 				value: draft,
@@ -119,7 +117,8 @@ export function App({ tasks: initialTasks = [], notes: initialNotes = '' }: AppP
 						name: 'filter',
 						value: option,
 						'aria-pressed': String(option === filter),
-						style: tabStyle(option === filter),
+						...hoverable(`tab-${option}`),
+						style: tabStyle(option === filter, hoveredField === `tab-${option}`),
 						onClick: () => setFilter(option),
 					},
 					option,
@@ -130,7 +129,7 @@ export function App({ tasks: initialTasks = [], notes: initialNotes = '' }: AppP
 			'div',
 			{ class: 'tasks', style: { flexDirection: 'column', paddingLeft: KEYLINE } },
 			visible.length === 0
-				? h('span', { style: { color: 'gray' } }, 'nothing here')
+				? h('span', { style: { color: SUBTLE } }, 'nothing here')
 				: visible.map((task) =>
 						h(
 							'div',
@@ -140,11 +139,11 @@ export function App({ tasks: initialTasks = [], notes: initialNotes = '' }: AppP
 								style: { gap: '1px', cursor: 'pointer' },
 								// Clicking a checkbox does not toggle it yet, so the whole row does.
 								onClick: () => toggle(task.id),
-								onPointerEnter: () => setHovered(task.id),
-								onPointerLeave: () => setHovered((id) => (id === task.id ? null : id)),
 							},
 							h('input', {
 								type: 'checkbox',
+								// Its mark takes the row's color, checked or not.
+								style: { color: rowColor(task) },
 								name: `task-${task.id}`,
 								checked: task.done,
 								onChange: () => toggle(task.id),
@@ -153,9 +152,8 @@ export function App({ tasks: initialTasks = [], notes: initialNotes = '' }: AppP
 								'span',
 								{
 									style: {
-										color: rowColor(task, hovered),
-										// The hovered row reads as clickable, like a link; done tasks are struck out.
-										textDecoration: decoration(task, hovered),
+										color: rowColor(task),
+										textDecoration: task.done ? 'line-through' : '',
 									},
 								},
 								task.text,
@@ -170,14 +168,15 @@ export function App({ tasks: initialTasks = [], notes: initialNotes = '' }: AppP
 				{ style: { flexDirection: 'column' } },
 				h('textarea', {
 					...hoverable('notes'),
+					style: rule(hoveredField === 'notes' ? BRIGHT : SUBTLE_RULE),
 					name: 'notes',
 					value: notes,
 					onInput: (event: Event) => setNotes((event.currentTarget as HTMLTextAreaElement).value),
 				}),
-				h('span', { style: { color: 'gray' } }, `${notes.length} chars`),
+				h('span', { style: { color: SUBTLE } }, `${notes.length} chars`),
 			),
 		),
-		h('span', { style: { color: 'gray' } }, pointer),
+		h('span', { style: { color: SUBTLE } }, pointer),
 	);
 }
 
@@ -192,23 +191,28 @@ const LABEL_WIDTH = 5;
 /** The column controls start on: the label plus the one-cell gap after it. */
 const KEYLINE = `${LABEL_WIDTH + 1}px` as const;
 
-/** A row with a gray label in the left gutter and its controls on the keyline. */
+/** A row with a subtle label in the left gutter and its controls on the keyline. */
 function field(label: string, ...controls: ComponentChildren[]): ComponentChildren {
 	return h(
 		'div',
 		{ style: { gap: '1px' } },
-		h('span', { style: { color: 'gray' } }, label.padEnd(LABEL_WIDTH)),
+		h('span', { style: { color: SUBTLE } }, label.padEnd(LABEL_WIDTH)),
 		...controls,
 	);
 }
 
-/** The color of the rule under a selected tab or a hovered field. */
-const ACCENT: ColorValue = 'cyan';
+/** Subtle text: the app's white at half opacity, which tty blends over what is behind it. */
+const SUBTLE: ColorValue = 'rgb(255 255 255 / 0.5)';
 
 /**
- * A thin bottom border, which a terminal draws as an underline across the box's bottom row, so it
- * takes no space. Every other side's width is zeroed, since border widths start at one cell.
+ * The resting rule under fields and tabs. Terminals draw underline colors opaque, so this is a
+ * solid gray rather than SUBTLE.
  */
+const SUBTLE_RULE: ColorValue = 'gray';
+
+/** The rule under a hovered field or tab. */
+const BRIGHT: ColorValue = 'white';
+
 interface Rule {
 	borderStyle: 'solid';
 	borderColor: ColorValue;
@@ -218,6 +222,10 @@ interface Rule {
 	borderBottomWidth: 'thin';
 }
 
+/**
+ * A thin bottom border, which a terminal draws as an underline across the box's bottom row, so it
+ * takes no space. Every other side's width is zeroed, since border widths start at one cell.
+ */
 function rule(color: ColorValue): Rule {
 	return {
 		borderStyle: 'solid',
@@ -229,20 +237,30 @@ function rule(color: ColorValue): Rule {
 	};
 }
 
-/** Tabs sit flat on the canvas; the selected one is underlined with a rule. */
-function tabStyle(selected: boolean): { backgroundColor: ColorValue; color: ColorValue } {
-	return selected
-		? { backgroundColor: 'transparent', color: 'white', ...rule(ACCENT) }
-		: { backgroundColor: 'transparent', color: 'gray' };
+/**
+ * Every tab sits on a subtle rule. The selected one is filled with the terminal's text color and
+ * reverses its text onto the canvas color; the rule brightens under a hovered one.
+ */
+function tabStyle(
+	selected: boolean,
+	hovered: boolean,
+): Rule & { backgroundColor: ColorValue; color: ColorValue } {
+	if (selected) {
+		return {
+			...rule(hovered ? BRIGHT : SUBTLE_RULE),
+			backgroundColor: 'canvastext',
+			color: 'canvas',
+		};
+	}
+	return {
+		...rule(hovered ? BRIGHT : SUBTLE_RULE),
+		backgroundColor: 'transparent',
+		color: SUBTLE,
+	};
 }
 
-function decoration(task: Task, hovered: number | null): string {
-	const lines = [hovered === task.id ? 'underline' : '', task.done ? 'line-through' : ''];
-	return lines.filter(Boolean).join(' ');
-}
-
-function rowColor(task: Task, hovered: number | null): ColorValue {
-	return hovered === task.id ? 'yellow' : task.done ? 'gray' : 'white';
+function rowColor(task: Task): ColorValue {
+	return task.done ? SUBTLE : 'white';
 }
 
 /* oxlint-disable bombshell-dev/exported-function-async -- Preact renders synchronously. */
