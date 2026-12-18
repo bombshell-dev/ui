@@ -525,7 +525,7 @@ describe('cursor', () => {
 		const ops = [...new Layout(body).layout()];
 		const ids = ops.slice(1).flatMap((op) => ('id' in op ? [op.id] : []));
 		const field = (width: number): Parameters<typeof open>[1] => ({
-			bg: 'rgb(128 128 128 / 0.25)',
+			bg: 'rgb(0 0 0 / 0.4)',
 			cursor: 'text',
 			layout: { width: fixed(width + 2), height: fixed(1), padding: { left: 1, right: 1 } },
 			clip: { horizontal: true, vertical: true },
@@ -575,7 +575,7 @@ describe('cursor', () => {
 		const ops = [...new Layout(body).layout()];
 		const ids = ops.slice(1).flatMap((op) => ('id' in op ? [op.id] : []));
 		const box = (width: number): Parameters<typeof open>[1] => ({
-			bg: 'rgb(128 128 128 / 0.25)',
+			bg: 'rgb(0 0 0 / 0.4)',
 			cursor: 'text',
 			layout: { width: fixed(width + 2), height: fixed(2), padding: { left: 1, right: 1 } },
 			clip: { vertical: true },
@@ -660,7 +660,7 @@ describe('cursor', () => {
 		]);
 	});
 
-	it('brightens filled controls on hover and fills them with white on focus', () => {
+	it('brightens filled controls on hover and focus', () => {
 		const document = createHTMLDocument(() => {});
 		const body = document.body!;
 		body.innerHTML = '<input><input type="checkbox">';
@@ -672,13 +672,13 @@ describe('cursor', () => {
 		getUserAgentStates(field!).add('hover');
 		getUserAgentStates(checkbox!).add('hover');
 		expect(opened()[0]).toMatchObject({
-			bg: 'rgb(128 128 128 / 0.4)',
+			bg: 'rgb(0 0 0 / 0.4)',
 			color: '-ansi-bright-white',
 		});
 		expect(opened()[1]).not.toHaveProperty('color');
 
 		field!.focus();
-		expect(opened()[0]).toMatchObject({ bg: '-ansi-white', color: '-ansi-black' });
+		expect(opened()[0]).toMatchObject({ bg: 'rgb(0 0 0 / 0.4)', color: '-ansi-bright-white' });
 	});
 
 	it('maps AccentColor and AccentColorText to the palette', () => {
@@ -795,7 +795,7 @@ describe('cursor', () => {
 		assert(id && 'id' in id);
 		expect(ops.slice(1)).toEqual([
 			open(id.id, {
-				bg: 'rgb(128 128 128 / 0.25)',
+				bg: 'rgb(0 0 0 / 0.4)',
 				cursor: 'pointer',
 				layout: { width: fixed(14), height: fixed(1), padding: { left: 1, right: 1 } },
 				clip: { horizontal: true, vertical: true },

@@ -1,3 +1,28 @@
+/** How a form control paints in one state. An empty value leaves the property as it was. */
+interface ControlState {
+	color: string;
+	background: string;
+}
+
+/** Shared fills and text colors for filled form controls, by state. */
+const form = {
+	rest: { color: '', background: 'rgb(0 0 0 / 0.4)' },
+	hover: { color: '-ansi-bright-white', background: '' },
+	active: { color: '', background: '' },
+	focus: { color: '-ansi-bright-white', background: '' },
+} satisfies Record<string, ControlState>;
+
+/** The declarations for a control state, followed by any others, skipping empty values. */
+function paint(state: ControlState, ...declarations: string[]): string {
+	return [
+		state.color && `color: ${state.color}`,
+		state.background && `background-color: ${state.background}`,
+		...declarations,
+	]
+		.filter(Boolean)
+		.join('; ');
+}
+
 /** The built-in stylesheet. Rules apply in source order, before inline styles. Every selector must start with a tag name. */
 export const stylesheet: Record<string, string> = {
 	span: 'display: inline',
@@ -7,14 +32,14 @@ export const stylesheet: Record<string, string> = {
 
 	// Text fields paint as filled cells with a cell of padding on each side rather than a
 	// bordered box, so they stay one row tall.
-	input: 'background-color: rgb(128 128 128 / 0.25); padding-left: 1px; padding-right: 1px',
+	input: paint(form.rest, 'padding-left: 1px', 'padding-right: 1px', 'border-radius: 1px'),
 	// Checkboxes and radio buttons paint only their mark, which takes the accent color when checked.
 	'input[type=checkbox i]': 'background-color: transparent; padding-left: 0px; padding-right: 0px',
 	'input[type=radio i]': 'background-color: transparent; padding-left: 0px; padding-right: 0px',
 
 	// Text areas paint as filled cells with a cell of padding on each side rather than a
 	// bordered box.
-	textarea: 'background-color: rgb(128 128 128 / 0.25); padding-left: 1px; padding-right: 1px',
+	textarea: paint(form.rest, 'padding-left: 1px', 'padding-right: 1px'),
 
 	// Form control cursors from https://github.com/w3c/csswg-drafts/issues/14251.
 	// Buttons paint as a row filled with the accent rather than a bordered box, so they stay
@@ -23,8 +48,7 @@ export const stylesheet: Record<string, string> = {
 		'cursor: pointer; background-color: AccentColor; color: AccentColorText; padding-left: 1px; padding-right: 1px',
 	// Drop-downs paint as filled cells with a cell of padding on each side rather than a
 	// bordered box, so they stay one row tall.
-	select:
-		'cursor: pointer; background-color: rgb(128 128 128 / 0.25); padding-left: 1px; padding-right: 1px',
+	select: paint(form.rest, 'cursor: pointer', 'padding-left: 1px', 'padding-right: 1px'),
 	option: 'cursor: pointer',
 	'input:is([type=checkbox i], [type=radio i], [type=button i], [type=submit i], [type=reset i], [type=color i], [type=image i])':
 		'cursor: pointer',
@@ -38,16 +62,13 @@ export const stylesheet: Record<string, string> = {
 	'select:disabled': 'cursor: not-allowed',
 	'button:disabled': 'cursor: not-allowed',
 
-	// Preview only: fills are a translucent gray that tty composites over the terminal's
-	// background. Filled controls deepen the fill and brighten their text on hover; focused
-	// controls take a white fill.
-	'input:not([type=checkbox i], [type=radio i]):hover':
-		'color: -ansi-bright-white; background-color: rgb(128 128 128 / 0.4)',
-	'textarea:hover': 'color: -ansi-bright-white; background-color: rgb(128 128 128 / 0.4)',
-	'select:hover': 'color: -ansi-bright-white; background-color: rgb(128 128 128 / 0.4)',
-	'input:not([type=checkbox i], [type=radio i]):focus':
-		'background-color: -ansi-white; color: -ansi-black',
-	'textarea:focus': 'background-color: -ansi-white; color: -ansi-black',
-	'select:focus': 'background-color: -ansi-white; color: -ansi-black',
-	'button:focus': 'background-color: -ansi-white; color: -ansi-black',
+	// Preview only: fills are translucent, and tty composites them over the terminal's
+	// background. Filled controls take the shared hover and focus states.
+	'input:not([type=checkbox i], [type=radio i]):hover': paint(form.hover),
+	'textarea:hover': paint(form.hover),
+	'select:hover': paint(form.hover),
+	'input:not([type=checkbox i], [type=radio i]):focus': paint(form.focus),
+	'textarea:focus': paint(form.focus),
+	'select:focus': paint(form.focus),
+	'button:focus': paint(form.focus),
 };
