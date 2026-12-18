@@ -39,7 +39,8 @@ export interface PaintContext {
 	colored: boolean;
 	/**
 	 * The placeholder's color: the control's text color at reduced opacity. Absent when that color
-	 * can't carry alpha, such as a terminal palette color, and the placeholder dims instead.
+	 * can't carry alpha, such as a terminal palette color, and the placeholder takes the palette's
+	 * gray instead.
 	 */
 	placeholder?: string;
 }
@@ -138,12 +139,15 @@ function paintTextArea(
 	};
 }
 
-/** tty's dim text attribute, `ATTR_DIM` in its cell.h. tty doesn't export its attribute bits. */
-const TEXT_DIM = 0x02;
+/**
+ * The placeholder's color when the control's own can't carry alpha. It is a color rather than
+ * the terminal's dim attribute, which would dim the field's underline beneath the text too.
+ */
+const PLACEHOLDER_FALLBACK = '-ansi-bright-black';
 
 /**
  * The subtle placeholder an empty text control shows: in `color` when given, which is the
- * control's color at reduced opacity, and dimmed otherwise. A text field strips line breaks
+ * control's color at reduced opacity, and in the palette's gray otherwise. A text field strips line breaks
  * from it and clips it to one row; a text area wraps it and keeps its line breaks.
  * https://html.spec.whatwg.org/multipage/input.html#attr-input-placeholder
  */
@@ -152,7 +156,7 @@ function placeholderText(
 	color: string | undefined,
 ): Op[] {
 	const hint = control.getAttributeNS(null, 'placeholder') ?? '';
-	const subtle: TextOptions = color === undefined ? { attrs: TEXT_DIM } : { color };
+	const subtle: TextOptions = { color: color ?? PLACEHOLDER_FALLBACK };
 	if (control instanceof HTMLInputElement) {
 		const line = hint.replace(/[\r\n]/g, '');
 		return line === '' ? [] : [text(line, { wrap: TEXT_WRAP_NONE, ...subtle })];

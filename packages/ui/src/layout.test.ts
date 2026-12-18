@@ -640,7 +640,7 @@ describe('cursor', () => {
 		]);
 	});
 
-	it('paints a dimmed placeholder in empty text fields and text areas', () => {
+	it('paints a subtle placeholder in empty text fields and text areas', () => {
 		const document = createHTMLDocument(() => {});
 		const body = document.body!;
 		body.innerHTML =
@@ -649,8 +649,8 @@ describe('cursor', () => {
 		const layout = new Layout(body);
 		const content = (): Op[] => [...layout.layout()].filter((op) => 'content' in op);
 		expect(content()).toEqual([
-			text('typehere', { wrap: 2, attrs: 0x02 }),
-			text('line\nbreak', { attrs: 0x02 }),
+			text('typehere', { wrap: 2, color: '-ansi-bright-black' }),
+			text('line\nbreak', { color: '-ansi-bright-black' }),
 			text('◢'),
 		]);
 		input.value = 'typed';
@@ -664,7 +664,10 @@ describe('cursor', () => {
 		const [field, hinted, empty] = body.children as unknown as HTMLInputElement[];
 		const layout = new Layout(body);
 		const content = (): Op[] => [...layout.layout()].filter((op) => 'content' in op);
-		expect(content()).toEqual([text('a😀bc', { wrap: 2 }), text('hint', { wrap: 2, attrs: 0x02 })]);
+		expect(content()).toEqual([
+			text('a😀bc', { wrap: 2 }),
+			text('hint', { wrap: 2, color: '-ansi-bright-black' }),
+		]);
 
 		field!.focus();
 		field!.setSelectionRange(1, 3);
@@ -675,12 +678,12 @@ describe('cursor', () => {
 		hinted!.focus();
 		expect(content()).toEqual([
 			text('a😀bc', { wrap: 2 }),
-			text('hint', { wrap: 2, attrs: 0x02, caret: 0 }),
+			text('hint', { wrap: 2, color: '-ansi-bright-black', caret: 0 }),
 		]);
 		empty!.focus();
 		expect(content()).toEqual([
 			text('a😀bc', { wrap: 2 }),
-			text('hint', { wrap: 2, attrs: 0x02 }),
+			text('hint', { wrap: 2, color: '-ansi-bright-black' }),
 			text('', { caret: 0 }),
 		]);
 	});
@@ -990,14 +993,14 @@ describe('text-decoration', () => {
 		const content = [...new Layout(body).layout()].filter((op) => 'content' in op);
 		expect(content).toEqual([
 			text('hi', { wrap: 2, underline: 'wavy', underlineColor: 'white' }),
-			text('hint', { attrs: 0x02, underline: 'solid' }),
+			text('hint', { color: '-ansi-bright-black', underline: 'solid' }),
 			text('◢'),
 			text('plain', { wrap: 2 }),
 		]);
 
 		body.innerHTML = '<input placeholder="hint" style="text-decoration: line-through">';
 		expect([...new Layout(body).layout()].filter((op) => 'content' in op)).toEqual([
-			text('hint', { wrap: 2, attrs: 0x42 }),
+			text('hint', { wrap: 2, color: '-ansi-bright-black', attrs: 0x40 }),
 		]);
 	});
 
