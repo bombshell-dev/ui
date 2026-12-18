@@ -1,6 +1,6 @@
 import { h, render, type ContainerNode } from 'preact';
 import { useState } from 'preact/hooks';
-import type { Element } from '@clack/ui';
+import type { ColorValue, Element } from '@clack/ui';
 
 export type Filter = 'all' | 'active' | 'done';
 
@@ -21,6 +21,8 @@ export function App({ tasks: initialTasks = [], notes: initialNotes = '' }: AppP
 	const [draft, setDraft] = useState('');
 	const [filter, setFilter] = useState<Filter>('all');
 	const [notes, setNotes] = useState(initialNotes);
+	const [hovered, setHovered] = useState<number | null>(null);
+	const [pointer, setPointer] = useState('move the mouse');
 
 	const remaining = tasks.filter((task) => !task.done).length;
 	const visible = tasks.filter((task) =>
@@ -43,7 +45,14 @@ export function App({ tasks: initialTasks = [], notes: initialNotes = '' }: AppP
 
 	return h(
 		'div',
-		{ class: 'app', style: { flexDirection: 'column', color: 'white' } },
+		{
+			class: 'app',
+			style: { flexDirection: 'column', color: 'white' },
+			onPointerMove: (event: PointerEvent) =>
+				setPointer(`pointer ${event.clientX},${event.clientY}`),
+			onPointerDown: (event: PointerEvent) =>
+				setPointer(`button ${event.button} down ${event.clientX},${event.clientY}`),
+		},
 		h('span', { style: { color: 'cyan' } }, `tasks · ${remaining} left`),
 		h(
 			'div',
@@ -61,6 +70,7 @@ export function App({ tasks: initialTasks = [], notes: initialNotes = '' }: AppP
 			}),
 			// Form controls are not painted yet, so the draft is mirrored as text.
 			h('span', null, draft === '' ? '…' : draft),
+			h('button', { onClick: add, style: { color: 'cyan' } }, '[add]'),
 		),
 		h(
 			'select',
@@ -80,19 +90,23 @@ export function App({ tasks: initialTasks = [], notes: initialNotes = '' }: AppP
 			: visible.map((task) =>
 					h(
 						'div',
-						{ key: task.id, class: task.done ? 'task done' : 'task', style: { gap: '1px' } },
+						{
+							key: task.id,
+							class: task.done ? 'task done' : 'task',
+							style: { gap: '1px' },
+							// Clicking a checkbox does not toggle it yet, so the whole row does.
+							onClick: () => toggle(task.id),
+							onPointerEnter: () => setHovered(task.id),
+							onPointerLeave: () => setHovered((id) => (id === task.id ? null : id)),
+						},
 						h('input', {
 							type: 'checkbox',
 							name: `task-${task.id}`,
 							checked: task.done,
 							onChange: () => toggle(task.id),
 						}),
-						h(
-							'span',
-							{ style: { color: task.done ? 'gray' : 'white' } },
-							task.done ? '[x]' : '[ ]',
-						),
-						h('span', { style: { color: task.done ? 'gray' : 'white' } }, task.text),
+						h('span', { style: { color: rowColor(task, hovered) } }, task.done ? '[x]' : '[ ]'),
+						h('span', { style: { color: rowColor(task, hovered) } }, task.text),
 					),
 				),
 		h('textarea', {
@@ -101,7 +115,12 @@ export function App({ tasks: initialTasks = [], notes: initialNotes = '' }: AppP
 			onInput: (event: Event) => setNotes((event.currentTarget as HTMLTextAreaElement).value),
 		}),
 		h('span', { style: { color: 'gray' } }, `notes · ${notes.length} chars`),
+		h('span', { style: { color: 'magenta' } }, pointer),
 	);
+}
+
+function rowColor(task: Task, hovered: number | null): ColorValue {
+	return hovered === task.id ? 'yellow' : task.done ? 'gray' : 'white';
 }
 
 /* oxlint-disable bombshell-dev/exported-function-async -- Preact renders synchronously. */

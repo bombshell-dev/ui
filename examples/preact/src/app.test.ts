@@ -39,14 +39,14 @@ describe('preact example', () => {
 
 		await expect.poll(ui.lines, { timeout: 2000 }).toEqual([
 			'tasks · 1 left',
-			'new  …',
+			'new  … [add]',
 			// Form controls are not painted; option labels fall through as plain text.
 			'allactivedone',
 			'showing all',
 			' [x] render with preact',
 			' [ ] type into an input',
 			'notes · 5 chars',
-			'',
+			'move the mouse',
 			'',
 			'',
 		]);
@@ -60,12 +60,32 @@ describe('preact example', () => {
 		await expect.poll(() => ui.document.activeElement).toBe(draft);
 
 		ui.terminal.type('ship it');
-		await expect.poll(ui.lines).toContain('new  ship it');
+		await expect.poll(ui.lines).toContain('new  ship it [add]');
 
 		ui.terminal.press('Enter');
 		await expect.poll(ui.lines).toContain(' [ ] ship it');
 		expect(ui.lines()).toContain('tasks · 2 left');
-		expect(ui.lines()).toContain('new  …');
+		expect(ui.lines()).toContain('new  … [add]');
 		expect(draft.value).toBe('');
+	});
+
+	it('toggles a row and adds a task with the mouse', async () => {
+		await using ui = await setup();
+		// SGR mouse reports are 1-based: press then release at the same cell.
+		const click = (x: number, y: number): void =>
+			ui.terminal.type(`\x1b[<0;${x + 1};${y + 1}M\x1b[<0;${x + 1};${y + 1}m`);
+
+		// Hit testing uses the last painted frame, so wait for the first one.
+		await expect.poll(ui.lines).toContain(' [ ] type into an input');
+		click(2, 5);
+		await expect.poll(ui.lines).toContain(' [x] type into an input');
+		expect(ui.lines()).toContain('tasks · 0 left');
+		expect(ui.lines()).toContain('button 0 down 2,5');
+
+		ui.terminal.press('Tab');
+		ui.terminal.type('by mouse');
+		await expect.poll(ui.lines).toContain('new  by mouse [add]');
+		click(15, 1);
+		await expect.poll(ui.lines).toContain(' [ ] by mouse');
 	});
 });
