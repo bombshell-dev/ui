@@ -2018,7 +2018,44 @@ function adjacentGraphemeOffset(
 
 export class HTMLSelectElement extends mixin(HTMLElement, [Disablable, Focusable]) {}
 
-export class HTMLTextAreaElement extends mixin(HTMLElement, [Disablable, Focusable]) {}
+export class HTMLTextAreaElement extends mixin(HTMLElement, [Disablable, Focusable]) {
+	/** The raw value once the dirty value flag is set; until then the child text content is. */
+	#value: string | null = null;
+
+	get type(): string {
+		return 'textarea';
+	}
+
+	get defaultValue(): string {
+		return childTextContent(this);
+	}
+
+	set defaultValue(value: string) {
+		this.textContent = `${value}`;
+	}
+
+	// https://html.spec.whatwg.org/multipage/form-elements.html#dom-textarea-value
+	get value(): string {
+		return normalizeNewlines(this.#value ?? this.defaultValue);
+	}
+
+	set value(value: string) {
+		const previous = this.value;
+		this.#value = value === null ? '' : `${value}`;
+		if (this.value !== previous) {
+			this.notify([this]);
+		}
+	}
+
+	get textLength(): number {
+		return this.value.length;
+	}
+}
+
+/** https://infra.spec.whatwg.org/#normalize-newlines */
+function normalizeNewlines(value: string): string {
+	return value.replace(/\r\n?/g, '\n');
+}
 
 export class HTMLFieldSetElement extends mixin(HTMLElement, [Disablable]) {}
 
