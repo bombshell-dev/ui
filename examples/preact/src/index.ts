@@ -3,7 +3,6 @@ import { mount } from './app.ts';
 
 const controller = new AbortController();
 const ui = await createUI({
-	height: 17,
 	input: process.stdin,
 	output: process.stdout,
 	signal: controller.signal,
