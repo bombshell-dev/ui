@@ -12,7 +12,7 @@ const props: AppProps = {
 };
 
 async function setup(initial: AppProps = props) {
-	const ui = await createTestUI({ cols: 40, rows: 10 });
+	const ui = await createTestUI({ cols: 40, rows: 16 });
 	const { document } = ui;
 	const root = document.createElement('div');
 	document.documentElement!.appendChild(root);
@@ -35,8 +35,10 @@ async function setup(initial: AppProps = props) {
 
 /** The draft row: a label, the padded 20-cell input showing `value`, and the add button. */
 function draftRow(value: string): string {
-	return `new  ${value.padEnd(20)}   add`;
+	return `new    ${value.padEnd(20)}   \uf067 add`;
 }
+
+const EMPTY_DRAFT = draftRow('what needs doing?');
 
 describe('preact example', () => {
 	it('mounts, styles, and paints the initial tree', async () => {
@@ -46,15 +48,21 @@ describe('preact example', () => {
 			.poll(ui.lines, { timeout: 2000 })
 			.toEqual([
 				'tasks · 1 left',
-				draftRow(''),
-				' all    ▾',
-				'showing all',
-				'■ render with preact',
-				'□ type into an input',
-				' hello',
-				'                     ◢',
-				'notes · 5 chars',
+				'',
+				EMPTY_DRAFT,
+				'',
+				'show   all   active   done',
+				'',
+				'      ■ render with preact',
+				'      □ type into an input',
+				'',
+				'notes  hello',
+				'                           ◢',
+				'      5 chars',
+				'',
 				'move the mouse',
+				'',
+				'',
 			]);
 	});
 
@@ -69,9 +77,9 @@ describe('preact example', () => {
 		await expect.poll(ui.lines).toContain(draftRow('ship it'));
 
 		ui.terminal.press('Enter');
-		await expect.poll(ui.lines).toContain('□ ship it');
+		await expect.poll(ui.lines).toContain('      □ ship it');
 		expect(ui.lines()).toContain('tasks · 2 left');
-		expect(ui.lines()).toContain(draftRow(''));
+		expect(ui.lines()).toContain(EMPTY_DRAFT);
 		expect(draft.value).toBe('');
 	});
 
@@ -82,16 +90,20 @@ describe('preact example', () => {
 			ui.terminal.type(`\x1b[<0;${x + 1};${y + 1}M\x1b[<0;${x + 1};${y + 1}m`);
 
 		// Hit testing uses the last painted frame, so wait for the first one.
-		await expect.poll(ui.lines).toContain('□ type into an input');
-		click(2, 5);
-		await expect.poll(ui.lines).toContain('■ type into an input');
+		await expect.poll(ui.lines).toContain('      □ type into an input');
+		click(8, 7);
+		await expect.poll(ui.lines).toContain('      ■ type into an input');
 		expect(ui.lines()).toContain('tasks · 0 left');
-		expect(ui.lines()).toContain('button 0 down 2,5');
+		expect(ui.lines()).toContain('button 0 down 8,7');
 
 		ui.terminal.press('Tab');
 		ui.terminal.type('by mouse');
 		await expect.poll(ui.lines).toContain(draftRow('by mouse'));
-		click(28, 1);
-		await expect.poll(ui.lines).toContain('□ by mouse');
+		click(31, 2);
+		await expect.poll(ui.lines).toContain('      □ by mouse');
+		// The filter tabs are buttons too: showing only finished tasks hides the new one.
+		click(23, 4);
+		await expect.poll(ui.lines).not.toContain('      □ by mouse');
+		expect(ui.lines()).toContain('      ■ type into an input');
 	});
 });

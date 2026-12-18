@@ -1,4 +1,4 @@
-import { h, render, type ContainerNode } from 'preact';
+import { h, render, type ComponentChildren, type ContainerNode } from 'preact';
 import { useState } from 'preact/hooks';
 import type { ColorValue, Element } from '@clack/ui';
 
@@ -47,19 +47,23 @@ export function App({ tasks: initialTasks = [], notes: initialNotes = '' }: AppP
 		'div',
 		{
 			class: 'app',
-			style: { flexDirection: 'column', color: 'white' },
+			style: { flexDirection: 'column', gap: '1px', color: 'white' },
 			onPointerMove: (event: PointerEvent) =>
 				setPointer(`pointer ${event.clientX},${event.clientY}`),
 			onPointerDown: (event: PointerEvent) =>
 				setPointer(`button ${event.button} down ${event.clientX},${event.clientY}`),
 		},
-		h('span', { style: { color: 'cyan' } }, `tasks · ${remaining} left`),
 		h(
 			'div',
 			{ style: { gap: '1px' } },
-			h('span', { style: { color: 'gray' } }, 'new'),
+			h('span', { style: { color: 'cyan' } }, 'tasks'),
+			h('span', { style: { color: 'gray' } }, `· ${remaining} left`),
+		),
+		field(
+			'new',
 			h('input', {
 				name: 'draft',
+				placeholder: 'what needs doing?',
 				value: draft,
 				onInput: (event: Event) => setDraft((event.currentTarget as HTMLInputElement).value),
 				onKeyDown: (event: KeyboardEvent) => {
@@ -68,52 +72,93 @@ export function App({ tasks: initialTasks = [], notes: initialNotes = '' }: AppP
 					}
 				},
 			}),
-			h('button', { onClick: add, style: { color: 'cyan' } }, 'add'),
+			h('button', { name: 'add', onClick: add }, `${ICON_ADD} add`),
+		),
+		field(
+			'show',
+			...FILTERS.map((option) =>
+				h(
+					'button',
+					{
+						key: option,
+						name: 'filter',
+						value: option,
+						'aria-pressed': String(option === filter),
+						style: tabStyle(option === filter),
+						onClick: () => setFilter(option),
+					},
+					option,
+				),
+			),
 		),
 		h(
-			'select',
-			{
-				name: 'filter',
-				value: filter,
-				onChange: (event: Event) =>
-					setFilter((event.currentTarget as HTMLSelectElement).value as Filter),
-			},
-			h('option', { value: 'all' }, 'all'),
-			h('option', { value: 'active' }, 'active'),
-			h('option', { value: 'done' }, 'done'),
-		),
-		h('span', { style: { color: 'gray' } }, `showing ${filter}`),
-		visible.length === 0
-			? h('span', { style: { color: 'gray' } }, 'nothing here')
-			: visible.map((task) =>
-					h(
-						'div',
-						{
-							key: task.id,
-							class: task.done ? 'task done' : 'task',
-							style: { gap: '1px', cursor: 'pointer' },
-							// Clicking a checkbox does not toggle it yet, so the whole row does.
-							onClick: () => toggle(task.id),
-							onPointerEnter: () => setHovered(task.id),
-							onPointerLeave: () => setHovered((id) => (id === task.id ? null : id)),
-						},
-						h('input', {
-							type: 'checkbox',
-							name: `task-${task.id}`,
-							checked: task.done,
-							onChange: () => toggle(task.id),
-						}),
-						h('span', { style: { color: rowColor(task, hovered) } }, task.text),
+			'div',
+			{ class: 'tasks', style: { flexDirection: 'column', paddingLeft: KEYLINE } },
+			visible.length === 0
+				? h('span', { style: { color: 'gray' } }, 'nothing here')
+				: visible.map((task) =>
+						h(
+							'div',
+							{
+								key: task.id,
+								class: task.done ? 'task done' : 'task',
+								style: { gap: '1px', cursor: 'pointer' },
+								// Clicking a checkbox does not toggle it yet, so the whole row does.
+								onClick: () => toggle(task.id),
+								onPointerEnter: () => setHovered(task.id),
+								onPointerLeave: () => setHovered((id) => (id === task.id ? null : id)),
+							},
+							h('input', {
+								type: 'checkbox',
+								name: `task-${task.id}`,
+								checked: task.done,
+								onChange: () => toggle(task.id),
+							}),
+							h('span', { style: { color: rowColor(task, hovered) } }, task.text),
+						),
 					),
-				),
-		h('textarea', {
-			name: 'notes',
-			value: notes,
-			onInput: (event: Event) => setNotes((event.currentTarget as HTMLTextAreaElement).value),
-		}),
-		h('span', { style: { color: 'gray' } }, `notes · ${notes.length} chars`),
-		h('span', { style: { color: 'magenta' } }, pointer),
+		),
+		field(
+			'notes',
+			h(
+				'div',
+				{ style: { flexDirection: 'column' } },
+				h('textarea', {
+					name: 'notes',
+					value: notes,
+					onInput: (event: Event) => setNotes((event.currentTarget as HTMLTextAreaElement).value),
+				}),
+				h('span', { style: { color: 'gray' } }, `${notes.length} chars`),
+			),
+		),
+		h('span', { style: { color: 'gray' } }, pointer),
 	);
+}
+
+const FILTERS: readonly Filter[] = ['all', 'active', 'done'];
+
+/** Nerd Font `nf-fa-plus`. */
+const ICON_ADD = '\uf067';
+
+/** Labels are padded to one width so every control starts on the same column. */
+const LABEL_WIDTH = 5;
+
+/** The column controls start on: the label plus the one-cell gap after it. */
+const KEYLINE = `${LABEL_WIDTH + 1}px` as const;
+
+/** A row with a gray label in the left gutter and its controls on the keyline. */
+function field(label: string, ...controls: ComponentChildren[]): ComponentChildren {
+	return h(
+		'div',
+		{ style: { gap: '1px' } },
+		h('span', { style: { color: 'gray' } }, label.padEnd(LABEL_WIDTH)),
+		...controls,
+	);
+}
+
+/** The selected filter keeps the button's accent fill; the rest sit flat on the canvas. */
+function tabStyle(selected: boolean): { backgroundColor?: ColorValue; color?: ColorValue } {
+	return selected ? {} : { backgroundColor: 'transparent', color: 'gray' };
 }
 
 function rowColor(task: Task, hovered: number | null): ColorValue {
