@@ -44,10 +44,20 @@ export interface UIOptions {
 	 * terminal's own text selection without a modifier key.
 	 */
 	mouse?: boolean;
+	/**
+	 * How the first frame waits on the terminal's probe replies, after CSS `font-display`.
+	 * `'swap'`, the default, paints at once and paints again as replies change the theme or
+	 * color depth. `'block'` holds the first frame until the terminal reports its background
+	 * color, for at most 200 milliseconds, then swaps.
+	 */
+	probe?: 'swap' | 'block';
 }
 
+/** The longest a `probe: 'block'` UI holds its first frame for a probe reply, in milliseconds. */
+const PROBE_BLOCK_PERIOD = 200;
+
 export async function createUI(options: UIOptions): Promise<UI> {
-	const { input, output, signal, clock = asap(), mouse = true } = options;
+	const { input, output, signal, clock = asap(), mouse = true, probe = 'swap' } = options;
 	let { width, height } = viewport(options);
 
 	const terminfo = await detectTerminal({ signal });
@@ -67,6 +77,8 @@ export async function createUI(options: UIOptions): Promise<UI> {
 	const translatePointer = createPointerTranslator();
 
 	let running: Promise<void> | undefined = undefined;
+	// OSC 11 is answered after OSC 10, so its reply means both theme colors have resolved.
+	const background = Promise.withResolvers<void>();
 	const exit = Promise.withResolvers<void>();
 
 	/** Lay out again at a new size; replays re-run Clay layout, so unchanged subtrees reflow too. */
@@ -88,6 +100,9 @@ export async function createUI(options: UIOptions): Promise<UI> {
 				// Only a terminal answers, and a piped input would leave the replies for the shell.
 				if ((input as { isTTY?: boolean }).isTTY === true) {
 					await write(output, terminfo.probe);
+					if (probe === 'block') {
+						await block(background.promise, lifetime);
+					}
 				}
 				for await (const changes of render) {
 					const ops = [...layout.layout({ changes, info })];
@@ -127,6 +142,9 @@ export async function createUI(options: UIOptions): Promise<UI> {
 			// term.update only takes effect on the next render.
 			if (events.some((event) => event.type === 'capability')) {
 				render.request();
+			}
+			if (events.some((event) => event.type === 'capability' && event.key === 'background-color')) {
+				background.resolve();
 			}
 			for (const event of events) {
 				if (event.type === 'resize') {
@@ -212,6 +230,20 @@ function viewport({ output, width, height }: UIOptions): { width: number; height
 
 function dimension(value: number | undefined): number | undefined {
 	return Number.isInteger(value) && value! > 0 ? value : undefined;
+}
+
+/** Settle when `reply` does, after the block period, or on abort, whichever comes first. */
+async function block(reply: Promise<void>, signal: AbortSignal): Promise<void> {
+	const settled = new AbortController();
+	const timeout = Promise.withResolvers<void>();
+	const timer = setTimeout(timeout.resolve, PROBE_BLOCK_PERIOD);
+	signal.addEventListener('abort', () => timeout.resolve(), { once: true, signal: settled.signal });
+	try {
+		await Promise.race([reply, timeout.promise]);
+	} finally {
+		clearTimeout(timer);
+		settled.abort();
+	}
 }
 
 function write(stream: Writable, bytes: Uint8Array): Promise<void> {

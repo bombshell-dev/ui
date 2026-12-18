@@ -75,6 +75,48 @@ describe('UI capability probes', () => {
 		await running;
 	});
 
+	it('holds the first frame for the background color with probe: block', async () => {
+		using io = setup();
+		const controller = new AbortController();
+		const ui = await createUI({ ...io, signal: controller.signal, probe: 'block' });
+		const running = ui.main();
+		ui.document.documentElement!.appendChild(ui.document.createTextNode('one'));
+		await expect.poll(() => io.writes).toContain(probe);
+		await new Promise((resolve) => setTimeout(resolve, 50));
+		expect(io.writes.join('')).not.toContain('one');
+
+		io.input.write('\x1b]11;rgb:1111/2222/3333\x07');
+
+		await expect.poll(() => io.writes.join('')).toContain('one');
+		controller.abort();
+		await running;
+	});
+
+	it('paints without a background color reply after the block period', async () => {
+		using io = setup();
+		const controller = new AbortController();
+		const ui = await createUI({ ...io, signal: controller.signal, probe: 'block' });
+		const running = ui.main();
+		ui.document.documentElement!.appendChild(ui.document.createTextNode('one'));
+
+		await expect.poll(() => io.writes.join('')).toContain('one');
+		controller.abort();
+		await running;
+	});
+
+	it('does not hold a UI whose input is not a TTY with probe: block', async () => {
+		using io = setup();
+		io.input.isTTY = false;
+		const controller = new AbortController();
+		const ui = await createUI({ ...io, signal: controller.signal, probe: 'block' });
+		const running = ui.main();
+		ui.document.documentElement!.appendChild(ui.document.createTextNode('one'));
+
+		await expect.poll(() => io.writes.join(''), { timeout: 100 }).toContain('one');
+		controller.abort();
+		await running;
+	});
+
 	it.each([
 		['wraps frames in synchronized output once the terminal reports it', '\x1b[?2026;2$y', true],
 		['leaves frames unwrapped without a reply', '', false],
