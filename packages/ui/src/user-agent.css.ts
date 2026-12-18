@@ -12,7 +12,8 @@ export const stylesheet: Record<string, string> = {
 	'input:is([type=checkbox i], [type=radio i], [type=button i], [type=submit i], [type=reset i], [type=color i], [type=image i])':
 		'cursor: pointer',
 	// Text fields show a text cursor; a missing or unknown type is a text field.
-	textarea: 'cursor: text',
+	// A selector rather than a bare `textarea` key, so it can't collide with other textarea rules.
+	'textarea:not(:disabled)': 'cursor: text',
 	'input:not([type=checkbox i], [type=radio i], [type=button i], [type=submit i], [type=reset i], [type=color i], [type=image i], [type=file i], [type=range i], [type=hidden i])':
 		'cursor: text',
 	'input:disabled': 'cursor: not-allowed',
