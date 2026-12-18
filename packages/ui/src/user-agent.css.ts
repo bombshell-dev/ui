@@ -14,7 +14,7 @@ const form = {
 	rest: { color: '', background: 'rgb(255 255 255 / 0.08)' },
 	hover: { color: '', background: 'rgb(255 255 255 / 0.16)' },
 	active: { color: '', background: '' },
-	focus: { color: '', background: 'rgb(255 255 255 / 0.24)' },
+	focus: { color: '', background: 'rgb(255 255 255 / 0.2)' },
 } satisfies Record<string, ControlState>;
 
 /** The declarations for a control state, followed by any others, skipping empty values. */

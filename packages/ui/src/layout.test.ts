@@ -704,7 +704,7 @@ describe('cursor', () => {
 		expect(opened()[1]).not.toHaveProperty('bg');
 
 		field!.focus();
-		expect(opened()[0]).toMatchObject({ bg: 'rgb(255 255 255 / 0.24)' });
+		expect(opened()[0]).toMatchObject({ bg: 'rgb(255 255 255 / 0.2)' });
 	});
 
 	it('maps AccentColor and AccentColorText to the palette', () => {
