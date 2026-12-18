@@ -39,10 +39,15 @@ export interface UIOptions {
 	/** Ends the UI. An unhandled Ctrl+C also ends it, without aborting this signal. */
 	signal: AbortSignal;
 	clock?: FrameClock;
+	/**
+	 * Track the mouse and dispatch pointer events. Defaults to true. Turn it off to keep the
+	 * terminal's own text selection without a modifier key.
+	 */
+	mouse?: boolean;
 }
 
 export async function createUI(options: UIOptions): Promise<UI> {
-	const { input, output, signal, clock = asap() } = options;
+	const { input, output, signal, clock = asap(), mouse = true } = options;
 	let { width, height } = viewport(options);
 
 	const terminfo = await detectTerminal({ signal });
@@ -126,6 +131,10 @@ export async function createUI(options: UIOptions): Promise<UI> {
 
 			for (const event of events) {
 				if (isTerminalMouseEvent(event)) {
+					// A terminal still in tracking mode from an earlier app can send reports anyway.
+					if (!mouse) {
+						continue;
+					}
 					for (const native of translatePointer(event)) {
 						dispatch(native);
 					}
@@ -154,7 +163,12 @@ export async function createUI(options: UIOptions): Promise<UI> {
 	const run = async (): Promise<void> => {
 		using _ = makeRaw(input);
 
-		await using __ = await withSettings(output, cursor(false), alternateBuffer(), mouseTracking());
+		await using __ = await withSettings(
+			output,
+			cursor(false),
+			alternateBuffer(),
+			...(mouse ? [mouseTracking()] : []),
+		);
 
 		if (lifetime.aborted) {
 			return;

@@ -24,8 +24,8 @@ interface Fixture extends TestUI {
 }
 
 /** Two stacked rows: `first` on row 0 and `second` on row 1, inside a column body. */
-async function setup(): Promise<Fixture> {
-	const ui = await createTestUI({ cols: 20, rows: 4 });
+async function setup({ mouse }: { mouse?: boolean } = {}): Promise<Fixture> {
+	const ui = await createTestUI({ cols: 20, rows: 4, mouse });
 	const { document, terminal } = ui;
 	const body = document.body!;
 	body.style.flexDirection = 'column';
@@ -261,5 +261,18 @@ describe('UI pointer input', () => {
 
 		// Inline elements are laid out as text runs without boxes of their own.
 		expect(targets).toEqual([ui.first]);
+	});
+
+	it('ignores mouse reports with mouse: false', async () => {
+		await using ui = await setup({ mouse: false });
+		const received: string[] = [];
+		for (const type of ['pointerdown', 'mousedown', 'click']) {
+			ui.document.addEventListener(type, (event) => received.push(event.type));
+		}
+
+		ui.send(sgr(LEFT, [2, 1]), sgr(LEFT, [2, 1, 'release']));
+		await ui.settled();
+
+		expect(received).toEqual([]);
 	});
 });

@@ -52,6 +52,21 @@ describe('UI lifecycle', () => {
 		expect(writes).toEqual([apply, restore]);
 	});
 
+	test('leaves mouse tracking off with mouse: false', async () => {
+		using io = setup();
+		const controller = new AbortController();
+		const ui = await createUI({ ...io, signal: controller.signal, mouse: false });
+		const running = ui.main();
+		controller.abort();
+		await running;
+
+		const plain = settings(cursor(false), alternateBuffer());
+		expect(io.writes).toEqual([
+			Buffer.from(plain.apply).toString('utf8'),
+			Buffer.from(plain.revert).toString('utf8'),
+		]);
+	});
+
 	test('does not probe after abort while applying terminal settings', async () => {
 		const applied = Promise.withResolvers<void>();
 		using io = setup((chunk, complete) => {

@@ -12,11 +12,12 @@ export interface TestUIOptions extends SyncTestTerminalOptions {
 	width?: number;
 	/** Pin the viewport rows instead of following the terminal. */
 	height?: number;
+	mouse?: boolean;
 }
 
 /** A running UI and its terminal, owned and disposed together. */
 export async function createTestUI(options: TestUIOptions = {}): Promise<TestUI> {
-	const { cols = 80, rows = 24, width, height, ...rest } = options;
+	const { cols = 80, rows = 24, width, height, mouse, ...rest } = options;
 	const terminal = createTestTerminal({ ...rest, cols, rows });
 	const controller = new AbortController();
 
@@ -26,6 +27,7 @@ export async function createTestUI(options: TestUIOptions = {}): Promise<TestUI>
 			output: terminal.output,
 			width,
 			height,
+			mouse,
 			signal: controller.signal,
 		});
 		const running = ui.main();
