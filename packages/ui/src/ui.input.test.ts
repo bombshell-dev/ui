@@ -1,11 +1,13 @@
 import { PassThrough, Writable } from 'node:stream';
-import { alternateBuffer, cursor, settings } from '@bomb.sh/tty';
+import { alternateBuffer, cursor, mouseTracking, settings } from '@bomb.sh/tty';
 import { describe, expect, it } from 'vitest';
 import { createTestUI } from '../test/ui.ts';
 import { createUI } from './ui.ts';
 import type { HTMLInputElement, KeyboardEvent } from './dom.ts';
 
-const restore = Buffer.from(settings(cursor(false), alternateBuffer()).revert).toString('utf8');
+const restore = Buffer.from(
+	settings(cursor(false), alternateBuffer(), mouseTracking()).revert,
+).toString('utf8');
 
 describe('UI keyboard input', () => {
 	it('types into the focused input', async () => {

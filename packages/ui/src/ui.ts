@@ -4,6 +4,7 @@ import {
 	createTerm,
 	cursor,
 	detectTerminal,
+	mouseTracking,
 	settings,
 	type RenderInfo,
 	type Setting,
@@ -14,7 +15,13 @@ import { RenderApi } from './render.ts';
 import { Layout } from './layout.ts';
 import { asap, type FrameClock } from './frame-clock.ts';
 import { createNativeDispatch } from './dispatch.ts';
-import { nativeKeyboardEvents, makeRaw, onTerminalEvents } from './input.ts';
+import {
+	createPointerTranslator,
+	isTerminalMouseEvent,
+	nativeKeyboardEvents,
+	makeRaw,
+	onTerminalEvents,
+} from './input.ts';
 
 export interface UI {
 	document: HTMLDocument;
@@ -46,9 +53,13 @@ export async function createUI(options: UIOptions): Promise<UI> {
 	const render = new RenderApi({ signal: lifetime, clock });
 
 	const document = createHTMLDocument((nodes) => render.request(nodes));
-	const dispatch = createNativeDispatch(document);
-
 	const layout = new Layout(document.documentElement!);
+	// Pointer input targets what is on screen: the boxes of the last rendered frame.
+	let info: RenderInfo | undefined = undefined;
+	const dispatch = createNativeDispatch(document, {
+		elementFromPoint: (x, y) => (info ? layout.elementFromPoint(x, y, info) : null),
+	});
+	const translatePointer = createPointerTranslator();
 
 	let running: Promise<void> | undefined = undefined;
 	const exit = Promise.withResolvers<void>();
@@ -62,7 +73,6 @@ export async function createUI(options: UIOptions): Promise<UI> {
 	}
 
 	function renderLoop() {
-		let info: RenderInfo | undefined = undefined;
 		const onResize = (): void => resize(viewport(options));
 		output.on('resize', onResize);
 		// The terminal may have changed size between createUI and main.
@@ -115,6 +125,12 @@ export async function createUI(options: UIOptions): Promise<UI> {
 			}
 
 			for (const event of events) {
+				if (isTerminalMouseEvent(event)) {
+					for (const native of translatePointer(event)) {
+						dispatch(native);
+					}
+					continue;
+				}
 				if (event.type !== 'keydown' && event.type !== 'keyrepeat' && event.type !== 'keyup') {
 					continue;
 				}
@@ -138,7 +154,7 @@ export async function createUI(options: UIOptions): Promise<UI> {
 	const run = async (): Promise<void> => {
 		using _ = makeRaw(input);
 
-		await using __ = await withSettings(output, cursor(false), alternateBuffer());
+		await using __ = await withSettings(output, cursor(false), alternateBuffer(), mouseTracking());
 
 		if (lifetime.aborted) {
 			return;
