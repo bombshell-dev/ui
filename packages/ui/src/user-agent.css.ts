@@ -5,10 +5,11 @@ export const stylesheet: Record<string, string> = {
 	// Browsers' own UA stylesheets give links a pointer.
 	'a:any-link': 'cursor: pointer',
 
-	// Text fields paint as filled cells rather than a bordered box, so they stay one row tall.
-	input: 'background-color: -ansi-bright-black',
+	// Text fields paint as filled cells with a cell of padding on each side rather than a
+	// bordered box, so they stay one row tall.
+	input: 'background-color: -ansi-bright-black; padding-left: 1px; padding-right: 1px',
 	// Radio buttons paint only their mark, which turns cyan when checked.
-	'input[type=radio i]': 'background-color: transparent',
+	'input[type=radio i]': 'background-color: transparent; padding-left: 0px; padding-right: 0px',
 	'input[type=radio i]:checked': 'color: -ansi-cyan',
 
 	// Form control cursors from https://github.com/w3c/csswg-drafts/issues/14251.
