@@ -1,6 +1,11 @@
 import { close, createTerm, fixed, open, pack, text, type Op } from '@bomb.sh/tty';
 import { assert, describe, expect, it, vi } from 'vitest';
-import { createHTMLDocument, type HTMLInputElement, type HTMLTemplateElement } from './dom.ts';
+import {
+	createHTMLDocument,
+	type HTMLInputElement,
+	type HTMLTemplateElement,
+	type HTMLTextAreaElement,
+} from './dom.ts';
 import { asap } from './frame-clock.ts';
 import { Layout } from './layout.ts';
 import { RenderApi } from './render.ts';
@@ -590,6 +595,19 @@ describe('cursor', () => {
 			...handle(ids[2]!),
 			close(),
 			close(),
+		]);
+	});
+
+	it('paints a text area’s value once it is set', () => {
+		const document = createHTMLDocument(() => {});
+		const body = document.body!;
+		body.innerHTML = '<textarea>default</textarea>';
+		const textarea = body.firstChild as HTMLTextAreaElement;
+		const layout = new Layout(body);
+		textarea.value = 'edited\r\nvalue';
+		expect([...layout.layout()].filter((op) => 'content' in op)).toEqual([
+			text('edited\nvalue'),
+			text('◢'),
 		]);
 	});
 
