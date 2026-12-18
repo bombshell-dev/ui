@@ -308,3 +308,84 @@ describe('Native pointer dispatch', () => {
 		});
 	});
 });
+
+describe(':hover', () => {
+	const hovered = (document: HTMLDocument): string[] =>
+		document.querySelectorAll(':hover').map((element) => element.id || element.localName);
+
+	it('matches the element under the pointer and its ancestors', () => {
+		const { document, element, dispatch } = setup(
+			'<div id="outer"><span id="a"></span><span id="b"></span></div><p id="c"></p>',
+			['a', 'b', 'c'],
+		);
+		expect(hovered(document)).toEqual([]);
+
+		dispatch({ type: 'pointermove', x: 0, y: 0 });
+		expect(hovered(document)).toEqual(['html', 'body', 'outer', 'a']);
+		expect(element('outer').matches(':hover')).toBe(true);
+		expect(element('b').matches(':hover')).toBe(false);
+
+		dispatch({ type: 'pointermove', x: 1, y: 0 });
+		expect(hovered(document)).toEqual(['html', 'body', 'outer', 'b']);
+
+		dispatch({ type: 'pointermove', x: 2, y: 0 });
+		expect(hovered(document)).toEqual(['html', 'body', 'c']);
+		expect(document.querySelector('#outer:hover, #outer :hover')).toBeNull();
+	});
+
+	it('is set before boundary events fire', () => {
+		const { document, element, dispatch } = setup('<span id="a"></span><span id="b"></span>', [
+			'a',
+			'b',
+		]);
+		const seen: string[] = [];
+		document.addEventListener('pointerover', (event) => {
+			seen.push(`over ${hovered(document).at(-1)}`);
+			expect((event.target as Element).matches(':hover')).toBe(true);
+		});
+		element('a').addEventListener('pointerleave', () => {
+			expect(element('a').matches(':hover')).toBe(false);
+		});
+		dispatch({ type: 'pointermove', x: 0, y: 0 });
+		dispatch({ type: 'pointermove', x: 1, y: 0 });
+		expect(seen).toEqual(['over a', 'over b']);
+	});
+
+	it('clears a removed subtree and sets it again when it returns', () => {
+		const { document, element, dispatch } = setup('<div id="outer"><span id="a"></span></div>', [
+			'a',
+		]);
+		dispatch({ type: 'pointermove', x: 0, y: 0 });
+		const outer = element('outer');
+		const a = element('a');
+		outer.remove();
+		expect(outer.matches(':hover')).toBe(false);
+		expect(a.matches(':hover')).toBe(false);
+		expect(hovered(document)).toEqual(['html', 'body']);
+
+		document.body!.append(outer);
+		expect(a.matches(':hover')).toBe(false);
+		dispatch({ type: 'pointermove', x: 0, y: 0 });
+		expect(hovered(document)).toEqual(['html', 'body', 'outer', 'a']);
+	});
+
+	it('requests a render for each element whose hover changes', () => {
+		const changed: string[] = [];
+		const document = createHTMLDocument((nodes) => {
+			for (const node of nodes) {
+				changed.push((node as Element).id || (node as Element).localName);
+			}
+		});
+		document.body!.innerHTML = '<span id="a"></span><span id="b"></span>';
+		const dispatch = createNativeDispatch(document, {
+			elementFromPoint: (x) => document.getElementById(x === 0 ? 'a' : 'b'),
+		});
+		dispatch({ type: 'pointermove', x: 0, y: 0 });
+		changed.length = 0;
+		dispatch({ type: 'pointermove', x: 1, y: 0 });
+		expect(changed).toEqual(['a', 'b']);
+		changed.length = 0;
+		dispatch({ type: 'pointermove', x: 1, y: 0 });
+		expect(changed).toEqual([]);
+	});
+});

@@ -34,6 +34,7 @@ import {
 } from './validation.ts';
 import { DOMStringMap } from './dom-string-map.ts';
 import { traverse } from './traverse.ts';
+import { getUserAgentStates, hasUserAgentState } from './element-state.ts';
 
 const HTML_NS = 'http://www.w3.org/1999/xhtml';
 const SVG_NS = 'http://www.w3.org/2000/svg';
@@ -374,6 +375,8 @@ export abstract class Node implements EventTarget {
 		if (document && activeElement && node.contains(activeElement)) {
 			setActiveElement(document, null);
 		}
+		// A removed subtree is no longer under the pointer.
+		clearHover(node);
 
 		this.notify([this]);
 		return node;
@@ -2015,7 +2018,44 @@ function adjacentGraphemeOffset(
 
 export class HTMLSelectElement extends mixin(HTMLElement, [Disablable, Focusable]) {}
 
-export class HTMLTextAreaElement extends mixin(HTMLElement, [Disablable, Focusable]) {}
+export class HTMLTextAreaElement extends mixin(HTMLElement, [Disablable, Focusable]) {
+	/** The raw value once the dirty value flag is set; until then the child text content is. */
+	#value: string | null = null;
+
+	get type(): string {
+		return 'textarea';
+	}
+
+	get defaultValue(): string {
+		return childTextContent(this);
+	}
+
+	set defaultValue(value: string) {
+		this.textContent = `${value}`;
+	}
+
+	// https://html.spec.whatwg.org/multipage/form-elements.html#dom-textarea-value
+	get value(): string {
+		return normalizeNewlines(this.#value ?? this.defaultValue);
+	}
+
+	set value(value: string) {
+		const previous = this.value;
+		this.#value = value === null ? '' : `${value}`;
+		if (this.value !== previous) {
+			this.notify([this]);
+		}
+	}
+
+	get textLength(): number {
+		return this.value.length;
+	}
+}
+
+/** https://infra.spec.whatwg.org/#normalize-newlines */
+function normalizeNewlines(value: string): string {
+	return value.replace(/\r\n?/g, '\n');
+}
 
 export class HTMLFieldSetElement extends mixin(HTMLElement, [Disablable]) {}
 
@@ -2123,10 +2163,24 @@ export class XMLDocument extends Document {}
 const activeElements = new WeakMap<Document, Element>();
 
 function setActiveElement(document: Document, element: Element | null): void {
+	const current = activeElements.get(document);
+	if (current) {
+		getUserAgentStates(current).delete('focus');
+	}
 	if (element === null) {
 		activeElements.delete(document);
 	} else {
 		activeElements.set(document, element);
+		getUserAgentStates(element).add('focus');
+	}
+}
+
+/** Clear `hover` along the hovered chain inside `node`, which is a single path. */
+function clearHover(node: Node): void {
+	let hovered = node instanceof Element && hasUserAgentState(node, 'hover') ? node : null;
+	while (hovered) {
+		getUserAgentStates(hovered).delete('hover');
+		hovered = [...hovered.children].find((child) => hasUserAgentState(child, 'hover')) ?? null;
 	}
 }
 
@@ -2185,46 +2239,43 @@ export function transitionActiveElement(document: Document, to: Element | null):
 		return;
 	}
 
+	// Each focus flag change below requests its own render.
 	setActiveElement(document, null);
 
-	try {
-		if (current !== null) {
-			dispatch(current, {
-				event: new FocusEvent('blur', { relatedTarget: to }),
-				isTrusted: true,
-			});
+	if (current !== null) {
+		dispatch(current, {
+			event: new FocusEvent('blur', { relatedTarget: to }),
+			isTrusted: true,
+		});
 
-			const detected = getActiveElement(document);
-			dispatch(current, {
-				event: new FocusEvent('focusout', { relatedTarget: detected ? null : to }),
-				isTrusted: true,
-			});
-			if (detected || getActiveElement(document)) {
-				return;
-			}
-		}
-
-		// Blur handlers can also remove or disable the intended target.
-		if (to instanceof HTMLElement && !isFocusable(to)) {
+		const detected = getActiveElement(document);
+		dispatch(current, {
+			event: new FocusEvent('focusout', { relatedTarget: detected ? null : to }),
+			isTrusted: true,
+		});
+		if (detected || getActiveElement(document)) {
 			return;
 		}
-		setActiveElement(document, to);
+	}
 
-		if (to !== null) {
-			dispatch(to, {
-				event: new FocusEvent('focus', { relatedTarget: current }),
-				isTrusted: true,
-			});
-			if (getActiveElement(document) !== to) {
-				return;
-			}
-			dispatch(to, {
-				event: new FocusEvent('focusin', { relatedTarget: current }),
-				isTrusted: true,
-			});
+	// Blur handlers can also remove or disable the intended target.
+	if (to instanceof HTMLElement && !isFocusable(to)) {
+		return;
+	}
+	setActiveElement(document, to);
+
+	if (to !== null) {
+		dispatch(to, {
+			event: new FocusEvent('focus', { relatedTarget: current }),
+			isTrusted: true,
+		});
+		if (getActiveElement(document) !== to) {
+			return;
 		}
-	} finally {
-		document.notify([current, to].filter((element) => element !== null));
+		dispatch(to, {
+			event: new FocusEvent('focusin', { relatedTarget: current }),
+			isTrusted: true,
+		});
 	}
 }
 
