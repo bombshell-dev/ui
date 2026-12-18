@@ -18,20 +18,15 @@ const unmount = mount(root, {
 		{ id: 2, text: 'type into an input', done: false },
 		{ id: 3, text: 'toggle a checkbox', done: false },
 	],
-	notes: 'keyboard input is not wired to createUI yet',
+	notes: 'Tab to the input, type, Enter to add; Ctrl+C to quit',
 });
 
 try {
-	process.stdin.once('data', stop);
+	// createUI reads stdin while main runs; an unhandled Ctrl+C ends it.
 	process.stdin.once('end', stop);
-	process.once('SIGINT', stop);
-	process.stdin.resume();
 	await ui.main();
 } finally {
 	unmount();
 	controller.abort();
-	process.stdin.off('data', stop);
 	process.stdin.off('end', stop);
-	process.off('SIGINT', stop);
-	process.stdin.pause();
 }
