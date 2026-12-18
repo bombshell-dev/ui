@@ -1,5 +1,5 @@
 /* oxlint-disable bombshell-dev/max-params -- Layout helpers pass the element and rendering context explicitly. */
-import { close, fixed, open, text, type Op, type RenderInfo } from '@bomb.sh/tty';
+import { close, fixed, grow, open, text, type Op, type RenderInfo } from '@bomb.sh/tty';
 import { parse } from 'hueful';
 import { asciiLowercase } from './ascii.ts';
 import { paintControl, type ControlPaint } from './controls.ts';
@@ -190,6 +190,10 @@ export class Layout {
 			// A horizontal clip lets text run past the box instead of wrapping, so wrapping
 			// controls clip only what overflows downward.
 			props.clip = control.wraps ? { vertical: true } : { horizontal: true, vertical: true };
+		}
+		// The root element fills the viewport, as in a browser, so every cell has a box under it.
+		if (element === element.ownerDocument.documentElement) {
+			props.layout = { ...props.layout, width: grow(), height: grow() };
 		}
 		return open(stableId, props);
 	}
