@@ -31,19 +31,24 @@ export interface ControlPaint {
 export interface PaintContext {
 	/** The TTY color of the element's inherited `accent-color`. */
 	accent: string;
+	/** Whether a rule sets the element's own `color`, which then wins over the accent. */
+	colored: boolean;
 }
 
 /** The paint for a form control, or undefined to lay the element out from its children. */
-export function paintControl(element: Element, { accent }: PaintContext): ControlPaint | undefined {
+export function paintControl(
+	element: Element,
+	{ accent, colored }: PaintContext,
+): ControlPaint | undefined {
 	if (element instanceof HTMLInputElement) {
 		if (TEXT_FIELD_TYPES.has(element.type)) {
 			return paintTextField(element);
 		}
 		if (element.type === 'checkbox') {
-			return paintMark(element, { marks: CHECKBOX_MARKS, accent });
+			return paintMark(element, { marks: CHECKBOX_MARKS, accent: colored ? undefined : accent });
 		}
 		if (element.type === 'radio') {
-			return paintMark(element, { marks: RADIO_MARKS, accent });
+			return paintMark(element, { marks: RADIO_MARKS, accent: colored ? undefined : accent });
 		}
 	}
 	if (element instanceof HTMLSelectElement && isDropDown(element)) {
@@ -150,10 +155,10 @@ const RADIO_MARKS: Marks = ['○', '●'];
  */
 function paintMark(
 	input: HTMLInputElement,
-	{ marks: [unchecked, checked], accent }: { marks: Marks; accent: string },
+	{ marks: [unchecked, checked], accent }: { marks: Marks; accent: string | undefined },
 ): ControlPaint {
 	const content = input.hasAttributeNS(null, 'checked')
-		? text(checked, { color: accent })
+		? text(checked, accent === undefined ? {} : { color: accent })
 		: text(unchecked);
 	return { width: 1, height: 1, content: [content] };
 }

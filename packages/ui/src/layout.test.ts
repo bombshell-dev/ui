@@ -749,6 +749,14 @@ describe('cursor', () => {
 			text('■', { color: '-ansi-magenta' }),
 			text('□'),
 		]);
+
+		// A color set on the checkbox itself wins over the accent.
+		unchecked!.style.color = 'rgb(255 255 255 / 0.5)';
+		const marks = [...layout.layout({ changes: new Set([body, unchecked!]) })];
+		expect(marks.find((op) => 'content' in op)).toEqual(text('■'));
+		expect(marks.find((op) => 'id' in op && op.id === ids[0])).toMatchObject({
+			color: 'rgb(255 255 255 / 0.5)',
+		});
 	});
 
 	it('paints radio buttons as a one-cell mark in the accent color when checked', () => {

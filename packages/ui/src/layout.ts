@@ -48,7 +48,7 @@ export class Layout {
 			return;
 		}
 
-		const control = paintControl(element, { accent });
+		const control = paintControl(element, { accent, colored: style.color !== DEFAULTS.color });
 		const stack = [
 			{ nodes: control ? NO_CHILDREN : element.childNodes[Symbol.iterator](), accent },
 		];
@@ -90,7 +90,10 @@ export class Layout {
 						if (childReplay) {
 							yield childReplay;
 						} else {
-							const childControl = paintControl(child, { accent: childAccent });
+							const childControl = paintControl(child, {
+								accent: childAccent,
+								colored: childStyle.color !== DEFAULTS.color,
+							});
 							stack.push({
 								nodes: childControl ? NO_CHILDREN : child.childNodes[Symbol.iterator](),
 								accent: childAccent,
