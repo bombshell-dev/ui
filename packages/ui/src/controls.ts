@@ -1,5 +1,5 @@
 import { text, type Op } from '@bomb.sh/tty';
-import { HTMLInputElement, type Element } from './dom.ts';
+import { HTMLInputElement, HTMLTextAreaElement, type Element } from './dom.ts';
 import { parseTabIndex as parseInteger } from './parse-tab-index.ts';
 
 /**
@@ -12,12 +12,19 @@ export interface ControlPaint {
 	/** Default content height in cells. */
 	height: number;
 	content: Op[];
+	/** Whether the content wraps at the box's width, so only what overflows downward clips. */
+	wraps?: boolean;
+	/** A glyph pinned to the box's bottom-right corner. */
+	corner?: string;
 }
 
 /** The paint for a form control, or undefined to lay the element out from its children. */
 export function paintControl(element: Element): ControlPaint | undefined {
 	if (element instanceof HTMLInputElement && TEXT_FIELD_TYPES.has(element.type)) {
 		return paintTextField(element);
+	}
+	if (element instanceof HTMLTextAreaElement) {
+		return paintTextArea(element);
 	}
 	return undefined;
 }
@@ -39,5 +46,24 @@ function paintTextField(input: HTMLInputElement): ControlPaint {
 		width: size !== null && size > 0 ? size : DEFAULT_SIZE,
 		height: 1,
 		content: value === '' ? [] : [text(value, { wrap: TEXT_WRAP_NONE })],
+	};
+}
+
+/**
+ * A text area paints its text in a box `cols` cells wide and `rows` tall (20 by 2 by
+ * default), wrapping at words, with a resize handle in the bottom-right corner. It
+ * reads its text content until text areas track a value of their own.
+ */
+function paintTextArea(textarea: HTMLTextAreaElement): ControlPaint {
+	// https://html.spec.whatwg.org/multipage/form-elements.html#attr-textarea-cols
+	const cols = parseInteger(textarea.getAttributeNS(null, 'cols'));
+	const rows = parseInteger(textarea.getAttributeNS(null, 'rows'));
+	const value = textarea.textContent ?? '';
+	return {
+		width: cols !== null && cols > 0 ? cols : 20,
+		height: rows !== null && rows > 0 ? rows : 2,
+		content: value === '' ? [] : [text(value)],
+		wraps: true,
+		corner: '◢',
 	};
 }

@@ -50,7 +50,7 @@ export class Layout {
 		try {
 			yield this.#open(element, style, control);
 			if (control) {
-				yield* control.content;
+				yield* this.#paint(element, control);
 			}
 			let content = '';
 			while (stack.length > 0) {
@@ -87,7 +87,7 @@ export class Layout {
 							stack.push(childControl ? NO_CHILDREN : child.childNodes[Symbol.iterator]());
 							yield this.#open(child, childStyle, childControl);
 							if (childControl) {
-								yield* childControl.content;
+								yield* this.#paint(child, childControl);
 							}
 						}
 					}
@@ -163,9 +163,26 @@ export class Layout {
 				width: fixed(control.width + horizontal),
 				height: fixed(control.height + vertical),
 			};
-			props.clip = { horizontal: true, vertical: true };
+			// A horizontal clip lets text run past the box instead of wrapping, so wrapping
+			// controls clip only what overflows downward.
+			props.clip = control.wraps ? { vertical: true } : { horizontal: true, vertical: true };
 		}
 		return open(stableId, props);
+	}
+
+	/** The ops a control paints inside the box `#open` gave it. */
+	*#paint(element: Element, control: ControlPaint): IterableIterator<Op> {
+		yield* control.content;
+		if (control.corner !== undefined) {
+			yield open(`${this.#stableIds.get(element)} corner`, {
+				floating: {
+					attachTo: 'parent',
+					attachPoints: { element: 'right-bottom', parent: 'right-bottom' },
+				},
+			});
+			yield text(control.corner);
+			yield close();
+		}
 	}
 }
 

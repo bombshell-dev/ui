@@ -560,6 +560,39 @@ describe('cursor', () => {
 		]);
 	});
 
+	it('paints text areas as a cols by rows box that wraps its text, with a resize handle', () => {
+		const document = createHTMLDocument(() => {});
+		const body = document.body!;
+		body.innerHTML = '<textarea>hello</textarea><textarea cols="8" rows="0"></textarea>';
+		const ops = [...new Layout(body).layout()];
+		const ids = ops.slice(1).flatMap((op) => ('id' in op ? [op.id] : []));
+		const box = (width: number): Parameters<typeof open>[1] => ({
+			bg: '-ansi-bright-black',
+			layout: { width: fixed(width), height: fixed(2) },
+			clip: { vertical: true },
+		});
+		const handle = (id: string): Op[] => [
+			open(`${id} corner`, {
+				floating: {
+					attachTo: 'parent',
+					attachPoints: { element: 'right-bottom', parent: 'right-bottom' },
+				},
+			}),
+			text('◢'),
+			close(),
+		];
+		expect(ops.slice(1)).toEqual([
+			open(ids[0]!, box(20)),
+			text('hello'),
+			...handle(ids[0]!),
+			close(),
+			open(ids[2]!, box(8)),
+			...handle(ids[2]!),
+			close(),
+			close(),
+		]);
+	});
+
 	it('lets inline styles override the user-agent cursor and follows disabled changes', () => {
 		const document = createHTMLDocument(() => {});
 		const body = document.body!;
