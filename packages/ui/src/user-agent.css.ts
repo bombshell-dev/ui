@@ -11,8 +11,10 @@ export const stylesheet: Record<string, string> = {
 
 	// Form control cursors from https://github.com/w3c/csswg-drafts/issues/14251.
 	button: 'cursor: pointer',
-	// Drop-downs paint as filled cells rather than a bordered box, so they stay one row tall.
-	select: 'cursor: pointer; background-color: -ansi-bright-black',
+	// Drop-downs paint as filled cells with a cell of padding on each side rather than a
+	// bordered box, so they stay one row tall.
+	select:
+		'cursor: pointer; background-color: -ansi-bright-black; padding-left: 1px; padding-right: 1px',
 	option: 'cursor: pointer',
 	'input:is([type=checkbox i], [type=radio i], [type=button i], [type=submit i], [type=reset i], [type=color i], [type=image i])':
 		'cursor: pointer',

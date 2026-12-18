@@ -579,7 +579,7 @@ describe('cursor', () => {
 			open(id.id, {
 				bg: '-ansi-bright-black',
 				cursor: 'pointer',
-				layout: { width: fixed(12), height: fixed(1) },
+				layout: { width: fixed(14), height: fixed(1), padding: { left: 1, right: 1 } },
 				clip: { horizontal: true, vertical: true },
 			}),
 			text('two words  ▾', { wrap: 2 }),
