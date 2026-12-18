@@ -1,5 +1,5 @@
 /* oxlint-disable bombshell-dev/max-params -- Layout helpers pass the element and rendering context explicitly. */
-import { close, open, text, type Op, type RenderInfo } from '@bomb.sh/tty';
+import { close, grow, open, text, type Op, type RenderInfo } from '@bomb.sh/tty';
 import { Element, Text, type Node } from './dom.ts';
 import { compile } from './css-select.ts';
 import { StyleDeclaration, type CursorValue, type StyleValues } from './style.ts';
@@ -142,7 +142,12 @@ export class Layout {
 			this.#stableIds.set(element, stableId);
 		}
 		this.#styles.set(element, style);
-		return open(stableId, ttyContainerOptions(style));
+		const options = ttyContainerOptions(style);
+		// The root element fills the viewport, as in a browser, so every cell has a box under it.
+		if (element === element.ownerDocument.documentElement) {
+			options.layout = { ...options.layout, width: grow(), height: grow() };
+		}
+		return open(stableId, options);
 	}
 }
 
