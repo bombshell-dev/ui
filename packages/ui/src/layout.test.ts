@@ -515,7 +515,7 @@ describe('cursor', () => {
 		expect(cursors).toEqual(['pointer', undefined, 'pointer', 'pointer', undefined, 'not-allowed']);
 	});
 
-	it('paints text fields as a filled row sized by the size attribute, clipping the value', () => {
+	it('paints text fields as a padded, filled row sized by the size attribute, clipping the value', () => {
 		const document = createHTMLDocument(() => {});
 		const body = document.body!;
 		body.innerHTML =
@@ -524,7 +524,7 @@ describe('cursor', () => {
 		const ids = ops.slice(1).flatMap((op) => ('id' in op ? [op.id] : []));
 		const field = (width: number): Parameters<typeof open>[1] => ({
 			bg: '-ansi-bright-black',
-			layout: { width: fixed(width), height: fixed(1) },
+			layout: { width: fixed(width + 2), height: fixed(1), padding: { left: 1, right: 1 } },
 			clip: { horizontal: true, vertical: true },
 		});
 		expect(ops.slice(1)).toEqual([
@@ -549,7 +549,7 @@ describe('cursor', () => {
 		const field = ops[1];
 		assert(field && 'id' in field);
 		expect(ops).toHaveLength(4);
-		expect(field.layout).toMatchObject({ width: fixed(7), height: fixed(3) });
+		expect(field.layout).toMatchObject({ width: fixed(8), height: fixed(3) });
 	});
 
 	it('repaints a text field when its value changes', () => {
@@ -573,7 +573,7 @@ describe('cursor', () => {
 		const ids = ops.slice(1).flatMap((op) => ('id' in op ? [op.id] : []));
 		const box = (width: number): Parameters<typeof open>[1] => ({
 			bg: '-ansi-bright-black',
-			layout: { width: fixed(width), height: fixed(2) },
+			layout: { width: fixed(width + 2), height: fixed(2), padding: { left: 1, right: 1 } },
 			clip: { vertical: true },
 		});
 		const handle = (id: string): Op[] => [
