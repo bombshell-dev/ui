@@ -12,6 +12,11 @@ type TTYContainerOptions = NonNullable<Parameters<typeof open>[1]>;
 type TTYTextOptions = NonNullable<Parameters<typeof text>[1]>;
 type TTYPointerShape = NonNullable<TTYContainerOptions['cursor']>;
 
+/** The underline a decorating box propagates to the text inside it. */
+type Decoration = Readonly<Pick<TTYTextOptions, 'underline' | 'underlineColor'>>;
+
+const NO_DECORATION: Decoration = Object.freeze({});
+
 interface LayoutOptions {
 	changes?: ReadonlySet<Node>;
 	info?: RenderInfo;
@@ -23,6 +28,8 @@ export class Layout {
 	#styles = new WeakMap<Element, StyleValues>();
 	/** The inherited accent color each element was last opened with. */
 	#accents = new WeakMap<Element, string>();
+	/** The decoration each container was opened with, from its own and its ancestors' styles. */
+	#decorations = new WeakMap<Element, Decoration>();
 	#root: Element;
 
 	constructor(root: Element) {
@@ -36,24 +43,30 @@ export class Layout {
 		if (style.display.value === 'inline') {
 			const content = collectInlineText(element);
 			if (content !== '') {
-				yield text(content, ttyTextOptions(style));
+				yield text(content, ttyTextOptions(style, textDecoration(style, NO_DECORATION)));
 			}
 			return;
 		}
 
 		const accent = resolveAccent(style, inheritedAccent(element));
-		const replay = this.#replay(element, options, accent);
+		const decoration = textDecoration(style, NO_DECORATION);
+		const replay = this.#replay(element, options, accent, decoration);
 		if (replay) {
 			yield replay;
 			return;
 		}
 
 		const control = paintControl(element, { accent, colored: style.color !== DEFAULTS.color });
+		// Decorations propagate to the text of every descendant, so each open container carries its own.
 		const stack = [
-			{ nodes: control ? NO_CHILDREN : element.childNodes[Symbol.iterator](), accent },
+			{
+				nodes: control ? NO_CHILDREN : element.childNodes[Symbol.iterator](),
+				accent,
+				decoration,
+			},
 		];
 		try {
-			yield this.#open(element, style, { control, accent });
+			yield this.#open(element, style, { control, accent, decoration });
 			if (control) {
 				yield* this.#paint(element, control);
 			}
@@ -63,7 +76,7 @@ export class Layout {
 				const next = parent.nodes.next();
 				if (next.done) {
 					if (content !== '') {
-						yield text(content);
+						yield text(content, { ...parent.decoration });
 						content = '';
 					}
 					stack.pop();
@@ -75,18 +88,22 @@ export class Layout {
 					content += child.data;
 				} else if (child instanceof Element && isRendered(child)) {
 					if (content !== '') {
-						yield text(content);
+						yield text(content, { ...parent.decoration });
 						content = '';
 					}
 					const childStyle = this.#style(child, options);
 					if (childStyle.display.value === 'inline') {
 						const inlineContent = collectInlineText(child);
 						if (inlineContent !== '') {
-							yield text(inlineContent, ttyTextOptions(childStyle));
+							yield text(
+								inlineContent,
+								ttyTextOptions(childStyle, textDecoration(childStyle, parent.decoration)),
+							);
 						}
 					} else {
 						const childAccent = resolveAccent(childStyle, parent.accent);
-						const childReplay = this.#replay(child, options, childAccent);
+						const childDecoration = textDecoration(childStyle, parent.decoration);
+						const childReplay = this.#replay(child, options, childAccent, childDecoration);
 						if (childReplay) {
 							yield childReplay;
 						} else {
@@ -97,10 +114,12 @@ export class Layout {
 							stack.push({
 								nodes: childControl ? NO_CHILDREN : child.childNodes[Symbol.iterator](),
 								accent: childAccent,
+								decoration: childDecoration,
 							});
 							yield this.#open(child, childStyle, {
 								control: childControl,
 								accent: childAccent,
+								decoration: childDecoration,
 							});
 							if (childControl) {
 								yield* this.#paint(child, childControl);
@@ -150,9 +169,21 @@ export class Layout {
 		return hit;
 	}
 
-	/** A subtree replays only if it is unchanged and inherits the accent it was painted with. */
-	#replay(element: Element, { changes, info }: LayoutOptions, accent: string): Op | undefined {
+	/**
+	 * A subtree replays only if it is unchanged and inherits the accent and decoration it was
+	 * painted with, since its text was packed with them.
+	 */
+	#replay(
+		element: Element,
+		{ changes, info }: LayoutOptions,
+		accent: string,
+		decoration: Decoration,
+	): Op | undefined {
 		if (!changes || changes.has(element) || !info || this.#accents.get(element) !== accent) {
+			return;
+		}
+		const opened = this.#decorations.get(element);
+		if (opened === undefined || !sameDecoration(opened, decoration)) {
 			return;
 		}
 		const id = this.#stableIds.get(element);
@@ -168,7 +199,11 @@ export class Layout {
 	#open(
 		element: Element,
 		style: StyleValues,
-		{ control, accent }: { control?: ControlPaint; accent: string },
+		{
+			control,
+			accent,
+			decoration,
+		}: { control?: ControlPaint; accent: string; decoration: Decoration },
 	): Op {
 		let stableId = this.#stableIds.get(element);
 		if (!stableId) {
@@ -177,6 +212,7 @@ export class Layout {
 		}
 		this.#styles.set(element, style);
 		this.#accents.set(element, accent);
+		this.#decorations.set(element, decoration);
 		const props = ttyContainerOptions(style);
 		if (control) {
 			// Controls clip what overflows their default size, as a browser's native widgets do.
@@ -421,8 +457,8 @@ const POINTER_SHAPES: Record<CursorValue, TTYPointerShape | undefined> = {
 	'zoom-out': 'zoom-out',
 };
 
-function ttyTextOptions(style: StyleValues): TTYTextOptions {
-	const props: TTYTextOptions = {};
+function ttyTextOptions(style: StyleValues, decoration: Decoration): TTYTextOptions {
+	const props: TTYTextOptions = { ...decoration };
 	if (style.color.value !== 'currentColor') {
 		props.color = ttyColor(style.color);
 	}
@@ -430,6 +466,28 @@ function ttyTextOptions(style: StyleValues): TTYTextOptions {
 		props.bg = ttyColor(style.backgroundColor);
 	}
 	return props;
+}
+
+/**
+ * The underline for an element's text. An element's own underline replaces the one its ancestors
+ * propagate, since a terminal cell holds one underline; `none` cannot remove a propagated one.
+ * A `currentColor` underline follows the text's color.
+ */
+function textDecoration(style: StyleValues, inherited: Decoration): Decoration {
+	if (style.textDecorationLine.value !== 'underline') {
+		return inherited;
+	}
+	const color = style.textDecorationColor;
+	return color.value === 'currentColor'
+		? { underline: style.textDecorationStyle.value }
+		: {
+				underline: style.textDecorationStyle.value,
+				underlineColor: ttyColor(color),
+			};
+}
+
+function sameDecoration(a: Decoration, b: Decoration): boolean {
+	return a.underline === b.underline && a.underlineColor === b.underlineColor;
 }
 
 /** `transparent`, the initial value, paints nothing, so it isn't sent. */
@@ -462,6 +520,9 @@ const DEFAULTS = Object.freeze<StyleValues>({
 	backgroundColor: { value: TRANSPARENT, representation: 'transparent' },
 	accentColor: { value: 'auto', representation: 'auto' },
 	cursor: { value: 'auto', representation: 'auto' },
+	textDecorationLine: { value: 'none', representation: 'none' },
+	textDecorationStyle: { value: 'solid', representation: 'solid' },
+	textDecorationColor: { value: 'currentColor', representation: 'currentColor' },
 });
 
 interface UserAgentRule {

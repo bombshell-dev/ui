@@ -27,8 +27,8 @@ function paint(state: ControlState, ...declarations: string[]): string {
 export const stylesheet: Record<string, string> = {
 	span: 'display: inline',
 
-	// Browsers' own UA stylesheets give links a pointer.
-	'a:any-link': 'cursor: pointer',
+	// Browsers' own UA stylesheets underline links and give them a pointer.
+	'a:any-link': 'cursor: pointer; text-decoration: underline',
 
 	// Text fields paint as filled cells with a cell of padding on each side rather than a
 	// bordered box, so they stay one row tall.

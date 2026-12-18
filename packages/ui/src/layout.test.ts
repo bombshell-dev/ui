@@ -886,6 +886,75 @@ describe('cursor', () => {
 	});
 });
 
+describe('text-decoration', () => {
+	it('underlines inline text and propagates to the text of descendants', () => {
+		const document = createHTMLDocument(() => {});
+		const body = document.body!;
+		body.innerHTML =
+			'<div style="text-decoration: underline">a<span>b</span><div>c</div></div><span style="text-decoration-line: underline">d</span>e';
+		const ops = [...new Layout(body).layout()];
+		const texts = ops.flatMap((op) => ('content' in op ? [[op.content, op.underline]] : []));
+		expect(texts).toEqual([
+			['a', 'solid'],
+			['b', 'solid'],
+			['c', 'solid'],
+			['d', 'solid'],
+			['e', undefined],
+		]);
+	});
+
+	it('cannot remove an underline an ancestor propagates', () => {
+		const document = createHTMLDocument(() => {});
+		const body = document.body!;
+		body.style.textDecoration = 'underline';
+		body.innerHTML = '<span style="text-decoration: none">a</span>';
+		const ops = [...new Layout(body).layout()];
+		expect(ops).toContainEqual(text('a', { underline: 'solid' }));
+	});
+
+	it('passes the style and color, and lets an inner underline replace an outer one', () => {
+		const document = createHTMLDocument(() => {});
+		const body = document.body!;
+		body.innerHTML =
+			'<div style="text-decoration: wavy underline red">a<span style="text-decoration: dotted underline">b</span></div><span style="text-decoration: underline currentColor double">c</span>';
+		const ops = [...new Layout(body).layout()];
+		expect(ops).toContainEqual(text('a', { underline: 'wavy', underlineColor: 'red' }));
+		expect(ops).toContainEqual(text('b', { underline: 'dotted' }));
+		expect(ops).toContainEqual(text('c', { underline: 'double' }));
+	});
+
+	it('underlines links', () => {
+		const document = createHTMLDocument(() => {});
+		const body = document.body!;
+		body.innerHTML = '<a href="/">link</a><a>anchor</a>';
+		const ops = [...new Layout(body).layout()];
+		expect(ops).toContainEqual(text('link', { underline: 'solid' }));
+		expect(ops).toContainEqual(text('anchor'));
+	});
+
+	it('lays out an unchanged subtree again when an ancestor decoration changes', async () => {
+		const document = createHTMLDocument(() => {});
+		const root = document.createElement('document');
+		const child = document.createElement('document');
+		child.appendChild(document.createTextNode('a'));
+		root.appendChild(child);
+		document.body!.appendChild(root);
+		const layout = new Layout(root);
+		const term = await createTerm({ width: 80, height: 24 });
+		const result = term.render([...layout.layout()]);
+
+		root.style.textDecoration = 'underline';
+		const ops = [...layout.layout({ changes: new Set([root]), info: result.info })];
+		expect(ops).toEqual([
+			open('DOCUMENT: 0'),
+			open('DOCUMENT: 1'),
+			text('a', { underline: 'solid' }),
+			close(),
+			close(),
+		]);
+	});
+});
+
 function rootId(ops: Op[]): string {
 	const root = ops[0];
 	assert(root && 'id' in root);
