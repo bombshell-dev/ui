@@ -38,15 +38,15 @@ export const stylesheet: Record<string, string> = {
 	'button:disabled': 'cursor: not-allowed',
 
 	// Preview only: fills are a translucent gray that tty composites over the terminal's
-	// background. Filled controls deepen the fill and brighten their text on hover and take the accent fill when focused.
+	// background. Filled controls deepen the fill and brighten their text on hover; focused
+	// controls take a white fill.
 	'input:not([type=checkbox i], [type=radio i]):hover':
 		'color: -ansi-bright-white; background-color: rgb(128 128 128 / 0.4)',
 	'textarea:hover': 'color: -ansi-bright-white; background-color: rgb(128 128 128 / 0.4)',
 	'select:hover': 'color: -ansi-bright-white; background-color: rgb(128 128 128 / 0.4)',
-	'button:hover': 'color: -ansi-bright-white; background-color: rgb(128 128 128 / 0.4)',
 	'input:not([type=checkbox i], [type=radio i]):focus':
-		'background-color: AccentColor; color: AccentColorText',
-	'textarea:focus': 'background-color: AccentColor; color: AccentColorText',
-	'select:focus': 'background-color: AccentColor; color: AccentColorText',
-	'button:focus': 'background-color: AccentColor; color: AccentColorText',
+		'background-color: -ansi-white; color: -ansi-black',
+	'textarea:focus': 'background-color: -ansi-white; color: -ansi-black',
+	'select:focus': 'background-color: -ansi-white; color: -ansi-black',
+	'button:focus': 'background-color: -ansi-white; color: -ansi-black',
 };
