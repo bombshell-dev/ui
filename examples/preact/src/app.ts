@@ -68,9 +68,7 @@ export function App({ tasks: initialTasks = [], notes: initialNotes = '' }: AppP
 					}
 				},
 			}),
-			// Form controls are not painted yet, so the draft is mirrored as text.
-			h('span', null, draft === '' ? '…' : draft),
-			h('button', { onClick: add, style: { color: 'cyan' } }, '[add]'),
+			h('button', { onClick: add, style: { color: 'cyan' } }, 'add'),
 		),
 		h(
 			'select',
@@ -105,7 +103,6 @@ export function App({ tasks: initialTasks = [], notes: initialNotes = '' }: AppP
 							checked: task.done,
 							onChange: () => toggle(task.id),
 						}),
-						h('span', { style: { color: rowColor(task, hovered) } }, task.done ? '[x]' : '[ ]'),
 						h('span', { style: { color: rowColor(task, hovered) } }, task.text),
 					),
 				),

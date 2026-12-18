@@ -33,22 +33,27 @@ async function setup(initial: AppProps = props) {
 	} satisfies TestUI & Record<string, unknown>;
 }
 
+/** The draft row: a label, the 20-cell input showing `value`, and the add button. */
+function draftRow(value: string): string {
+	return `new ${value.padEnd(20)}  add`;
+}
+
 describe('preact example', () => {
 	it('mounts, styles, and paints the initial tree', async () => {
 		await using ui = await setup();
 
 		await expect.poll(ui.lines, { timeout: 2000 }).toEqual([
 			'tasks · 1 left',
-			'new  … [add]',
-			// Form controls are not painted; option labels fall through as plain text.
-			'allactivedone',
+			draftRow(''),
+			'all    ▾',
 			'showing all',
-			' [x] render with preact',
-			' [ ] type into an input',
+			'■ render with preact',
+			'□ type into an input',
+			// Textareas don't have a value yet, so the notes Preact sets don't paint.
+			'',
+			'                   ◢',
 			'notes · 5 chars',
 			'move the mouse',
-			'',
-			'',
 		]);
 	});
 
@@ -60,12 +65,12 @@ describe('preact example', () => {
 		await expect.poll(() => ui.document.activeElement).toBe(draft);
 
 		ui.terminal.type('ship it');
-		await expect.poll(ui.lines).toContain('new  ship it [add]');
+		await expect.poll(ui.lines).toContain(draftRow('ship it'));
 
 		ui.terminal.press('Enter');
-		await expect.poll(ui.lines).toContain(' [ ] ship it');
+		await expect.poll(ui.lines).toContain('□ ship it');
 		expect(ui.lines()).toContain('tasks · 2 left');
-		expect(ui.lines()).toContain('new  … [add]');
+		expect(ui.lines()).toContain(draftRow(''));
 		expect(draft.value).toBe('');
 	});
 
@@ -76,16 +81,16 @@ describe('preact example', () => {
 			ui.terminal.type(`\x1b[<0;${x + 1};${y + 1}M\x1b[<0;${x + 1};${y + 1}m`);
 
 		// Hit testing uses the last painted frame, so wait for the first one.
-		await expect.poll(ui.lines).toContain(' [ ] type into an input');
+		await expect.poll(ui.lines).toContain('□ type into an input');
 		click(2, 5);
-		await expect.poll(ui.lines).toContain(' [x] type into an input');
+		await expect.poll(ui.lines).toContain('■ type into an input');
 		expect(ui.lines()).toContain('tasks · 0 left');
 		expect(ui.lines()).toContain('button 0 down 2,5');
 
 		ui.terminal.press('Tab');
 		ui.terminal.type('by mouse');
-		await expect.poll(ui.lines).toContain('new  by mouse [add]');
-		click(15, 1);
-		await expect.poll(ui.lines).toContain(' [ ] by mouse');
+		await expect.poll(ui.lines).toContain(draftRow('by mouse'));
+		click(26, 1);
+		await expect.poll(ui.lines).toContain('□ by mouse');
 	});
 });
