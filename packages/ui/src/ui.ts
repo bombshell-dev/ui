@@ -79,10 +79,20 @@ export interface UIOptions {
 	 * terminal's own text selection without a modifier key.
 	 */
 	mouse?: boolean;
+	/**
+	 * How the first frame waits on the terminal's probe replies, after CSS `font-display`.
+	 * `'swap'`, the default, paints at once and paints again as replies change the theme or
+	 * color depth. `'block'` holds the first frame until the terminal has answered the probe,
+	 * for at most 200 milliseconds, then swaps.
+	 */
+	probe?: 'swap' | 'block';
 }
 
+/** The longest a `probe: 'block'` UI holds its first frame for a probe reply, in milliseconds. */
+const PROBE_BLOCK_PERIOD = 200;
+
 export async function createUI(options: UIOptions): Promise<UI> {
-	const { input, output, signal, clock = asap(), mouse = true } = options;
+	const { input, output, signal, clock = asap(), mouse = true, probe = 'swap' } = options;
 	let { width, height } = viewport(options);
 
 	const terminfo = await detectTerminal({ signal });
@@ -117,6 +127,8 @@ export async function createUI(options: UIOptions): Promise<UI> {
 	let declined = false;
 
 	let running: Promise<void> | undefined = undefined;
+	// Settles at the first probe's fence, when every reply to it has been folded in.
+	const probed = Promise.withResolvers<void>();
 	const exit = Promise.withResolvers<void>();
 
 	/** Lay out again at a new size; replays re-run Clay layout, so unchanged subtrees reflow too. */
@@ -139,6 +151,9 @@ export async function createUI(options: UIOptions): Promise<UI> {
 				if (tty) {
 					probes++;
 					await write(output, terminfo.probe);
+					if (probe === 'block') {
+						await block(probed.promise, lifetime);
+					}
 				}
 				for await (const changes of render) {
 					const ops = [...layout.layout({ changes, info })];
@@ -196,7 +211,10 @@ export async function createUI(options: UIOptions): Promise<UI> {
 					continue;
 				}
 				if (event.type === 'probe-complete') {
-					if (++fences === enhancementProbe) {
+					if (++fences === 1) {
+						probed.resolve();
+					}
+					if (fences === enhancementProbe) {
 						const flags = term.capabilities.kittyKeyboardFlags;
 						if (releaseFlags.every((flag) => flags.includes(flag))) {
 							translateKey.reportReleases();
@@ -302,6 +320,20 @@ function dimension(value: number | undefined): number | undefined {
 
 function concat(...chunks: Uint8Array[]): Uint8Array {
 	return Buffer.concat(chunks);
+}
+
+/** Settle when `reply` does, after the block period, or on abort, whichever comes first. */
+async function block(reply: Promise<void>, signal: AbortSignal): Promise<void> {
+	const settled = new AbortController();
+	const timeout = Promise.withResolvers<void>();
+	const timer = setTimeout(timeout.resolve, PROBE_BLOCK_PERIOD);
+	signal.addEventListener('abort', () => timeout.resolve(), { once: true, signal: settled.signal });
+	try {
+		await Promise.race([reply, timeout.promise]);
+	} finally {
+		clearTimeout(timer);
+		settled.abort();
+	}
 }
 
 function write(stream: Writable, bytes: Uint8Array): Promise<void> {
