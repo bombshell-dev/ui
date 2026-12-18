@@ -1,5 +1,6 @@
 import { text, type Op } from '@bomb.sh/tty';
 import { HTMLInputElement, HTMLTextAreaElement, type Element } from './dom.ts';
+import { hasUserAgentState } from './element-state.ts';
 import { parseTabIndex as parseInteger } from './parse-tab-index.ts';
 
 /**
@@ -42,11 +43,33 @@ function paintTextField(input: HTMLInputElement): ControlPaint {
 	// https://html.spec.whatwg.org/multipage/input.html#attr-input-size
 	const size = parseInteger(input.getAttributeNS(null, 'size'));
 	const value = input.type === 'password' ? '•'.repeat([...input.value].length) : input.value;
+	const caret = hasUserAgentState(input, 'focus') ? caretOffset(input) : undefined;
+	let content: Op[];
+	if (value !== '') {
+		content = [text(value, { wrap: TEXT_WRAP_NONE, ...(caret === undefined ? {} : { caret }) })];
+	} else {
+		content = placeholderText(input);
+		if (caret !== undefined) {
+			// The caret sits before the placeholder, or alone in an empty field.
+			content =
+				content.length > 0 ? content.map((op) => ({ ...op, caret: 0 })) : [text('', { caret: 0 })];
+		}
+	}
 	return {
 		width: size !== null && size > 0 ? size : DEFAULT_SIZE,
 		height: 1,
-		content: value !== '' ? [text(value, { wrap: TEXT_WRAP_NONE })] : placeholderText(input),
+		content,
 	};
+}
+
+/**
+ * Where a focused field's caret sits, in code points as tty counts them: at the focus end of
+ * the selection, which is its start when the selection runs backward.
+ */
+function caretOffset(input: HTMLInputElement): number {
+	const offset =
+		input.selectionDirection === 'backward' ? input.selectionStart! : input.selectionEnd!;
+	return [...input.value.slice(0, offset)].length;
 }
 
 /**
