@@ -111,10 +111,11 @@ export class Layout {
 				// Later boxes in document order paint over earlier ones and their ancestors.
 				hit = element;
 			}
-			const children = element.children;
-			for (let index = children.length - 1; index >= 0; index--) {
-				const child = children[index]!;
-				if (isRendered(child)) {
+			// `children` filters `childNodes` on every index, so walk the nodes directly.
+			const nodes = element.childNodes;
+			for (let index = nodes.length - 1; index >= 0; index--) {
+				const child = nodes[index];
+				if (child instanceof Element && isRendered(child)) {
 					stack.push(child);
 				}
 			}
