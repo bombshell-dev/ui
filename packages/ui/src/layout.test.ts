@@ -821,7 +821,7 @@ describe('cursor', () => {
 		expect(ops.some((op) => 'layout' in op && op.layout?.width)).toBe(false);
 	});
 
-	it('paints buttons as a filled row with a cell of padding on each side', () => {
+	it('paints buttons as a row filled with the accent with a cell of padding on each side', () => {
 		const document = createHTMLDocument(() => {});
 		const body = document.body!;
 		body.innerHTML = '<button>go</button>';
@@ -830,7 +830,8 @@ describe('cursor', () => {
 		assert(button && 'id' in button);
 		expect(ops.slice(1)).toEqual([
 			open(button.id, {
-				bg: 'rgb(128 128 128 / 0.25)',
+				bg: '-ansi-cyan',
+				color: '-ansi-black',
 				cursor: 'pointer',
 				layout: { padding: { left: 1, right: 1 } },
 			}),
@@ -858,25 +859,6 @@ describe('cursor', () => {
 			undefined,
 			'not-allowed',
 			'not-allowed',
-		]);
-	});
-
-	it('paints buttons as a filled row with a cell of padding on each side', () => {
-		const document = createHTMLDocument(() => {});
-		const body = document.body!;
-		body.innerHTML = '<button>go</button>';
-		const ops = [...new Layout(body).layout()];
-		const button = ops[1];
-		assert(button && 'id' in button);
-		expect(ops.slice(1)).toEqual([
-			open(button.id, {
-				bg: 'rgb(128 128 128 / 0.25)',
-				cursor: 'pointer',
-				layout: { padding: { left: 1, right: 1 } },
-			}),
-			text('go'),
-			close(),
-			close(),
 		]);
 	});
 

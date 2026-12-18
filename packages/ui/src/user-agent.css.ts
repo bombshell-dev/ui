@@ -17,9 +17,10 @@ export const stylesheet: Record<string, string> = {
 	textarea: 'background-color: rgb(128 128 128 / 0.25); padding-left: 1px; padding-right: 1px',
 
 	// Form control cursors from https://github.com/w3c/csswg-drafts/issues/14251.
-	// Buttons paint as a filled row rather than a bordered box, so they stay one row tall.
+	// Buttons paint as a row filled with the accent rather than a bordered box, so they stay
+	// one row tall.
 	button:
-		'cursor: pointer; background-color: rgb(128 128 128 / 0.25); padding-left: 1px; padding-right: 1px',
+		'cursor: pointer; background-color: AccentColor; color: AccentColorText; padding-left: 1px; padding-right: 1px',
 	// Drop-downs paint as filled cells with a cell of padding on each side rather than a
 	// bordered box, so they stay one row tall.
 	select:
