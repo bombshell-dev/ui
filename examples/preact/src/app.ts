@@ -134,7 +134,17 @@ export function App({ tasks: initialTasks = [], notes: initialNotes = '' }: AppP
 								checked: task.done,
 								onChange: () => toggle(task.id),
 							}),
-							h('span', { style: { color: rowColor(task, hovered) } }, task.text),
+							h(
+								'span',
+								{
+									style: {
+										color: rowColor(task, hovered),
+										// The hovered row reads as clickable, like a link.
+										textDecoration: hovered === task.id ? 'underline' : '',
+									},
+								},
+								task.text,
+							),
 						),
 					),
 		),

@@ -107,6 +107,20 @@ describe('preact example', () => {
 		expect(ui.lines()).toContain('      ■ type into an input');
 	});
 
+	it('underlines the task under the pointer', async () => {
+		await using ui = await setup();
+		await expect.poll(ui.lines).toContain('      □ type into an input');
+		const row = ui.lines().indexOf('      □ type into an input');
+
+		// A motion report with no button held, over the task's text.
+		ui.terminal.type(`\x1b[<35;10;${row + 1}M`);
+		await expect.poll(() => ui.terminal.getCell(row, 8).underline).toBe('single');
+		expect(ui.terminal.getCell(row, 6).underline).toBeFalsy();
+
+		ui.terminal.type(`\x1b[<35;40;${row + 1}M`);
+		await expect.poll(() => ui.terminal.getCell(row, 8).underline).toBeFalsy();
+	});
+
 	it('tracks the pointer over blank cells outside the app', async () => {
 		await using ui = await setup();
 		await expect.poll(ui.lines).toContain('move the mouse');
