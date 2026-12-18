@@ -106,4 +106,13 @@ describe('preact example', () => {
 		await expect.poll(ui.lines).not.toContain('      □ by mouse');
 		expect(ui.lines()).toContain('      ■ type into an input');
 	});
+
+	it('tracks the pointer over blank cells outside the app', async () => {
+		await using ui = await setup();
+		await expect.poll(ui.lines).toContain('move the mouse');
+
+		// A motion report with no button held, at the bottom-right cell of the 40x10 terminal.
+		ui.terminal.type('\x1b[<35;40;10M');
+		await expect.poll(ui.lines).toContain('pointer 39,9');
+	});
 });

@@ -1,5 +1,5 @@
 import { h, render, type ComponentChildren, type ContainerNode } from 'preact';
-import { useState } from 'preact/hooks';
+import { useEffect, useRef, useState } from 'preact/hooks';
 import type { ColorValue, Element } from '@clack/ui';
 
 export type Filter = 'all' | 'active' | 'done';
@@ -23,6 +23,29 @@ export function App({ tasks: initialTasks = [], notes: initialNotes = '' }: AppP
 	const [notes, setNotes] = useState(initialNotes);
 	const [hovered, setHovered] = useState<number | null>(null);
 	const [pointer, setPointer] = useState('move the mouse');
+	const app = useRef<Element>(null);
+
+	// The readout listens on the document, so it tracks the pointer over every cell, not just the app.
+	useEffect(() => {
+		const document = app.current?.ownerDocument;
+		if (!document) {
+			return;
+		}
+		const onMove = (event: Event): void => {
+			const { clientX, clientY } = event as PointerEvent;
+			setPointer(`pointer ${clientX},${clientY}`);
+		};
+		const onDown = (event: Event): void => {
+			const { button, clientX, clientY } = event as PointerEvent;
+			setPointer(`button ${button} down ${clientX},${clientY}`);
+		};
+		document.addEventListener('pointermove', onMove);
+		document.addEventListener('pointerdown', onDown);
+		return () => {
+			document.removeEventListener('pointermove', onMove);
+			document.removeEventListener('pointerdown', onDown);
+		};
+	}, []);
 
 	const remaining = tasks.filter((task) => !task.done).length;
 	const visible = tasks.filter((task) =>
@@ -47,11 +70,8 @@ export function App({ tasks: initialTasks = [], notes: initialNotes = '' }: AppP
 		'div',
 		{
 			class: 'app',
+			ref: app,
 			style: { flexDirection: 'column', gap: '1px', color: 'white' },
-			onPointerMove: (event: PointerEvent) =>
-				setPointer(`pointer ${event.clientX},${event.clientY}`),
-			onPointerDown: (event: PointerEvent) =>
-				setPointer(`button ${event.button} down ${event.clientX},${event.clientY}`),
 		},
 		h(
 			'div',
