@@ -560,6 +560,34 @@ describe('cursor', () => {
 		]);
 	});
 
+	it('paints checkboxes as a one-cell mark that turns cyan when checked', () => {
+		const document = createHTMLDocument(() => {});
+		const body = document.body!;
+		body.innerHTML = '<input type="checkbox"><input type="CHECKBOX" checked>';
+		const [unchecked, checked] = body.children as unknown as HTMLInputElement[];
+		const layout = new Layout(body);
+		const ops = [...layout.layout()];
+		const ids = ops.slice(1).flatMap((op) => ('id' in op ? [op.id] : []));
+		const mark = {
+			cursor: 'pointer',
+			layout: { width: fixed(1), height: fixed(1) },
+			clip: { horizontal: true, vertical: true },
+		} as const;
+		expect(ops.slice(1)).toEqual([
+			open(ids[0]!, mark),
+			text('□'),
+			close(),
+			open(ids[1]!, { ...mark, color: '-ansi-cyan' }),
+			text('■'),
+			close(),
+			close(),
+		]);
+
+		unchecked!.toggleAttribute('checked', true);
+		checked!.toggleAttribute('checked', false);
+		expect([...layout.layout()].filter((op) => 'content' in op)).toEqual([text('■'), text('□')]);
+	});
+
 	it('lets inline styles override the user-agent cursor and follows disabled changes', () => {
 		const document = createHTMLDocument(() => {});
 		const body = document.body!;

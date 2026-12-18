@@ -7,6 +7,9 @@ export const stylesheet: Record<string, string> = {
 
 	// Text fields paint as filled cells rather than a bordered box, so they stay one row tall.
 	input: 'background-color: -ansi-bright-black',
+	// Checkboxes paint only their mark, which turns cyan when checked.
+	'input[type=checkbox i]': 'background-color: transparent',
+	'input[type=checkbox i]:checked': 'color: -ansi-cyan',
 
 	// Form control cursors from https://github.com/w3c/csswg-drafts/issues/14251.
 	button: 'cursor: pointer',
