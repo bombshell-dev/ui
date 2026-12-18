@@ -24,14 +24,29 @@ async function setup(initial: AppProps = props) {
 		...ui,
 		root,
 		unmount,
-		/** The app's own column, left of the event pane. */
-		lines: () => ui.terminal.screen.getLines().map((line) => line.slice(0, PANE).trimEnd()),
+		/** The app's own column, left of the event pane, inside the demo's padding. */
+		lines: () =>
+			ui.terminal.screen
+				.getLines()
+				.slice(PAD_Y)
+				.map((line) => line.slice(PAD_X, PANE).trimEnd()),
 		/** The event pane: the pointer readout, then the log, newest first. */
 		pane: () =>
 			ui.terminal.screen
 				.getLines()
 				.map((line) => line.slice(PANE).trimEnd())
 				.filter(Boolean),
+		/** A cell of the app, counted from inside the demo's padding. */
+		cell: (row: number, col: number) => ui.terminal.getCell(row + PAD_Y, col + PAD_X),
+		/** Type input whose SGR mouse reports count cells from inside the demo's padding. */
+		type: (input: string) =>
+			ui.terminal.type(
+				input.replace(
+					/\x1b\[<(\d+);(\d+);(\d+)([Mm])/g,
+					(_, code: string, x: string, y: string, end: string) =>
+						`\x1b[<${code};${Number(x) + PAD_X};${Number(y) + PAD_Y}${end}`,
+				),
+			),
 		query<T>(selector: string): T {
 			return root.querySelector(selector) as T;
 		},
@@ -52,8 +67,12 @@ const EMPTY_DRAFT = draftRow('what needs doing?');
 /** The app's subtle text color, which labels rest in. */
 const SUBTLE = 'rgb(255 255 255 / 0.5)';
 
+/** The demo's padding: one cell above and below, two either side. */
+const PAD_X = 2;
+const PAD_Y = 1;
+
 /** The column the event pane starts on, right of the app. */
-const PANE = 39;
+const PANE = 39 + PAD_X;
 
 describe('preact example', () => {
 	it('mounts, styles, and paints the initial tree', async () => {
@@ -71,7 +90,6 @@ describe('preact example', () => {
 			'      □ switch tabs',
 			'      □ type into an input',
 			'      ■ render with preact',
-			'',
 			'',
 			'',
 			'',
@@ -104,7 +122,7 @@ describe('preact example', () => {
 		await using ui = await setup();
 		// SGR mouse reports are 1-based: press then release at the same cell.
 		const click = (x: number, y: number): void =>
-			ui.terminal.type(`\x1b[<0;${x + 1};${y + 1}M\x1b[<0;${x + 1};${y + 1}m`);
+			ui.type(`\x1b[<0;${x + 1};${y + 1}M\x1b[<0;${x + 1};${y + 1}m`);
 
 		// Hit testing uses the last painted frame, so wait for the first one.
 		await expect.poll(ui.lines).toContain('      □ demo @clack/ui');
@@ -119,10 +137,11 @@ describe('preact example', () => {
 		]);
 		expect(ui.lines()).toContain('tasks · 2 left');
 		expect(ui.pane()).toEqual([
-			'pointer   8   6',
-			'click    8   6',
-			'up   0   8   6',
-			'down 0   8   6',
+			// The log reports viewport cells, which count the demo's padding.
+			'pointer  10   7',
+			'click   10   7',
+			'up   0  10   7',
+			'down 0  10   7',
 		]);
 
 		ui.terminal.press('Tab');
@@ -147,14 +166,14 @@ describe('preact example', () => {
 
 		// Inactive tabs sit on a rule that spans their padding; the selected one has none.
 		for (const col of [6, 8, 10]) {
-			expect(ui.terminal.getCell(tabs, col).underline).toBeFalsy();
+			expect(ui.cell(tabs, col).underline).toBeFalsy();
 		}
 		for (const col of [11, 14, 18, 19, 24]) {
-			expect(ui.terminal.getCell(tabs, col).underline).toBe('single');
+			expect(ui.cell(tabs, col).underline).toBe('single');
 		}
-		expect(ui.terminal.getCell(draft, 26).underline).toBe('single');
-		expect(ui.terminal.getCell(done, 8).strikethrough).toBe(true);
-		expect(ui.terminal.getCell(done, 6).strikethrough).toBeFalsy();
+		expect(ui.cell(draft, 26).underline).toBe('single');
+		expect(ui.cell(done, 8).strikethrough).toBe(true);
+		expect(ui.cell(done, 6).strikethrough).toBeFalsy();
 	});
 
 	it('keeps the selected tab on accent text once clicking has focused it', async () => {
@@ -164,9 +183,9 @@ describe('preact example', () => {
 		const black = { r: 0, g: 0, b: 0 };
 
 		// Clicking a tab focuses it, which mustn't turn its accent-filled text white.
-		ui.terminal.type(`\x1b[<0;22;${tabs + 1}M\x1b[<0;22;${tabs + 1}m`);
-		await expect.poll(() => ui.terminal.getCell(tabs, 21).underline).toBeFalsy();
-		expect(ui.terminal.getCell(tabs, 21).fg).toMatchObject(black);
+		ui.type(`\x1b[<0;22;${tabs + 1}M\x1b[<0;22;${tabs + 1}m`);
+		await expect.poll(() => ui.cell(tabs, 21).underline).toBeFalsy();
+		expect(ui.cell(tabs, 21).fg).toMatchObject(black);
 	});
 
 	it('syncs labels with their controls and focuses the control when clicked', async () => {
@@ -181,16 +200,16 @@ describe('preact example', () => {
 		expect(labels()).toEqual([SUBTLE, SUBTLE]);
 
 		// Hovering the field brightens its label, and hovering the label rules the field white.
-		ui.terminal.type(`\x1b[<35;10;${row + 1}M`);
+		ui.type(`\x1b[<35;10;${row + 1}M`);
 		await expect.poll(labels).toEqual(['-ansi-bright-white', SUBTLE]);
-		ui.terminal.type(`\x1b[<35;2;${row + 1}M`);
+		ui.type(`\x1b[<35;2;${row + 1}M`);
 		await expect.poll(labels).toEqual(['-ansi-bright-white', SUBTLE]);
-		expect(ui.terminal.getCell(row, 10).underline).toBe('single');
-		expect(ui.terminal.getCell(row, 0).bold).toBe(true);
-		expect(ui.terminal.getCell(row + 2, 0).bold).toBeFalsy();
+		expect(ui.cell(row, 10).underline).toBe('single');
+		expect(ui.cell(row, 0).bold).toBe(true);
+		expect(ui.cell(row + 2, 0).bold).toBeFalsy();
 
 		// Clicking a label focuses its control, and the label takes the accent.
-		ui.terminal.type(`\x1b[<0;2;${row + 1}M\x1b[<0;2;${row + 1}m`);
+		ui.type(`\x1b[<0;2;${row + 1}M\x1b[<0;2;${row + 1}m`);
 		// The focused control's tab value, or its name.
 		const focused = (): string | null | undefined => {
 			const active = ui.document.activeElement;
@@ -199,9 +218,9 @@ describe('preact example', () => {
 		await expect.poll(focused).toBe('draft');
 		expect(labels()).toEqual(['accentcolor', SUBTLE]);
 		const row0 = ui.lines().indexOf(EMPTY_DRAFT);
-		expect(ui.terminal.getCell(row0, 0).bold).toBe(true);
-		expect(ui.terminal.getCell(row0 + 2, 0).bold).toBeFalsy();
-		ui.terminal.type(`\x1b[<0;2;${tabs + 1}M\x1b[<0;2;${tabs + 1}m`);
+		expect(ui.cell(row0, 0).bold).toBe(true);
+		expect(ui.cell(row0 + 2, 0).bold).toBeFalsy();
+		ui.type(`\x1b[<0;2;${tabs + 1}M\x1b[<0;2;${tabs + 1}m`);
 		await expect.poll(labels).toEqual([SUBTLE, 'accentcolor']);
 		expect(focused()).toBe('all');
 	});
@@ -217,7 +236,7 @@ describe('preact example', () => {
 		const visible = (): boolean => ui.document.activeElement?.matches(':focus-visible') ?? false;
 
 		// Clicking a tab focuses it without indicating focus.
-		ui.terminal.type(`\x1b[<0;9;${tabs + 1}M\x1b[<0;9;${tabs + 1}m`);
+		ui.type(`\x1b[<0;9;${tabs + 1}M\x1b[<0;9;${tabs + 1}m`);
 		await expect.poll(focused).toBe('all');
 		expect(visible()).toBe(false);
 
@@ -244,12 +263,12 @@ describe('preact example', () => {
 		await expect.poll(ui.lines).toContain('      □ demo @clack/ui');
 		const row = ui.lines().indexOf('      □ demo @clack/ui');
 
-		ui.terminal.type(`\x1b[<35;12;${row + 1}M`);
-		await expect.poll(() => ui.terminal.getCell(row, 8).bold).toBe(true);
-		expect(ui.terminal.getCell(row + 1, 8).bold).toBeFalsy();
-		ui.terminal.type(`\x1b[<35;12;${row + 2}M`);
-		await expect.poll(() => ui.terminal.getCell(row, 8).bold).toBeFalsy();
-		expect(ui.terminal.getCell(row + 1, 8).bold).toBe(true);
+		ui.type(`\x1b[<35;12;${row + 1}M`);
+		await expect.poll(() => ui.cell(row, 8).bold).toBe(true);
+		expect(ui.cell(row + 1, 8).bold).toBeFalsy();
+		ui.type(`\x1b[<35;12;${row + 2}M`);
+		await expect.poll(() => ui.cell(row, 8).bold).toBeFalsy();
+		expect(ui.cell(row + 1, 8).bold).toBe(true);
 	});
 
 	it('tracks the pointer over blank cells outside the app at a fixed width', async () => {

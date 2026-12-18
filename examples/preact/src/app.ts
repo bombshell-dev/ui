@@ -167,7 +167,17 @@ export function App({ tasks: initialTasks = [] }: AppProps) {
 
 	return h(
 		'div',
-		{ ref: app, style: { gap: '3px', color: 'white' } },
+		{
+			ref: app,
+			style: {
+				gap: '3px',
+				color: 'white',
+				paddingTop: '1px',
+				paddingBottom: '1px',
+				paddingLeft: '2px',
+				paddingRight: '2px',
+			},
+		},
 		h(
 			'div',
 			{ class: 'app', style: { flexDirection: 'column', gap: '1px' } },
