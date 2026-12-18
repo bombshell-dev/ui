@@ -24,9 +24,9 @@ export function App({ tasks: initialTasks = [] }: AppProps) {
 	const [tasks, setTasks] = useState(initialTasks);
 	const [draft, setDraft] = useState('');
 	const [filter, setFilter] = useState<Filter>('all');
-	const [hoveredField, setHoveredField] = useState<readonly [x: number, y: number] | null>(null);
+	const [hoveredField, setHoveredField] = useState<string | null>(null);
 	const [focusedField, setFocusedField] = useState<string | null>(null);
-	const [pointer, setPointer] = useState<string | null>(null);
+	const [pointer, setPointer] = useState<readonly [x: number, y: number] | null>(null);
 	const [log, setLog] = useState<readonly LogEntry[]>([]);
 	const [now, setNow] = useState(() => performance.now());
 	const app = useRef<Element>(null);
