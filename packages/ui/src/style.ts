@@ -4,9 +4,43 @@ import { parse, type names, type ParseResult } from 'hueful';
 import type { StandardSchemaV1 } from '@standard-schema/spec';
 import { asciiLowercase } from './ascii.ts';
 
+/**
+ * The terminal's own colors, which follow its theme: `canvas` and `canvastext` name its
+ * default background and foreground, and `-ansi-*` its 16-color palette. They pass
+ * through to `@bomb.sh/tty` as keywords, so the terminal resolves them, not Hueful.
+ */
+const SYSTEM_COLOR_KEYWORDS = [
+	'canvas',
+	'canvastext',
+	'-ansi-black',
+	'-ansi-red',
+	'-ansi-green',
+	'-ansi-yellow',
+	'-ansi-blue',
+	'-ansi-magenta',
+	'-ansi-cyan',
+	'-ansi-white',
+	'-ansi-bright-black',
+	'-ansi-bright-red',
+	'-ansi-bright-green',
+	'-ansi-bright-yellow',
+	'-ansi-bright-blue',
+	'-ansi-bright-magenta',
+	'-ansi-bright-cyan',
+	'-ansi-bright-white',
+] as const;
+
+export type SystemColorValue = (typeof SYSTEM_COLOR_KEYWORDS)[number];
+
+const systemColors: ReadonlySet<string> = new Set(SYSTEM_COLOR_KEYWORDS);
+
+/** A parsed color, a system color keyword, or `currentColor`. */
+export type ColorComputedValue = ParseResult | SystemColorValue | 'currentColor';
+
 /** Approximate CSS color syntax; Hueful validates the contents at runtime. */
 export type ColorValue =
 	| keyof typeof names
+	| SystemColorValue
 	| 'transparent'
 	| 'currentColor'
 	| `#${string}`
@@ -63,7 +97,7 @@ const CURSOR_KEYWORDS = [
 export type CursorValue = (typeof CURSOR_KEYWORDS)[number];
 
 export interface StyleValues {
-	color: StyleValue<ParseResult | 'currentColor', ColorValue>;
+	color: StyleValue<ColorComputedValue, ColorValue>;
 	display: StyleValue<DisplayValue>;
 	flexDirection: StyleValue<FlexDirectionValue>;
 	gap: StyleValue<number, LengthValue>;
@@ -76,7 +110,7 @@ export interface StyleValues {
 	borderRightWidth: StyleValue<number, BorderWidthValue>;
 	borderBottomWidth: StyleValue<number, BorderWidthValue>;
 	borderLeftWidth: StyleValue<number, BorderWidthValue>;
-	borderColor: StyleValue<ParseResult | 'currentColor', ColorValue>;
+	borderColor: StyleValue<ColorComputedValue, ColorValue>;
 	cursor: StyleValue<CursorValue>;
 }
 
@@ -500,20 +534,20 @@ const schema = {
 		'~standard': {
 			version: 1,
 			vendor: '@clack/ui',
-			validate(input: unknown): StandardSchemaV1.Result<ParseResult | 'currentColor'> {
+			validate(input: unknown): StandardSchemaV1.Result<ColorComputedValue> {
 				if (input === 'currentColor') {
 					return { value: input };
 				}
 				return schema.color['~standard'].validate(input);
 			},
 		},
-	} satisfies StandardSchemaV1<ColorValue, ParseResult | 'currentColor'>,
+	} satisfies StandardSchemaV1<ColorValue, ColorComputedValue>,
 
 	color: {
 		'~standard': {
 			version: 1,
 			vendor: '@clack/ui',
-			validate(input: unknown): StandardSchemaV1.Result<ParseResult | 'currentColor'> {
+			validate(input: unknown): StandardSchemaV1.Result<ColorComputedValue> {
 				if (typeof input !== 'string') {
 					return { issues: [{ message: 'Expected a CSS color string' }] };
 				}
@@ -521,11 +555,15 @@ const schema = {
 				if (representation === 'currentColor') {
 					return { value: representation };
 				}
+				const keyword = asciiLowercase(representation);
+				if (systemColors.has(keyword)) {
+					return { value: keyword as SystemColorValue };
+				}
 				const value = parse(representation);
 				return value === null ? { issues: [{ message: 'Invalid CSS color' }] } : { value };
 			},
 		},
-	} satisfies StandardSchemaV1<ColorValue, ParseResult | 'currentColor'>,
+	} satisfies StandardSchemaV1<ColorValue, ColorComputedValue>,
 };
 
 const propertySchemas = {
