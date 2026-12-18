@@ -82,6 +82,9 @@ const CURSOR_KEYWORDS = [
 
 export type CursorValue = (typeof CURSOR_KEYWORDS)[number];
 
+/** `normal`, `bold`, or a number from 1 to 1000. Relative weights are not supported. */
+export type FontWeightValue = 'normal' | 'bold' | `${number}`;
+
 export interface StyleValues {
 	color: StyleValue<ParseResult | 'currentColor', ColorValue>;
 	display: StyleValue<DisplayValue>;
@@ -98,6 +101,7 @@ export interface StyleValues {
 	borderLeftWidth: StyleValue<number, BorderWidthValue>;
 	borderColor: StyleValue<ParseResult | 'currentColor', ColorValue>;
 	cursor: StyleValue<CursorValue>;
+	fontWeight: StyleValue<number, FontWeightValue>;
 	textDecorationLine: StyleValue<TextDecorationLines, TextDecorationLineValue>;
 	textDecorationStyle: StyleValue<TextDecorationStyleValue>;
 	textDecorationColor: StyleValue<ParseResult | 'currentColor', ColorValue>;
@@ -390,6 +394,22 @@ export class StyleDeclaration {
 		return this.borderColor;
 	}
 
+	set fontWeight(value: FontWeightValue | '') {
+		this.#setProperty('fontWeight', value);
+	}
+
+	get fontWeight(): FontWeightValue | '' {
+		return this.#getProperty('fontWeight');
+	}
+
+	set 'font-weight'(value: FontWeightValue | '') {
+		this.fontWeight = value;
+	}
+
+	get 'font-weight'(): FontWeightValue | '' {
+		return this.fontWeight;
+	}
+
 	set cursor(value: CursorValue | '') {
 		this.#setProperty('cursor', value);
 	}
@@ -578,6 +598,7 @@ const propertyNames = {
 	'border-left-width': 'borderLeftWidth',
 	'border-color': 'borderColor',
 	cursor: 'cursor',
+	'font-weight': 'fontWeight',
 	'text-decoration-line': 'textDecorationLine',
 	'text-decoration-style': 'textDecorationStyle',
 	'text-decoration-color': 'textDecorationColor',
@@ -693,6 +714,27 @@ function parseBorderWidth(representation: BorderWidthValue): number | null {
 }
 
 const schema = {
+	// https://drafts.csswg.org/css-fonts-4/#font-weight-prop
+	fontWeight: {
+		'~standard': {
+			version: 1,
+			vendor: '@clack/ui',
+			validate(input: unknown): StandardSchemaV1.Result<number> {
+				const keyword = typeof input === 'string' ? asciiLowercase(input.trim()) : '';
+				const value =
+					keyword === 'normal'
+						? 400
+						: keyword === 'bold'
+							? 700
+							: /^\d+(?:\.\d+)?$/.test(keyword)
+								? Number(keyword)
+								: Number.NaN;
+				return value >= 1 && value <= 1000
+					? { value }
+					: { issues: [{ message: 'Expected normal, bold, or a number from 1 to 1000' }] };
+			},
+		},
+	} satisfies StandardSchemaV1<FontWeightValue, number>,
 	enum<const T extends string>(...values: T[]) {
 		return {
 			'~standard': {
@@ -797,6 +839,7 @@ const propertySchemas = {
 	borderLeftWidth: schema.borderWidth,
 	borderColor: schema.borderColor,
 	cursor: schema.enum(...CURSOR_KEYWORDS),
+	fontWeight: schema.fontWeight,
 	textDecorationLine: schema.textDecorationLine,
 	textDecorationStyle: schema.enum(...TEXT_DECORATION_STYLES),
 	textDecorationColor: schema.color,

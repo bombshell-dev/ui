@@ -14,7 +14,7 @@ type TTYContainerOptions = NonNullable<Parameters<typeof open>[1]>;
 type TTYTextOptions = NonNullable<Parameters<typeof text>[1]>;
 type TTYPointerShape = NonNullable<TTYContainerOptions['cursor']>;
 
-/** The lines a decorating box propagates to the text inside it; `attrs` only ever holds strike. */
+/** The lines and weight a box propagates to the text inside it; `attrs` holds strike and bold. */
 type Decoration = Readonly<Pick<TTYTextOptions, 'underline' | 'underlineColor' | 'attrs'>>;
 
 const NO_DECORATION: Decoration = Object.freeze({});
@@ -347,6 +347,10 @@ function ttyTextOptions(style: StyleValues, decoration: Decoration): TTYTextOpti
 
 /** The text attribute bit for strikethrough. */
 const ATTR_STRIKE = 0x40;
+/** The text attribute bit for bold. */
+const ATTR_BOLD = 0x01;
+/** The lightest weight a terminal draws bold, CSS's `semi-bold`. */
+const BOLD_WEIGHT = 600;
 
 /**
  * The lines for an element's text. An element's own underline replaces the one its ancestors
@@ -357,7 +361,15 @@ const ATTR_STRIKE = 0x40;
  */
 function textDecoration(style: StyleValues, inherited: Decoration): Decoration {
 	const lines = style.textDecorationLine.value;
-	if (!lines.underline && !lines.lineThrough) {
+	const inheritedAttrs = inherited.attrs ?? 0;
+	// `font-weight` is inherited: an element that doesn't declare one keeps its parent's.
+	const bold =
+		style.fontWeight === DEFAULTS.fontWeight
+			? inheritedAttrs & ATTR_BOLD
+			: style.fontWeight.value >= BOLD_WEIGHT
+				? ATTR_BOLD
+				: 0;
+	if (!lines.underline && !lines.lineThrough && bold === (inheritedAttrs & ATTR_BOLD)) {
 		return inherited;
 	}
 	const decoration: { -readonly [K in keyof Decoration]: Decoration[K] } = {};
@@ -373,8 +385,9 @@ function textDecoration(style: StyleValues, inherited: Decoration): Decoration {
 			decoration.underlineColor = inherited.underlineColor;
 		}
 	}
-	if (lines.lineThrough || inherited.attrs !== undefined) {
-		decoration.attrs = ATTR_STRIKE;
+	const attrs = (lines.lineThrough ? ATTR_STRIKE : inheritedAttrs & ATTR_STRIKE) | bold;
+	if (attrs !== 0) {
+		decoration.attrs = attrs;
 	}
 	return decoration;
 }
@@ -406,6 +419,7 @@ const DEFAULTS = Object.freeze<StyleValues>({
 	borderLeftWidth: { value: 1, representation: '1px' },
 	borderColor: { value: 'currentColor', representation: 'currentColor' },
 	cursor: { value: 'auto', representation: 'auto' },
+	fontWeight: { value: 400, representation: 'normal' },
 	textDecorationLine: {
 		value: Object.freeze({ underline: false, lineThrough: false }),
 		representation: 'none',
