@@ -42,19 +42,20 @@ describe('preact example', () => {
 	it('mounts, styles, and paints the initial tree', async () => {
 		await using ui = await setup();
 
-		await expect.poll(ui.lines, { timeout: 2000 }).toEqual([
-			'tasks · 1 left',
-			draftRow(''),
-			'all    ▾',
-			'showing all',
-			'■ render with preact',
-			'□ type into an input',
-			// Textareas don't have a value yet, so the notes Preact sets don't paint.
-			'',
-			'                   ◢',
-			'notes · 5 chars',
-			'move the mouse',
-		]);
+		await expect
+			.poll(ui.lines, { timeout: 2000 })
+			.toEqual([
+				'tasks · 1 left',
+				draftRow(''),
+				'all    ▾',
+				'showing all',
+				'■ render with preact',
+				'□ type into an input',
+				'hello',
+				'                   ◢',
+				'notes · 5 chars',
+				'move the mouse',
+			]);
 	});
 
 	it('types a task through the terminal and adds it with Enter', async () => {

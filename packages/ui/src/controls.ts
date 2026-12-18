@@ -70,14 +70,13 @@ function paintTextField(input: HTMLInputElement): ControlPaint {
 
 /**
  * A text area paints its text in a box `cols` cells wide and `rows` tall (20 by 2 by
- * default), wrapping at words, with a resize handle in the bottom-right corner. It
- * reads its text content until text areas track a value of their own.
+ * default), wrapping at words, with a resize handle in the bottom-right corner.
  */
 function paintTextArea(textarea: HTMLTextAreaElement): ControlPaint {
 	// https://html.spec.whatwg.org/multipage/form-elements.html#attr-textarea-cols
 	const cols = parseInteger(textarea.getAttributeNS(null, 'cols'));
 	const rows = parseInteger(textarea.getAttributeNS(null, 'rows'));
-	const value = textarea.textContent ?? '';
+	const { value } = textarea;
 	return {
 		width: cols !== null && cols > 0 ? cols : 20,
 		height: rows !== null && rows > 0 ? rows : 2,

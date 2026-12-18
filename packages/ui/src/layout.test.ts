@@ -5,6 +5,7 @@ import {
 	type Element,
 	type HTMLInputElement,
 	type HTMLTemplateElement,
+	type HTMLTextAreaElement,
 } from './dom.ts';
 import { asap } from './frame-clock.ts';
 import { Layout } from './layout.ts';
@@ -709,6 +710,19 @@ describe('cursor', () => {
 		const ops = [...new Layout(body).layout()];
 		expect(ops.filter((op) => 'content' in op)).toEqual([text('a'), text('b')]);
 		expect(ops.some((op) => 'layout' in op && op.layout?.width)).toBe(false);
+	});
+
+	it('paints a text area’s value once it is set', () => {
+		const document = createHTMLDocument(() => {});
+		const body = document.body!;
+		body.innerHTML = '<textarea>default</textarea>';
+		const textarea = body.firstChild as HTMLTextAreaElement;
+		const layout = new Layout(body);
+		textarea.value = 'edited\r\nvalue';
+		expect([...layout.layout()].filter((op) => 'content' in op)).toEqual([
+			text('edited\nvalue'),
+			text('◢'),
+		]);
 	});
 
 	it('lets inline styles override the user-agent cursor and follows disabled changes', () => {
