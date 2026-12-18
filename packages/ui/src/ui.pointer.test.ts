@@ -133,7 +133,7 @@ describe('UI pointer input', () => {
 		button.append('ok');
 		ui.first.textContent = '';
 		ui.first.append(button);
-		await expect.poll(() => ui.terminal.screen.getLines()[0]?.trimEnd()).toBe('ok');
+		await expect.poll(() => ui.terminal.screen.getLines()[0]?.trimEnd()).toBe(' ok');
 
 		ui.send(sgr(LEFT, [0, 0]), sgr(LEFT, [0, 0, 'release']));
 		await ui.settled();
@@ -150,7 +150,7 @@ describe('UI pointer input', () => {
 		button.append('ok');
 		ui.first.textContent = '';
 		ui.first.append(button);
-		await expect.poll(() => ui.terminal.screen.getLines()[0]?.trimEnd()).toBe('ok');
+		await expect.poll(() => ui.terminal.screen.getLines()[0]?.trimEnd()).toBe(' ok');
 		ui.second.addEventListener('mousedown', (event) => event.preventDefault());
 
 		ui.send(sgr(LEFT, [0, 0]), sgr(LEFT, [0, 0, 'release']));

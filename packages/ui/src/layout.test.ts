@@ -598,6 +598,25 @@ describe('cursor', () => {
 		expect(kinds(new Set([body]))).toEqual(['open', 'replay', 'replay', 'close']);
 	});
 
+	it('paints buttons as a filled row with a cell of padding on each side', () => {
+		const document = createHTMLDocument(() => {});
+		const body = document.body!;
+		body.innerHTML = '<button>go</button>';
+		const ops = [...new Layout(body).layout()];
+		const button = ops[1];
+		assert(button && 'id' in button);
+		expect(ops.slice(1)).toEqual([
+			open(button.id, {
+				bg: '-ansi-bright-black',
+				cursor: 'pointer',
+				layout: { padding: { left: 1, right: 1 } },
+			}),
+			text('go'),
+			close(),
+			close(),
+		]);
+	});
+
 	it('lets inline styles override the user-agent cursor and follows disabled changes', () => {
 		const document = createHTMLDocument(() => {});
 		const body = document.body!;
