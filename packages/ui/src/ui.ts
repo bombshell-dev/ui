@@ -12,6 +12,7 @@ import {
 import type { Readable, Writable } from 'node:stream';
 import { createHTMLDocument, type HTMLDocument } from './dom.ts';
 import { RenderApi } from './render.ts';
+import { createWindow } from './window.ts';
 import { Layout } from './layout.ts';
 import { asap, type FrameClock } from './frame-clock.ts';
 import { createNativeDispatch } from './dispatch.ts';
@@ -58,6 +59,12 @@ export async function createUI(options: UIOptions): Promise<UI> {
 	const render = new RenderApi({ signal: lifetime, clock });
 
 	const document = createHTMLDocument((nodes) => render.request(nodes));
+	// The document's window schedules animation frames on the render loop, before each frame lays out.
+	createWindow({
+		document,
+		requestAnimationFrame: (callback) => render.requestAnimationFrame(callback),
+		cancelAnimationFrame: (id) => render.cancelAnimationFrame(id),
+	});
 	const layout = new Layout(document.documentElement!);
 	// Pointer input targets what is on screen: the boxes of the last rendered frame.
 	let info: RenderInfo | undefined = undefined;
