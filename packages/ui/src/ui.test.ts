@@ -111,6 +111,39 @@ describe('UI', () => {
 		await expect.poll(() => terminal.screen.getLines()).toEqual(['after', '']);
 	});
 
+	it('sizes the viewport from the output terminal', async () => {
+		await using ui = await createTestUI({ cols: 6, rows: 3 });
+		const { terminal, document } = ui;
+		document.documentElement!.appendChild(document.createTextNode('hello world'));
+
+		await expect.poll(() => terminal.screen.getLines()).toEqual(['hello', 'world', '']);
+	});
+
+	it('lays out the whole document again when the terminal resizes', async () => {
+		await using ui = await createTestUI({ cols: 20, rows: 2 });
+		const { terminal, document } = ui;
+		const box = document.createElement('div');
+		box.appendChild(document.createTextNode('hello world'));
+		document.body!.appendChild(box);
+		await expect.poll(() => terminal.screen.getLines()).toEqual(['hello world', '']);
+
+		terminal.resize(6, 3);
+		await expect.poll(() => terminal.screen.getLines()).toEqual(['hello', 'world', '']);
+
+		terminal.resize(20, 2);
+		await expect.poll(() => terminal.screen.getLines()).toEqual(['hello world', '']);
+	});
+
+	it('keeps a pinned dimension when the terminal resizes', async () => {
+		await using ui = await createTestUI({ cols: 20, rows: 3, width: 6 });
+		const { terminal, document } = ui;
+		document.documentElement!.appendChild(document.createTextNode('hello world'));
+		await expect.poll(() => terminal.screen.getLines()).toEqual(['hello', 'world', '']);
+
+		terminal.resize(30, 4);
+		await expect.poll(() => terminal.screen.getLines()).toEqual(['hello', 'world', '', '']);
+	});
+
 	it('notifies after inserting and removing the document root', () => {
 		const notify = vi.fn();
 		const document = new Document(notify);

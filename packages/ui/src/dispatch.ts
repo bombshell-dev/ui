@@ -14,8 +14,9 @@ import {
 import { dispatch } from './events.ts';
 import { createPointerDispatch, type PointerDispatchOptions } from './pointer.ts';
 
+/** Dispatches a native event; returns false when a listener canceled its default action. */
 export interface NativeEventDispatch {
-	(event: NativeEvent): void;
+	(event: NativeEvent): boolean;
 }
 
 export interface NativeDispatchOptions extends PointerDispatchOptions {}
@@ -25,44 +26,45 @@ export function createNativeDispatch(
 	options: NativeDispatchOptions = {},
 ): NativeEventDispatch {
 	const dispatchPointer = createPointerDispatch(document, options);
-	return (nativeEvent: NativeEvent): void => {
+	return (nativeEvent: NativeEvent): boolean => {
 		if (!isKeyboardEvent(nativeEvent)) {
-			dispatchPointer(nativeEvent);
-		} else if (document.activeElement) {
-			const event = new KeyboardEvent(nativeEvent.type, {
-				...nativeEvent,
-				keyCode: nativeKeyCode(nativeEvent),
-				bubbles: true,
-				cancelable: true,
-				composed: true,
-			});
-			const performDefaultAction = dispatch(document.activeElement, {
-				event,
-				isTrusted: true,
-			});
+			return dispatchPointer(nativeEvent);
+		}
+		const target = document.activeElement;
+		if (!target) {
+			return true;
+		}
+		const event = new KeyboardEvent(nativeEvent.type, {
+			...nativeEvent,
+			keyCode: nativeKeyCode(nativeEvent),
+			bubbles: true,
+			cancelable: true,
+			composed: true,
+		});
+		const performDefaultAction = dispatch(target, { event, isTrusted: true });
 
-			if (performDefaultAction && event.type === 'keydown' && event.key === 'Tab') {
-				const current = getActiveElement(document);
-				const next = current
-					? incrementFocus(current, event.shiftKey ? -1 : 1)
-					: getFocusOrder(document).at(event.shiftKey ? -1 : 0);
+		if (performDefaultAction && event.type === 'keydown' && event.key === 'Tab') {
+			const current = getActiveElement(document);
+			const next = current
+				? incrementFocus(current, event.shiftKey ? -1 : 1)
+				: getFocusOrder(document).at(event.shiftKey ? -1 : 0);
 
-				if (next) {
-					transitionActiveElement(document, next);
-				}
-			} else if (performDefaultAction && event.type === 'keydown') {
-				switch (event.key) {
-					case 'ArrowLeft':
-					case 'ArrowRight':
-					case 'ArrowUp':
-					case 'ArrowDown':
-						moveCaret(document, event);
-						break;
-					default:
-						editText(document, event);
-				}
+			if (next) {
+				transitionActiveElement(document, next);
+			}
+		} else if (performDefaultAction && event.type === 'keydown') {
+			switch (event.key) {
+				case 'ArrowLeft':
+				case 'ArrowRight':
+				case 'ArrowUp':
+				case 'ArrowDown':
+					moveCaret(document, event);
+					break;
+				default:
+					editText(document, event);
 			}
 		}
+		return performDefaultAction;
 	};
 }
 

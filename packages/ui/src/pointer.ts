@@ -26,7 +26,7 @@ const POINTER = { pointerId: 1, pointerType: 'mouse', isPrimary: true } as const
 export function createPointerDispatch(
 	document: Document,
 	{ elementFromPoint }: PointerDispatchOptions = {},
-): (event: NativePointerEvent | NativeWheelEvent) => void {
+): (event: NativePointerEvent | NativeWheelEvent) => boolean {
 	// Inclusive ancestors of the element under the pointer, innermost first.
 	let hovered: Element[] = [];
 	let buttons = 0;
@@ -106,11 +106,11 @@ export function createPointerDispatch(
 		boundary(MouseEvent, 'mouse');
 	};
 
-	const pointerDown = (target: Element, native: NativePointerEvent): void => {
+	const pointerDown = (target: Element, native: NativePointerEvent): boolean => {
 		const button = native.button ?? 0;
 		const bit = buttonBit(button);
 		if (bit === 0 || buttons & bit) {
-			return;
+			return true;
 		}
 		const chorded = buttons !== 0;
 		buttons |= bit;
@@ -130,13 +130,14 @@ export function createPointerDispatch(
 			);
 			transitionActiveElement(document, focusable ?? null);
 		}
+		return focus;
 	};
 
-	const pointerUp = (target: Element, native: NativePointerEvent): void => {
+	const pointerUp = (target: Element, native: NativePointerEvent): boolean => {
 		const button = native.button ?? 0;
 		const bit = buttonBit(button);
 		if (bit === 0 || !(buttons & bit)) {
-			return;
+			return true;
 		}
 		buttons &= ~bit;
 		const type = buttons === 0 ? 'pointerup' : 'pointermove';
@@ -152,38 +153,41 @@ export function createPointerDispatch(
 		pressedTargets.delete(button);
 		const clickTarget =
 			pressed && inclusiveAncestors(target).find((element) => element.contains(pressed));
-		if (clickTarget) {
-			fire(
-				clickTarget,
-				new PointerEvent(
-					button === 0 ? 'click' : 'auxclick',
-					pointerInit(native, { button, detail: 1 }),
-				),
-			);
+		if (!clickTarget) {
+			return true;
 		}
+		return fire(
+			clickTarget,
+			new PointerEvent(
+				button === 0 ? 'click' : 'auxclick',
+				pointerInit(native, { button, detail: 1 }),
+			),
+		);
 	};
 
 	return (native) => {
 		const target = elementFromPoint?.(native.x, native.y) ?? document.documentElement;
 		if (!target) {
-			return;
+			return true;
 		}
 		updateHover(target, native);
 		switch (native.type) {
-			case 'pointermove':
-				fire(target, new PointerEvent('pointermove', pointerInit(native, { button: -1 })));
+			case 'pointermove': {
+				const moved = fire(
+					target,
+					new PointerEvent('pointermove', pointerInit(native, { button: -1 })),
+				);
 				if (!preventMouseEvents) {
 					fire(target, new MouseEvent('mousemove', init(native, { button: 0 })));
 				}
-				break;
+				return moved;
+			}
 			case 'pointerdown':
-				pointerDown(target, native);
-				break;
+				return pointerDown(target, native);
 			case 'pointerup':
-				pointerUp(target, native);
-				break;
+				return pointerUp(target, native);
 			case 'wheel':
-				fire(
+				return fire(
 					target,
 					new WheelEvent('wheel', {
 						...init(native, { button: 0 }),
@@ -192,7 +196,6 @@ export function createPointerDispatch(
 						deltaMode: native.deltaMode ?? WheelEvent.DOM_DELTA_LINE,
 					}),
 				);
-				break;
 		}
 	};
 }

@@ -258,6 +258,16 @@ describe('Native pointer dispatch', () => {
 		]);
 	});
 
+	it('reports whether the default action ran', () => {
+		const { dispatch, element } = setup('<div id="a"></div>', ['a']);
+		element('a').addEventListener('mousedown', (event) => event.preventDefault());
+		expect(dispatch({ type: 'pointerdown', x: 0, y: 0, button: 0 })).toBe(false);
+		expect(dispatch({ type: 'pointerup', x: 0, y: 0, button: 0 })).toBe(true);
+		element('a').addEventListener('click', (event) => event.preventDefault());
+		dispatch({ type: 'pointerdown', x: 0, y: 0, button: 0 });
+		expect(dispatch({ type: 'pointerup', x: 0, y: 0, button: 0 })).toBe(false);
+	});
+
 	it('ignores releases without a press', () => {
 		const { log, dispatch } = setup('<div id="a"></div>', ['a']);
 		dispatch({ type: 'pointerup', x: 0, y: 0, button: 0 });

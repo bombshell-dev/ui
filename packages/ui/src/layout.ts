@@ -2,11 +2,12 @@
 import { close, open, text, type Op, type RenderInfo } from '@bomb.sh/tty';
 import { Element, Text, type Node } from './dom.ts';
 import { compile } from './css-select.ts';
-import { StyleDeclaration, type StyleValues } from './style.ts';
+import { StyleDeclaration, type CursorValue, type StyleValues } from './style.ts';
 import { stylesheet } from './user-agent.css.ts';
 
 type TTYContainerOptions = NonNullable<Parameters<typeof open>[1]>;
 type TTYTextOptions = NonNullable<Parameters<typeof text>[1]>;
+type TTYPointerShape = NonNullable<TTYContainerOptions['cursor']>;
 
 interface LayoutOptions {
 	changes?: ReadonlySet<Node>;
@@ -202,12 +203,60 @@ function ttyContainerOptions(style: StyleValues): TTYContainerOptions {
 			layout.padding.left = left;
 		}
 	}
+	const cursor = POINTER_SHAPES[style.cursor.value];
+	if (cursor !== undefined) {
+		props.cursor = cursor;
+	}
 	// Even an empty layout object makes TTY pack the entire layout block.
 	if (Object.keys(layout).length > 0) {
 		props.layout = layout;
 	}
 	return props;
 }
+
+/**
+ * TTY pointer shapes for each cursor keyword. `auto` sends nothing, so the
+ * pointer shape of the nearest ancestor with one shows through; keywords TTY
+ * lacks fall back to their closest shape.
+ */
+const POINTER_SHAPES: Record<CursorValue, TTYPointerShape | undefined> = {
+	auto: undefined,
+	default: 'default',
+	none: 'none',
+	'context-menu': 'context-menu',
+	help: 'help',
+	pointer: 'pointer',
+	progress: 'progress',
+	wait: 'wait',
+	cell: 'cell',
+	crosshair: 'crosshair',
+	text: 'text',
+	'vertical-text': 'vertical-text',
+	alias: 'alias',
+	copy: 'copy',
+	move: 'move',
+	'no-drop': 'no-drop',
+	'not-allowed': 'not-allowed',
+	grab: 'grab',
+	grabbing: 'grabbing',
+	'e-resize': 'e-resize',
+	'n-resize': 'n-resize',
+	'ne-resize': 'ne-resize',
+	'nw-resize': 'nw-resize',
+	's-resize': 's-resize',
+	'se-resize': 'se-resize',
+	'sw-resize': 'sw-resize',
+	'w-resize': 'w-resize',
+	'ew-resize': 'ew-resize',
+	'ns-resize': 'ns-resize',
+	'nesw-resize': 'nesw-resize',
+	'nwse-resize': 'nwse-resize',
+	'col-resize': 'ew-resize',
+	'row-resize': 'ns-resize',
+	'all-scroll': 'move',
+	'zoom-in': 'zoom-in',
+	'zoom-out': 'zoom-out',
+};
 
 function ttyTextOptions(style: StyleValues): TTYTextOptions {
 	return style.color.value === 'currentColor' ? {} : { color: style.color.representation };
@@ -233,6 +282,7 @@ const DEFAULTS = Object.freeze<StyleValues>({
 	borderBottomWidth: { value: 1, representation: '1px' },
 	borderLeftWidth: { value: 1, representation: '1px' },
 	borderColor: { value: 'currentColor', representation: 'currentColor' },
+	cursor: { value: 'auto', representation: 'auto' },
 });
 
 interface UserAgentRule {
