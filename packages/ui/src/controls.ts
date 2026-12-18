@@ -11,6 +11,8 @@ import {
 import { hasUserAgentState } from './element-state.ts';
 import { parseTabIndex as parseInteger } from './parse-tab-index.ts';
 
+type TextOptions = NonNullable<Parameters<typeof text>[1]>;
+
 /**
  * What a form control paints in place of its children. Like a browser's native widgets,
  * controls take their default size from attributes such as `size`, not from CSS.
@@ -35,16 +37,21 @@ export interface PaintContext {
 	accent: string;
 	/** Whether a rule sets the element's own `color`, which then wins over the accent. */
 	colored: boolean;
+	/**
+	 * The placeholder's color: the control's text color at reduced opacity. Absent when that color
+	 * can't carry alpha, such as a terminal palette color, and the placeholder dims instead.
+	 */
+	placeholder?: string;
 }
 
 /** The paint for a form control, or undefined to lay the element out from its children. */
 export function paintControl(
 	element: Element,
-	{ accent, colored }: PaintContext,
+	{ accent, colored, placeholder }: PaintContext,
 ): ControlPaint | undefined {
 	if (element instanceof HTMLInputElement) {
 		if (TEXT_FIELD_TYPES.has(element.type)) {
-			return paintTextField(element);
+			return paintTextField(element, placeholder);
 		}
 		if (element.type === 'checkbox') {
 			return paintMark(element, { marks: CHECKBOX_MARKS, accent: colored ? undefined : accent });
@@ -57,7 +64,7 @@ export function paintControl(
 		return paintDropDown(element);
 	}
 	if (element instanceof HTMLTextAreaElement) {
-		return paintTextArea(element);
+		return paintTextArea(element, placeholder);
 	}
 	return undefined;
 }
@@ -71,7 +78,7 @@ const TEXT_WRAP_NONE = 2;
 /** The default number of cells a text field shows, from the HTML `size` attribute. */
 const DEFAULT_SIZE = 20;
 
-function paintTextField(input: HTMLInputElement): ControlPaint {
+function paintTextField(input: HTMLInputElement, placeholder: string | undefined): ControlPaint {
 	// https://html.spec.whatwg.org/multipage/input.html#attr-input-size
 	const size = parseInteger(input.getAttributeNS(null, 'size'));
 	const value = input.type === 'password' ? '•'.repeat([...input.value].length) : input.value;
@@ -80,7 +87,7 @@ function paintTextField(input: HTMLInputElement): ControlPaint {
 	if (value !== '') {
 		content = [text(value, { wrap: TEXT_WRAP_NONE, ...(caret === undefined ? {} : { caret }) })];
 	} else {
-		content = placeholderText(input);
+		content = placeholderText(input, placeholder);
 		if (caret !== undefined) {
 			// The caret sits before the placeholder, or alone in an empty field.
 			content =
@@ -113,7 +120,10 @@ function caretOffset(input: HTMLInputElement): number {
  * A text area paints its text in a box `cols` cells wide and `rows` tall (20 by 2 by
  * default), wrapping at words, with a resize handle in the bottom-right corner.
  */
-function paintTextArea(textarea: HTMLTextAreaElement): ControlPaint {
+function paintTextArea(
+	textarea: HTMLTextAreaElement,
+	placeholder: string | undefined,
+): ControlPaint {
 	// https://html.spec.whatwg.org/multipage/form-elements.html#attr-textarea-cols
 	const cols = parseInteger(textarea.getAttributeNS(null, 'cols'));
 	const rows = parseInteger(textarea.getAttributeNS(null, 'rows'));
@@ -121,7 +131,7 @@ function paintTextArea(textarea: HTMLTextAreaElement): ControlPaint {
 	return {
 		width: cols !== null && cols > 0 ? cols : 20,
 		height: rows !== null && rows > 0 ? rows : 2,
-		content: value !== '' ? [text(value)] : placeholderText(textarea),
+		content: value !== '' ? [text(value)] : placeholderText(textarea, placeholder),
 		wraps: true,
 		corner: '◢',
 		decorated: true,
@@ -132,17 +142,22 @@ function paintTextArea(textarea: HTMLTextAreaElement): ControlPaint {
 const TEXT_DIM = 0x02;
 
 /**
- * The dimmed placeholder an empty text control shows. A text field strips line breaks from
- * it and clips it to one row; a text area wraps it and keeps its line breaks.
+ * The subtle placeholder an empty text control shows: in `color` when given, which is the
+ * control's color at reduced opacity, and dimmed otherwise. A text field strips line breaks
+ * from it and clips it to one row; a text area wraps it and keeps its line breaks.
  * https://html.spec.whatwg.org/multipage/input.html#attr-input-placeholder
  */
-function placeholderText(control: HTMLInputElement | HTMLTextAreaElement): Op[] {
+function placeholderText(
+	control: HTMLInputElement | HTMLTextAreaElement,
+	color: string | undefined,
+): Op[] {
 	const hint = control.getAttributeNS(null, 'placeholder') ?? '';
+	const subtle: TextOptions = color === undefined ? { attrs: TEXT_DIM } : { color };
 	if (control instanceof HTMLInputElement) {
 		const line = hint.replace(/[\r\n]/g, '');
-		return line === '' ? [] : [text(line, { wrap: TEXT_WRAP_NONE, attrs: TEXT_DIM })];
+		return line === '' ? [] : [text(line, { wrap: TEXT_WRAP_NONE, ...subtle })];
 	}
-	return hint === '' ? [] : [text(hint.replace(/\r\n?/g, '\n'), { attrs: TEXT_DIM })];
+	return hint === '' ? [] : [text(hint.replace(/\r\n?/g, '\n'), subtle)];
 }
 
 /** The marks an input shows when unchecked and checked. */

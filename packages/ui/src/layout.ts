@@ -1,6 +1,6 @@
 /* oxlint-disable bombshell-dev/max-params -- Layout helpers pass the element and rendering context explicitly. */
 import { close, fixed, grow, open, text, type Op, type RenderInfo } from '@bomb.sh/tty';
-import { parse } from 'hueful';
+import { convert, parse } from 'hueful';
 import { asciiLowercase } from './ascii.ts';
 import { paintControl, type ControlPaint } from './controls.ts';
 import { Element, HTMLInputElement, Text, type Node } from './dom.ts';
@@ -31,8 +31,8 @@ export class Layout {
 	#lastIdNumber = 0;
 	#stableIds = new WeakMap<Element, string>();
 	#styles = new WeakMap<Element, StyleValues>();
-	/** The inherited accent color each element was last opened with. */
-	#accents = new WeakMap<Element, string>();
+	/** The inherited accent and text colors each element was last opened with. */
+	#inherited = new WeakMap<Element, Inherited>();
 	/** The decoration each container was opened with, from its own and its ancestors' styles. */
 	#decorations = new WeakMap<Element, Decoration>();
 	#root: Element;
@@ -54,24 +54,34 @@ export class Layout {
 		}
 
 		const accent = resolveAccent(style, inheritedAccent(element));
+		const color = resolveColor(style, inheritedColor(element));
 		const decoration = textDecoration(style, NO_DECORATION);
-		const replay = this.#replay(element, options, accent, decoration);
+		const replay = this.#replay(element, options, { accent, color }, decoration);
 		if (replay) {
 			yield replay;
 			return;
 		}
 
-		const control = paintControl(element, { accent, colored: style.color !== DEFAULTS.color });
+		const control = paintControl(element, {
+			accent,
+			colored: style.color !== DEFAULTS.color,
+			placeholder: subtle(color),
+		});
 		// Decorations propagate to the text of every descendant, so each open container carries its own.
 		const stack = [
 			{
 				nodes: control ? NO_CHILDREN : element.childNodes[Symbol.iterator](),
 				accent,
+				color,
 				decoration,
 			},
 		];
 		try {
-			yield this.#open(element, style, { control, accent, decoration });
+			yield this.#open(element, style, {
+				control,
+				inherited: { accent, color },
+				decoration,
+			});
 			if (control) {
 				yield* this.#paint(element, control, textDecoration(style, NO_DECORATION));
 			}
@@ -107,23 +117,27 @@ export class Layout {
 						}
 					} else {
 						const childAccent = resolveAccent(childStyle, parent.accent);
+						const childColor = resolveColor(childStyle, parent.color);
+						const childInherited = { accent: childAccent, color: childColor };
 						const childDecoration = textDecoration(childStyle, parent.decoration);
-						const childReplay = this.#replay(child, options, childAccent, childDecoration);
+						const childReplay = this.#replay(child, options, childInherited, childDecoration);
 						if (childReplay) {
 							yield childReplay;
 						} else {
 							const childControl = paintControl(child, {
 								accent: childAccent,
 								colored: childStyle.color !== DEFAULTS.color,
+								placeholder: subtle(childColor),
 							});
 							stack.push({
 								nodes: childControl ? NO_CHILDREN : child.childNodes[Symbol.iterator](),
 								accent: childAccent,
+								color: childColor,
 								decoration: childDecoration,
 							});
 							yield this.#open(child, childStyle, {
 								control: childControl,
-								accent: childAccent,
+								inherited: childInherited,
 								decoration: childDecoration,
 							});
 							if (childControl) {
@@ -175,16 +189,25 @@ export class Layout {
 	}
 
 	/**
-	 * A subtree replays only if it is unchanged and inherits the accent and decoration it was
+	 * A subtree replays only if it is unchanged and inherits the colors and decoration it was
 	 * painted with, since its text was packed with them.
 	 */
 	#replay(
 		element: Element,
 		{ changes, info }: LayoutOptions,
-		accent: string,
+		inherited: Inherited,
 		decoration: Decoration,
 	): Op | undefined {
-		if (!changes || changes.has(element) || !info || this.#accents.get(element) !== accent) {
+		if (!changes || changes.has(element) || !info) {
+			return;
+		}
+		const painted = this.#inherited.get(element);
+		if (painted === undefined || painted.accent !== inherited.accent) {
+			return;
+		}
+		// tty resolves an inherited text color itself, even in a replay, so it matters only where a
+		// text control's placeholder was painted in it.
+		if (painted.color !== inherited.color && hasTextControl(element)) {
 			return;
 		}
 		const opened = this.#decorations.get(element);
@@ -206,9 +229,9 @@ export class Layout {
 		style: StyleValues,
 		{
 			control,
-			accent,
+			inherited,
 			decoration,
-		}: { control?: ControlPaint; accent: string; decoration: Decoration },
+		}: { control?: ControlPaint; inherited: Inherited; decoration: Decoration },
 	): Op {
 		let stableId = this.#stableIds.get(element);
 		if (!stableId) {
@@ -216,7 +239,7 @@ export class Layout {
 			this.#stableIds.set(element, stableId);
 		}
 		this.#styles.set(element, style);
-		this.#accents.set(element, accent);
+		this.#inherited.set(element, inherited);
 		this.#decorations.set(element, decoration);
 		const props = ttyContainerOptions(style);
 		if (control) {
@@ -297,6 +320,51 @@ function resolveAccent(style: StyleValues, inherited: string): string {
 	return accentColor.value === 'auto' ? UA_ACCENT : ttyColor(accentColor as StyleValues['color']);
 }
 
+/** `color` is inherited: an element that doesn't declare it takes its parent's TTY color. */
+function resolveColor(style: StyleValues, inherited: string): string {
+	return style.color === DEFAULTS.color ? inherited : ttyColor(style.color);
+}
+
+/** The color an element inherits from its ancestors outside the layout root. */
+function inheritedColor(element: Element): string {
+	const ancestors: Element[] = [];
+	for (let parent = element.parentElement; parent; parent = parent.parentElement) {
+		ancestors.unshift(parent);
+	}
+	return ancestors.reduce(
+		(color, ancestor) => resolveColor(computeStyle(ancestor), color),
+		'currentColor',
+	);
+}
+
+/** The colors an element inherits from its ancestors. */
+interface Inherited {
+	accent: string;
+	color: string;
+}
+
+function hasTextControl(element: Element): boolean {
+	return element.matches(TEXT_CONTROLS) || element.querySelector(TEXT_CONTROLS) !== null;
+}
+
+const TEXT_CONTROLS = 'input, textarea';
+
+/** How opaque subtle text, such as a placeholder, is against its own color. */
+const SUBTLE_ALPHA = 0.5;
+
+/**
+ * Subtle text in `color` at reduced opacity, which tty blends over the cell behind it. Only an
+ * sRGB-convertible color can carry alpha; terminal palette and default colors return undefined.
+ */
+function subtle(color: string): string | undefined {
+	const parsed = parse(color);
+	if (parsed === null) {
+		return undefined;
+	}
+	const [r, g, b] = convert(parsed.space, 'rgb', parsed.value as never);
+	return `rgb(${Math.round(r)} ${Math.round(g)} ${Math.round(b)} / ${SUBTLE_ALPHA})`;
+}
+
 /** The accent an element inherits from its ancestors outside the layout root. */
 function inheritedAccent(element: Element): string {
 	const ancestors: Element[] = [];
@@ -311,8 +379,10 @@ function inheritedAccent(element: Element): string {
 
 /** The cells padding and borders take up across and down an element's box. */
 function boxEdges(style: StyleValues): [number, number] {
-	const bordered = style.borderStyle.value === 'solid';
-	const border = (width: { value: number }): number => (bordered ? width.value : 0);
+	const bordered = style.borderStyle.value !== 'none';
+	// A thin bottom border is an underline that takes no space; other thin sides take a cell.
+	const border = ({ value }: { value: number }, bottom = false): number =>
+		!bordered ? 0 : value !== THIN_BORDER_WIDTH ? value : bottom ? 0 : 1;
 	return [
 		style.paddingLeft.value +
 			style.paddingRight.value +
@@ -321,7 +391,7 @@ function boxEdges(style: StyleValues): [number, number] {
 		style.paddingTop.value +
 			style.paddingBottom.value +
 			border(style.borderTopWidth) +
-			border(style.borderBottomWidth),
+			border(style.borderBottomWidth, true),
 	];
 }
 

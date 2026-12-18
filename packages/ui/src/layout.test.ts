@@ -569,6 +569,17 @@ describe('cursor', () => {
 		expect(field.layout).toMatchObject({ width: fixed(8), height: fixed(3) });
 	});
 
+	it('adds no height for a thin bottom border, which draws as an underline', () => {
+		const document = createHTMLDocument(() => {});
+		const body = document.body!;
+		body.innerHTML =
+			'<input size="4" style="border-style: solid; border-top-width: 0px; border-right-width: thin; border-left-width: 0px; border-bottom-width: thin">';
+		const field = [...new Layout(body).layout()][1];
+		assert(field && 'id' in field);
+		expect(field.layout).toMatchObject({ width: fixed(7), height: fixed(1) });
+		expect(field).toMatchObject({ underline: 'solid', border: { right: 1 } });
+	});
+
 	it('repaints a text field when its value changes', () => {
 		const document = createHTMLDocument(() => {});
 		const body = document.body!;
@@ -956,6 +967,19 @@ describe('text-decoration', () => {
 		const ops = [...new Layout(body).layout()];
 		expect(ops).toContainEqual(text('link', { underline: 'solid' }));
 		expect(ops).toContainEqual(text('anchor'));
+	});
+
+	it('paints a placeholder at half the opacity of the field’s color', () => {
+		const document = createHTMLDocument(() => {});
+		const body = document.body!;
+		body.innerHTML =
+			'<div style="color: white"><input placeholder="hint"><textarea placeholder="note" style="color: #ff0000"></textarea></div>';
+		const content = [...new Layout(body).layout()].filter((op) => 'content' in op);
+		expect(content).toEqual([
+			text('hint', { wrap: 2, color: 'rgb(255 255 255 / 0.5)' }),
+			text('note', { color: 'rgb(255 0 0 / 0.5)' }),
+			text('◢'),
+		]);
 	});
 
 	it('underlines a text control’s own text with its own decoration only', () => {
