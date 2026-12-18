@@ -107,10 +107,10 @@ describe('preact example', () => {
 		await expect.poll(ui.lines).toContain('      ■ type into an input');
 		expect(ui.lines()).toContain('tasks · 0 left');
 		expect(ui.pane()).toEqual([
-			'pointer   8,  7',
-			'click    8,  7',
-			'up   0   8,  7',
-			'down 0   8,  7',
+			'pointer   8   7',
+			'click    8   7',
+			'up   0   8   7',
+			'down 0   8   7',
 		]);
 
 		ui.terminal.press('Tab');
@@ -189,13 +189,13 @@ describe('preact example', () => {
 
 	it('tracks the pointer over blank cells outside the app at a fixed width', async () => {
 		await using ui = await setup();
-		await expect.poll(ui.pane).toEqual(['pointer   -,  -']);
+		await expect.poll(ui.pane).toEqual(['pointer   -   -']);
 
 		// A motion report with no button held, at the bottom-right cell of the 64x16 terminal.
 		ui.terminal.type('\x1b[<35;64;16M');
-		await expect.poll(ui.pane).toEqual(['pointer  63, 15']);
+		await expect.poll(ui.pane).toEqual(['pointer  63  15']);
 		ui.terminal.type('\x1b[<35;1;1M');
-		await expect.poll(ui.pane).toEqual(['pointer   0,  0']);
+		await expect.poll(ui.pane).toEqual(['pointer   0   0']);
 	});
 
 	it('logs events newest first and fades them out', async () => {
@@ -205,7 +205,7 @@ describe('preact example', () => {
 		ui.terminal.type('\x1b[<0;2;2M\x1b[<0;2;2m');
 		await expect
 			.poll(ui.pane)
-			.toEqual(['pointer   1,  1', 'click    1,  1', 'up   0   1,  1', 'down 0   1,  1']);
-		await expect.poll(ui.pane, { timeout: 4000 }).toEqual(['pointer   1,  1']);
+			.toEqual(['pointer   1   1', 'click    1   1', 'up   0   1   1', 'down 0   1   1']);
+		await expect.poll(ui.pane, { timeout: 4000 }).toEqual(['pointer   1   1']);
 	});
 });

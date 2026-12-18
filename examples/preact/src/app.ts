@@ -19,7 +19,7 @@ export function App({ tasks: initialTasks = [] }: AppProps) {
 	const [tasks, setTasks] = useState(initialTasks);
 	const [draft, setDraft] = useState('');
 	const [filter, setFilter] = useState<Filter>('all');
-	const [hoveredField, setHoveredField] = useState<string | null>(null);
+	const [hoveredField, setHoveredField] = useState<readonly [x: number, y: number] | null>(null);
 	const [focusedField, setFocusedField] = useState<string | null>(null);
 	const [pointer, setPointer] = useState<string | null>(null);
 	const [log, setLog] = useState<readonly LogEntry[]>([]);
@@ -37,7 +37,7 @@ export function App({ tasks: initialTasks = [] }: AppProps) {
 		}
 		const record = (text: string, x?: number, y?: number): void => {
 			if (x !== undefined && y !== undefined) {
-				setPointer(coords(x, y));
+				setPointer([x, y]);
 			}
 			const at = performance.now();
 			const id = nextEntry.current++;
@@ -46,7 +46,7 @@ export function App({ tasks: initialTasks = [] }: AppProps) {
 		};
 		const onMove = (event: Event): void => {
 			const { clientX, clientY } = event as PointerEvent;
-			setPointer(coords(clientX, clientY));
+			setPointer([clientX, clientY]);
 		};
 		const onDown = (event: Event): void => {
 			const { button, clientX, clientY } = event as PointerEvent;
@@ -262,7 +262,13 @@ export function App({ tasks: initialTasks = [] }: AppProps) {
 		h(
 			'div',
 			{ class: 'events', style: { flexDirection: 'column' } },
-			h('span', { style: { color: SUBTLE } }, `pointer ${pointer ?? coords(null, null)}`),
+			h(
+				'div',
+				{ class: 'pointer', style: { gap: '1px' } },
+				h('span', { style: { color: SUBTLE } }, 'pointer'),
+				coordinate(pointer?.[0]),
+				coordinate(pointer?.[1]),
+			),
 			...log.map((entry) =>
 				h('span', { key: entry.id, style: { color: faded(now - entry.at) } }, entry.text),
 			),
@@ -279,14 +285,27 @@ interface LogEntry {
 /** How many events the log keeps, newest first. */
 const LOG_LIMIT = 8;
 /** How long, in milliseconds, an event takes to fade out of the log. */
-const LOG_LIFETIME = 3000;
+const LOG_LIFETIME = 600;
 /** How often, in milliseconds, the log's fade steps. */
-const LOG_TICK = 100;
+const LOG_TICK = 60;
 
-/** Pointer coordinates padded to a fixed width, so the readout doesn't shift as they change. */
-function coords(x: number | null, y: number | null): string {
-	return `${String(x ?? '-').padStart(3)},${String(y ?? '-').padStart(3)}`;
+/** A coordinate right-aligned in a fixed width, so the readout doesn't shift as it changes. */
+function padded(value: number | undefined): string {
+	return String(value ?? '-').padStart(3);
 }
+
+/** Pointer coordinates for the log, in the readout's columns. */
+function coords(x: number, y: number): string {
+	return `${padded(x)} ${padded(y)}`;
+}
+
+/** One coordinate of the readout, on a subtle fill. */
+function coordinate(value: number | undefined): ComponentChildren {
+	return h('span', { style: { display: 'flex', backgroundColor: READOUT_FILL } }, padded(value));
+}
+
+/** The readout's coordinate fill: the app's white over the terminal's background. */
+const READOUT_FILL: ColorValue = 'rgb(255 255 255 / 0.12)';
 
 /** The app's white, fading from opaque to clear over the log's lifetime, in tenths. */
 function faded(age: number): ColorValue {
