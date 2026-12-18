@@ -4,12 +4,17 @@ interface ControlState {
 	background: string;
 }
 
-/** Shared fills and text colors for filled form controls, by state. */
+/**
+ * Shared fills and text colors for filled form controls, by state. Each state lays a stronger
+ * white over the terminal's background, like Material's state layers, so the fill brightens with
+ * the placeholder above it. Text keeps the control's own color: a palette color there, such as
+ * `-ansi-bright-white`, can't carry alpha, and would drop the placeholder to the palette's gray.
+ */
 const form = {
-	rest: { color: '', background: 'rgb(0 0 0 / 0.4)' },
-	hover: { color: '-ansi-bright-white', background: '' },
+	rest: { color: '', background: 'rgb(255 255 255 / 0.08)' },
+	hover: { color: '', background: 'rgb(255 255 255 / 0.16)' },
 	active: { color: '', background: '' },
-	focus: { color: '-ansi-bright-white', background: '' },
+	focus: { color: '', background: 'rgb(255 255 255 / 0.24)' },
 } satisfies Record<string, ControlState>;
 
 /** The declarations for a control state, followed by any others, skipping empty values. */
@@ -75,5 +80,6 @@ export const stylesheet: Record<string, string> = {
 	'input:not([type=checkbox i], [type=radio i]):focus': paint(form.focus),
 	'textarea:focus': paint(form.focus),
 	'select:focus': paint(form.focus),
-	'button:focus': paint(form.focus),
+	// Buttons keep their accent fill when focused.
+	'button:focus': 'color: -ansi-bright-white',
 };

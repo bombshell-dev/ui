@@ -539,7 +539,7 @@ describe('cursor', () => {
 		const ops = [...new Layout(body).layout()];
 		const ids = ops.slice(1).flatMap((op) => ('id' in op ? [op.id] : []));
 		const field = (width: number): Parameters<typeof open>[1] => ({
-			bg: 'rgb(0 0 0 / 0.4)',
+			bg: 'rgb(255 255 255 / 0.08)',
 			cursor: 'text',
 			layout: { width: fixed(width + 2), height: fixed(1), padding: { left: 1, right: 1 } },
 			clip: { horizontal: true, vertical: true },
@@ -600,7 +600,7 @@ describe('cursor', () => {
 		const ops = [...new Layout(body).layout()];
 		const ids = ops.slice(1).flatMap((op) => ('id' in op ? [op.id] : []));
 		const box = (width: number): Parameters<typeof open>[1] => ({
-			bg: 'rgb(0 0 0 / 0.4)',
+			bg: 'rgb(255 255 255 / 0.08)',
 			cursor: 'text',
 			layout: { width: fixed(width + 2), height: fixed(2), padding: { left: 1, right: 1 } },
 			clip: { vertical: true },
@@ -699,14 +699,12 @@ describe('cursor', () => {
 
 		getUserAgentStates(field!).add('hover');
 		getUserAgentStates(checkbox!).add('hover');
-		expect(opened()[0]).toMatchObject({
-			bg: 'rgb(0 0 0 / 0.4)',
-			color: '-ansi-bright-white',
-		});
-		expect(opened()[1]).not.toHaveProperty('color');
+		expect(opened()[0]).toMatchObject({ bg: 'rgb(255 255 255 / 0.16)' });
+		expect(opened()[0]).not.toHaveProperty('color');
+		expect(opened()[1]).not.toHaveProperty('bg');
 
 		field!.focus();
-		expect(opened()[0]).toMatchObject({ bg: 'rgb(0 0 0 / 0.4)', color: '-ansi-bright-white' });
+		expect(opened()[0]).toMatchObject({ bg: 'rgb(255 255 255 / 0.24)' });
 	});
 
 	it('maps AccentColor and AccentColorText to the palette', () => {
@@ -831,7 +829,7 @@ describe('cursor', () => {
 		assert(id && 'id' in id);
 		expect(ops.slice(1)).toEqual([
 			open(id.id, {
-				bg: 'rgb(0 0 0 / 0.4)',
+				bg: 'rgb(255 255 255 / 0.08)',
 				cursor: 'pointer',
 				layout: { width: fixed(14), height: fixed(1), padding: { left: 1, right: 1 } },
 				clip: { horizontal: true, vertical: true },
