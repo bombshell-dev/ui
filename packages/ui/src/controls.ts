@@ -14,14 +14,20 @@ export interface ControlPaint {
 	content: Op[];
 }
 
+/** What a control inherits from layout for painting. */
+export interface PaintContext {
+	/** The TTY color of the element's inherited `accent-color`. */
+	accent: string;
+}
+
 /** The paint for a form control, or undefined to lay the element out from its children. */
-export function paintControl(element: Element): ControlPaint | undefined {
+export function paintControl(element: Element, { accent }: PaintContext): ControlPaint | undefined {
 	if (element instanceof HTMLInputElement) {
 		if (TEXT_FIELD_TYPES.has(element.type)) {
 			return paintTextField(element);
 		}
 		if (element.type === 'radio') {
-			return paintMark(element, RADIO_MARKS);
+			return paintMark(element, { marks: RADIO_MARKS, accent });
 		}
 	}
 	return undefined;
@@ -53,10 +59,16 @@ type Marks = readonly [unchecked: string, checked: string];
 const RADIO_MARKS: Marks = ['○', '●'];
 
 /**
- * A one-cell mark that shows whether the input is checked. It reads the `checked`
- * attribute, as `:checked` does, until inputs track checkedness of their own.
+ * A one-cell mark that shows whether the input is checked, in its accent color when it is.
+ * It reads the `checked` attribute, as `:checked` does, until inputs track checkedness of
+ * their own.
  */
-function paintMark(input: HTMLInputElement, [unchecked, checked]: Marks): ControlPaint {
-	const mark = input.hasAttributeNS(null, 'checked') ? checked : unchecked;
-	return { width: 1, height: 1, content: [text(mark)] };
+function paintMark(
+	input: HTMLInputElement,
+	{ marks: [unchecked, checked], accent }: { marks: Marks; accent: string },
+): ControlPaint {
+	const content = input.hasAttributeNS(null, 'checked')
+		? text(checked, { color: accent })
+		: text(unchecked);
+	return { width: 1, height: 1, content: [content] };
 }
