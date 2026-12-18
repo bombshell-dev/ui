@@ -932,6 +932,20 @@ describe('text-decoration', () => {
 		expect(ops).toContainEqual(text('anchor'));
 	});
 
+	it('underlines a text control’s own text with its own decoration only', () => {
+		const document = createHTMLDocument(() => {});
+		const body = document.body!;
+		body.innerHTML =
+			'<input value="hi" style="text-decoration: underline wavy white"><textarea placeholder="hint" style="text-decoration: underline"></textarea><div style="text-decoration: underline"><input value="plain"></div>';
+		const content = [...new Layout(body).layout()].filter((op) => 'content' in op);
+		expect(content).toEqual([
+			text('hi', { wrap: 2, underline: 'wavy', underlineColor: 'white' }),
+			text('hint', { attrs: 0x02, underline: 'solid' }),
+			text('◢'),
+			text('plain', { wrap: 2 }),
+		]);
+	});
+
 	it('lays out an unchanged subtree again when an ancestor decoration changes', async () => {
 		const document = createHTMLDocument(() => {});
 		const root = document.createElement('document');

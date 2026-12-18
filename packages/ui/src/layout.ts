@@ -68,7 +68,7 @@ export class Layout {
 		try {
 			yield this.#open(element, style, { control, accent, decoration });
 			if (control) {
-				yield* this.#paint(element, control);
+				yield* this.#paint(element, control, textDecoration(style, NO_DECORATION));
 			}
 			let content = '';
 			while (stack.length > 0) {
@@ -122,7 +122,11 @@ export class Layout {
 								decoration: childDecoration,
 							});
 							if (childControl) {
-								yield* this.#paint(child, childControl);
+								yield* this.#paint(
+									child,
+									childControl,
+									textDecoration(childStyle, NO_DECORATION),
+								);
 							}
 						}
 					}
@@ -234,9 +238,18 @@ export class Layout {
 		return open(stableId, props);
 	}
 
-	/** The ops a control paints inside the box `#open` gave it. */
-	*#paint(element: Element, control: ControlPaint): IterableIterator<Op> {
-		yield* control.content;
+	/**
+	 * The ops a control paints inside the box `#open` gave it. A text control's own decoration
+	 * underlines its text; like a browser's atomic inline, it takes none from its ancestors.
+	 */
+	*#paint(element: Element, control: ControlPaint, decoration: Decoration): IterableIterator<Op> {
+		if (control.decorated && decoration !== NO_DECORATION) {
+			for (const op of control.content) {
+				yield 'content' in op ? { ...decoration, ...op } : op;
+			}
+		} else {
+			yield* control.content;
+		}
 		if (control.corner !== undefined) {
 			yield open(`${this.#stableIds.get(element)} corner`, {
 				floating: {

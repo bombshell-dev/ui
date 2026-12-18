@@ -25,6 +25,8 @@ export interface ControlPaint {
 	wraps?: boolean;
 	/** A glyph pinned to the box's bottom-right corner. */
 	corner?: string;
+	/** Whether the content is the control's text, which the control's own `text-decoration` underlines. */
+	decorated?: boolean;
 }
 
 /** What a control inherits from layout for painting. */
@@ -89,6 +91,7 @@ function paintTextField(input: HTMLInputElement): ControlPaint {
 		width: size !== null && size > 0 ? size : DEFAULT_SIZE,
 		height: 1,
 		content,
+		decorated: true,
 	};
 }
 
@@ -121,6 +124,7 @@ function paintTextArea(textarea: HTMLTextAreaElement): ControlPaint {
 		content: value !== '' ? [text(value)] : placeholderText(textarea),
 		wraps: true,
 		corner: '◢',
+		decorated: true,
 	};
 }
 
