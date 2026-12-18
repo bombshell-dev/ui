@@ -4,6 +4,7 @@ import {
 	HTMLElement,
 	isActuallyDisabled,
 	isFocusable,
+	setInputModality,
 	transitionActiveElement,
 	type Document,
 	type Element,
@@ -125,6 +126,7 @@ export function createPointerDispatch(
 		if (bit === 0 || buttons & bit) {
 			return true;
 		}
+		setInputModality(document, 'pointer');
 		const chorded = buttons !== 0;
 		buttons |= bit;
 		pressedTargets.set(button, target);
