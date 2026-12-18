@@ -657,7 +657,7 @@ describe('cursor', () => {
 		]);
 	});
 
-	it('brightens filled controls on hover and fills them with the accent on focus', () => {
+	it('brightens filled controls on hover and fills them with white on focus', () => {
 		const document = createHTMLDocument(() => {});
 		const body = document.body!;
 		body.innerHTML = '<input><input type="checkbox">';
@@ -672,7 +672,7 @@ describe('cursor', () => {
 		expect(opened()[1]).not.toHaveProperty('color');
 
 		field!.focus();
-		expect(opened()[0]).toMatchObject({ bg: '-ansi-cyan', color: '-ansi-black' });
+		expect(opened()[0]).toMatchObject({ bg: '-ansi-white', color: '-ansi-black' });
 	});
 
 	it('maps AccentColor and AccentColorText to the palette', () => {

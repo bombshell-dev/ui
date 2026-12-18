@@ -24,14 +24,13 @@ export const stylesheet: Record<string, string> = {
 	'select:disabled': 'cursor: not-allowed',
 	'button:disabled': 'cursor: not-allowed',
 
-	// Filled controls brighten their text on hover and take the accent fill when focused.
+	// Filled controls brighten their text on hover; focused controls take a white fill.
 	'input:not([type=checkbox i], [type=radio i]):hover': 'color: -ansi-bright-white',
 	'textarea:hover': 'color: -ansi-bright-white',
 	'select:hover': 'color: -ansi-bright-white',
-	'button:hover': 'color: -ansi-bright-white',
 	'input:not([type=checkbox i], [type=radio i]):focus':
-		'background-color: AccentColor; color: AccentColorText',
-	'textarea:focus': 'background-color: AccentColor; color: AccentColorText',
-	'select:focus': 'background-color: AccentColor; color: AccentColorText',
-	'button:focus': 'background-color: AccentColor; color: AccentColorText',
+		'background-color: -ansi-white; color: -ansi-black',
+	'textarea:focus': 'background-color: -ansi-white; color: -ansi-black',
+	'select:focus': 'background-color: -ansi-white; color: -ansi-black',
+	'button:focus': 'background-color: -ansi-white; color: -ansi-black',
 };
