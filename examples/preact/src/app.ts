@@ -12,15 +12,13 @@ export interface Task {
 
 export interface AppProps {
 	tasks?: Task[];
-	notes?: string;
 }
 
 /** A small task list that leans on Preact's controlled inputs, keyed lists, and conditionals. */
-export function App({ tasks: initialTasks = [], notes: initialNotes = '' }: AppProps) {
+export function App({ tasks: initialTasks = [] }: AppProps) {
 	const [tasks, setTasks] = useState(initialTasks);
 	const [draft, setDraft] = useState('');
 	const [filter, setFilter] = useState<Filter>('all');
-	const [notes, setNotes] = useState(initialNotes);
 	const [hoveredField, setHoveredField] = useState<string | null>(null);
 	const [focusedField, setFocusedField] = useState<string | null>(null);
 	const [pointer, setPointer] = useState('move the mouse');
@@ -187,21 +185,6 @@ export function App({ tasks: initialTasks = [], notes: initialNotes = '' }: AppP
 							),
 						),
 					),
-		),
-		field(
-			'notes',
-			h(
-				'div',
-				{ style: { flexDirection: 'column' } },
-				h('textarea', {
-					...hoverable('notes'),
-					...fieldRule('notes', notes),
-					name: 'notes',
-					value: notes,
-					onInput: (event: Event) => setNotes((event.currentTarget as HTMLTextAreaElement).value),
-				}),
-				h('span', { style: { color: SUBTLE } }, `${notes.length} chars`),
-			),
 		),
 		h('span', { style: { color: SUBTLE } }, pointer),
 	);

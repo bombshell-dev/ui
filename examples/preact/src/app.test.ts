@@ -8,7 +8,6 @@ const props: AppProps = {
 		{ id: 1, text: 'render with preact', done: true },
 		{ id: 2, text: 'type into an input', done: false },
 	],
-	notes: 'hello',
 };
 
 async function setup(initial: AppProps = props) {
@@ -56,11 +55,11 @@ describe('preact example', () => {
 				'      ■ render with preact',
 				'      □ type into an input',
 				'',
-				'notes  hello',
-				'                           ◢',
-				'      5 chars',
-				'',
 				'move the mouse',
+				'',
+				'',
+				'',
+				'',
 				'',
 				'',
 			]);

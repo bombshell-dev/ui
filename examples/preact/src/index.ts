@@ -17,7 +17,6 @@ const unmount = mount(root, {
 		{ id: 2, text: 'type into an input', done: false },
 		{ id: 3, text: 'toggle a checkbox', done: false },
 	],
-	notes: 'click a row to toggle it · Ctrl+C quits',
 });
 
 try {
