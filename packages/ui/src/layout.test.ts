@@ -6,6 +6,7 @@ import {
 	type HTMLTemplateElement,
 	type HTMLTextAreaElement,
 } from './dom.ts';
+import { getUserAgentStates } from './element-state.ts';
 import { asap } from './frame-clock.ts';
 import { Layout } from './layout.ts';
 import { RenderApi } from './render.ts';
@@ -654,6 +655,24 @@ describe('cursor', () => {
 			text('hint', { wrap: 2, attrs: 0x02 }),
 			text('', { caret: 0 }),
 		]);
+	});
+
+	it('brightens filled controls on hover and inverts them on focus', () => {
+		const document = createHTMLDocument(() => {});
+		const body = document.body!;
+		body.innerHTML = '<input><input type="checkbox">';
+		const [field, checkbox] = body.children as unknown as HTMLInputElement[];
+		const layout = new Layout(body);
+		const changes = new Set([body, field!, checkbox!]);
+		const opened = (): Op[] => [...layout.layout({ changes })].filter((op) => 'id' in op).slice(1);
+
+		getUserAgentStates(field!).add('hover');
+		getUserAgentStates(checkbox!).add('hover');
+		expect(opened()[0]).toMatchObject({ bg: '-ansi-bright-black', color: '-ansi-bright-white' });
+		expect(opened()[1]).not.toHaveProperty('color');
+
+		field!.focus();
+		expect(opened()[0]).toMatchObject({ bg: '-ansi-white', color: '-ansi-black' });
 	});
 
 	it('lets inline styles override the user-agent cursor and follows disabled changes', () => {
