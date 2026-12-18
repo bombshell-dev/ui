@@ -20,6 +20,7 @@ describe('inline style declarations', () => {
 			['borderStyle', 'border-style', 'none', 'solid'],
 			['borderColor', 'border-color', 'red', 'blue'],
 			['backgroundColor', 'background-color', 'red', '-ansi-bright-black'],
+			['accentColor', 'accent-color', 'auto', 'AccentColor'],
 			['cursor', 'cursor', 'pointer', 'text'],
 		] as const;
 		for (const [camel, dashed, first, second] of properties) {
