@@ -69,7 +69,11 @@ function paintTextField(input: HTMLInputElement): ControlPaint {
 function caretOffset(input: HTMLInputElement): number {
 	const offset =
 		input.selectionDirection === 'backward' ? input.selectionStart! : input.selectionEnd!;
-	return [...input.value.slice(0, offset)].length;
+	let codePoints = 0;
+	for (const _ of input.value.slice(0, offset)) {
+		codePoints++;
+	}
+	return codePoints;
 }
 
 /**
