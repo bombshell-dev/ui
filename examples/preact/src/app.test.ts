@@ -51,7 +51,7 @@ describe('preact example', () => {
 				'',
 				EMPTY_DRAFT,
 				'',
-				'show   all   active   done',
+				'show   all  active  done',
 				'',
 				'      ■ render with preact',
 				'      □ type into an input',
@@ -107,15 +107,18 @@ describe('preact example', () => {
 		expect(ui.lines()).toContain('      ■ type into an input');
 	});
 
-	it('rules fields and tabs, fills the selected tab, and strikes out done tasks', async () => {
+	it('rules fields and inactive tabs, and strikes out done tasks', async () => {
 		await using ui = await setup();
 		await expect.poll(ui.lines).toContain(EMPTY_DRAFT);
 		const tabs = ui.lines().findIndex((line) => line.startsWith('show'));
 		const done = ui.lines().indexOf('      ■ render with preact');
 		const draft = ui.lines().indexOf(EMPTY_DRAFT);
 
-		// Every tab sits on a rule that spans its padding; the selected one is reversed.
-		for (const col of [6, 8, 10, 12, 14]) {
+		// Inactive tabs sit on a rule that spans their padding; the selected one has none.
+		for (const col of [6, 8, 10]) {
+			expect(ui.terminal.getCell(tabs, col).underline).toBeFalsy();
+		}
+		for (const col of [11, 14, 18, 19, 24]) {
 			expect(ui.terminal.getCell(tabs, col).underline).toBe('single');
 		}
 		expect(ui.terminal.getCell(draft, 26).underline).toBe('single');

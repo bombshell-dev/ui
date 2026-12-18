@@ -22,6 +22,7 @@ export function App({ tasks: initialTasks = [], notes: initialNotes = '' }: AppP
 	const [filter, setFilter] = useState<Filter>('all');
 	const [notes, setNotes] = useState(initialNotes);
 	const [hoveredField, setHoveredField] = useState<string | null>(null);
+	const [focusedField, setFocusedField] = useState<string | null>(null);
 	const [pointer, setPointer] = useState('move the mouse');
 	const app = useRef<Element>(null);
 
@@ -73,6 +74,27 @@ export function App({ tasks: initialTasks = [], notes: initialNotes = '' }: AppP
 		};
 	}
 
+	/**
+	 * A field's rule: the accent while focused, solid white while hovered or holding a value, and
+	 * subtle gray while it shows its placeholder.
+	 */
+	function fieldRule(
+		name: string,
+		value: string,
+	): { style: Rule; onFocus: () => void; onBlur: () => void } {
+		const color =
+			focusedField === name
+				? 'accentcolor'
+				: hoveredField === name || value !== ''
+					? BRIGHT
+					: SUBTLE_RULE;
+		return {
+			style: rule(color),
+			onFocus: () => setFocusedField(name),
+			onBlur: () => setFocusedField((current) => (current === name ? null : current)),
+		};
+	}
+
 	function toggle(id: number) {
 		setTasks(tasks.map((task) => (task.id === id ? { ...task, done: !task.done } : task)));
 	}
@@ -94,7 +116,7 @@ export function App({ tasks: initialTasks = [], notes: initialNotes = '' }: AppP
 			'new',
 			h('input', {
 				...hoverable('draft'),
-				style: rule(hoveredField === 'draft' ? BRIGHT : SUBTLE_RULE),
+				...fieldRule('draft', draft),
 				name: 'draft',
 				placeholder: 'what needs doing?',
 				value: draft,
@@ -109,19 +131,24 @@ export function App({ tasks: initialTasks = [], notes: initialNotes = '' }: AppP
 		),
 		field(
 			'show',
-			...FILTERS.map((option) =>
-				h(
-					'button',
-					{
-						key: option,
-						name: 'filter',
-						value: option,
-						'aria-pressed': String(option === filter),
-						...hoverable(`tab-${option}`),
-						style: tabStyle(option === filter, hoveredField === `tab-${option}`),
-						onClick: () => setFilter(option),
-					},
-					option,
+			// The tabs sit flush against each other.
+			h(
+				'div',
+				{},
+				...FILTERS.map((option) =>
+					h(
+						'button',
+						{
+							key: option,
+							name: 'filter',
+							value: option,
+							'aria-pressed': String(option === filter),
+							...hoverable(`tab-${option}`),
+							style: tabStyle(option === filter, hoveredField === `tab-${option}`),
+							onClick: () => setFilter(option),
+						},
+						option,
+					),
 				),
 			),
 		),
@@ -168,7 +195,7 @@ export function App({ tasks: initialTasks = [], notes: initialNotes = '' }: AppP
 				{ style: { flexDirection: 'column' } },
 				h('textarea', {
 					...hoverable('notes'),
-					style: rule(hoveredField === 'notes' ? BRIGHT : SUBTLE_RULE),
+					...fieldRule('notes', notes),
 					name: 'notes',
 					value: notes,
 					onInput: (event: Event) => setNotes((event.currentTarget as HTMLTextAreaElement).value),
@@ -238,19 +265,15 @@ function rule(color: ColorValue): Rule {
 }
 
 /**
- * Every tab sits on a subtle rule. The selected one is filled with the terminal's text color and
- * reverses its text onto the canvas color; the rule brightens under a hovered one.
+ * Inactive tabs sit flat on a subtle rule that brightens while hovered. The selected tab keeps the
+ * button's accent fill and has no rule.
  */
 function tabStyle(
 	selected: boolean,
 	hovered: boolean,
-): Rule & { backgroundColor: ColorValue; color: ColorValue } {
+): Partial<Rule> & { backgroundColor?: ColorValue; color?: ColorValue } {
 	if (selected) {
-		return {
-			...rule(hovered ? BRIGHT : SUBTLE_RULE),
-			backgroundColor: 'canvastext',
-			color: 'canvas',
-		};
+		return {};
 	}
 	return {
 		...rule(hovered ? BRIGHT : SUBTLE_RULE),
