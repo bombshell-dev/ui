@@ -2247,7 +2247,8 @@ function isEditable(element: HTMLElement | null): boolean {
 	return false;
 }
 
-function isDisabledForFocus(element: HTMLElement): boolean {
+/** Whether a form control is disabled, itself or by a fieldset. */
+export function isActuallyDisabled(element: HTMLElement): boolean {
 	if (element instanceof HTMLOptionElement || element instanceof HTMLOptGroupElement) {
 		return element.disabled;
 	}
@@ -2271,7 +2272,7 @@ function isDisabledForFocus(element: HTMLElement): boolean {
 }
 
 export function isFocusable(element: HTMLElement): boolean {
-	if (!element.isConnected || isDisabledForFocus(element)) return false;
+	if (!element.isConnected || isActuallyDisabled(element)) return false;
 	for (let node: Node | null = element; node; node = node.parentNode) {
 		if (node instanceof HTMLElement && node.inert) return false;
 	}

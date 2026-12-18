@@ -258,6 +258,24 @@ describe('Native pointer dispatch', () => {
 		]);
 	});
 
+	it('sends disabled controls pointer events but no presses or clicks', () => {
+		const { log, dispatch, document } = setup(
+			'<button id="b" disabled><span id="s"></span></button><fieldset disabled><input id="i"></fieldset>',
+			['s', 'i'],
+		);
+		for (const x of [0, 1]) {
+			dispatch({ type: 'pointerdown', x, y: 0, button: 0 });
+			dispatch({ type: 'pointerup', x, y: 0, button: 0 });
+		}
+		expect(log.filter((entry) => !/over|enter|out|leave/.test(entry))).toEqual([
+			'pointerdown@s',
+			'pointerup@s',
+			'pointerdown@i',
+			'pointerup@i',
+		]);
+		expect(document.activeElement).toBe(document.body);
+	});
+
 	it('reports whether the default action ran', () => {
 		const { dispatch, element } = setup('<div id="a"></div>', ['a']);
 		element('a').addEventListener('mousedown', (event) => event.preventDefault());

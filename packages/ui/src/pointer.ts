@@ -2,6 +2,7 @@
 
 import {
 	HTMLElement,
+	isActuallyDisabled,
 	isFocusable,
 	transitionActiveElement,
 	type Document,
@@ -123,6 +124,7 @@ export function createPointerDispatch(
 		}
 		const focus =
 			preventMouseEvents ||
+			insideDisabledControl(target) ||
 			fire(target, new MouseEvent('mousedown', init(native, { button, detail: 1 })));
 		if (focus) {
 			const focusable = inclusiveAncestors(target).find(
@@ -142,7 +144,7 @@ export function createPointerDispatch(
 		buttons &= ~bit;
 		const type = buttons === 0 ? 'pointerup' : 'pointermove';
 		fire(target, new PointerEvent(type, pointerInit(native, { button })));
-		if (!preventMouseEvents) {
+		if (!preventMouseEvents && !insideDisabledControl(target)) {
 			fire(target, new MouseEvent('mouseup', init(native, { button, detail: 1 })));
 		}
 		if (buttons === 0) {
@@ -153,7 +155,7 @@ export function createPointerDispatch(
 		pressedTargets.delete(button);
 		const clickTarget =
 			pressed && inclusiveAncestors(target).find((element) => element.contains(pressed));
-		if (!clickTarget) {
+		if (!clickTarget || insideDisabledControl(clickTarget)) {
 			return true;
 		}
 		return fire(
@@ -198,6 +200,16 @@ export function createPointerDispatch(
 				);
 		}
 	};
+}
+
+/**
+ * Disabled form controls get no mousedown, mouseup, click or auxclick, as in Chrome. They
+ * still get pointer events, moves and boundary events.
+ */
+function insideDisabledControl(element: Element): boolean {
+	return inclusiveAncestors(element).some(
+		(ancestor) => ancestor instanceof HTMLElement && isActuallyDisabled(ancestor),
+	);
 }
 
 function inclusiveAncestors(element: Element): Element[] {
