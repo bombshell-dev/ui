@@ -8,6 +8,7 @@ import {
 	type Document,
 	type Element,
 } from './dom.ts';
+import { getUserAgentStates } from './element-state.ts';
 import { dispatch } from './events.ts';
 import type { NativePointerEvent, NativeWheelEvent } from './dispatch.ts';
 import { MouseEvent, PointerEvent, WheelEvent, type PointerEventInit } from './ui-events.ts';
@@ -69,10 +70,21 @@ export function createPointerDispatch(
 
 	const updateHover = (target: Element, native: NativePointerEvent | NativeWheelEvent): void => {
 		const previous = hovered.find((element) => element.isConnected) ?? null;
+		const next = inclusiveAncestors(target);
+		// `:hover` follows the chain before boundary events run. Removing a node clears
+		// its `hover`, so the chain is set again even when the target is unchanged.
+		for (const element of hovered) {
+			if (!next.includes(element)) {
+				getUserAgentStates(element).delete('hover');
+			}
+		}
+		for (const element of next) {
+			getUserAgentStates(element).add('hover');
+		}
 		if (previous === target) {
+			hovered = next;
 			return;
 		}
-		const next = inclusiveAncestors(target);
 		const leaving = hovered.filter((element) => element.isConnected && !next.includes(element));
 		const entering = next.filter((element) => !hovered.includes(element)).toReversed();
 		hovered = next;

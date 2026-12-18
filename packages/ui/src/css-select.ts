@@ -1,6 +1,7 @@
 import type { Options } from 'css-select';
 import { compile as compileSelector, selectAll, selectOne } from 'css-select';
 import { Element, getActiveElement, Node } from './dom.ts';
+import { hasUserAgentState } from './element-state.ts';
 
 type Adapter = NonNullable<Options<Node, Element>['adapter']>;
 
@@ -72,7 +73,8 @@ export function compile(selector: string, context?: Node): (node: Node) => boole
 			relativeSelector: false,
 			cacheResults: false,
 			pseudos: {
-				focus: (element) => getActiveElement(element.ownerDocument) === element,
+				focus: (element) => hasUserAgentState(element, 'focus'),
+				hover: (element) => hasUserAgentState(element, 'hover'),
 				// Focused elements always indicate focus in the terminal.
 				'focus-visible': ':focus',
 				'focus-within': (element) => element.contains(getActiveElement(element.ownerDocument)),
