@@ -2353,7 +2353,7 @@ function childTextContent(node: Element): string {
 }
 
 /** https://infra.spec.whatwg.org/#strip-and-collapse-ascii-whitespace */
-function stripAndCollapseAsciiWhitespace(value: string): string {
+export function stripAndCollapseAsciiWhitespace(value: string): string {
 	return value.replace(/[\t\n\f\r ]+/g, ' ').replace(/^ | $/g, '');
 }
 

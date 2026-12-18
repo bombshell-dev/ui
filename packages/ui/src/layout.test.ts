@@ -1,6 +1,11 @@
 import { close, createTerm, fixed, open, pack, text, type Op } from '@bomb.sh/tty';
 import { assert, describe, expect, it, vi } from 'vitest';
-import { createHTMLDocument, type HTMLInputElement, type HTMLTemplateElement } from './dom.ts';
+import {
+	createHTMLDocument,
+	type Element,
+	type HTMLInputElement,
+	type HTMLTemplateElement,
+} from './dom.ts';
 import { asap } from './frame-clock.ts';
 import { Layout } from './layout.ts';
 import { RenderApi } from './render.ts';
@@ -591,6 +596,119 @@ describe('cursor', () => {
 			close(),
 			close(),
 		]);
+	});
+
+	it('paints buttons as a filled row with a cell of padding on each side', () => {
+		const document = createHTMLDocument(() => {});
+		const body = document.body!;
+		body.innerHTML = '<button>go</button>';
+		const ops = [...new Layout(body).layout()];
+		const button = ops[1];
+		assert(button && 'id' in button);
+		expect(ops.slice(1)).toEqual([
+			open(button.id, {
+				bg: '-ansi-bright-black',
+				cursor: 'pointer',
+				layout: { padding: { left: 1, right: 1 } },
+			}),
+			text('go'),
+			close(),
+			close(),
+		]);
+	});
+
+	it('paints checkboxes as a one-cell mark that turns cyan when checked', () => {
+		const document = createHTMLDocument(() => {});
+		const body = document.body!;
+		body.innerHTML = '<input type="checkbox"><input type="CHECKBOX" checked>';
+		const [unchecked, checked] = body.children as unknown as HTMLInputElement[];
+		const layout = new Layout(body);
+		const ops = [...layout.layout()];
+		const ids = ops.slice(1).flatMap((op) => ('id' in op ? [op.id] : []));
+		const mark = {
+			cursor: 'pointer',
+			layout: { width: fixed(1), height: fixed(1) },
+			clip: { horizontal: true, vertical: true },
+		} as const;
+		expect(ops.slice(1)).toEqual([
+			open(ids[0]!, mark),
+			text('□'),
+			close(),
+			open(ids[1]!, { ...mark, color: '-ansi-cyan' }),
+			text('■'),
+			close(),
+			close(),
+		]);
+
+		unchecked!.toggleAttribute('checked', true);
+		checked!.toggleAttribute('checked', false);
+		expect([...layout.layout()].filter((op) => 'content' in op)).toEqual([text('■'), text('□')]);
+	});
+
+	it('paints radio buttons as a one-cell mark that turns cyan when checked', () => {
+		const document = createHTMLDocument(() => {});
+		const body = document.body!;
+		body.innerHTML = '<input type="radio"><input type="RADIO" checked>';
+		const [unchecked, checked] = body.children as unknown as HTMLInputElement[];
+		const layout = new Layout(body);
+		const ops = [...layout.layout()];
+		const ids = ops.slice(1).flatMap((op) => ('id' in op ? [op.id] : []));
+		const mark = {
+			cursor: 'pointer',
+			layout: { width: fixed(1), height: fixed(1) },
+			clip: { horizontal: true, vertical: true },
+		} as const;
+		expect(ops.slice(1)).toEqual([
+			open(ids[0]!, mark),
+			text('○'),
+			close(),
+			open(ids[1]!, { ...mark, color: '-ansi-cyan' }),
+			text('●'),
+			close(),
+			close(),
+		]);
+
+		unchecked!.toggleAttribute('checked', true);
+		checked!.toggleAttribute('checked', false);
+		expect([...layout.layout()].filter((op) => 'content' in op)).toEqual([text('●'), text('○')]);
+	});
+
+	it('paints a drop-down as its selected option and an arrow, as wide as its widest option', () => {
+		const document = createHTMLDocument(() => {});
+		const body = document.body!;
+		body.innerHTML =
+			'<select><option disabled>no</option><option> two\n words </option><optgroup><option label="widest one">x</option></optgroup></select>';
+		const select = body.firstChild as Element;
+		const layout = new Layout(body);
+		const ops = [...layout.layout()];
+		const id = ops.slice(1).find((op) => 'id' in op);
+		assert(id && 'id' in id);
+		expect(ops.slice(1)).toEqual([
+			open(id.id, {
+				bg: '-ansi-bright-black',
+				cursor: 'pointer',
+				layout: { width: fixed(12), height: fixed(1) },
+				clip: { horizontal: true, vertical: true },
+			}),
+			text('two words  ▾', { wrap: 2 }),
+			close(),
+			close(),
+		]);
+
+		select.querySelector('[label]')!.setAttribute('selected', '');
+		expect([...layout.layout()].filter((op) => 'content' in op)).toEqual([
+			text('widest one ▾', { wrap: 2 }),
+		]);
+	});
+
+	it('leaves list boxes to lay out their options', () => {
+		const document = createHTMLDocument(() => {});
+		const body = document.body!;
+		body.innerHTML =
+			'<select multiple><option>a</option></select><select size="2"><option>b</option></select>';
+		const ops = [...new Layout(body).layout()];
+		expect(ops.filter((op) => 'content' in op)).toEqual([text('a'), text('b')]);
+		expect(ops.some((op) => 'layout' in op && op.layout?.width)).toBe(false);
 	});
 
 	it('lets inline styles override the user-agent cursor and follows disabled changes', () => {
