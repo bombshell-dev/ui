@@ -19,6 +19,7 @@ export type FlexDirectionValue = 'row' | 'column';
 export type LengthValue = `${number}px`;
 export type BorderWidthValue = '0px' | '1px';
 export type BorderStyleValue = 'solid' | 'none';
+export type TextDecorationLineValue = 'none' | 'underline';
 
 /** The CSS `cursor` keywords. */
 const CURSOR_KEYWORDS = [
@@ -78,6 +79,7 @@ export interface StyleValues {
 	borderLeftWidth: StyleValue<number, BorderWidthValue>;
 	borderColor: StyleValue<ParseResult | 'currentColor', ColorValue>;
 	cursor: StyleValue<CursorValue>;
+	textDecorationLine: StyleValue<TextDecorationLineValue>;
 }
 
 export interface StyleValue<T, R extends string = T extends string ? T : never> {
@@ -361,6 +363,39 @@ export class StyleDeclaration {
 		return this.#getProperty('cursor');
 	}
 
+	set textDecorationLine(value: TextDecorationLineValue | '') {
+		this.#setProperty('textDecorationLine', value);
+	}
+
+	get textDecorationLine(): TextDecorationLineValue | '' {
+		return this.#getProperty('textDecorationLine');
+	}
+
+	set 'text-decoration-line'(value: TextDecorationLineValue | '') {
+		this.textDecorationLine = value;
+	}
+
+	get 'text-decoration-line'(): TextDecorationLineValue | '' {
+		return this.textDecorationLine;
+	}
+
+	/** The `text-decoration` shorthand. With only a line to set, it reads and writes that longhand. */
+	set textDecoration(value: TextDecorationLineValue | '') {
+		this.textDecorationLine = value;
+	}
+
+	get textDecoration(): TextDecorationLineValue | '' {
+		return this.textDecorationLine;
+	}
+
+	set 'text-decoration'(value: TextDecorationLineValue | '') {
+		this.textDecorationLine = value;
+	}
+
+	get 'text-decoration'(): TextDecorationLineValue | '' {
+		return this.textDecorationLine;
+	}
+
 	#declare(declaration: string): void {
 		const colon = declaration.indexOf(':');
 		const key = colon === -1 ? undefined : styleProperty(declaration.slice(0, colon).trim());
@@ -433,6 +468,9 @@ const propertyNames = {
 	'border-left-width': 'borderLeftWidth',
 	'border-color': 'borderColor',
 	cursor: 'cursor',
+	// The shorthand comes first so that serialization names the longhand.
+	'text-decoration': 'textDecorationLine',
+	'text-decoration-line': 'textDecorationLine',
 } as const satisfies Record<string, keyof StyleValues>;
 
 const dashedNames = Object.fromEntries(
@@ -544,6 +582,7 @@ const propertySchemas = {
 	borderLeftWidth: schema.borderWidth,
 	borderColor: schema.borderColor,
 	cursor: schema.enum(...CURSOR_KEYWORDS),
+	textDecorationLine: schema.enum('none', 'underline'),
 } satisfies {
 	[K in keyof StyleValues]: StandardSchemaV1<
 		StyleValues[K]['representation'],
