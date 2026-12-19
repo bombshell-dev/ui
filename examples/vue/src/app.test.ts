@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { createTestUI, type TestUI } from '../../../packages/ui/test/ui.ts';
-import { globalShims, type HTMLInputElement } from '@clack/ui';
+import type { HTMLInputElement } from '@clack/ui';
 import type { AppProps } from './app.ts';
 
 const props: AppProps = {
@@ -13,7 +13,7 @@ const props: AppProps = {
 
 async function setup(initial: AppProps = props) {
 	const ui = await createTestUI({ cols: 40, rows: 10 });
-	const shims = globalShims(ui.window);
+	const shims = ui.applyShims(globalThis);
 	// The app reads the globals as it loads, so it is imported after they point at this UI.
 	const { mount } = await import('./app.ts');
 	const { document } = ui;

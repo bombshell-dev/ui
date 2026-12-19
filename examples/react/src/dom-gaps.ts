@@ -1,6 +1,6 @@
 import { Document, Window } from '@clack/ui';
 
-// SPIKE: gaps react-dom still hits once `globalShims` provides the window and document.
+// SPIKE: gaps react-dom still hits once `ui.applyShims` provides the window and document.
 // - It probes `'oninput' in document` as it loads; without `on*` handler properties it falls back
 //   to an IE9 polyfill that calls `attachEvent`.
 // - It calls `window.getSelection()` on every key event whose target has no `selectionStart`

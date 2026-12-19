@@ -1,6 +1,6 @@
 import { Text } from '@clack/ui';
 
-// SPIKE: gaps Svelte still hits once `globalShims` provides the window, document and interfaces.
+// SPIKE: gaps Svelte still hits once `ui.applyShims` provides the window, document and interfaces.
 // - Non-delegated events (`onpointerenter`) check `instanceof HTMLMediaElement`.
 // - It inserts blocks with ChildNode `before()`/`after()`/`replaceWith()` on anchor text nodes.
 (globalThis as { HTMLMediaElement?: unknown }).HTMLMediaElement ??= class HTMLMediaElement {};
