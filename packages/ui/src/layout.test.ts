@@ -978,7 +978,7 @@ describe('text-decoration', () => {
 		}
 	});
 
-	it('draws no underline of its own in a transparent color', () => {
+	it("keeps an ancestor's underline under a transparent one", () => {
 		const document = createHTMLDocument(() => {});
 		const body = document.body!;
 		body.innerHTML =

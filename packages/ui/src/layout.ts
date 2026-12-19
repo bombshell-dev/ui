@@ -598,8 +598,9 @@ function textDecoration(style: StyleValues, inherited: Decoration): Decoration {
 	}
 	const decoration: { -readonly [K in keyof Decoration]: Decoration[K] } = {};
 	const color = style.textDecorationColor;
-	// A transparent underline is CSS's way to hide one, but a terminal underline can't be
-	// transparent, so the element draws none of its own.
+	// A transparent underline draws nothing (tty hides it too), but CSS still draws the
+	// ancestors' underlines beneath it. A text carries one underline, so the nearest
+	// visible one wins.
 	if (lines.underline && !isTransparent(color.value)) {
 		decoration.underline = style.textDecorationStyle.value;
 		if (color.value !== 'currentColor') {
