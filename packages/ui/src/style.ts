@@ -16,7 +16,30 @@ export type DisplayValue = 'inline' | 'flex';
 
 export type FlexDirectionValue = 'row' | 'column';
 
-export type LengthValue = `${number}px`;
+/** A terminal cell in CSS px. */
+export const CELL_WIDTH = 8;
+export const CELL_HEIGHT = 16;
+
+const FONT_SIZE = 16;
+
+/** CSS px in one of each supported length unit. */
+const LENGTH_UNITS = {
+	px: 1,
+	ch: CELL_WIDTH,
+	ex: CELL_WIDTH,
+	lh: CELL_HEIGHT,
+	cap: CELL_HEIGHT,
+	em: FONT_SIZE,
+	ic: FONT_SIZE,
+	rch: CELL_WIDTH,
+	rex: CELL_WIDTH,
+	rlh: CELL_HEIGHT,
+	rcap: CELL_HEIGHT,
+	rem: FONT_SIZE,
+	ric: FONT_SIZE,
+} as const;
+
+export type LengthValue = `${number}${keyof typeof LENGTH_UNITS}`;
 export type BorderWidthValue = '0px' | '1px';
 export type BorderStyleValue = 'solid' | 'none';
 
@@ -446,14 +469,20 @@ function styleProperty(property: string): keyof StyleValues | undefined {
 		: undefined;
 }
 
-function parseLength(representation: LengthValue): number | null {
-	const value = Number(representation.slice(0, -2));
-	return /^\d+px$/.test(representation) && Number.isSafeInteger(value) ? value : null;
+/** A nonnegative length in CSS px. */
+function parseLength(representation: string): number | null {
+	const match = /^(\d*\.?\d+)([a-z]+)$/.exec(representation);
+	if (match === null || !Object.hasOwn(LENGTH_UNITS, match[2]!)) {
+		return null;
+	}
+	const value = Number(match[1]) * LENGTH_UNITS[match[2] as keyof typeof LENGTH_UNITS];
+	return Number.isFinite(value) ? value : null;
 }
 
-function parseBorderWidth(representation: BorderWidthValue): number | null {
-	const value = parseLength(representation);
-	return value !== null && value <= 1 ? value : null;
+/** A border width in cells. */
+function parseBorderWidth(representation: string): number | null {
+	if (representation === '0px') return 0;
+	return representation === '1px' ? 1 : null;
 }
 
 const schema = {
@@ -476,9 +505,15 @@ const schema = {
 			version: 1,
 			vendor: '@clack/ui',
 			validate(input: unknown): StandardSchemaV1.Result<number> {
-				const value = typeof input === 'string' ? parseLength(input as LengthValue) : null;
+				const value = typeof input === 'string' ? parseLength(input) : null;
 				return value === null
-					? { issues: [{ message: 'Expected a nonnegative whole-cell px length' }] }
+					? {
+							issues: [
+								{
+									message: `Expected a nonnegative length in ${Object.keys(LENGTH_UNITS).join(', ')}`,
+								},
+							],
+						}
 					: { value };
 			},
 		},
@@ -488,8 +523,7 @@ const schema = {
 			version: 1,
 			vendor: '@clack/ui',
 			validate(input: unknown): StandardSchemaV1.Result<number> {
-				const value =
-					typeof input === 'string' ? parseBorderWidth(input as BorderWidthValue) : null;
+				const value = typeof input === 'string' ? parseBorderWidth(input) : null;
 				return value === null
 					? { issues: [{ message: 'Expected a border width of 0px or 1px' }] }
 					: { value };

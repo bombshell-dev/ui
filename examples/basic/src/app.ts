@@ -5,9 +5,9 @@ import type { Document, Element, ColorValue } from '@clack/ui';
 export function createApp(document: Document): Element {
 	const panel = document.createElement('div');
 	panel.style.flexDirection = 'column';
-	panel.style.gap = '1px';
-	panel.style.paddingLeft = '1px';
-	panel.style.paddingRight = '1px';
+	panel.style.gap = '1lh';
+	panel.style.paddingLeft = '1ch';
+	panel.style.paddingRight = '1ch';
 	panel.style.color = 'white';
 	panel.style.borderStyle = 'solid';
 	panel.style.borderColor = 'blue';
@@ -37,7 +37,7 @@ export function createApp(document: Document): Element {
 
 	function row(label: string, value: Element): Element {
 		const element = document.createElement('div');
-		element.style.gap = '1px';
+		element.style.gap = '1ch';
 		element.appendChild(span(label, 'gray'));
 		element.appendChild(value);
 		return element;
