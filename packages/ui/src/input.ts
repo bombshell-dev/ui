@@ -84,30 +84,102 @@ export function onTerminalEvents(
 }
 
 /**
- * The native keyboard events a parsed terminal key stands for.
- *
- * `createUI` does not enable the Kitty keyboard protocol, so terminals report presses only:
- * each press becomes a keydown followed by a keyup, and parsed releases are dropped so a
- * terminal already in that mode does not deliver two keyups.
+ * The native keyboard events a parsed terminal key stands for, for a terminal that reports
+ * presses only: each press becomes a keydown followed by a keyup, and parsed releases are
+ * dropped so a terminal that does report them does not deliver two keyups.
  */
 export function nativeKeyboardEvents(event: KeyEvent): NativeKeyboardEvent[] {
 	if (event.type === 'keyup') {
 		return [];
 	}
-	const backtab = event.key === 'Backtab';
-	const modifier = /^(Shift|Control|Alt|Meta|Super)(?:Left|Right)$/.exec(event.key)?.[1];
-	const code = nativeCode(event.code);
-	const init = {
-		key: backtab ? 'Tab' : modifier === 'Super' ? 'Meta' : (modifier ?? event.key),
-		...(code === undefined ? {} : { code }),
-		altKey: event.alt === true,
-		ctrlKey: event.ctrl === true,
-		shiftKey: event.shift === true || backtab,
-	};
+	const init = keyInit(event);
 	return [
 		{ type: 'keydown', ...init, repeat: event.type === 'keyrepeat' },
 		{ type: 'keyup', ...init },
 	];
+}
+
+export interface KeyboardTranslator {
+	(event: KeyEvent): NativeKeyboardEvent[];
+	/**
+	 * Pass the terminal's own releases through from now on instead of making keyups up. Keys
+	 * held at this point already had a keyup made up, so their release is dropped, unless the
+	 * key is pressed again first.
+	 */
+	reportReleases(): void;
+}
+
+/**
+ * Translates parsed terminal keys to native keyboard events. Keyups are made up after each
+ * press, as `nativeKeyboardEvents` does, until the terminal is known to report every release.
+ */
+export function createKeyboardTranslator(): KeyboardTranslator {
+	let releases = false;
+	// Keys pressed while keyups were made up, so their real release must not be dispatched.
+	const synthesized = new Set<string>();
+	// The DOM key each held key was pressed as: a release carries no text, so `A` would end as `a`.
+	const held = new Map<string, string>();
+
+	const translate = (event: KeyEvent): NativeKeyboardEvent[] => {
+		if (!releases) {
+			if (event.type === 'keyup') {
+				synthesized.delete(event.code);
+			} else {
+				synthesized.add(event.code);
+			}
+			return nativeKeyboardEvents(event);
+		}
+		const init = keyInit(event);
+		if (event.type === 'keydown') {
+			// A fresh press means the key was released since, so its next release is real.
+			synthesized.delete(event.code);
+		}
+		if (event.type !== 'keyup') {
+			held.set(event.code, init.key);
+			return [{ type: 'keydown', ...init, repeat: event.type === 'keyrepeat' }];
+		}
+		if (synthesized.delete(event.code)) {
+			return [];
+		}
+		const key = held.get(event.code) ?? init.key;
+		held.delete(event.code);
+		return [{ type: 'keyup', ...init, key }];
+	};
+	return Object.assign(translate, {
+		reportReleases() {
+			releases = true;
+		},
+	});
+}
+
+function keyInit(event: KeyEvent): Omit<NativeKeyboardEvent, 'type' | 'repeat'> {
+	const backtab = event.key === 'Backtab';
+	const modifier = /^(Shift|Control|Alt|Meta|Super)(?:Left|Right)$/.exec(event.key)?.[1];
+	const code = nativeCode(event.code);
+	const altKey = event.alt === true;
+	const ctrlKey = event.ctrl === true;
+	return {
+		key: backtab
+			? 'Tab'
+			: modifier === 'Super'
+				? 'Meta'
+				: (modifier ?? producedKey(event, altKey || ctrlKey) ?? event.key),
+		...(code === undefined ? {} : { code }),
+		altKey,
+		ctrlKey,
+		shiftKey: event.shift === true || backtab,
+	};
+}
+
+/**
+ * The character a press types, which is its DOM key. A terminal reporting every key as an
+ * escape code names the unshifted key (`a` for Shift+A) and sends the typed text separately.
+ */
+function producedKey(event: KeyEvent, chorded: boolean): string | undefined {
+	if (chorded || event.type === 'keyup' || event.text === undefined) {
+		return undefined;
+	}
+	return [...event.text].length === 1 ? event.text : undefined;
 }
 
 export type TerminalMouseEvent =
