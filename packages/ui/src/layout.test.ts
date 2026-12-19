@@ -577,6 +577,37 @@ describe('text-decoration', () => {
 		expect(ops).toContainEqual(text('plain'));
 	});
 
+	it('emits styled underlines when the terminal supports them', async () => {
+		const document = createHTMLDocument(() => {});
+		const root = document.createElement('div');
+		root.innerHTML = '<span style="text-decoration: wavy underline red">a</span>';
+		const plain = await createTerm({ width: 4, height: 1 });
+		const term = await createTerm({
+			width: 4,
+			height: 1,
+			terminfo: {
+				capabilities: { ...plain.capabilities, styledUnderline: true },
+				probe: new Uint8Array(),
+				keys: new Uint8Array(),
+			},
+		});
+		const output = new TextDecoder().decode(term.render([...new Layout(root).layout()]).output);
+		expect(output).toContain('\x1b[4:3m');
+		expect(output).toContain('\x1b[58:');
+	});
+
+	it('falls back to a plain underline', async () => {
+		const document = createHTMLDocument(() => {});
+		const root = document.createElement('div');
+		root.innerHTML = '<span style="text-decoration: wavy underline red">a</span>';
+		const term = await createTerm({ width: 4, height: 1 });
+		expect(term.capabilities.styledUnderline).toBe(false);
+		const output = new TextDecoder().decode(term.render([...new Layout(root).layout()]).output);
+		expect(output).toContain('\x1b[4m');
+		expect(output).not.toContain('4:3');
+		expect(output).not.toContain('58:');
+	});
+
 	it('lays out an unchanged subtree again when an ancestor decoration changes', async () => {
 		const document = createHTMLDocument(() => {});
 		const root = document.createElement('document');

@@ -348,6 +348,18 @@ describe('style rendering', () => {
 		parent.style.textDecoration = '';
 		await expect.poll(() => terminal.getCell(0, 0).underline).toBeFalsy();
 	});
+
+	it('falls back to a plain underline for styled underlines', async () => {
+		await using ui = await createTestUI({ cols: 8, rows: 2 });
+		const { document, terminal } = ui;
+		const parent = document.createElement('div');
+		parent.style.textDecoration = 'wavy underline red';
+		parent.appendChild(label(document, 'A'));
+		document.body!.appendChild(parent);
+
+		await expect.poll(() => terminal.screen.getLines()).toEqual(['A', '']);
+		await expect.poll(() => terminal.getCell(0, 0).underline).toBe('single');
+	});
 });
 
 function label(document: UI['document'], content: string): Element {
