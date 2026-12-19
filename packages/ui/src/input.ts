@@ -103,7 +103,8 @@ export interface KeyboardTranslator {
 	(event: KeyEvent): NativeKeyboardEvent[];
 	/**
 	 * Pass the terminal's own releases through from now on instead of making keyups up. Keys
-	 * held at this point already had a keyup made up, so their release is dropped.
+	 * held at this point already had a keyup made up, so their release is dropped, unless the
+	 * key is pressed again first.
 	 */
 	reportReleases(): void;
 }
@@ -129,6 +130,10 @@ export function createKeyboardTranslator(): KeyboardTranslator {
 			return nativeKeyboardEvents(event);
 		}
 		const init = keyInit(event);
+		if (event.type === 'keydown') {
+			// A fresh press means the key was released since, so its next release is real.
+			synthesized.delete(event.code);
+		}
 		if (event.type !== 'keyup') {
 			held.set(event.code, init.key);
 			return [{ type: 'keydown', ...init, repeat: event.type === 'keyrepeat' }];

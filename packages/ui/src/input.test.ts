@@ -65,6 +65,39 @@ describe('createKeyboardTranslator', () => {
 		// `a` is pressed before releases are reported, and released after.
 		expect(await translate(['\x1b[97;;97u', '\x1b[97;1:3u'], 1)).toEqual(['keydown:a', 'keyup:a']);
 	});
+
+	it('still drops that release after the held key repeats', async () => {
+		expect(await translate(['\x1b[97;;97u', '\x1b[97;1:2u', '\x1b[97;1:3u'], 1)).toEqual([
+			'keydown:a',
+			'keyup:a',
+			'keydown:a',
+		]);
+	});
+
+	it('dispatches a bare modifier press and release', async () => {
+		expect(await translate(['\x1b[57441;2u', '\x1b[57441;1:3u'])).toEqual([
+			'keydown:Shift',
+			'keyup:Shift',
+		]);
+	});
+
+	it('keeps the release of a key pressed and released before the switch', async () => {
+		expect(await translate(['a', '\x1b[97u', '\x1b[97;1:3u'], 1)).toEqual([
+			'keydown:a',
+			'keyup:a',
+			'keydown:a',
+			'keyup:a',
+		]);
+	});
+
+	it('keeps the release of Ctrl+C pressed before the switch', async () => {
+		expect(await translate(['\x03', '\x1b[99;5u', '\x1b[99;5:3u'], 1)).toEqual([
+			'keydown:c',
+			'keyup:c',
+			'keydown:c',
+			'keyup:c',
+		]);
+	});
 });
 
 describe('nativeKeyboardEvents', () => {
