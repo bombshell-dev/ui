@@ -1,0 +1,13 @@
+{
+	"name": "@examples/svelte",
+	"private": true,
+	"type": "module",
+	"scripts": {
+		"start": "node --conditions=browser --experimental-strip-types src/index.ts",
+		"lint": "bsh lint"
+	},
+	"dependencies": {
+		"@clack/ui": "workspace:*",
+		"svelte": "5.60.2"
+	}
+}
