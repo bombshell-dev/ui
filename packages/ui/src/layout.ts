@@ -341,7 +341,7 @@ function textDecoration(style: StyleValues, inherited: Decoration): Decoration {
 	// A transparent underline draws nothing (tty hides it too), but CSS still draws the
 	// ancestors' underlines beneath it. A text carries one underline, so the nearest
 	// visible one wins.
-	if (style.textDecorationLine.value !== 'underline' || isTransparent(color.value)) {
+	if (!style.textDecorationLine.value.underline || isTransparent(color.value)) {
 		return inherited;
 	}
 	return color.value === 'currentColor'
@@ -381,7 +381,10 @@ const DEFAULTS = Object.freeze<StyleValues>({
 	borderLeftWidth: { value: 1, representation: '1px' },
 	borderColor: { value: 'currentColor', representation: 'currentColor' },
 	cursor: { value: 'auto', representation: 'auto' },
-	textDecorationLine: { value: 'none', representation: 'none' },
+	textDecorationLine: {
+		value: Object.freeze({ underline: false, overline: false, lineThrough: false, blink: false }),
+		representation: 'none',
+	},
 	textDecorationStyle: { value: 'solid', representation: 'solid' },
 	textDecorationColor: { value: 'currentColor', representation: 'currentColor' },
 });
