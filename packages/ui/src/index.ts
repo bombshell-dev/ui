@@ -1,5 +1,4 @@
 export { createUI } from './ui.ts';
-export { globalShims } from './globals.ts';
 export { Window } from './window.ts';
 export { fps, asap, type FrameClock } from './frame-clock.ts';
 export { DOMParser } from './dom-parser.ts';

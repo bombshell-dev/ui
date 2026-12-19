@@ -108,22 +108,12 @@ for (const [name, value] of Object.entries(interfaces)) {
 }
 
 /**
- * Point the browser globals at a UI's window until disposed: `window`, `document`,
- * `requestAnimationFrame`, `cancelAnimationFrame`, and the DOM interface objects.
- *
- * Frameworks such as React, Vue, Solid, and Svelte read these globals instead of the container's
- * document, often when they are first imported, so import them after this call:
- *
- * ```ts
- * const ui = await createUI(options);
- * using _ = globalShims(ui.window);
- * const { mount } = await import('./app.ts');
- * ```
- *
- * Disposing restores whatever the globals held before. Modules that captured a global keep it.
+ * Point `target`'s browser globals at `window` until disposed: `window`, `document`,
+ * `requestAnimationFrame`, `cancelAnimationFrame`, and the DOM interface objects. Disposing
+ * restores whatever `target` held before; modules that captured a global keep it.
  */
-export function globalShims(window: Window): Disposable {
-	const scope = globalThis as Record<string, unknown>;
+export function applyShims(window: Window, target: object): Disposable {
+	const scope = target as Record<string, unknown>;
 	const previous = new Map<string, PropertyDescriptor | undefined>();
 
 	function define(name: string, descriptor: PropertyDescriptor): void {

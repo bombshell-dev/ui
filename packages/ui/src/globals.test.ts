@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { createTestUI } from '../test/ui.ts';
 import { Element, HTMLIFrameElement } from './dom.ts';
-import { globalShims } from './globals.ts';
 import { Window } from './window.ts';
 
 const scope = globalThis as Record<string, unknown>;
@@ -31,12 +30,12 @@ describe('createUI window', () => {
 	});
 });
 
-describe('globalShims', () => {
+describe('applyShims', () => {
 	it('points the globals at a window until disposed', async () => {
 		await using ui = await createTestUI();
 		expect('document' in scope).toBe(false);
 		{
-			using _ = globalShims(ui.window);
+			using _ = ui.applyShims(globalThis);
 			expect(scope.window).toBe(ui.window);
 			expect(scope.document).toBe(ui.document);
 			expect(scope.Element).toBe(Element);
@@ -51,13 +50,24 @@ describe('globalShims', () => {
 		expect('requestAnimationFrame' in scope).toBe(false);
 	});
 
+	it('applies to any target, such as a vm context', async () => {
+		await using ui = await createTestUI();
+		const target: Record<string, unknown> = {};
+		{
+			using _ = ui.applyShims(target);
+			expect(target.document).toBe(ui.document);
+			expect('document' in scope).toBe(false);
+		}
+		expect(Object.keys(target)).toEqual([]);
+	});
+
 	it('restores globals that were already defined', async () => {
 		await using ui = await createTestUI();
 		const before = { marker: true };
 		scope.window = before;
 		try {
 			{
-				using _ = globalShims(ui.window);
+				using _ = ui.applyShims(globalThis);
 				expect(scope.window).toBe(ui.window);
 			}
 			expect(scope.window).toBe(before);
@@ -69,9 +79,9 @@ describe('globalShims', () => {
 	it('nests, with the inner window winning until it is disposed', async () => {
 		await using outer = await createTestUI();
 		await using inner = await createTestUI();
-		using _ = globalShims(outer.window);
+		using _ = outer.applyShims(globalThis);
 		{
-			using __ = globalShims(inner.window);
+			using __ = inner.applyShims(globalThis);
 			expect(scope.document).toBe(inner.document);
 		}
 		expect(scope.document).toBe(outer.document);

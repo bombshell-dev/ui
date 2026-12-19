@@ -6,6 +6,7 @@ export interface TestUI extends AsyncDisposable {
 	terminal: TestTerminal;
 	document: UI['document'];
 	window: UI['window'];
+	applyShims: UI['applyShims'];
 }
 
 export interface TestUIOptions extends SyncTestTerminalOptions {
@@ -39,6 +40,7 @@ export async function createTestUI(options: TestUIOptions = {}): Promise<TestUI>
 			terminal,
 			document: ui.document,
 			window: ui.window,
+			applyShims: ui.applyShims,
 			async [Symbol.asyncDispose]() {
 				controller.abort();
 				try {

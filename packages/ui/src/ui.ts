@@ -12,6 +12,7 @@ import {
 import type { Readable, Writable } from 'node:stream';
 import { createHTMLDocument, type HTMLDocument } from './dom.ts';
 import { createWindow, type Window } from './window.ts';
+import { applyShims } from './globals.ts';
 import { RenderApi } from './render.ts';
 import { Layout } from './layout.ts';
 import { asap, type FrameClock } from './frame-clock.ts';
@@ -28,6 +29,22 @@ export interface UI {
 	document: HTMLDocument;
 	/** The document's `defaultView`: its animation frames run in this UI's render loop. */
 	window: Window;
+	/**
+	 * Point `target`'s browser globals at this UI until disposed: `window`, `document`,
+	 * `requestAnimationFrame`, `cancelAnimationFrame`, and the DOM interface objects.
+	 *
+	 * Frameworks such as React, Vue, Solid, and Svelte read these globals instead of the
+	 * container's document, often when they are first imported, so import them afterwards:
+	 *
+	 * ```ts
+	 * const ui = await createUI(options);
+	 * using _ = ui.applyShims(globalThis);
+	 * const { mount } = await import('./app.ts');
+	 * ```
+	 *
+	 * Disposing restores whatever `target` held before. Modules that captured a global keep it.
+	 */
+	applyShims(target: object): Disposable;
 	main(): Promise<void>;
 }
 
@@ -194,6 +211,7 @@ export async function createUI(options: UIOptions): Promise<UI> {
 	return {
 		document,
 		window,
+		applyShims: (target) => applyShims(window, target),
 		main() {
 			return running ? running : lifetime.aborted ? Promise.resolve() : (running = run());
 		},
