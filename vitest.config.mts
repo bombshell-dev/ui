@@ -9,7 +9,28 @@ export default defineConfig({
 	test: {
 		exclude: [...configDefaults.exclude, 'dist/**'],
 		projects: [
-			{ test: { name: 'unit' } },
+			{
+				// Examples import `@clack/ui`; tests must share the module instance with packages/ui/src.
+				resolve: {
+					alias: { '@clack/ui': new URL('packages/ui/src/index.ts', import.meta.url).pathname },
+				},
+				test: {
+					name: 'unit',
+					exclude: [...configDefaults.exclude, 'dist/**', 'examples/{solid,svelte}/**'],
+				},
+			},
+			{
+				// Solid and Svelte resolve their server (SSR) builds under Node's default conditions.
+				resolve: {
+					alias: { '@clack/ui': new URL('packages/ui/src/index.ts', import.meta.url).pathname },
+				},
+				ssr: { resolve: { conditions: ['browser'], externalConditions: ['browser'] } },
+				test: {
+					name: 'unit-browser',
+					include: ['examples/{solid,svelte}/**/*.test.ts'],
+					execArgv: ['--conditions=browser'],
+				},
+			},
 			{
 				plugins: [codspeedPlugin()],
 				test: {
