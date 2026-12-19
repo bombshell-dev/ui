@@ -1,13 +1,5 @@
-import './browser-globals.ts';
-import {
-	createApp,
-	defineComponent,
-	h,
-	ref,
-	vModelText,
-	withDirectives,
-	type PropType,
-} from 'vue';
+import './dom-gaps.ts';
+import { createApp, defineComponent, h, ref, vModelText, withDirectives, type PropType } from 'vue';
 import type {
 	ColorValue,
 	Element,

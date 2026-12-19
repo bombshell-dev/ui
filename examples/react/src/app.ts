@@ -1,4 +1,4 @@
-import './browser-globals.ts';
+import './dom-gaps.ts';
 import { createElement as h, useState, type ReactElement } from 'react';
 import { createRoot, type Container } from 'react-dom/client';
 import type { ColorValue, Element } from '@clack/ui';
@@ -17,7 +17,10 @@ export interface AppProps {
 }
 
 /** The Preact example's task list, written against React's controlled inputs. */
-export function App({ tasks: initialTasks = [], notes: initialNotes = '' }: AppProps): ReactElement {
+export function App({
+	tasks: initialTasks = [],
+	notes: initialNotes = '',
+}: AppProps): ReactElement {
 	const [tasks, setTasks] = useState(initialTasks);
 	const [draft, setDraft] = useState('');
 	const [filter, setFilter] = useState<Filter>('all');

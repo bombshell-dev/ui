@@ -131,14 +131,13 @@ export function App(props: AppProps): JSX.Element {
 /* oxlint-disable bombshell-dev/exported-function-async -- unmounting is synchronous. */
 /** Render the app into `root`; returns a function that unmounts it. */
 export function mount(root: Element, props: AppProps = {}): () => void {
-	// SPIKE: solid-js/web reads the global `document` whenever it builds a node (templates, text,
-	// `insert`), and delegates `click`/`input`/`keydown`/`pointer*` listeners to `window.document`.
-	// Nothing reaches the root's document otherwise, so point both globals at it while mounted.
-	const document = root.ownerDocument;
-	Object.assign(globalThis, { window: { document }, document });
-	// Solid delegates once per template, to whichever document was global the first time that
-	// template ran, so a second UI (a second test) never hears its events without this.
-	delegateEvents([...DelegatedEvents], document as unknown as Parameters<typeof delegateEvents>[1]);
+	// SPIKE: Solid delegates `click`/`input`/`keydown`/`pointer*` once per template, to whichever
+	// document was global the first time that template ran. A second UI (a second test) never
+	// hears its events without delegating to its own document as well.
+	delegateEvents(
+		[...DelegatedEvents],
+		root.ownerDocument as unknown as Parameters<typeof delegateEvents>[1],
+	);
 	// Solid's container type is lib.dom's; @clack/ui implements the members it calls.
 	return render(() => App(props), root as unknown as Parameters<typeof render>[1]);
 }

@@ -1,4 +1,4 @@
-import './browser-globals.ts';
+import './dom-gaps.ts';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { compile } from 'svelte/compiler';
 import { mount as mountSvelte, unmount, type Component } from 'svelte';
@@ -33,6 +33,9 @@ export const App = ((await import(outFile.href)) as { default: Component<AppProp
 /** Render the app into `root`; returns a function that unmounts it. */
 export function mount(root: Element, props: AppProps = {}): () => void {
 	// Svelte's target type is lib.dom's; @clack/ui implements the members it calls.
-	const instance = mountSvelte(App, { target: root as unknown as Parameters<typeof mountSvelte>[1]['target'], props });
+	const instance = mountSvelte(App, {
+		target: root as unknown as Parameters<typeof mountSvelte>[1]['target'],
+		props,
+	});
 	return () => void unmount(instance);
 }

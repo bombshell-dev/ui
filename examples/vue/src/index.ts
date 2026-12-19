@@ -1,5 +1,4 @@
-import { createUI } from '@clack/ui';
-import { installGlobals } from './browser-globals.ts';
+import { createUI, globalShims } from '@clack/ui';
 
 const controller = new AbortController();
 const ui = await createUI({
@@ -9,8 +8,9 @@ const ui = await createUI({
 	signal: controller.signal,
 });
 
-// runtime-dom keeps whichever global document exists when it loads, so load it after this one.
-installGlobals(ui.document);
+// Node 22 has no `using` declarations, so the shims are disposed in `finally`.
+const shims = globalShims(ui.window);
+// The app reads the globals as it loads, so it is imported after they point at this UI.
 const { mount } = await import('./app.ts');
 
 const stop = (): void => controller.abort();
@@ -31,6 +31,7 @@ try {
 	await ui.main();
 } finally {
 	unmount();
+	shims[Symbol.dispose]();
 	controller.abort();
 	process.stdin.off('end', stop);
 }
