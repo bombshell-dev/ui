@@ -1,5 +1,6 @@
 /* oxlint-disable bombshell-dev/max-params -- Layout helpers pass the element and rendering context explicitly. */
 import { close, open, text, type Op, type RenderInfo } from '@bomb.sh/tty';
+import { convert } from 'hueful';
 import { Element, Text, type Node } from './dom.ts';
 import { compile } from './css-select.ts';
 import { StyleDeclaration, type CursorValue, type StyleValues } from './style.ts';
@@ -8,6 +9,11 @@ import { stylesheet } from './user-agent.css.ts';
 type TTYContainerOptions = NonNullable<Parameters<typeof open>[1]>;
 type TTYTextOptions = NonNullable<Parameters<typeof text>[1]>;
 type TTYPointerShape = NonNullable<TTYContainerOptions['cursor']>;
+
+/** The underline a decorating box propagates to the text inside it. */
+type Decoration = Readonly<Pick<TTYTextOptions, 'underline' | 'underlineColor'>>;
+
+const NO_DECORATION: Decoration = Object.freeze({});
 
 interface LayoutOptions {
 	changes?: ReadonlySet<Node>;
@@ -18,6 +24,8 @@ export class Layout {
 	#lastIdNumber = 0;
 	#stableIds = new WeakMap<Element, string>();
 	#styles = new WeakMap<Element, StyleValues>();
+	/** The decoration each container was opened with, from its own and its ancestors' styles. */
+	#decorations = new WeakMap<Element, Decoration>();
 	#root: Element;
 
 	constructor(root: Element) {
@@ -29,31 +37,32 @@ export class Layout {
 		const element = this.#root;
 		const style = computeStyle(element);
 		if (style.display.value === 'inline') {
-			const content = collectInlineText(element);
-			if (content !== '') {
-				yield text(content, ttyTextOptions(style));
-			}
+			yield* inlineText(element, style, NO_DECORATION);
 			return;
 		}
 
-		const replay = this.#replay(element, options);
+		const replay = this.#replay(element, NO_DECORATION, options);
 		if (replay) {
 			yield replay;
 			return;
 		}
 
+		// Decorations propagate to the text of every descendant, so each open container carries its attributes.
 		const stack = [element.childNodes[Symbol.iterator]()];
+		const decorations = [textDecoration(style, NO_DECORATION)];
 		try {
-			yield this.#open(element, style);
+			yield this.#open(element, style, decorations[0]!);
 			let content = '';
 			while (stack.length > 0) {
 				const next = stack[stack.length - 1]!.next();
+				const inherited = decorations[decorations.length - 1]!;
 				if (next.done) {
 					if (content !== '') {
-						yield text(content);
+						yield text(content, { ...inherited });
 						content = '';
 					}
 					stack.pop();
+					decorations.pop();
 					yield close();
 					continue;
 				}
@@ -62,22 +71,21 @@ export class Layout {
 					content += child.data;
 				} else if (child instanceof Element && isRendered(child)) {
 					if (content !== '') {
-						yield text(content);
+						yield text(content, { ...inherited });
 						content = '';
 					}
 					const childStyle = this.#style(child, options);
 					if (childStyle.display.value === 'inline') {
-						const inlineContent = collectInlineText(child);
-						if (inlineContent !== '') {
-							yield text(inlineContent, ttyTextOptions(childStyle));
-						}
+						yield* inlineText(child, childStyle, inherited);
 					} else {
-						const childReplay = this.#replay(child, options);
+						const childReplay = this.#replay(child, inherited, options);
 						if (childReplay) {
 							yield childReplay;
 						} else {
+							const childDecoration = textDecoration(childStyle, inherited);
 							stack.push(child.childNodes[Symbol.iterator]());
-							yield this.#open(child, childStyle);
+							decorations.push(childDecoration);
+							yield this.#open(child, childStyle, childDecoration);
 						}
 					}
 				}
@@ -123,8 +131,22 @@ export class Layout {
 		return hit;
 	}
 
-	#replay(element: Element, { changes, info }: LayoutOptions): Op | undefined {
+	#replay(
+		element: Element,
+		inherited: Decoration,
+		{ changes, info }: LayoutOptions,
+	): Op | undefined {
 		if (!changes || changes.has(element) || !info) return;
+		// A replay keeps the decoration its text was packed with, so a changed ancestor decoration re-lays it out.
+		const style = this.#styles.get(element);
+		const opened = this.#decorations.get(element);
+		if (
+			style === undefined ||
+			opened === undefined ||
+			!sameDecoration(opened, textDecoration(style, inherited))
+		) {
+			return;
+		}
 		const id = this.#stableIds.get(element);
 		return id ? info.get(id)?.replay : undefined;
 	}
@@ -135,13 +157,14 @@ export class Layout {
 		return cached ?? computeStyle(element);
 	}
 
-	#open(element: Element, style: StyleValues): Op {
+	#open(element: Element, style: StyleValues, decoration: Decoration): Op {
 		let stableId = this.#stableIds.get(element);
 		if (!stableId) {
 			stableId = `${element.nodeName}: ${this.#lastIdNumber++}`;
 			this.#stableIds.set(element, stableId);
 		}
 		this.#styles.set(element, style);
+		this.#decorations.set(element, decoration);
 		return open(stableId, ttyContainerOptions(style));
 	}
 }
@@ -156,21 +179,40 @@ function isRendered(element: Element): boolean {
 	);
 }
 
-/** Inline elements collect descendant text using the outer element's styles. */
-function collectInlineText(element: Element): string {
+/**
+ * The text of an inline element and its descendants, in the outer element's styles. A
+ * descendant's decoration still applies to its own text, so the text splits into runs
+ * wherever the decoration changes.
+ */
+function* inlineText(element: Element, style: StyleValues, inherited: Decoration): Iterable<Op> {
+	const outer = textDecoration(style, inherited);
 	let content = '';
+	let decoration = outer;
 	const stack = [element.childNodes[Symbol.iterator]()];
+	const decorations = [outer];
 	while (stack.length > 0) {
 		const next = stack[stack.length - 1]!.next();
 		if (next.done) {
 			stack.pop();
+			decorations.pop();
 		} else if (next.value instanceof Text) {
+			const current = decorations[decorations.length - 1]!;
+			if (content !== '' && !sameDecoration(current, decoration)) {
+				yield text(content, ttyTextOptions(style, decoration));
+				content = '';
+			}
+			decoration = current;
 			content += next.value.data;
 		} else if (next.value instanceof Element && isRendered(next.value)) {
 			stack.push(next.value.childNodes[Symbol.iterator]());
+			decorations.push(
+				textDecoration(computeStyle(next.value), decorations[decorations.length - 1]!),
+			);
 		}
 	}
-	return content;
+	if (content !== '') {
+		yield text(content, ttyTextOptions(style, decoration));
+	}
 }
 
 /**
@@ -291,8 +333,41 @@ const POINTER_SHAPES: Record<CursorValue, TTYPointerShape | undefined> = {
 	'zoom-out': 'zoom-out',
 };
 
-function ttyTextOptions(style: StyleValues): TTYTextOptions {
-	return style.color.value === 'currentColor' ? {} : { color: style.color.representation };
+function ttyTextOptions(style: StyleValues, decoration: Decoration): TTYTextOptions {
+	const options: TTYTextOptions = { ...decoration };
+	if (style.color.value !== 'currentColor') {
+		options.color = style.color.representation;
+	}
+	return options;
+}
+
+/**
+ * The underline for an element's text. An element's own underline replaces the one its ancestors
+ * propagate, since a terminal cell holds one underline; `none` cannot remove a propagated one.
+ * A `currentColor` underline follows the text's color.
+ */
+function textDecoration(style: StyleValues, inherited: Decoration): Decoration {
+	const color = style.textDecorationColor;
+	// A transparent underline draws nothing (tty hides it too), but CSS still draws the
+	// ancestors' underlines beneath it. A text carries one underline, so the nearest
+	// visible one wins.
+	if (!style.textDecorationLine.value.underline || isTransparent(color.value)) {
+		return inherited;
+	}
+	return color.value === 'currentColor'
+		? { underline: style.textDecorationStyle.value }
+		: { underline: style.textDecorationStyle.value, underlineColor: color.representation };
+}
+
+function isTransparent(color: StyleValues['textDecorationColor']['value']): boolean {
+	if (color === 'currentColor') {
+		return false;
+	}
+	return convert(color.space, 'rgb', color.value as never)[3] === 0;
+}
+
+function sameDecoration(a: Decoration, b: Decoration): boolean {
+	return a.underline === b.underline && a.underlineColor === b.underlineColor;
 }
 
 function computeStyle(element: Element): StyleValues {
@@ -316,6 +391,12 @@ const DEFAULTS = Object.freeze<StyleValues>({
 	borderLeftWidth: { value: 1, representation: '1px' },
 	borderColor: { value: 'currentColor', representation: 'currentColor' },
 	cursor: { value: 'auto', representation: 'auto' },
+	textDecorationLine: {
+		value: Object.freeze({ underline: false, overline: false, lineThrough: false, blink: false }),
+		representation: 'none',
+	},
+	textDecorationStyle: { value: 'solid', representation: 'solid' },
+	textDecorationColor: { value: 'currentColor', representation: 'currentColor' },
 });
 
 interface UserAgentRule {

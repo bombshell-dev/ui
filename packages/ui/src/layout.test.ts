@@ -487,6 +487,150 @@ describe('cursor', () => {
 	});
 });
 
+describe('text-decoration', () => {
+	it('underlines inline text and propagates to the text of descendants', () => {
+		const document = createHTMLDocument(() => {});
+		const body = document.body!;
+		body.innerHTML =
+			'<div style="text-decoration: underline">a<span>b</span><div>c</div></div><span style="text-decoration-line: underline">d</span>e';
+		const ops = [...new Layout(body).layout()];
+		const texts = ops.flatMap((op) => ('content' in op ? [[op.content, op.underline]] : []));
+		expect(texts).toEqual([
+			['a', 'solid'],
+			['b', 'solid'],
+			['c', 'solid'],
+			['d', 'solid'],
+			['e', undefined],
+		]);
+	});
+
+	it('cannot remove an underline an ancestor propagates', () => {
+		const document = createHTMLDocument(() => {});
+		const body = document.body!;
+		body.style.textDecoration = 'underline';
+		body.innerHTML = '<span style="text-decoration: none">a</span>';
+		const ops = [...new Layout(body).layout()];
+		expect(ops).toContainEqual(text('a', { underline: 'solid' }));
+	});
+
+	it('passes the style and color, and lets an inner underline replace an outer one', () => {
+		const document = createHTMLDocument(() => {});
+		const body = document.body!;
+		body.innerHTML =
+			'<div style="text-decoration: wavy underline red">a<span style="text-decoration: dotted underline">b</span></div><span style="text-decoration: underline currentColor double">c</span>';
+		const ops = [...new Layout(body).layout()];
+		expect(ops).toContainEqual(text('a', { underline: 'wavy', underlineColor: 'red' }));
+		expect(ops).toContainEqual(text('b', { underline: 'dotted' }));
+		expect(ops).toContainEqual(text('c', { underline: 'double' }));
+	});
+
+	it("keeps an ancestor's underline under a transparent one", () => {
+		const document = createHTMLDocument(() => {});
+		const body = document.body!;
+		body.innerHTML =
+			'<span style="text-decoration: underline transparent">a</span><div style="text-decoration: underline red">b<span style="text-decoration: wavy underline rgb(0 0 0 / 0)">c</span></div>';
+		const ops = [...new Layout(body).layout()];
+		expect(ops).toContainEqual(text('a'));
+		expect(ops).toContainEqual(text('c', { underline: 'solid', underlineColor: 'red' }));
+	});
+
+	it('underlines links', () => {
+		const document = createHTMLDocument(() => {});
+		const body = document.body!;
+		body.innerHTML = '<a href="/">link</a><a>anchor</a>';
+		const ops = [...new Layout(body).layout()];
+		expect(ops).toContainEqual(text('link', { underline: 'solid' }));
+		expect(ops).toContainEqual(text('anchor'));
+	});
+
+	it('underlines a link nested in an inline element', () => {
+		const document = createHTMLDocument(() => {});
+		const body = document.body!;
+		body.innerHTML =
+			'<span>see <a href="/">here</a></span><span>x<span style="text-decoration: underline">y</span>z</span>';
+		const ops = [...new Layout(body).layout()];
+		const texts = ops.flatMap((op) => ('content' in op ? [[op.content, op.underline]] : []));
+		expect(texts).toEqual([
+			['see ', undefined],
+			['here', 'solid'],
+			['x', undefined],
+			['y', 'solid'],
+			['z', undefined],
+		]);
+	});
+
+	it('keeps the text of undecorated inline descendants in one run', () => {
+		const document = createHTMLDocument(() => {});
+		const body = document.body!;
+		body.innerHTML =
+			'<span style="color: red">a<span>b<span>c</span></span>d</span><span style="text-decoration: underline">e<span style="text-decoration: none">f</span></span>';
+		const ops = [...new Layout(body).layout()];
+		expect(ops).toContainEqual(text('abcd', { color: 'red' }));
+		expect(ops).toContainEqual(text('ef', { underline: 'solid' }));
+	});
+
+	it("lets an author's text-decoration: none remove a link's underline", () => {
+		const document = createHTMLDocument(() => {});
+		const body = document.body!;
+		body.innerHTML = '<a href="/" style="text-decoration: none">plain</a>';
+		const ops = [...new Layout(body).layout()];
+		expect(ops).toContainEqual(text('plain'));
+	});
+
+	it('emits styled underlines when the terminal supports them', async () => {
+		const document = createHTMLDocument(() => {});
+		const root = document.createElement('div');
+		root.innerHTML = '<span style="text-decoration: wavy underline red">a</span>';
+		const plain = await createTerm({ width: 4, height: 1 });
+		const term = await createTerm({
+			width: 4,
+			height: 1,
+			terminfo: {
+				capabilities: { ...plain.capabilities, styledUnderline: true },
+				probe: new Uint8Array(),
+				keys: new Uint8Array(),
+			},
+		});
+		const output = new TextDecoder().decode(term.render([...new Layout(root).layout()]).output);
+		expect(output).toContain('\x1b[4:3m');
+		expect(output).toContain('\x1b[58:');
+	});
+
+	it('falls back to a plain underline', async () => {
+		const document = createHTMLDocument(() => {});
+		const root = document.createElement('div');
+		root.innerHTML = '<span style="text-decoration: wavy underline red">a</span>';
+		const term = await createTerm({ width: 4, height: 1 });
+		expect(term.capabilities.styledUnderline).toBe(false);
+		const output = new TextDecoder().decode(term.render([...new Layout(root).layout()]).output);
+		expect(output).toContain('\x1b[4m');
+		expect(output).not.toContain('4:3');
+		expect(output).not.toContain('58:');
+	});
+
+	it('lays out an unchanged subtree again when an ancestor decoration changes', async () => {
+		const document = createHTMLDocument(() => {});
+		const root = document.createElement('document');
+		const child = document.createElement('document');
+		child.appendChild(document.createTextNode('a'));
+		root.appendChild(child);
+		document.body!.appendChild(root);
+		const layout = new Layout(root);
+		const term = await createTerm({ width: 80, height: 24 });
+		const result = term.render([...layout.layout()]);
+
+		root.style.textDecoration = 'underline';
+		const ops = [...layout.layout({ changes: new Set([root]), info: result.info })];
+		expect(ops).toEqual([
+			open('DOCUMENT: 0'),
+			open('DOCUMENT: 1'),
+			text('a', { underline: 'solid' }),
+			close(),
+			close(),
+		]);
+	});
+});
+
 function rootId(ops: Op[]): string {
 	const root = ops[0];
 	assert(root && 'id' in root);

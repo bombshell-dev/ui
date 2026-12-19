@@ -2,8 +2,8 @@
 export const stylesheet: Record<string, string> = {
 	span: 'display: inline',
 
-	// Browsers' own UA stylesheets give links a pointer.
-	'a:any-link': 'cursor: pointer',
+	// Browsers' own UA stylesheets underline links and give them a pointer.
+	'a:any-link': 'cursor: pointer; text-decoration: underline',
 
 	// Form control cursors from https://github.com/w3c/csswg-drafts/issues/14251.
 	button: 'cursor: pointer',
