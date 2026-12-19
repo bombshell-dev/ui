@@ -6,6 +6,18 @@ import { Layout } from './layout.ts';
 import { RenderApi } from './render.ts';
 
 describe('Layout', () => {
+	it('drops whitespace-only text between boxes, as a flex container does', () => {
+		const document = createHTMLDocument(() => {});
+		const root = document.createElement('div');
+		root.innerHTML = '\n\t<div>a</div> <div>b</div>\n';
+		const texts = [...new Layout(root).layout()].filter(
+			(op) =>
+				JSON.stringify(op) === JSON.stringify(text(' ')) || JSON.stringify(op).includes('\\n'),
+		);
+		expect(texts).toEqual([]);
+		expect([...new Layout(root).layout()]).toContainEqual(text('a'));
+	});
+
 	it('replays unchanged subtrees without reading their children', async () => {
 		const document = createHTMLDocument(() => {});
 		const root = document.createElement('document');

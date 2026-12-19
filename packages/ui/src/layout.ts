@@ -49,10 +49,10 @@ export class Layout {
 			while (stack.length > 0) {
 				const next = stack[stack.length - 1]!.next();
 				if (next.done) {
-					if (content !== '') {
+					if (!isWhitespaceOnly(content)) {
 						yield text(content);
-						content = '';
 					}
+					content = '';
 					stack.pop();
 					yield close();
 					continue;
@@ -61,10 +61,10 @@ export class Layout {
 				if (child instanceof Text) {
 					content += child.data;
 				} else if (child instanceof Element && isRendered(child)) {
-					if (content !== '') {
+					if (!isWhitespaceOnly(content)) {
 						yield text(content);
-						content = '';
 					}
+					content = '';
 					const childStyle = this.#style(child, options);
 					if (childStyle.display.value === 'inline') {
 						const inlineContent = collectInlineText(child);
@@ -356,4 +356,12 @@ function userAgentStyles(element: Element): Readonly<Partial<StyleValues>> {
 		}
 	}
 	return values;
+}
+
+/**
+ * A run of text between a box's children that is only ASCII whitespace. Every box lays out as a
+ * flex container, and a flex container drops such runs instead of making them items (CSS Flexbox §4).
+ */
+function isWhitespaceOnly(content: string): boolean {
+	return /^[\t\n\f\r ]*$/.test(content);
 }
