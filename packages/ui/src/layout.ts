@@ -1,16 +1,20 @@
 /* oxlint-disable bombshell-dev/max-params -- Layout helpers pass the element and rendering context explicitly. */
-import { close, fixed, grow, open, text, type Op, type RenderInfo } from '@bomb.sh/tty';
+import {
+	close,
+	fixed,
+	grow,
+	open,
+	text,
+	type BorderSide,
+	type Op,
+	type RenderInfo,
+} from '@bomb.sh/tty';
 import { convert, parse } from 'hueful';
 import { asciiLowercase } from './ascii.ts';
 import { paintControl, type ControlPaint } from './controls.ts';
 import { Element, HTMLInputElement, Text, type Node } from './dom.ts';
 import { compile } from './css-select.ts';
-import {
-	StyleDeclaration,
-	THIN_BORDER_WIDTH,
-	type CursorValue,
-	type StyleValues,
-} from './style.ts';
+import { StyleDeclaration, type CursorValue, type StyleValues } from './style.ts';
 import { stylesheet } from './user-agent.css.ts';
 
 type TTYContainerOptions = NonNullable<Parameters<typeof open>[1]>;
@@ -380,9 +384,9 @@ function inheritedAccent(element: Element): string {
 /** The cells padding and borders take up across and down an element's box. */
 function boxEdges(style: StyleValues): [number, number] {
 	const bordered = style.borderStyle.value !== 'none';
-	// A thin bottom border is an underline that takes no space; other thin sides take a cell.
-	const border = ({ value }: { value: number }, bottom = false): number =>
-		!bordered ? 0 : value !== THIN_BORDER_WIDTH ? value : bottom ? 0 : 1;
+	// A thin top or bottom border is a line that takes no space; a thin left or right takes a cell.
+	const border = ({ value }: { value: number | 'thin' }, horizontal = false): number =>
+		!bordered ? 0 : value !== 'thin' ? value : horizontal ? 0 : 1;
 	return [
 		style.paddingLeft.value +
 			style.paddingRight.value +
@@ -390,7 +394,7 @@ function boxEdges(style: StyleValues): [number, number] {
 			border(style.borderRightWidth),
 		style.paddingTop.value +
 			style.paddingBottom.value +
-			border(style.borderTopWidth) +
+			border(style.borderTopWidth, true) +
 			border(style.borderBottomWidth, true),
 	];
 }
@@ -457,34 +461,25 @@ function ttyContainerOptions(style: StyleValues): TTYContainerOptions {
 	const borderBottom = style.borderBottomWidth.value;
 	const borderLeft = style.borderLeftWidth.value;
 	const borderStyle = style.borderStyle.value;
-	if (borderStyle !== 'none' && borderBottom === THIN_BORDER_WIDTH) {
-		// A thin bottom border is the one line a terminal can draw inside a cell: an underline
-		// across the bottom row, which takes no layout space.
-		props.underline = borderStyle;
-		if (style.borderColor.value !== 'currentColor') {
-			props.underlineColor = ttyColor(style.borderColor);
-		}
-	}
-	const cells = (width: number): number => (width === THIN_BORDER_WIDTH ? 1 : width);
-	if (
-		borderStyle !== 'none' &&
-		(borderTop || borderRight || borderLeft || (borderBottom && borderBottom !== THIN_BORDER_WIDTH))
-	) {
+	if (borderStyle !== 'none' && (borderTop || borderRight || borderBottom || borderLeft)) {
 		props.border = {};
 		if (style.borderColor.value !== 'currentColor') {
 			props.border.color = ttyColor(style.borderColor);
 		}
+		// tty draws a thin side itself, in the border's style where the line can take one.
+		const side = (width: number | 'thin'): BorderSide =>
+			width === 'thin' && borderStyle !== 'solid' ? { width, style: borderStyle } : width;
 		if (borderTop !== 0) {
-			props.border.top = cells(borderTop);
+			props.border.top = side(borderTop);
 		}
 		if (borderRight !== 0) {
-			props.border.right = cells(borderRight);
+			props.border.right = side(borderRight);
 		}
-		if (borderBottom !== 0 && borderBottom !== THIN_BORDER_WIDTH) {
-			props.border.bottom = borderBottom;
+		if (borderBottom !== 0) {
+			props.border.bottom = side(borderBottom);
 		}
 		if (borderLeft !== 0) {
-			props.border.left = cells(borderLeft);
+			props.border.left = side(borderLeft);
 		}
 	}
 
@@ -620,7 +615,8 @@ function textDecoration(style: StyleValues, inherited: Decoration): Decoration {
 }
 
 function isTransparent(color: StyleValues['textDecorationColor']['value']): boolean {
-	if (color === 'currentColor') {
+	// currentColor and system colors are opaque.
+	if (typeof color === 'string') {
 		return false;
 	}
 	return convert(color.space, 'rgb', color.value as never)[3] === 0;
