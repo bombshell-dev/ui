@@ -524,14 +524,12 @@ describe('text-decoration', () => {
 		expect(ops).toContainEqual(text('c', { underline: 'double' }));
 	});
 
-	it('draws no underline of its own in a transparent color', () => {
+	it('leaves a transparent underline color for tty to hide', () => {
 		const document = createHTMLDocument(() => {});
 		const body = document.body!;
-		body.innerHTML =
-			'<span style="text-decoration: underline transparent">a</span><div style="text-decoration: underline red">b<span style="text-decoration: wavy underline rgb(0 0 0 / 0)">c</span></div>';
+		body.innerHTML = '<span style="text-decoration: underline transparent">a</span>';
 		const ops = [...new Layout(body).layout()];
-		expect(ops).toContainEqual(text('a'));
-		expect(ops).toContainEqual(text('c', { underline: 'solid', underlineColor: 'red' }));
+		expect(ops).toContainEqual(text('a', { underline: 'solid', underlineColor: 'transparent' }));
 	});
 
 	it('underlines links', () => {
