@@ -1,7 +1,14 @@
+/* oxlint-disable typescript/no-unsafe-declaration-merging -- An interface types the on* accessors defined on the prototype below. */
 /* oxlint-disable bombshell-dev/exported-function-async -- DOM apis are synchronous. */
 
 import { Node, type Document } from './dom.ts';
+import type { Selection } from './selection.ts';
 import type { RequestAnimationFrame } from './render.ts';
+import {
+	defineEventHandlers,
+	globalEventHandlers,
+	type GlobalEventHandlers,
+} from './event-handlers.ts';
 
 export interface WindowOptions extends RequestAnimationFrame {
 	document: Document;
@@ -16,6 +23,10 @@ export class Window extends EventTarget implements RequestAnimationFrame {
 	declare readonly document: Document;
 	declare requestAnimationFrame: RequestAnimationFrame['requestAnimationFrame'];
 	declare cancelAnimationFrame: RequestAnimationFrame['cancelAnimationFrame'];
+
+	getSelection(): Selection | null {
+		return this.document.getSelection();
+	}
 
 	static init(window: unknown, options: WindowOptions): Window {
 		const { document, requestAnimationFrame, cancelAnimationFrame } = options;
@@ -34,3 +45,7 @@ for (const name of ['addEventListener', 'removeEventListener', 'dispatchEvent'] 
 		Object.getOwnPropertyDescriptor(Node.prototype, name)!,
 	);
 }
+
+export interface Window extends GlobalEventHandlers {}
+
+defineEventHandlers(Window.prototype, globalEventHandlers);

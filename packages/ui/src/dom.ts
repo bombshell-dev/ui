@@ -1,3 +1,4 @@
+/* oxlint-disable typescript/no-unsafe-declaration-merging -- Interfaces type the on* and name accessors defined on prototypes at the end of this file. */
 /* oxlint-disable bombshell-dev/no-generic-error -- Web IDL requires TypeError for missing arguments. */
 /* oxlint-disable bombshell-dev/exported-function-async -- DOM apis are synchronous. */
 
@@ -34,6 +35,13 @@ import {
 } from './validation.ts';
 import { DOMStringMap } from './dom-string-map.ts';
 import { traverse } from './traverse.ts';
+import {
+	defineEventHandlers,
+	globalEventHandlers,
+	type GlobalEventHandlers,
+} from './event-handlers.ts';
+import { getSelection, type Selection } from './selection.ts';
+import { queueMutationRecord, withoutMutationRecords } from './mutation-observer.ts';
 import { getUserAgentStates, hasUserAgentState } from './element-state.ts';
 
 const HTML_NS = 'http://www.w3.org/1999/xhtml';
@@ -366,8 +374,17 @@ export abstract class Node implements EventTarget {
 			);
 		}
 
+		const previousSibling = this.#childNodes[currentIndex - 1] ?? null;
+		const nextSibling = this.#childNodes[currentIndex + 1] ?? null;
 		this.#childNodes.splice(currentIndex, 1);
 		node.#parentNode = null;
+		queueMutationRecord({
+			type: 'childList',
+			target: this,
+			removedNodes: [node],
+			previousSibling,
+			nextSibling,
+		});
 
 		// Removing the focused subtree clears focus without dispatching focus events.
 		const document = this instanceof Document ? this : this.ownerDocument;
@@ -377,6 +394,7 @@ export abstract class Node implements EventTarget {
 		}
 		// A removed subtree is no longer under the pointer.
 		clearHover(node);
+		optionsChanged(this, { child: node, inserted: false });
 
 		this.notify([this]);
 		return node;
@@ -384,6 +402,25 @@ export abstract class Node implements EventTarget {
 
 	remove(): void {
 		this.parentNode?.removeChild(this);
+	}
+
+	replaceChild(node: Node, child: Node): Node {
+		if (child.parentNode !== this) {
+			throw new DOMException(
+				'The node to be replaced is not a child of this node',
+				'NotFoundError',
+			);
+		}
+		if (node === child) {
+			return child;
+		}
+		let reference = child.nextSibling;
+		if (reference === node) {
+			reference = node.nextSibling;
+		}
+		this.removeChild(child);
+		this.insertBefore(node, reference);
+		return child;
 	}
 
 	insertBefore(node: Node, anchor: Node | null): Node {
@@ -406,9 +443,23 @@ export abstract class Node implements EventTarget {
 		}
 
 		if (node instanceof DocumentFragment) {
-			for (const child of node.childNodes.slice()) {
-				this.insertBefore(child, anchor);
+			const children = node.childNodes.slice();
+			if (children.length === 0) {
+				return node;
 			}
+			withoutMutationRecords(() => {
+				for (const child of children) {
+					this.insertBefore(child, anchor);
+				}
+			});
+			// One record for the whole fragment, as the DOM's insert does.
+			queueMutationRecord({
+				type: 'childList',
+				target: this,
+				addedNodes: children,
+				previousSibling: children[0]!.previousSibling,
+				nextSibling: anchor,
+			});
 			return node;
 		}
 
@@ -423,6 +474,13 @@ export abstract class Node implements EventTarget {
 			if (node.parentNode === this) {
 				const currentIndex = this.childNodes.indexOf(node);
 				this.#childNodes.splice(currentIndex, 1);
+				queueMutationRecord({
+					type: 'childList',
+					target: this,
+					removedNodes: [node],
+					previousSibling: this.#childNodes[currentIndex - 1] ?? null,
+					nextSibling: this.#childNodes[currentIndex] ?? null,
+				});
 			} else {
 				node.parentNode.removeChild(node);
 			}
@@ -431,6 +489,14 @@ export abstract class Node implements EventTarget {
 		else this.#childNodes.push(node);
 
 		node.#parentNode = this;
+		queueMutationRecord({
+			type: 'childList',
+			target: this,
+			addedNodes: [node],
+			previousSibling: node.previousSibling,
+			nextSibling: node.nextSibling,
+		});
+		optionsChanged(this, { child: node, inserted: true });
 		// Mark the new parent even if the child was already dirty while detached.
 		this.notify([this, node]);
 
@@ -449,6 +515,23 @@ export interface ParentNode extends Node {
 	querySelector(selector: string): Element | null;
 	querySelectorAll(selector: string): Element[];
 	append(...nodes: (Node | string)[]): void;
+	prepend(...nodes: (Node | string)[]): void;
+	replaceChildren(...nodes: (Node | string)[]): void;
+}
+
+/** Convert nodes and strings into one node, as the ParentNode and ChildNode methods take them. */
+function convertNodesIntoNode(document: Document, nodes: (Node | string)[]): Node {
+	const converted = nodes.map((node) =>
+		node instanceof Node ? node : document.createTextNode(`${node}`),
+	);
+	if (converted.length === 1) {
+		return converted[0]!;
+	}
+	const fragment = document.createDocumentFragment();
+	for (const node of converted) {
+		fragment.appendChild(node);
+	}
+	return fragment;
 }
 
 export const ParentNode = createMixin<ParentNode, Constructor<Node>>((Base) => {
@@ -495,21 +578,62 @@ export const ParentNode = createMixin<ParentNode, Constructor<Node>>((Base) => {
 
 		append(...nodes: (Node | string)[]): void {
 			const document = this instanceof Document ? this : this.ownerDocument!;
-			const converted = nodes.map((node) =>
-				node instanceof Node ? node : document.createTextNode(`${node}`),
-			);
-			if (converted.length === 1) {
-				this.appendChild(converted[0]!);
-				return;
-			}
-			const fragment = document.createDocumentFragment();
-			for (const node of converted) {
-				fragment.appendChild(node);
-			}
-			this.appendChild(fragment);
+			this.appendChild(convertNodesIntoNode(document, nodes));
+		}
+
+		prepend(...nodes: (Node | string)[]): void {
+			const document = this instanceof Document ? this : this.ownerDocument!;
+			this.insertBefore(convertNodesIntoNode(document, nodes), this.firstChild);
+		}
+
+		replaceChildren(...nodes: (Node | string)[]): void {
+			const document = this instanceof Document ? this : this.ownerDocument!;
+			replaceAll(this, convertNodesIntoNode(document, nodes));
 		}
 	}
 	return ParentNodeMixin;
+});
+
+export interface ChildNode extends Node {
+	before(...nodes: (Node | string)[]): void;
+	after(...nodes: (Node | string)[]): void;
+	replaceWith(...nodes: (Node | string)[]): void;
+}
+
+/** DocumentType, Element and CharacterData: nodes that sit in a parent's children. */
+export const ChildNode = createMixin<ChildNode, Constructor<Node>>((Base) => {
+	abstract class ChildNodeMixin extends Base {
+		before(...nodes: (Node | string)[]): void {
+			const parent = this.parentNode;
+			if (!parent) return;
+			let previous = this.previousSibling;
+			while (previous && nodes.includes(previous)) previous = previous.previousSibling;
+			const node = convertNodesIntoNode(this.ownerDocument!, nodes);
+			parent.insertBefore(node, previous ? previous.nextSibling : parent.firstChild);
+		}
+
+		after(...nodes: (Node | string)[]): void {
+			const parent = this.parentNode;
+			if (!parent) return;
+			let next = this.nextSibling;
+			while (next && nodes.includes(next)) next = next.nextSibling;
+			parent.insertBefore(convertNodesIntoNode(this.ownerDocument!, nodes), next);
+		}
+
+		replaceWith(...nodes: (Node | string)[]): void {
+			const parent = this.parentNode;
+			if (!parent) return;
+			let next = this.nextSibling;
+			while (next && nodes.includes(next)) next = next.nextSibling;
+			const node = convertNodesIntoNode(this.ownerDocument!, nodes);
+			if (this.parentNode === parent) {
+				parent.replaceChild(node, this);
+			} else {
+				parent.insertBefore(node, next);
+			}
+		}
+	}
+	return ChildNodeMixin;
 });
 
 /** The content type `createDocument` gives a document, by the namespace of its element. */
@@ -626,6 +750,10 @@ export class Document extends mixin(Node, [ParentNode]) {
 
 	get defaultView(): Window | null {
 		return null;
+	}
+
+	getSelection(): Selection | null {
+		return getSelection(this);
 	}
 
 	/** @clack/ui documents have no browsing context, so they have no location. */
@@ -968,7 +1096,7 @@ export class DocumentFragment extends mixin(Node, [ParentNode]) {
 	}
 }
 
-export class DocumentType extends Node {
+export class DocumentType extends mixin(Node, [ChildNode]) {
 	declare readonly ownerDocument: Document;
 
 	readonly name: string;
@@ -992,9 +1120,20 @@ export class DocumentType extends Node {
 }
 
 /** Mirrors the DOM spec's attribute change steps: https://dom.spec.whatwg.org/#concept-element-attributes-change-ext */
-function attributeChanged(attr: Attr, value: string | null): void {
+// oxlint-disable-next-line bombshell-dev/max-params -- Mirrors the spec's attribute change steps (attribute, value, old value).
+function attributeChanged(attr: Attr, value: string | null, oldValue: string | null): void {
 	const element = attr.ownerElement;
-	if (element === null || attr.namespaceURI !== null) {
+	if (element === null) {
+		return;
+	}
+	queueMutationRecord({
+		type: 'attributes',
+		target: element,
+		attributeName: attr.localName,
+		attributeNamespace: attr.namespaceURI,
+		oldValue,
+	});
+	if (attr.namespaceURI !== null) {
 		return;
 	}
 	switch (attr.localName) {
@@ -1010,10 +1149,21 @@ function attributeChanged(attr: Attr, value: string | null): void {
 		case 'style':
 			element.style.cssText = value ?? '';
 			break;
+		case 'selected':
+			if (element instanceof HTMLOptionElement && !optionState(element).dirty) {
+				setSelectedness(element, value !== null);
+				const select = owningSelect(element);
+				if (select) resetSelect(select);
+			}
+			break;
+		case 'multiple':
+		case 'size':
+			if (element instanceof HTMLSelectElement) resetSelect(element);
+			break;
 	}
 }
 
-export class Element extends mixin(Node, [ParentNode]) {
+export class Element extends mixin(Node, [ParentNode, ChildNode]) {
 	declare readonly ownerDocument: Document;
 
 	readonly style: StyleDeclaration;
@@ -1226,8 +1376,9 @@ export class Attr extends Node {
 	set value(value: string) {
 		const normal = `${value}`;
 		if (this.#value !== normal) {
+			const oldValue = this.#value;
 			this.#value = normal;
-			attributeChanged(this, normal);
+			attributeChanged(this, normal, oldValue);
 			this.notify([this.ownerElement ?? this]);
 		}
 	}
@@ -1241,7 +1392,7 @@ export class Attr extends Node {
 	}
 }
 
-export abstract class CharacterData extends Node {
+export abstract class CharacterData extends mixin(Node, [ChildNode]) {
 	declare readonly ownerDocument: Document;
 
 	#data: string;
@@ -1257,7 +1408,9 @@ export abstract class CharacterData extends Node {
 	set data(data: string) {
 		const normal = data === null ? '' : String(data);
 		if (normal !== this.data) {
+			const oldValue = this.#data;
 			this.#data = normal;
+			queueMutationRecord({ type: 'characterData', target: this, oldValue });
 			this.notify([this]);
 		}
 	}
@@ -1523,8 +1676,6 @@ export class HTMLDocument extends Document {
 
 export class HTMLElement extends Element {
 	#dataset = new DOMStringMap(this);
-	#onfocus: EventListener | undefined = undefined;
-	#onblur: EventListener | undefined = undefined;
 
 	get dataset(): DOMStringMap {
 		return this.#dataset;
@@ -1562,30 +1713,6 @@ export class HTMLElement extends Element {
 		} else if (this === this.ownerDocument.activeElement) {
 			transitionActiveElement(this.ownerDocument, null);
 		}
-	}
-
-	get onfocus(): EventListener | undefined {
-		return this.#onfocus;
-	}
-
-	set onfocus(listener: EventListener) {
-		if (this.#onfocus) {
-			this.removeEventListener('focus', this.#onfocus);
-		}
-		this.#onfocus = listener;
-		this.addEventListener('focus', listener);
-	}
-
-	get onblur(): EventListener | undefined {
-		return this.#onblur;
-	}
-
-	set onblur(listener: EventListener) {
-		if (this.#onblur) {
-			this.removeEventListener('blur', this.#onblur);
-		}
-		this.#onblur = listener;
-		this.addEventListener('blur', listener);
 	}
 }
 
@@ -1668,7 +1795,6 @@ export class HTMLInputElement extends mixin(HTMLElement, [Disablable, Focusable]
 	#selectionEnd = 0;
 	#selectionDirection: SelectionDirection = 'none';
 	#selectionChangeQueued = false;
-	#onselect: EventListener | null = null;
 
 	get type(): string {
 		const type = asciiLowercase(this.getAttributeNS(null, 'type') ?? 'text');
@@ -1816,18 +1942,6 @@ export class HTMLInputElement extends mixin(HTMLElement, [Disablable, Focusable]
 		if (this.#value !== value) {
 			this.notify([this]);
 		}
-	}
-
-	get onselect(): EventListener | null {
-		return this.#onselect;
-	}
-
-	set onselect(listener: EventListener | null) {
-		if (this.#onselect) {
-			this.removeEventListener('select', this.#onselect);
-		}
-		this.#onselect = listener;
-		this.addEventListener('select', listener);
 	}
 
 	[Symbol.for('insertText')](
@@ -2016,7 +2130,264 @@ function adjacentGraphemeOffset(
 	return segment ? segment.index + segment.segment.length : value.length;
 }
 
-export class HTMLSelectElement extends mixin(HTMLElement, [Disablable, Focusable]) {}
+export class HTMLSelectElement extends mixin(HTMLElement, [Disablable, Focusable]) {
+	#options?: HTMLOptionsCollection;
+	#selectedOptions?: HTMLCollection;
+
+	get type(): string {
+		return this.multiple ? 'select-multiple' : 'select-one';
+	}
+
+	get multiple(): boolean {
+		return this.hasAttributeNS(null, 'multiple');
+	}
+
+	set multiple(value: boolean) {
+		this.toggleAttribute('multiple', !!value);
+	}
+
+	get size(): number {
+		const size = Number.parseInt(this.getAttributeNS(null, 'size') ?? '', 10);
+		return Number.isFinite(size) && size >= 0 ? size : 0;
+	}
+
+	set size(value: number) {
+		this.setAttributeNS(null, 'size', `${value >>> 0}`);
+	}
+
+	/** The option children, and the option children of optgroup children, in tree order. */
+	get options(): HTMLOptionsCollection {
+		return (this.#options ??= new HTMLOptionsCollection(this));
+	}
+
+	get length(): number {
+		return listOfOptions(this).length;
+	}
+
+	set length(value: number) {
+		this.options.length = value;
+	}
+
+	item(index: number): Element | null {
+		return listOfOptions(this)[index >>> 0] ?? null;
+	}
+
+	namedItem(name: string): Element | null {
+		return this.options.namedItem(name);
+	}
+
+	add(
+		element: HTMLOptionElement | HTMLOptGroupElement,
+		before?: HTMLElement | number | null,
+	): void {
+		this.options.add(element, before);
+	}
+
+	override remove(index?: number): void {
+		if (arguments.length === 0) {
+			super.remove();
+			return;
+		}
+		this.options.remove(index!);
+	}
+
+	get selectedOptions(): HTMLCollection {
+		return (this.#selectedOptions ??= new HTMLCollection(() =>
+			listOfOptions(this).filter((option) => selectedness(option)),
+		));
+	}
+
+	get selectedIndex(): number {
+		return listOfOptions(this).findIndex((option) => selectedness(option));
+	}
+
+	set selectedIndex(value: number) {
+		const index = Number(value);
+		for (const [i, option] of listOfOptions(this).entries()) {
+			setSelectedness(option, false);
+			if (i === index) {
+				setSelectedness(option, true);
+				optionState(option).dirty = true;
+			}
+		}
+		this.notify([this]);
+	}
+
+	get value(): string {
+		return listOfOptions(this).find((option) => selectedness(option))?.value ?? '';
+	}
+
+	set value(value: string) {
+		const target = `${value}`;
+		let found = false;
+		for (const option of listOfOptions(this)) {
+			setSelectedness(option, false);
+			if (!found && option.value === target) {
+				found = true;
+				setSelectedness(option, true);
+				optionState(option).dirty = true;
+			}
+		}
+		this.notify([this]);
+	}
+}
+
+export class HTMLOptionsCollection extends HTMLCollection {
+	readonly #select: HTMLSelectElement;
+
+	constructor(select: HTMLSelectElement) {
+		super(() => listOfOptions(select));
+		this.#select = select;
+	}
+
+	override get length(): number {
+		return listOfOptions(this.#select).length;
+	}
+
+	override set length(value: number) {
+		const length = value >>> 0;
+		const options = listOfOptions(this.#select);
+		if (length < options.length) {
+			for (const option of options.slice(length)) option.remove();
+			return;
+		}
+		const document = this.#select.ownerDocument;
+		const fragment = document.createDocumentFragment();
+		for (let i = options.length; i < length; i++)
+			fragment.appendChild(document.createElement('option'));
+		this.#select.appendChild(fragment);
+	}
+
+	get selectedIndex(): number {
+		return this.#select.selectedIndex;
+	}
+
+	set selectedIndex(value: number) {
+		this.#select.selectedIndex = value;
+	}
+
+	add(
+		element: HTMLOptionElement | HTMLOptGroupElement,
+		before?: HTMLElement | number | null,
+	): void {
+		if (!(element instanceof HTMLOptionElement || element instanceof HTMLOptGroupElement)) {
+			throw new TypeError('add requires an option or optgroup');
+		}
+		const select = this.#select;
+		if (element.contains(select)) {
+			throw new DOMException('cannot add an ancestor of the select', 'HierarchyRequestError');
+		}
+		let reference: Node | null = null;
+		if (typeof before === 'number') {
+			reference = listOfOptions(select)[before] ?? null;
+		} else if (before != null) {
+			if (!select.contains(before)) {
+				throw new DOMException('before is not a descendant of the select', 'NotFoundError');
+			}
+			reference = before;
+		}
+		if (reference === element) return;
+		const parent = reference ? reference.parentNode! : select;
+		parent.insertBefore(element, reference);
+	}
+
+	remove(index: number): void {
+		listOfOptions(this.#select)[index]?.remove();
+	}
+}
+
+interface OptionState {
+	selectedness: boolean;
+	dirty: boolean;
+}
+
+const optionStates = new WeakMap<HTMLOptionElement, OptionState>();
+
+function optionState(option: HTMLOptionElement): OptionState {
+	let state = optionStates.get(option);
+	if (!state) {
+		state = { selectedness: option.hasAttributeNS(null, 'selected'), dirty: false };
+		optionStates.set(option, state);
+	}
+	return state;
+}
+
+function selectedness(option: HTMLOptionElement): boolean {
+	return optionState(option).selectedness;
+}
+
+/** Set an option's selectedness; in a single select, a selected option deselects the rest. */
+function setSelectedness(option: HTMLOptionElement, value: boolean): void {
+	optionState(option).selectedness = value;
+	const select = owningSelect(option);
+	if (value && select && !select.multiple) {
+		for (const other of listOfOptions(select)) {
+			if (other !== option) optionState(other).selectedness = false;
+		}
+	}
+}
+
+function listOfOptions(select: HTMLSelectElement): HTMLOptionElement[] {
+	const options: HTMLOptionElement[] = [];
+	for (const child of select.childNodes) {
+		if (child instanceof HTMLOptionElement) {
+			options.push(child);
+		} else if (child instanceof HTMLOptGroupElement) {
+			for (const grandchild of child.childNodes) {
+				if (grandchild instanceof HTMLOptionElement) options.push(grandchild);
+			}
+		}
+	}
+	return options;
+}
+
+function owningSelect(option: HTMLOptionElement): HTMLSelectElement | null {
+	const parent = option.parentNode;
+	if (parent instanceof HTMLSelectElement) return parent;
+	if (parent instanceof HTMLOptGroupElement && parent.parentNode instanceof HTMLSelectElement) {
+		return parent.parentNode;
+	}
+	return null;
+}
+
+/** The selectedness setting algorithm, which a select runs when asked for a reset. */
+function resetSelect(select: HTMLSelectElement): void {
+	if (select.multiple) return;
+	const options = listOfOptions(select);
+	const selected = options.filter((option) => selectedness(option));
+	const displaySize = select.size || 1;
+	if (selected.length === 0 && displaySize === 1) {
+		const first = options.find((option) => !option.disabled);
+		if (first) optionState(first).selectedness = true;
+	} else if (selected.length > 1) {
+		for (const option of selected.slice(0, -1)) optionState(option).selectedness = false;
+	}
+}
+
+/** Run after a child is inserted into or removed from `parent`: a select's list of options may have changed. */
+function optionsChanged(
+	parent: Node,
+	{ child, inserted }: { child: Node; inserted: boolean },
+): void {
+	const select =
+		parent instanceof HTMLSelectElement
+			? parent
+			: parent instanceof HTMLOptGroupElement && parent.parentNode instanceof HTMLSelectElement
+				? parent.parentNode
+				: null;
+	if (!select || !(child instanceof HTMLOptionElement || child instanceof HTMLOptGroupElement)) {
+		return;
+	}
+	if (inserted && !select.multiple) {
+		const options =
+			child instanceof HTMLOptionElement
+				? [child]
+				: child.childNodes.filter((node) => node instanceof HTMLOptionElement);
+		const last = options.findLast((option) => selectedness(option as HTMLOptionElement));
+		if (last) setSelectedness(last as HTMLOptionElement, true);
+	}
+	resetSelect(select);
+}
 
 export class HTMLTextAreaElement extends mixin(HTMLElement, [Disablable, Focusable]) {
 	/** The raw value once the dirty value flag is set; until then the child text content is. */
@@ -2059,7 +2430,57 @@ function normalizeNewlines(value: string): string {
 
 export class HTMLFieldSetElement extends mixin(HTMLElement, [Disablable]) {}
 
-export class HTMLOptionElement extends mixin(HTMLElement, [Disablable]) {}
+export class HTMLOptionElement extends mixin(HTMLElement, [Disablable]) {
+	get value(): string {
+		return this.getAttributeNS(null, 'value') ?? this.text;
+	}
+
+	set value(value: string) {
+		this.setAttributeNS(null, 'value', `${value}`);
+	}
+
+	/** The text content with ASCII whitespace stripped and collapsed. */
+	get text(): string {
+		return (this.textContent ?? '').replace(/[\t\n\f\r ]+/g, ' ').replace(/^ | $/g, '');
+	}
+
+	set text(value: string) {
+		this.textContent = `${value}`;
+	}
+
+	get label(): string {
+		return this.getAttributeNS(null, 'label') ?? this.text;
+	}
+
+	set label(value: string) {
+		this.setAttributeNS(null, 'label', `${value}`);
+	}
+
+	get defaultSelected(): boolean {
+		return this.hasAttributeNS(null, 'selected');
+	}
+
+	set defaultSelected(value: boolean) {
+		this.toggleAttribute('selected', !!value);
+	}
+
+	get selected(): boolean {
+		return selectedness(this);
+	}
+
+	set selected(value: boolean) {
+		setSelectedness(this, !!value);
+		optionState(this).dirty = true;
+		const select = owningSelect(this);
+		if (select) resetSelect(select);
+		this.notify([select ?? this]);
+	}
+
+	get index(): number {
+		const select = owningSelect(this);
+		return select ? listOfOptions(select).indexOf(this) : 0;
+	}
+}
 
 export class HTMLOptGroupElement extends mixin(HTMLElement, [Disablable]) {}
 
@@ -2115,6 +2536,16 @@ export class HTMLLabelElement extends HTMLElement {
 
 export class HTMLUnknownElement extends HTMLElement {}
 
+/** Audio and video elements: nothing plays in a terminal, but frameworks test for the interface. */
+export class HTMLMediaElement extends HTMLElement {}
+
+export class HTMLAudioElement extends HTMLMediaElement {}
+
+export class HTMLVideoElement extends HTMLMediaElement {}
+
+/** An element in the SVG namespace. A terminal does not paint SVG; the tree is kept as is. */
+export class SVGElement extends Element {}
+
 const HTML_ELEMENTS = new Map<string, typeof HTMLElement>([
 	['html', HTMLHtmlElement],
 	['head', HTMLHeadElement],
@@ -2136,6 +2567,8 @@ const HTML_ELEMENTS = new Map<string, typeof HTMLElement>([
 	['span', HTMLSpanElement],
 	['div', HTMLDivElement],
 	['p', HTMLParagraphElement],
+	['audio', HTMLAudioElement],
+	['video', HTMLVideoElement],
 ]);
 
 /**
@@ -2150,6 +2583,9 @@ export function createElementUnchecked(
 	if (name.namespaceURI === HTML_NS && document instanceof HTMLDocument) {
 		const ElementConstructor = HTML_ELEMENTS.get(name.localName) ?? HTMLUnknownElement;
 		return new ElementConstructor(document, name.localName, name);
+	}
+	if (name.namespaceURI === SVG_NS) {
+		return new SVGElement(document, name.localName, name);
 	}
 	return new Element(document, name.localName, name);
 }
@@ -2412,12 +2848,31 @@ function setTextContent(node: Element | DocumentFragment, content: string): void
 	replaceAll(node, content === '' ? null : node.ownerDocument.createTextNode(content));
 }
 
-function replaceAll(parent: Element | DocumentFragment, node: Node | null): void {
-	while (parent.firstChild) {
-		parent.removeChild(parent.firstChild);
+/** Replace all children with `node`, queueing one record for the removed and added nodes. */
+function replaceAll(parent: Node, node: Node | null): void {
+	if (node?.contains(parent)) {
+		throw new DOMException(
+			'cannot add an ancestor Node to its descendant',
+			'HierarchyRequestError',
+		);
 	}
-	if (node) {
-		parent.appendChild(node);
+	const removedNodes = parent.childNodes.slice();
+	const addedNodes =
+		node instanceof DocumentFragment ? node.childNodes.slice() : node ? [node] : [];
+	if (node?.parentNode) {
+		// The node leaves its old parent first, with a record there.
+		node.parentNode.removeChild(node);
+	}
+	withoutMutationRecords(() => {
+		while (parent.firstChild) {
+			parent.removeChild(parent.firstChild);
+		}
+		if (node) {
+			parent.appendChild(node);
+		}
+	});
+	if (removedNodes.length > 0 || addedNodes.length > 0) {
+		queueMutationRecord({ type: 'childList', target: parent, addedNodes, removedNodes });
 	}
 }
 
@@ -2447,3 +2902,48 @@ const inputTypes = new Set([
 	'reset',
 	'button',
 ]);
+
+export interface HTMLElement extends GlobalEventHandlers {}
+export interface Document extends GlobalEventHandlers {}
+export interface HTMLButtonElement {
+	name: string;
+}
+export interface HTMLFieldSetElement {
+	name: string;
+}
+export interface HTMLInputElement {
+	name: string;
+}
+export interface HTMLSelectElement {
+	name: string;
+}
+export interface HTMLTextAreaElement {
+	name: string;
+}
+
+defineEventHandlers(HTMLElement.prototype, globalEventHandlers);
+defineEventHandlers(Document.prototype, globalEventHandlers);
+
+/** Reflect a content attribute as a string IDL attribute. */
+function reflectString(prototype: object, name: string): void {
+	Object.defineProperty(prototype, name, {
+		configurable: true,
+		enumerable: true,
+		get(this: Element): string {
+			return this.getAttributeNS(null, name) ?? '';
+		},
+		set(this: Element, value: string) {
+			this.setAttributeNS(null, name, `${value}`);
+		},
+	});
+}
+
+for (const control of [
+	HTMLButtonElement,
+	HTMLFieldSetElement,
+	HTMLInputElement,
+	HTMLSelectElement,
+	HTMLTextAreaElement,
+]) {
+	reflectString(control.prototype, 'name');
+}

@@ -1,6 +1,6 @@
 import type { Options } from 'css-select';
 import { compile as compileSelector, selectAll, selectOne } from 'css-select';
-import { Element, getActiveElement, Node } from './dom.ts';
+import { Element, getActiveElement, HTMLOptionElement, Node } from './dom.ts';
 import { hasUserAgentState } from './element-state.ts';
 
 type Adapter = NonNullable<Options<Node, Element>['adapter']>;
@@ -75,6 +75,15 @@ export function compile(selector: string, context?: Node): (node: Node) => boole
 			pseudos: {
 				focus: (element) => hasUserAgentState(element, 'focus'),
 				hover: (element) => hasUserAgentState(element, 'hover'),
+				// Options match by their selectedness, not the `selected` attribute. css-select resolves
+				// its own `checked` alias before a function pseudo, so the alias is replaced by a string.
+				checked: ':ui-checked',
+				'ui-checked': (element) =>
+					element instanceof HTMLOptionElement
+						? element.selected
+						: element.localName === 'input' &&
+							/^(checkbox|radio)$/i.test(element.getAttributeNS(null, 'type') ?? '') &&
+							element.hasAttributeNS(null, 'checked'),
 				// Focused elements always indicate focus in the terminal.
 				'focus-visible': ':focus',
 				'focus-within': (element) => element.contains(getActiveElement(element.ownerDocument)),

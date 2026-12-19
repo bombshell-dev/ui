@@ -1,5 +1,12 @@
 export { createUI } from './ui.ts';
 export { Window } from './window.ts';
+export { Selection } from './selection.ts';
+export {
+	MutationObserver,
+	MutationRecord,
+	type MutationCallback,
+	type MutationObserverInit,
+} from './mutation-observer.ts';
 export { fps, asap, type FrameClock } from './frame-clock.ts';
 export { DOMParser } from './dom-parser.ts';
 export {
@@ -53,6 +60,11 @@ export {
 	HTMLParagraphElement,
 	HTMLTitleElement,
 	HTMLUnknownElement,
+	HTMLMediaElement,
+	HTMLAudioElement,
+	HTMLVideoElement,
+	HTMLOptionsCollection,
+	SVGElement,
 } from './dom.ts';
 
 export type {

@@ -31,7 +31,7 @@ export interface UI {
 	window: Window;
 	/**
 	 * Point `target`'s browser globals at this UI until disposed: `window`, `document`,
-	 * `requestAnimationFrame`, `cancelAnimationFrame`, and the DOM interface objects.
+	 * `requestAnimationFrame`, `cancelAnimationFrame`, `getSelection`, and the DOM interface objects.
 	 *
 	 * Frameworks such as React, Vue, Solid, and Svelte read these globals instead of the
 	 * container's document, often when they are first imported, so import them afterwards:

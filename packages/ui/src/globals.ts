@@ -12,6 +12,7 @@ import {
 	Element,
 	FocusEvent,
 	HTMLAnchorElement,
+	HTMLAudioElement,
 	HTMLBodyElement,
 	HTMLButtonElement,
 	HTMLDetailsElement,
@@ -24,6 +25,7 @@ import {
 	HTMLIFrameElement,
 	HTMLInputElement,
 	HTMLLabelElement,
+	HTMLMediaElement,
 	HTMLOptGroupElement,
 	HTMLOptionElement,
 	HTMLParagraphElement,
@@ -34,10 +36,12 @@ import {
 	HTMLTextAreaElement,
 	HTMLTitleElement,
 	HTMLUnknownElement,
+	HTMLVideoElement,
 	InputEvent,
 	KeyboardEvent,
 	Node,
 	ProcessingInstruction,
+	SVGElement,
 	Text,
 	XMLDocument,
 } from './dom.ts';
@@ -47,6 +51,8 @@ import { HTMLCollection } from './html-collection.ts';
 import { NamedNodeMap } from './named-node-map.ts';
 import { StyleDeclaration } from './style.ts';
 import { MouseEvent, PointerEvent, UIEvent, WheelEvent } from './ui-events.ts';
+import { MutationObserver, MutationRecord } from './mutation-observer.ts';
+import { Selection } from './selection.ts';
 import { Window } from './window.ts';
 
 /** The interface objects a window exposes, keyed by their global name. */
@@ -65,6 +71,7 @@ const interfaces = {
 	Element,
 	FocusEvent,
 	HTMLAnchorElement,
+	HTMLAudioElement,
 	HTMLBodyElement,
 	HTMLButtonElement,
 	HTMLCollection,
@@ -78,6 +85,7 @@ const interfaces = {
 	HTMLIFrameElement,
 	HTMLInputElement,
 	HTMLLabelElement,
+	HTMLMediaElement,
 	HTMLOptGroupElement,
 	HTMLOptionElement,
 	HTMLParagraphElement,
@@ -88,13 +96,18 @@ const interfaces = {
 	HTMLTextAreaElement,
 	HTMLTitleElement,
 	HTMLUnknownElement,
+	HTMLVideoElement,
 	InputEvent,
 	KeyboardEvent,
 	MouseEvent,
+	MutationObserver,
+	MutationRecord,
 	NamedNodeMap,
 	Node,
 	PointerEvent,
 	ProcessingInstruction,
+	Selection,
+	SVGElement,
 	Text,
 	UIEvent,
 	WheelEvent,
@@ -109,7 +122,7 @@ for (const [name, value] of Object.entries(interfaces)) {
 
 /**
  * Point `target`'s browser globals at `window` until disposed: `window`, `document`,
- * `requestAnimationFrame`, `cancelAnimationFrame`, and the DOM interface objects. Disposing
+ * `requestAnimationFrame`, `cancelAnimationFrame`, `getSelection`, and the DOM interface objects. Disposing
  * restores whatever `target` held before; modules that captured a global keep it.
  */
 export function applyShims(window: Window, target: object): Disposable {
