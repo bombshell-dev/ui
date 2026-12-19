@@ -1,5 +1,6 @@
 /* oxlint-disable bombshell-dev/max-params -- Layout helpers pass the element and rendering context explicitly. */
 import { close, open, text, type Op, type RenderInfo } from '@bomb.sh/tty';
+import { convert } from 'hueful';
 import { Element, Text, type Node } from './dom.ts';
 import { compile } from './css-select.ts';
 import {
@@ -361,9 +362,11 @@ function textDecoration(style: StyleValues, inherited: Decoration): Decoration {
 		return inherited;
 	}
 	const decoration: { -readonly [K in keyof Decoration]: Decoration[K] } = {};
-	if (lines.underline) {
+	const color = style.textDecorationColor;
+	// A transparent underline is CSS's way to hide one, but a terminal underline can't be
+	// transparent, so the element draws none of its own.
+	if (lines.underline && !isTransparent(color.value)) {
 		decoration.underline = style.textDecorationStyle.value;
-		const color = style.textDecorationColor;
 		if (color.value !== 'currentColor') {
 			decoration.underlineColor = color.representation;
 		}
@@ -377,6 +380,13 @@ function textDecoration(style: StyleValues, inherited: Decoration): Decoration {
 		decoration.attrs = ATTR_STRIKE;
 	}
 	return decoration;
+}
+
+function isTransparent(color: StyleValues['textDecorationColor']['value']): boolean {
+	if (color === 'currentColor') {
+		return false;
+	}
+	return convert(color.space, 'rgb', color.value as never)[3] === 0;
 }
 
 function sameDecoration(a: Decoration, b: Decoration): boolean {
