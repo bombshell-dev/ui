@@ -236,7 +236,7 @@ describe('Layout', () => {
 		const document = createHTMLDocument(() => {});
 		const root = document.createElement('document');
 		const child = document.createElement('document');
-		child.style.paddingLeft = '2px';
+		child.style.paddingLeft = '2ch';
 		child.appendChild(document.createTextNode('content'));
 		root.appendChild(child);
 		const layout = new Layout(root);
@@ -257,7 +257,7 @@ describe('Layout', () => {
 		]).toEqual(padded(2));
 		expect(values).not.toHaveBeenCalled();
 
-		child.style.paddingLeft = '4px';
+		child.style.paddingLeft = '4ch';
 		expect([...layout.layout({ changes: new Set([root, child]), info: result.info })]).toEqual(
 			padded(4),
 		);
@@ -383,7 +383,7 @@ describe('sparse layout options', () => {
 		body.style.display = 'flex';
 		body.style.flexDirection = 'row';
 		body.style.gap = '0px';
-		body.style.paddingLeft = '0px';
+		body.style.paddingLeft = '0ch';
 		body.style.borderColor = 'blue';
 		const ops = [...new Layout(body).layout()];
 		const id = rootId(ops);
@@ -405,8 +405,8 @@ describe('sparse layout options', () => {
 		const document = createHTMLDocument(() => {});
 		const body = document.body!;
 		body.style.flexDirection = 'column';
-		body.style.gap = '2px';
-		body.style.paddingLeft = '2px';
+		body.style.gap = '2lh';
+		body.style.paddingLeft = '2ch';
 		body.style.borderStyle = 'solid';
 		body.style.borderColor = 'blue';
 		body.style.borderTopWidth = '0px';

@@ -1,7 +1,7 @@
 // Independent tests for our terminal style subset; upstream coverage runs through WPT.
 import { describe, expect, expectTypeOf, it } from 'vitest';
 import { createHTMLDocument, Document, type Element } from './dom.ts';
-import { StyleDeclaration, type ColorValue } from './style.ts';
+import { StyleDeclaration, type ColorValue, type LengthValue } from './style.ts';
 
 describe('inline style declarations', () => {
 	// These checks cover the shared declaration and terminal notification behavior.
@@ -314,29 +314,33 @@ describe('inline style declarations', () => {
 		expect(style.flexDirection).toBe('column');
 	});
 
-	it('accepts nonnegative whole-cell px lengths for gap and each padding side', () => {
+	it('accepts nonnegative lengths in px and font-relative units for gap and each padding side', () => {
 		const style = new Document(() => {}).createElement('div').style;
-		style.gap = '0px';
-		style.paddingTop = '1px';
-		style.paddingRight = '2px';
-		style.paddingBottom = '3px';
-		style.paddingLeft = '4px';
 
-		expect(style.gap).toBe('0px');
-		expect(style.paddingTop).toBe('1px');
-		expect(style.paddingRight).toBe('2px');
-		expect(style.paddingBottom).toBe('3px');
-		expect(style.paddingLeft).toBe('4px');
+		for (const property of [
+			'gap',
+			'paddingTop',
+			'paddingRight',
+			'paddingBottom',
+			'paddingLeft',
+		] as const) {
+			for (const value of ['0px', '1.5px', '2ch', '0.5em', '1rem', '1lh', '3ric'] as const) {
+				style[property] = value;
+				expect(style[property]).toBe(value);
+			}
+		}
 	});
 
-	it('types gap and padding as px strings or empty declarations', () => {
+	it('types gap and padding as length strings or empty declarations', () => {
 		const style = new Document(() => {}).createElement('div').style;
 
-		expectTypeOf(style.gap).toEqualTypeOf<`${number}px` | ''>();
-		expectTypeOf(style.paddingTop).toEqualTypeOf<`${number}px` | ''>();
-		expectTypeOf(style.paddingRight).toEqualTypeOf<`${number}px` | ''>();
-		expectTypeOf(style.paddingBottom).toEqualTypeOf<`${number}px` | ''>();
-		expectTypeOf(style.paddingLeft).toEqualTypeOf<`${number}px` | ''>();
+		expectTypeOf(style.gap).toEqualTypeOf<LengthValue | ''>();
+		expectTypeOf(style.paddingTop).toEqualTypeOf<LengthValue | ''>();
+		expectTypeOf(style.paddingRight).toEqualTypeOf<LengthValue | ''>();
+		expectTypeOf(style.paddingBottom).toEqualTypeOf<LengthValue | ''>();
+		expectTypeOf(style.paddingLeft).toEqualTypeOf<LengthValue | ''>();
+		expectTypeOf<'1em'>().toExtend<LengthValue>();
+		expectTypeOf<'1vw'>().not.toExtend<LengthValue>();
 	});
 
 	it('preserves previous lengths after invalid assignments', () => {
@@ -351,7 +355,7 @@ describe('inline style declarations', () => {
 		] as const) {
 			style[property] = '2px';
 
-			for (const value of ['-1px', '1.5px', '1ch', '2', 'auto', 'NaNpx', 2]) {
+			for (const value of ['-1px', '1.px', '1 ch', '1vw', '50%', '2', 'auto', 'NaNpx', 2]) {
 				Reflect.set(style, property, value);
 				expect(style[property], `${property} after ${String(value)}`).toBe('2px');
 			}

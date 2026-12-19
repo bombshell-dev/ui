@@ -3,7 +3,13 @@ import { close, open, text, type BorderSide, type Op, type RenderInfo } from '@b
 import { convert } from 'hueful';
 import { Element, Text, type Node } from './dom.ts';
 import { compile } from './css-select.ts';
-import { StyleDeclaration, type CursorValue, type StyleValues } from './style.ts';
+import {
+	CELL_HEIGHT,
+	CELL_WIDTH,
+	StyleDeclaration,
+	type CursorValue,
+	type StyleValues,
+} from './style.ts';
 import { stylesheet } from './user-agent.css.ts';
 
 type TTYContainerOptions = NonNullable<Parameters<typeof open>[1]>;
@@ -203,6 +209,16 @@ function collectInlineText(element: Element): string {
 	return content;
 }
 
+/** CSS px across as the nearest whole number of cells, with half a cell rounding up. */
+function columns(px: number): number {
+	return Math.round(px / CELL_WIDTH);
+}
+
+/** CSS px down as the nearest whole number of cells, with half a cell rounding up. */
+function rows(px: number): number {
+	return Math.round(px / CELL_HEIGHT);
+}
+
 /**
  * Map a layout container element's styles to TTY options. The mapping is
  * sparse so that even though we have a completely known computed style,
@@ -217,14 +233,16 @@ function ttyContainerOptions(style: StyleValues): TTYContainerOptions {
 	if (style.flexDirection.value === 'column') {
 		layout.direction = 'ttb';
 	}
-	if (style.gap.value !== 0) {
-		layout.gap = style.gap.value;
+	const gap =
+		style.flexDirection.value === 'column' ? rows(style.gap.value) : columns(style.gap.value);
+	if (gap !== 0) {
+		layout.gap = gap;
 	}
 
-	const top = style.paddingTop.value;
-	const right = style.paddingRight.value;
-	const bottom = style.paddingBottom.value;
-	const left = style.paddingLeft.value;
+	const top = rows(style.paddingTop.value);
+	const right = columns(style.paddingRight.value);
+	const bottom = rows(style.paddingBottom.value);
+	const left = columns(style.paddingLeft.value);
 	const borderTop = style.borderTopWidth.value;
 	const borderRight = style.borderRightWidth.value;
 	const borderBottom = style.borderBottomWidth.value;
