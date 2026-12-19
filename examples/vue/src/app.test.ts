@@ -1,0 +1,91 @@
+import { describe, expect, it } from 'vitest';
+import { createTestUI, type TestUI } from '../../../packages/ui/test/ui.ts';
+import type { HTMLInputElement } from '@clack/ui';
+import { mount, type AppProps } from './app.ts';
+
+const props: AppProps = {
+	tasks: [
+		{ id: 1, text: 'render with vue', done: true },
+		{ id: 2, text: 'type into an input', done: false },
+	],
+	notes: 'hello',
+};
+
+async function setup(initial: AppProps = props) {
+	const ui = await createTestUI({ cols: 40, rows: 10 });
+	const { document } = ui;
+	const root = document.createElement('div');
+	document.documentElement!.appendChild(root);
+	const unmount = mount(root, initial);
+
+	return {
+		...ui,
+		root,
+		unmount,
+		lines: () => ui.terminal.screen.getLines().map((line) => line.trimEnd()),
+		query<T>(selector: string): T {
+			return root.querySelector(selector) as T;
+		},
+		async [Symbol.asyncDispose]() {
+			unmount();
+			await ui[Symbol.asyncDispose]();
+		},
+	} satisfies TestUI & Record<string, unknown>;
+}
+
+describe('vue example', () => {
+	it('mounts, styles, and paints the initial tree', async () => {
+		await using ui = await setup();
+
+		await expect.poll(ui.lines, { timeout: 2000 }).toEqual([
+			'tasks · 1 left',
+			'new  … [add]',
+			// Form controls are not painted; option labels fall through as plain text.
+			'allactivedone',
+			'showing all',
+			' [x] render with vue',
+			' [ ] type into an input',
+			'notes · 5 chars',
+			'move the mouse',
+			'',
+			'',
+		]);
+	});
+
+	it('types a task through the terminal and adds it with Enter', async () => {
+		await using ui = await setup();
+		const draft = ui.query<HTMLInputElement>('input[name=draft]');
+
+		ui.terminal.press('Tab');
+		await expect.poll(() => ui.document.activeElement).toBe(draft);
+
+		ui.terminal.type('ship it');
+		await expect.poll(ui.lines).toContain('new  ship it [add]');
+
+		ui.terminal.press('Enter');
+		await expect.poll(ui.lines).toContain(' [ ] ship it');
+		expect(ui.lines()).toContain('tasks · 2 left');
+		expect(ui.lines()).toContain('new  … [add]');
+		expect(draft.value).toBe('');
+	});
+
+	it('toggles a row and adds a task with the mouse', async () => {
+		await using ui = await setup();
+		// SGR mouse reports are 1-based: press then release at the same cell.
+		const click = (x: number, y: number): void =>
+			ui.terminal.type(`\x1b[<0;${x + 1};${y + 1}M\x1b[<0;${x + 1};${y + 1}m`);
+
+		// Hit testing uses the last painted frame, so wait for the first one.
+		await expect.poll(ui.lines).toContain(' [ ] type into an input');
+		click(2, 5);
+		await expect.poll(ui.lines).toContain(' [x] type into an input');
+		expect(ui.lines()).toContain('tasks · 0 left');
+		expect(ui.lines()).toContain('button 0 down 2,5');
+
+		ui.terminal.press('Tab');
+		ui.terminal.type('by mouse');
+		await expect.poll(ui.lines).toContain('new  by mouse [add]');
+		click(15, 1);
+		await expect.poll(ui.lines).toContain(' [ ] by mouse');
+	});
+});
