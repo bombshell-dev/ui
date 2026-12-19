@@ -543,6 +543,40 @@ describe('text-decoration', () => {
 		expect(ops).toContainEqual(text('anchor'));
 	});
 
+	it('underlines a link nested in an inline element', () => {
+		const document = createHTMLDocument(() => {});
+		const body = document.body!;
+		body.innerHTML =
+			'<span>see <a href="/">here</a></span><span>x<span style="text-decoration: underline">y</span>z</span>';
+		const ops = [...new Layout(body).layout()];
+		const texts = ops.flatMap((op) => ('content' in op ? [[op.content, op.underline]] : []));
+		expect(texts).toEqual([
+			['see ', undefined],
+			['here', 'solid'],
+			['x', undefined],
+			['y', 'solid'],
+			['z', undefined],
+		]);
+	});
+
+	it('keeps the text of undecorated inline descendants in one run', () => {
+		const document = createHTMLDocument(() => {});
+		const body = document.body!;
+		body.innerHTML =
+			'<span style="color: red">a<span>b<span>c</span></span>d</span><span style="text-decoration: underline">e<span style="text-decoration: none">f</span></span>';
+		const ops = [...new Layout(body).layout()];
+		expect(ops).toContainEqual(text('abcd', { color: 'red' }));
+		expect(ops).toContainEqual(text('ef', { underline: 'solid' }));
+	});
+
+	it("lets an author's text-decoration: none remove a link's underline", () => {
+		const document = createHTMLDocument(() => {});
+		const body = document.body!;
+		body.innerHTML = '<a href="/" style="text-decoration: none">plain</a>';
+		const ops = [...new Layout(body).layout()];
+		expect(ops).toContainEqual(text('plain'));
+	});
+
 	it('lays out an unchanged subtree again when an ancestor decoration changes', async () => {
 		const document = createHTMLDocument(() => {});
 		const root = document.createElement('document');
