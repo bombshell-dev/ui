@@ -1,4 +1,3 @@
-import './dom-gaps.ts';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { compile } from 'svelte/compiler';
 import { mount as mountSvelte, unmount, type Component } from 'svelte';

@@ -1,11 +1,16 @@
-import './dom-gaps.ts';
-import { createApp, defineComponent, h, ref, vModelText, withDirectives, type PropType } from 'vue';
+import {
+	createApp,
+	defineComponent,
+	h,
+	ref,
+	vModelSelect,
+	vModelText,
+	withDirectives,
+	type PropType,
+} from 'vue';
 import type {
 	ColorValue,
 	Element,
-	HTMLInputElement,
-	HTMLSelectElement,
-	HTMLTextAreaElement,
 	KeyboardEvent,
 	PointerEvent,
 } from '@clack/ui';
@@ -93,20 +98,20 @@ export const App = defineComponent({
 						h('span', null, draft.value === '' ? '…' : draft.value),
 						h('button', { onClick: add, style: { color: 'cyan' } }, '[add]'),
 					]),
-					// `vModelSelect` walks `select.options`, which @clack/ui lacks, and its mounted hook
-					// throws before the first paint, so the select listens for `change` by hand.
-					h(
-						'select',
-						{
-							name: 'filter',
-							onChange: (event: Event) =>
-								(filter.value = (event.currentTarget as HTMLSelectElement).value as Filter),
-						},
-						[
-							h('option', { value: 'all' }, 'all'),
-							h('option', { value: 'active' }, 'active'),
-							h('option', { value: 'done' }, 'done'),
-						],
+					withDirectives(
+						h(
+							'select',
+							{
+								name: 'filter',
+								'onUpdate:modelValue': (value: Filter) => (filter.value = value),
+							},
+							[
+								h('option', { value: 'all' }, 'all'),
+								h('option', { value: 'active' }, 'active'),
+								h('option', { value: 'done' }, 'done'),
+							],
+						),
+						[[vModelSelect, filter.value]],
 					),
 					h('span', { style: { color: 'gray' } }, `showing ${filter.value}`),
 					visible.length === 0

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { createTestUI, type TestUI } from '../../../packages/ui/test/ui.ts';
-import type { HTMLInputElement } from '@clack/ui';
+import type { HTMLInputElement, HTMLSelectElement } from '@clack/ui';
 import { mount, type AppProps } from './app.ts';
 
 const props: AppProps = {
@@ -87,5 +87,16 @@ describe('preact example', () => {
 		await expect.poll(ui.lines).toContain('new  by mouse [add]');
 		click(15, 1);
 		await expect.poll(ui.lines).toContain(' [ ] by mouse');
+	});
+
+	it('filters through the select', async () => {
+		await using ui = await setup();
+		await expect.poll(ui.lines).toContain('showing all');
+		const select = ui.query<HTMLSelectElement>('select');
+		select.value = 'done';
+		select.dispatchEvent(new Event('change', { bubbles: true }));
+		await expect.poll(ui.lines).toContain('showing done');
+		expect(select.value).toBe('done');
+		expect(ui.lines()).not.toContain(' [ ] type into an input');
 	});
 });

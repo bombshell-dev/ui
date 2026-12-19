@@ -54,9 +54,7 @@
 		<span>{draft === '' ? '…' : draft}</span>
 		<button onclick={add} style="color: cyan">[add]</button>
 	</div>
-	<!-- Any `value` on a select (bound or not) makes Svelte watch its options with a global
-	     MutationObserver, which @clack/ui lacks, so the select stays uncontrolled. -->
-	<select name="filter" onchange={(event) => (filter = event.currentTarget.value)}>
+	<select name="filter" bind:value={filter}>
 		<option value="all">all</option>
 		<option value="active">active</option>
 		<option value="done">done</option>

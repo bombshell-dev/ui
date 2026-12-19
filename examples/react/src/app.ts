@@ -1,4 +1,3 @@
-import './dom-gaps.ts';
 import { createElement as h, useState, type ReactElement } from 'react';
 import { createRoot, type Container } from 'react-dom/client';
 import type { ColorValue, Element } from '@clack/ui';
@@ -65,7 +64,7 @@ export function App({
 				name: 'draft',
 				value: draft,
 				// React's onChange fires on every input event.
-				onChange: (event) => setDraft(event.currentTarget.value),
+				onChange: (event) => setDraft(valueOf(event.currentTarget)),
 				onKeyDown: (event) => {
 					if (event.key === 'Enter') {
 						add();
@@ -79,9 +78,8 @@ export function App({
 			'select',
 			{
 				name: 'filter',
-				// A controlled `value` makes React walk `select.options`, which @clack/ui lacks; the
-				// throw takes the whole tree down, so the select stays uncontrolled for now.
-				onChange: (event) => setFilter(event.currentTarget.value as Filter),
+				value: filter,
+				onChange: (event) => setFilter(valueOf(event.currentTarget) as Filter),
 			},
 			h('option', { value: 'all' }, 'all'),
 			h('option', { value: 'active' }, 'active'),
@@ -114,11 +112,16 @@ export function App({
 		h('textarea', {
 			name: 'notes',
 			value: notes,
-			onChange: (event) => setNotes(event.currentTarget.value),
+			onChange: (event) => setNotes(valueOf(event.currentTarget)),
 		}),
 		h('span', { style: { color: 'gray' } }, `notes · ${notes.length} chars`),
 		h('span', { style: { color: 'magenta' } }, pointer),
 	);
+}
+
+/** @types/react types controls with lib.dom, which this package does not load. */
+function valueOf(control: unknown): string {
+	return (control as { value: string }).value;
 }
 
 function rowColor(task: Task, hovered: number | null): ColorValue {

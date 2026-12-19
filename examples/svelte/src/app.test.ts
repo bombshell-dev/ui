@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { createTestUI, type TestUI } from '../../../packages/ui/test/ui.ts';
-import type { HTMLInputElement } from '@clack/ui';
+import type { HTMLInputElement, HTMLSelectElement } from '@clack/ui';
 import type { AppProps } from './app.ts';
 
 const props: AppProps = {
@@ -43,14 +43,12 @@ describe('svelte example', () => {
 
 		await expect.poll(ui.lines, { timeout: 2000 }).toEqual([
 			'tasks · 1 left',
-			// Svelte keeps a ' ' text node between sibling tags, and @clack/ui lays out
-			// whitespace-only text in a flex container as an item instead of dropping it.
-			'new      …   [add]',
+			'new  … [add]',
 			// Form controls are not painted; option labels fall through as plain text.
 			'allactivedone',
 			'showing all',
-			'   [x]   render with svelte',
-			'   [ ]   type into an input',
+			' [x] render with svelte',
+			' [ ] type into an input',
 			'notes · 5 chars',
 			'move the mouse',
 			'',
@@ -66,12 +64,12 @@ describe('svelte example', () => {
 		await expect.poll(() => ui.document.activeElement).toBe(draft);
 
 		ui.terminal.type('ship it');
-		await expect.poll(ui.lines).toContain('new      ship it   [add]');
+		await expect.poll(ui.lines).toContain('new  ship it [add]');
 
 		ui.terminal.press('Enter');
-		await expect.poll(ui.lines).toContain('   [ ]   ship it');
+		await expect.poll(ui.lines).toContain(' [ ] ship it');
 		expect(ui.lines()).toContain('tasks · 2 left');
-		expect(ui.lines()).toContain('new      …   [add]');
+		expect(ui.lines()).toContain('new  … [add]');
 		expect(draft.value).toBe('');
 	});
 
@@ -82,17 +80,27 @@ describe('svelte example', () => {
 			ui.terminal.type(`\x1b[<0;${x + 1};${y + 1}M\x1b[<0;${x + 1};${y + 1}m`);
 
 		// Hit testing uses the last painted frame, so wait for the first one.
-		await expect.poll(ui.lines).toContain('   [ ]   type into an input');
+		await expect.poll(ui.lines).toContain(' [ ] type into an input');
 		click(2, 5);
-		await expect.poll(ui.lines).toContain('   [x]   type into an input');
+		await expect.poll(ui.lines).toContain(' [x] type into an input');
 		expect(ui.lines()).toContain('tasks · 0 left');
 		expect(ui.lines()).toContain('button 0 down 2,5');
 
 		ui.terminal.press('Tab');
 		ui.terminal.type('by mouse');
-		await expect.poll(ui.lines).toContain('new      by mouse   [add]');
-		// The whitespace text nodes push [add] right.
-		click(21, 1);
-		await expect.poll(ui.lines).toContain('   [ ]   by mouse');
+		await expect.poll(ui.lines).toContain('new  by mouse [add]');
+		click(15, 1);
+		await expect.poll(ui.lines).toContain(' [ ] by mouse');
+	});
+
+	it('filters through the select', async () => {
+		await using ui = await setup();
+		await expect.poll(ui.lines).toContain('showing all');
+		const select = ui.query<HTMLSelectElement>('select');
+		select.value = 'done';
+		select.dispatchEvent(new Event('change', { bubbles: true }));
+		await expect.poll(ui.lines).toContain('showing done');
+		expect(select.value).toBe('done');
+		expect(ui.lines()).not.toContain(' [ ] type into an input');
 	});
 });
