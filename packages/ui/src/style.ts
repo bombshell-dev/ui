@@ -32,12 +32,6 @@ export interface TextDecorationLines {
 	readonly lineThrough: boolean;
 }
 
-/**
- * The computed width of a `thin` border: under one cell, so it takes no layout space. A bottom
- * border this thin draws as an underline across the box's bottom row; other sides round up to a
- * cell, since a terminal has no thinner vertical or top line.
- */
-export const THIN_BORDER_WIDTH = 0.5;
 export type TextDecorationStyleValue = 'solid' | 'double' | 'dotted' | 'dashed' | 'wavy';
 
 /** The CSS `cursor` keywords. */
@@ -92,10 +86,10 @@ export interface StyleValues {
 	paddingBottom: StyleValue<number, LengthValue>;
 	paddingLeft: StyleValue<number, LengthValue>;
 	borderStyle: StyleValue<BorderStyleValue>;
-	borderTopWidth: StyleValue<number, BorderWidthValue>;
-	borderRightWidth: StyleValue<number, BorderWidthValue>;
-	borderBottomWidth: StyleValue<number, BorderWidthValue>;
-	borderLeftWidth: StyleValue<number, BorderWidthValue>;
+	borderTopWidth: StyleValue<number | 'thin', BorderWidthValue>;
+	borderRightWidth: StyleValue<number | 'thin', BorderWidthValue>;
+	borderBottomWidth: StyleValue<number | 'thin', BorderWidthValue>;
+	borderLeftWidth: StyleValue<number | 'thin', BorderWidthValue>;
 	borderColor: StyleValue<ParseResult | 'currentColor', ColorValue>;
 	cursor: StyleValue<CursorValue>;
 	textDecorationLine: StyleValue<TextDecorationLines, TextDecorationLineValue>;
@@ -684,9 +678,10 @@ function parseLength(representation: LengthValue): number | null {
 	return /^\d+px$/.test(representation) && Number.isSafeInteger(value) ? value : null;
 }
 
-function parseBorderWidth(representation: BorderWidthValue): number | null {
+/** A border width in cells, or `thin`: a line under a cell wide, which tty draws itself. */
+function parseBorderWidth(representation: BorderWidthValue): number | 'thin' | null {
 	if (representation === 'thin') {
-		return THIN_BORDER_WIDTH;
+		return 'thin';
 	}
 	const value = parseLength(representation);
 	return value !== null && value <= 1 ? value : null;
@@ -723,7 +718,7 @@ const schema = {
 		'~standard': {
 			version: 1,
 			vendor: '@clack/ui',
-			validate(input: unknown): StandardSchemaV1.Result<number> {
+			validate(input: unknown): StandardSchemaV1.Result<number | 'thin'> {
 				const value =
 					typeof input === 'string' ? parseBorderWidth(input as BorderWidthValue) : null;
 				return value === null
@@ -731,7 +726,7 @@ const schema = {
 					: { value };
 			},
 		},
-	} satisfies StandardSchemaV1<BorderWidthValue, number>,
+	} satisfies StandardSchemaV1<BorderWidthValue, number | 'thin'>,
 	borderColor: {
 		'~standard': {
 			version: 1,

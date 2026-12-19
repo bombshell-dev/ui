@@ -1,14 +1,9 @@
 /* oxlint-disable bombshell-dev/max-params -- Layout helpers pass the element and rendering context explicitly. */
-import { close, open, text, type Op, type RenderInfo } from '@bomb.sh/tty';
+import { close, open, text, type BorderSide, type Op, type RenderInfo } from '@bomb.sh/tty';
 import { convert } from 'hueful';
 import { Element, Text, type Node } from './dom.ts';
 import { compile } from './css-select.ts';
-import {
-	StyleDeclaration,
-	THIN_BORDER_WIDTH,
-	type CursorValue,
-	type StyleValues,
-} from './style.ts';
+import { StyleDeclaration, type CursorValue, type StyleValues } from './style.ts';
 import { stylesheet } from './user-agent.css.ts';
 
 type TTYContainerOptions = NonNullable<Parameters<typeof open>[1]>;
@@ -237,34 +232,25 @@ function ttyContainerOptions(style: StyleValues): TTYContainerOptions {
 	const borderBottom = style.borderBottomWidth.value;
 	const borderLeft = style.borderLeftWidth.value;
 	const borderStyle = style.borderStyle.value;
-	if (borderStyle !== 'none' && borderBottom === THIN_BORDER_WIDTH) {
-		// A thin bottom border is the one line a terminal can draw inside a cell: an underline
-		// across the bottom row, which takes no layout space.
-		props.underline = borderStyle;
-		if (style.borderColor.value !== 'currentColor') {
-			props.underlineColor = style.borderColor.representation;
-		}
-	}
-	const cells = (width: number): number => (width === THIN_BORDER_WIDTH ? 1 : width);
-	if (
-		borderStyle !== 'none' &&
-		(borderTop || borderRight || borderLeft || (borderBottom && borderBottom !== THIN_BORDER_WIDTH))
-	) {
+	if (borderStyle !== 'none' && (borderTop || borderRight || borderBottom || borderLeft)) {
 		props.border = {};
 		if (style.borderColor.value !== 'currentColor') {
 			props.border.color = style.borderColor.representation;
 		}
+		// tty draws a thin side itself, in the border's style where the line can take one.
+		const side = (width: number | 'thin'): BorderSide =>
+			width === 'thin' && borderStyle !== 'solid' ? { width, style: borderStyle } : width;
 		if (borderTop !== 0) {
-			props.border.top = cells(borderTop);
+			props.border.top = side(borderTop);
 		}
 		if (borderRight !== 0) {
-			props.border.right = cells(borderRight);
+			props.border.right = side(borderRight);
 		}
-		if (borderBottom !== 0 && borderBottom !== THIN_BORDER_WIDTH) {
-			props.border.bottom = borderBottom;
+		if (borderBottom !== 0) {
+			props.border.bottom = side(borderBottom);
 		}
 		if (borderLeft !== 0) {
-			props.border.left = cells(borderLeft);
+			props.border.left = side(borderLeft);
 		}
 	}
 

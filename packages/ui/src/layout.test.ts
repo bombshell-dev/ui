@@ -397,18 +397,18 @@ describe('sparse layout options', () => {
 		);
 	});
 
-	it('draws a thin bottom border as an underline that takes no space', () => {
+	it('passes thin border sides to tty with their style', () => {
 		const document = createHTMLDocument(() => {});
 		const body = document.body!;
 		body.innerHTML =
-			'<div style="border-style: dashed; border-color: white; border-top-width: 0px; border-right-width: 0px; border-left-width: 0px; border-bottom-width: thin">a</div><div style="border-style: solid; border-left-width: thin; border-bottom-width: thin; border-top-width: 0px; border-right-width: 0px">b</div>';
+			'<div style="border-style: dashed; border-color: white; border-top-width: 0px; border-right-width: 0px; border-left-width: 0px; border-bottom-width: thin">a</div><div style="border-style: solid; border-left-width: thin; border-bottom-width: thin; border-top-width: thin; border-right-width: 1px">b</div>';
 		const opened = [...new Layout(body).layout()].filter((op) => 'id' in op).slice(1);
-		expect(opened[0]).toMatchObject({ underline: 'dashed', underlineColor: 'white' });
-		expect(opened[0]).not.toHaveProperty('border');
-		// Other sides have no line thinner than a cell, so a thin one takes a cell.
-		expect(opened[1]).toMatchObject({ underline: 'solid', border: { left: 1 } });
-		expect(opened[1]).not.toHaveProperty('underlineColor');
-		expect(opened[1]).not.toHaveProperty('border.bottom');
+		expect(opened[0]).toMatchObject({
+			border: { color: 'white', bottom: { width: 'thin', style: 'dashed' } },
+		});
+		expect(opened[1]).toMatchObject({
+			border: { top: 'thin', right: 1, bottom: 'thin', left: 'thin' },
+		});
 	});
 
 	it('leaves text color to inheritance from the containing element', () => {
