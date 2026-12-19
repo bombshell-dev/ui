@@ -2,7 +2,7 @@ packages:
   - packages/*
   - examples/*
 catalog:
-  '@bomb.sh/tty': https://pkg.pr.new/@bomb.sh/tty@2a958aa
+  '@bomb.sh/tty': https://pkg.pr.new/@bomb.sh/tty@1f01b83
 allowBuilds:
   node-pty: true
 publicHoistPattern:
