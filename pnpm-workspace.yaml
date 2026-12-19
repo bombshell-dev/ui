@@ -18,6 +18,6 @@ tasks:
 minimumReleaseAgeExclude:
   - '@bomb.sh/tty@0.13.0'
   - '@bomb.sh/html@0.2.0'
-# Preview only: tty with alpha compositing, hyperlinks and underline styles (bombshell-dev/tty natemoo-re/alpha-compositing-underline at 1564d2c, with tty#194 thin border sides).
+# Preview only: tty with alpha compositing, hyperlinks and underline styles (bombshell-dev/tty natemoo-re/alpha-compositing-underline at b12d263, with tty#194 thin border sides).
 overrides:
-  '@bomb.sh/tty': file:vendor/bomb.sh-tty-0.14.0-alpha.3.tgz
+  '@bomb.sh/tty': file:vendor/bomb.sh-tty-0.14.0-alpha.4.tgz
