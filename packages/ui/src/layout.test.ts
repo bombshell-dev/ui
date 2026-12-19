@@ -559,6 +559,64 @@ describe('text-decoration', () => {
 		expect(ops).toContainEqual(text('anchor'));
 	});
 
+	it('keeps a link nested in an inline element in the same text flow', () => {
+		const document = createHTMLDocument(() => {});
+		const body = document.body!;
+		// A text run carries one style, so nested text takes the outer inline element's.
+		body.innerHTML = '<span>see <a href="/">here</a> now</span>';
+		const ops = [...new Layout(body).layout()];
+		expect(ops.filter((op) => 'content' in op)).toEqual([text('see here now')]);
+	});
+
+	it('keeps the text of undecorated inline descendants in one run', () => {
+		const document = createHTMLDocument(() => {});
+		const body = document.body!;
+		body.innerHTML =
+			'<span style="color: red">a<span>b<span>c</span></span>d</span><span style="text-decoration: underline">e<span style="text-decoration: none">f</span></span>';
+		const ops = [...new Layout(body).layout()];
+		expect(ops).toContainEqual(text('abcd', { color: 'red' }));
+		expect(ops).toContainEqual(text('ef', { underline: 'solid' }));
+	});
+
+	it("lets an author's text-decoration: none remove a link's underline", () => {
+		const document = createHTMLDocument(() => {});
+		const body = document.body!;
+		body.innerHTML = '<a href="/" style="text-decoration: none">plain</a>';
+		const ops = [...new Layout(body).layout()];
+		expect(ops).toContainEqual(text('plain'));
+	});
+
+	it('emits styled underlines when the terminal supports them', async () => {
+		const document = createHTMLDocument(() => {});
+		const root = document.createElement('div');
+		root.innerHTML = '<span style="text-decoration: wavy underline red">a</span>';
+		const plain = await createTerm({ width: 4, height: 1 });
+		const term = await createTerm({
+			width: 4,
+			height: 1,
+			terminfo: {
+				capabilities: { ...plain.capabilities, styledUnderline: true },
+				probe: new Uint8Array(),
+				keys: new Uint8Array(),
+			},
+		});
+		const output = new TextDecoder().decode(term.render([...new Layout(root).layout()]).output);
+		expect(output).toContain('\x1b[4:3m');
+		expect(output).toContain('\x1b[58:');
+	});
+
+	it('falls back to a plain underline', async () => {
+		const document = createHTMLDocument(() => {});
+		const root = document.createElement('div');
+		root.innerHTML = '<span style="text-decoration: wavy underline red">a</span>';
+		const term = await createTerm({ width: 4, height: 1 });
+		expect(term.capabilities.styledUnderline).toBe(false);
+		const output = new TextDecoder().decode(term.render([...new Layout(root).layout()]).output);
+		expect(output).toContain('\x1b[4m');
+		expect(output).not.toContain('4:3');
+		expect(output).not.toContain('58:');
+	});
+
 	it('lays out an unchanged subtree again when an ancestor decoration changes', async () => {
 		const document = createHTMLDocument(() => {});
 		const root = document.createElement('document');
