@@ -196,7 +196,7 @@ settings:
 catalogs:
   default:
     '@bomb.sh/tty':
-      specifier: https://pkg.pr.new/@bomb.sh/tty@d592e6d
+      specifier: https://pkg.pr.new/@bomb.sh/tty@1f01b83
       version: 0.13.0-pr
 
 importers:
@@ -277,7 +277,7 @@ importers:
         version: 0.2.0
       '@bomb.sh/tty':
         specifier: 'catalog:'
-        version: https://pkg.pr.new/@bomb.sh/tty@d592e6d
+        version: https://pkg.pr.new/@bomb.sh/tty@1f01b83
       '@standard-schema/spec':
         specifier: ^1.1.0
         version: 1.1.0
@@ -350,8 +350,8 @@ packages:
     resolution: {integrity: sha512-iaWws8S5kMuS6zImKXPSguUoQYA5M8XlK4ObVJI5jvubNeSlCI6feGPwex9GHyO+eIsi6izv/swO1ceO2MWEvw==}
     hasBin: true
 
-  '@bomb.sh/tty@https://pkg.pr.new/@bomb.sh/tty@d592e6d':
-    resolution: {integrity: sha512-O+e/D4WgYFT5KKVQtAJh7TAtDcOtZGXwApGx4ui7pP3yOBJWqLAn741GZNXVkA13nlawdNWaWYN86w+l1m8KmA==, tarball: https://pkg.pr.new/@bomb.sh/tty@d592e6d}
+  '@bomb.sh/tty@https://pkg.pr.new/@bomb.sh/tty@1f01b83':
+    resolution: {integrity: sha512-oPMxYu7fkWA6RcMTYn6f3lNoTS7HrPWWh28GVUnExSyICRlNNBHjRqguZlfNtMx69k+5ZIFR/PupwXI/+fwVfQ==, tarball: https://pkg.pr.new/@bomb.sh/tty@1f01b83}
     version: 0.13.0-pr
     engines: {node: '>= 22'}
 
@@ -2472,22 +2472,18 @@ packages:
   yuku-ast@0.19.0:
     resolution: {integrity: sha512-PyCsiScaelhxBGzL8dyeJkLqvRZycoh78R31Vrt/WqYrm0hMFoKwIw/X7Dx5mBKLWAMlV9I9HEyBOHnj2gZVyw==}
     engines: {node: '>=14.18.0'}
-    deprecated: 'Yuku is now one package with one core. Use "yuku" instead: https://yuku.fyi/javascript/. Existing installs keep working but get no more fixes.'
 
   yuku-codegen@0.19.0:
     resolution: {integrity: sha512-uymAKHjDuaP4BEpkXC/BSLz4DUEF5oArZ5AuD3888nb2miChjWSgpPdojEJxm3pjpXkgUaCRJQyNAbnMN33wHg==}
     engines: {node: '>=14.18.0'}
-    deprecated: 'Yuku is now one package with one core. Use "yuku" instead: https://yuku.fyi/javascript/. Existing installs keep working but get no more fixes.'
 
   yuku-core@0.19.0:
     resolution: {integrity: sha512-kYK9e1XdfirNhkipzW0wmMcSWcVF/CWnuugodfVYRCUwvoBefweL9HzB96OiKEhsx78V5WbUxbJqlizMX869Qg==}
     engines: {node: '>=14.18.0'}
-    deprecated: 'Yuku is now one package with one core. Use "yuku" instead: https://yuku.fyi/javascript/. Existing installs keep working but get no more fixes.'
 
   yuku-parser@0.19.0:
     resolution: {integrity: sha512-XrBh9ZiQK5mJVRxZBAvD6LwRyAYrK3MFtH3+onyuxFL5hFD44EC3QOmIC1FjTj6H2MMwq46/NAI+NZxLZPZgxg==}
     engines: {node: '>=14.18.0'}
-    deprecated: 'Yuku is now one package with one core. Use "yuku" instead: https://yuku.fyi/javascript/. Existing installs keep working but get no more fixes.'
 
   zimmerframe@1.1.5:
     resolution: {integrity: sha512-msJxIvYDYcoNL+PJsu+7qmpDWsYmAxTY+2TNYXXF0hzBzBk0BMecOqDOG/EckUoKCuKwObfbugIl8QpqHDXeFA==}
@@ -2564,7 +2560,7 @@ snapshots:
       - vite-plus
       - vue-tsc
 
-  '@bomb.sh/tty@https://pkg.pr.new/@bomb.sh/tty@d592e6d':
+  '@bomb.sh/tty@https://pkg.pr.new/@bomb.sh/tty@1f01b83':
     dependencies:
       hueful: 0.8.1
 
