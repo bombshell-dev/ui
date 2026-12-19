@@ -19,7 +19,23 @@ export type FlexDirectionValue = 'row' | 'column';
 export type LengthValue = `${number}px`;
 export type BorderWidthValue = '0px' | '1px';
 export type BorderStyleValue = 'solid' | 'none';
-export type TextDecorationLineValue = 'none' | 'underline';
+/** The `text-decoration-line` keywords, in the order their values serialize. */
+const TEXT_DECORATION_LINES = ['underline', 'overline', 'line-through', 'blink'] as const;
+export type TextDecorationLineKeyword = (typeof TEXT_DECORATION_LINES)[number];
+/** `none`, or each line keyword at most once, in any order. */
+export type TextDecorationLineValue =
+	| 'none'
+	| TextDecorationLineKeyword
+	| `${TextDecorationLineKeyword} ${string}`;
+
+/** The lines a `text-decoration-line` value draws. */
+export interface TextDecorationLines {
+	readonly underline: boolean;
+	readonly overline: boolean;
+	readonly lineThrough: boolean;
+	readonly blink: boolean;
+}
+
 export type TextDecorationStyleValue = 'solid' | 'double' | 'dotted' | 'dashed' | 'wavy';
 
 /** The CSS `cursor` keywords. */
@@ -80,7 +96,7 @@ export interface StyleValues {
 	borderLeftWidth: StyleValue<number, BorderWidthValue>;
 	borderColor: StyleValue<ParseResult | 'currentColor', ColorValue>;
 	cursor: StyleValue<CursorValue>;
-	textDecorationLine: StyleValue<TextDecorationLineValue>;
+	textDecorationLine: StyleValue<TextDecorationLines, TextDecorationLineValue>;
 	textDecorationStyle: StyleValue<TextDecorationStyleValue>;
 	textDecorationColor: StyleValue<ParseResult | 'currentColor', ColorValue>;
 }
@@ -446,7 +462,7 @@ export class StyleDeclaration {
 		const parts: string[] = [];
 		if (style.value !== 'solid') parts.push(style.representation);
 		if (color.value !== 'currentColor') parts.push(color.representation);
-		if (line.value !== 'none' || parts.length === 0) parts.unshift(line.representation);
+		if (line.representation !== 'none' || parts.length === 0) parts.unshift(line.representation);
 		return parts.join(' ');
 	}
 
@@ -518,7 +534,7 @@ export class StyleDeclaration {
 			this.#important.delete(key);
 			return true;
 		}
-		const representation = value.trim() as StyleValues[K]['representation'];
+		let representation = value.trim() as StyleValues[K]['representation'];
 		const result = propertySchemas[key]['~standard'].validate(
 			representation,
 		) as StandardSchemaV1.Result<StyleValues[K]['value']>;
@@ -526,6 +542,12 @@ export class StyleDeclaration {
 		// ignore styles that can't be validated and converted;
 		if (result.issues) {
 			return false; //todo: issue warning.
+		}
+		if (key === 'textDecorationLine') {
+			// Line keywords serialize in a fixed order, whatever order they were written in.
+			representation = serializeTextDecorationLines(
+				result.value as TextDecorationLines,
+			) as StyleValues[K]['representation'];
 		}
 
 		this.#values[key] = { value: result.value, representation } as StyleValues[K];
@@ -583,6 +605,55 @@ const TEXT_DECORATION = [
 
 const TEXT_DECORATION_STYLES = ['solid', 'double', 'dotted', 'dashed', 'wavy'] as const;
 
+/** The field of {@link TextDecorationLines} each line keyword sets. */
+const TEXT_DECORATION_LINE_FIELDS = {
+	underline: 'underline',
+	overline: 'overline',
+	'line-through': 'lineThrough',
+	blink: 'blink',
+} as const satisfies Record<TextDecorationLineKeyword, keyof TextDecorationLines>;
+
+/** The lines of a `text-decoration-line` value: `none`, or each line keyword at most once. */
+function parseTextDecorationLines(lines: readonly string[]): TextDecorationLines | null {
+	if (lines.length === 1 && lines[0] === 'none') {
+		return { underline: false, overline: false, lineThrough: false, blink: false };
+	}
+	if (lines.length === 0 || new Set(lines).size !== lines.length) {
+		return null;
+	}
+	if (!lines.every((line) => (TEXT_DECORATION_LINES as readonly string[]).includes(line))) {
+		return null;
+	}
+	return {
+		underline: lines.includes('underline'),
+		overline: lines.includes('overline'),
+		lineThrough: lines.includes('line-through'),
+		blink: lines.includes('blink'),
+	};
+}
+
+function serializeTextDecorationLines(lines: TextDecorationLines): TextDecorationLineValue {
+	const keywords = TEXT_DECORATION_LINES.filter(
+		(keyword) => lines[TEXT_DECORATION_LINE_FIELDS[keyword]],
+	);
+	return keywords.length === 0 ? 'none' : (keywords.join(' ') as TextDecorationLineValue);
+}
+
+/**
+ * Whether a token is a `text-decoration-thickness`: `auto`, `from-font`, or a length or
+ * percentage. The shorthand accepts one, but a terminal cell draws one weight of underline.
+ */
+function isTextDecorationThickness(token: string): boolean {
+	const value = asciiLowercase(token);
+	return (
+		value === 'auto' ||
+		value === 'from-font' ||
+		value === '0' ||
+		/^[+-]?(?:\d+\.?\d*|\.\d+)(?:e[+-]?\d+)?(?:%|[a-z]+)$/.test(value) ||
+		/^calc\(.*\)$/.test(value)
+	);
+}
+
 /** Splits a value on whitespace outside parentheses, so `rgb(0 0 0)` stays one token. */
 function tokens(value: string): string[] {
 	const result: string[] = [];
@@ -606,12 +677,20 @@ function tokens(value: string): string[] {
 function parseTextDecoration(
 	value: string,
 ): Record<(typeof TEXT_DECORATION)[number], string> | undefined {
-	let line: string | undefined;
+	let line: string[] | undefined;
+	let lineEnded = false;
 	let style: string | undefined;
 	let color: string | undefined;
+	let thickness: string | undefined;
 	for (const token of tokens(value)) {
-		if (line === undefined && (token === 'none' || token === 'underline')) {
-			line = token;
+		const isLine = token === 'none' || (TEXT_DECORATION_LINES as readonly string[]).includes(token);
+		if (line !== undefined && !isLine) {
+			lineEnded = true;
+		}
+		if (isLine && !lineEnded) {
+			// The line's keywords form one component, so they sit together.
+			line ??= [];
+			line.push(token);
 		} else if (
 			style === undefined &&
 			(TEXT_DECORATION_STYLES as readonly string[]).includes(token)
@@ -619,15 +698,23 @@ function parseTextDecoration(
 			style = token;
 		} else if (
 			color === undefined &&
-			!(schema.color['~standard'].validate(token) as StandardSchemaV1.Result<unknown>).issues
+			!(schema.textDecorationColor['~standard'].validate(token) as StandardSchemaV1.Result<unknown>)
+				.issues
 		) {
 			color = token;
+		} else if (thickness === undefined && isTextDecorationThickness(token)) {
+			// Accepted for compatibility and ignored.
+			thickness = token;
 		} else {
 			return undefined;
 		}
 	}
+	const lines = line === undefined ? undefined : parseTextDecorationLines(line);
+	if (lines === null) {
+		return undefined;
+	}
 	return {
-		textDecorationLine: line ?? 'none',
+		textDecorationLine: lines === undefined ? 'none' : serializeTextDecorationLines(lines),
 		textDecorationStyle: style ?? 'solid',
 		textDecorationColor: color ?? 'currentColor',
 	};
@@ -713,6 +800,40 @@ const schema = {
 			},
 		},
 	} satisfies StandardSchemaV1<ColorValue, ParseResult | 'currentColor'>,
+
+	textDecorationLine: {
+		'~standard': {
+			version: 1,
+			vendor: '@clack/ui',
+			validate(input: unknown): StandardSchemaV1.Result<TextDecorationLines> {
+				const value = typeof input === 'string' ? parseTextDecorationLines(tokens(input)) : null;
+				return value === null
+					? {
+							issues: [
+								{
+									message:
+										'Expected none, or underline, overline, line-through, and blink at most once each',
+								},
+							],
+						}
+					: { value };
+			},
+		},
+	} satisfies StandardSchemaV1<TextDecorationLineValue, TextDecorationLines>,
+
+	/** A color, where `currentcolor` matches in any case, as color keywords do. */
+	textDecorationColor: {
+		'~standard': {
+			version: 1,
+			vendor: '@clack/ui',
+			validate(input: unknown): StandardSchemaV1.Result<ParseResult | 'currentColor'> {
+				if (typeof input === 'string' && asciiLowercase(input.trim()) === 'currentcolor') {
+					return { value: 'currentColor' };
+				}
+				return schema.color['~standard'].validate(input);
+			},
+		},
+	} satisfies StandardSchemaV1<ColorValue, ParseResult | 'currentColor'>,
 };
 
 const propertySchemas = {
@@ -731,9 +852,9 @@ const propertySchemas = {
 	borderLeftWidth: schema.borderWidth,
 	borderColor: schema.borderColor,
 	cursor: schema.enum(...CURSOR_KEYWORDS),
-	textDecorationLine: schema.enum('none', 'underline'),
+	textDecorationLine: schema.textDecorationLine,
 	textDecorationStyle: schema.enum(...TEXT_DECORATION_STYLES),
-	textDecorationColor: schema.color,
+	textDecorationColor: schema.textDecorationColor,
 } satisfies {
 	[K in keyof StyleValues]: StandardSchemaV1<
 		StyleValues[K]['representation'],
