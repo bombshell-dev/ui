@@ -1,5 +1,6 @@
 /* oxlint-disable bombshell-dev/max-params -- Layout helpers pass the element and rendering context explicitly. */
 import { close, open, text, type Op, type RenderInfo } from '@bomb.sh/tty';
+import { convert } from 'hueful';
 import { Element, Text, type Node } from './dom.ts';
 import { compile } from './css-select.ts';
 import { StyleDeclaration, type CursorValue, type StyleValues } from './style.ts';
@@ -336,13 +337,22 @@ function ttyTextOptions(style: StyleValues, decoration: Decoration): TTYTextOpti
  * A `currentColor` underline follows the text's color.
  */
 function textDecoration(style: StyleValues, inherited: Decoration): Decoration {
-	if (style.textDecorationLine.value !== 'underline') {
+	const color = style.textDecorationColor;
+	// A transparent underline is CSS's way to hide one, but a terminal underline can't be
+	// transparent, so the element draws none of its own.
+	if (style.textDecorationLine.value !== 'underline' || isTransparent(color.value)) {
 		return inherited;
 	}
-	const color = style.textDecorationColor;
 	return color.value === 'currentColor'
 		? { underline: style.textDecorationStyle.value }
 		: { underline: style.textDecorationStyle.value, underlineColor: color.representation };
+}
+
+function isTransparent(color: StyleValues['textDecorationColor']['value']): boolean {
+	if (color === 'currentColor') {
+		return false;
+	}
+	return convert(color.space, 'rgb', color.value as never)[3] === 0;
 }
 
 function sameDecoration(a: Decoration, b: Decoration): boolean {
