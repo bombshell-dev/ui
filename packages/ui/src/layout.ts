@@ -37,10 +37,7 @@ export class Layout {
 		const element = this.#root;
 		const style = computeStyle(element);
 		if (style.display.value === 'inline') {
-			const content = collectInlineText(element);
-			if (content !== '') {
-				yield text(content, ttyTextOptions(style, textDecoration(style, NO_DECORATION)));
-			}
+			yield* inlineText(element, style, NO_DECORATION);
 			return;
 		}
 
@@ -79,13 +76,7 @@ export class Layout {
 					}
 					const childStyle = this.#style(child, options);
 					if (childStyle.display.value === 'inline') {
-						const inlineContent = collectInlineText(child);
-						if (inlineContent !== '') {
-							yield text(
-								inlineContent,
-								ttyTextOptions(childStyle, textDecoration(childStyle, inherited)),
-							);
-						}
+						yield* inlineText(child, childStyle, inherited);
 					} else {
 						const childReplay = this.#replay(child, inherited, options);
 						if (childReplay) {
@@ -188,21 +179,40 @@ function isRendered(element: Element): boolean {
 	);
 }
 
-/** Inline elements collect descendant text using the outer element's styles. */
-function collectInlineText(element: Element): string {
+/**
+ * The text of an inline element and its descendants, in the outer element's styles. A
+ * descendant's decoration still applies to its own text, so the text splits into runs
+ * wherever the decoration changes.
+ */
+function* inlineText(element: Element, style: StyleValues, inherited: Decoration): Iterable<Op> {
+	const outer = textDecoration(style, inherited);
 	let content = '';
+	let decoration = outer;
 	const stack = [element.childNodes[Symbol.iterator]()];
+	const decorations = [outer];
 	while (stack.length > 0) {
 		const next = stack[stack.length - 1]!.next();
 		if (next.done) {
 			stack.pop();
+			decorations.pop();
 		} else if (next.value instanceof Text) {
+			const current = decorations[decorations.length - 1]!;
+			if (content !== '' && !sameDecoration(current, decoration)) {
+				yield text(content, ttyTextOptions(style, decoration));
+				content = '';
+			}
+			decoration = current;
 			content += next.value.data;
 		} else if (next.value instanceof Element && isRendered(next.value)) {
 			stack.push(next.value.childNodes[Symbol.iterator]());
+			decorations.push(
+				textDecoration(computeStyle(next.value), decorations[decorations.length - 1]!),
+			);
 		}
 	}
-	return content;
+	if (content !== '') {
+		yield text(content, ttyTextOptions(style, decoration));
+	}
 }
 
 /**
@@ -404,7 +414,7 @@ const DEFAULTS = Object.freeze<StyleValues>({
 	borderColor: { value: 'currentColor', representation: 'currentColor' },
 	cursor: { value: 'auto', representation: 'auto' },
 	textDecorationLine: {
-		value: Object.freeze({ underline: false, lineThrough: false }),
+		value: Object.freeze({ underline: false, overline: false, lineThrough: false, blink: false }),
 		representation: 'none',
 	},
 	textDecorationStyle: { value: 'solid', representation: 'solid' },
