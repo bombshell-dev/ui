@@ -11,6 +11,7 @@ import {
 } from '@bomb.sh/tty';
 import type { Readable, Writable } from 'node:stream';
 import { createHTMLDocument, type HTMLDocument } from './dom.ts';
+import { createWindow, type Window } from './window.ts';
 import { RenderApi } from './render.ts';
 import { Layout } from './layout.ts';
 import { asap, type FrameClock } from './frame-clock.ts';
@@ -25,6 +26,8 @@ import {
 
 export interface UI {
 	document: HTMLDocument;
+	/** The document's `defaultView`: its animation frames run in this UI's render loop. */
+	window: Window;
 	main(): Promise<void>;
 }
 
@@ -58,6 +61,11 @@ export async function createUI(options: UIOptions): Promise<UI> {
 	const render = new RenderApi({ signal: lifetime, clock });
 
 	const document = createHTMLDocument((nodes) => render.request(nodes));
+	const window = createWindow({
+		document,
+		requestAnimationFrame: render.requestAnimationFrame.bind(render),
+		cancelAnimationFrame: render.cancelAnimationFrame.bind(render),
+	});
 	const layout = new Layout(document.documentElement!);
 	// Pointer input targets what is on screen: the boxes of the last rendered frame.
 	let info: RenderInfo | undefined = undefined;
@@ -185,6 +193,7 @@ export async function createUI(options: UIOptions): Promise<UI> {
 
 	return {
 		document,
+		window,
 		main() {
 			return running ? running : lifetime.aborted ? Promise.resolve() : (running = run());
 		},
