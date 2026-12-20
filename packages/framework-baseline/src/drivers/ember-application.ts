@@ -12,21 +12,37 @@ import { scenarioComponent } from './ember.ts';
  * with `none` location, `{{outlet}}`, and the (lazy) event dispatcher. Recorded
  * against the `application` optional module of the Ember profile.
  */
-export const driver: Driver = { mount: (container, initial) => boot(container, { initial }) };
+export const driver: Driver = {
+	mount: (container, initial) => boot(container, strictApp(initial)),
+};
+
+/** The strict scenario component as the application template. */
+export function strictApp(initial: Props): Pick<BootOptions, 'props' | 'modules'> {
+	const { App: Scenario, props } = scenarioComponent(initial);
+	return {
+		props,
+		modules: {
+			'./templates/application': {
+				default: template('<Scenario />', { scope: () => ({ Scenario }) }),
+			},
+		},
+	};
+}
 
 interface BootOptions {
-	initial: Props;
+	/** Tracked props the app reads; `update` assigns into them. */
+	props: Props;
+	/** App modules for the strict resolver, keyed `./<type>s/<name>`; the router is added. */
+	modules: Record<string, unknown>;
 	/** Selects Ember's server (`serialize`) or rehydrating builder instead of the client one. */
 	renderMode?: 'serialize' | 'rehydrate';
 }
 
-/** Boots the scenario app into `container`. */
+/** Boots an app into `container` and visits `/`. */
 export async function boot(
 	container: HTMLElement,
-	{ initial, renderMode }: BootOptions,
+	{ props, modules, renderMode }: BootOptions,
 ): ReturnType<Driver['mount']> {
-	const { App: Scenario, props } = scenarioComponent(initial);
-
 	class Router extends EmberRouter {
 		override location = 'none';
 		override rootURL = '/';
@@ -36,12 +52,7 @@ export async function boot(
 	const app = Application.create({
 		autoboot: false,
 		rootElement: container,
-		modules: {
-			'./router': { default: Router },
-			'./templates/application': {
-				default: template('<Scenario />', { scope: () => ({ Scenario }) }),
-			},
-		},
+		modules: { './router': { default: Router }, ...modules },
 	});
 	// Ember's `hasDOM` check fails under happy-dom's globals (`self.Object !== Object`), which
 	// would boot a non-interactive (FastBoot-style) instance; a browser passes it.

@@ -232,6 +232,10 @@ export const frameworks = {
 			// observing a Text node's character data. The event dispatcher only listens for classic
 			// components' event handlers, so strict components add no listeners.
 			application: ['Element#classList', 'MutationObserver#observe'],
+			// `Component.extend` with wrapper elements (`elementId`, bindings), built-in `<Input>` and
+			// `<Textarea>`, and `click()` methods. The event dispatcher now listens on the root and
+			// walks `parentNode` from the target to find the component that handles the event.
+			classic: ['Element#id', 'HTMLInputElement#type', 'Node#parentNode'],
 			// Rehydrating serialize-mode markup in place, matched through comment markers.
 			hydration: ['Node#nodeType', 'Node#parentNode', 'Node#previousSibling', 'Element#attributes'],
 		},

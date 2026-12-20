@@ -31,3 +31,21 @@ declare module 'ember-source/@ember/runloop/index.js' {
 declare module 'ember-source/@ember/application/instance.js' {
 	export { default } from '@ember/application/instance';
 }
+declare module 'ember-source/@ember/component/index.js' {
+	export * from '@ember/component';
+	export { default } from '@ember/component';
+}
+declare module 'ember-source/@ember/routing/route.js' {
+	export * from '@ember/routing/route';
+	export { default } from '@ember/routing/route';
+}
+declare module 'ember-source/@ember/object/index.js' {
+	export * from '@ember/object';
+	export { default } from '@ember/object';
+}
+declare module 'ember-source/@ember/template-factory/index.js' {
+	export * from '@ember/template-factory';
+}
+declare module 'ember-source/ember-template-compiler/index.js' {
+	export * from 'ember-template-compiler';
+}

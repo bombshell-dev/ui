@@ -11,7 +11,7 @@ pnpm --filter @bomb.sh/framework-baseline run check react vue  # selected
 pnpm --filter @bomb.sh/framework-baseline run check --json
 ```
 
-Optional modules that change which DOM members a framework reaches can have a driver of their own, `drivers/<framework>-<module>.ts`, listed in `modules` in [`audit.ts`](src/audit.ts). Each is recorded and checked alongside the base driver; its unobserved list covers that module's features. Ember records `application` (a booted `Application` with router and `{{outlet}}`) and `hydration` (rehydrating serialize-mode markup).
+Optional modules that change which DOM members a framework reaches can have a driver of their own, `drivers/<framework>-<module>.ts`, listed in `modules` in [`audit.ts`](src/audit.ts). Each is recorded and checked alongside the base driver; its unobserved list covers that module's features. Ember records `application` (a booted `Application` with router and `{{outlet}}`), `classic` (`Component.extend`, `<Input>`, dispatcher-delivered `click()`), and `hydration` (rehydrating serialize-mode markup).
 
 The check fails when a framework uses a member whose feature is missing from its profile, or a member that has no feature at all. Add the feature to [`features.ts`](../web-platform-tests/src/frameworks/features.ts) with the WPT cases covering it, or an empty map when none are adapted yet. Required features the scenario never observes are reported for information only: frameworks rely on event propagation without calling `dispatchEvent`, and some paths, such as hydration, are outside the scenario.
 

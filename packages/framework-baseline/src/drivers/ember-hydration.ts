@@ -1,5 +1,5 @@
 import type { Driver } from '../scenario.ts';
-import { boot } from './ember-application.ts';
+import { boot, strictApp } from './ember-application.ts';
 
 /**
  * Server-renders the app with Ember's serialize builder, then boots a second instance that
@@ -8,11 +8,11 @@ import { boot } from './ember-application.ts';
 export const driver: Driver = {
 	async mount(container, initial) {
 		const server = document.createElement('div');
-		const rendered = await boot(server, { initial, renderMode: 'serialize' });
+		const rendered = await boot(server, { ...strictApp(initial), renderMode: 'serialize' });
 		const html = server.innerHTML;
 		await rendered.unmount();
 		// Markup arrives as HTML, as it would from a server response.
 		container.innerHTML = html;
-		return boot(container, { initial, renderMode: 'rehydrate' });
+		return boot(container, { ...strictApp(initial), renderMode: 'rehydrate' });
 	},
 };

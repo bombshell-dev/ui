@@ -19,7 +19,7 @@ const conditions: Partial<Record<Framework, string[]>> = {
  * addition to the base driver.
  */
 const modules: Partial<Record<Framework, string[]>> = {
-	ember: ['application', 'hydration'],
+	ember: ['application', 'classic', 'hydration'],
 };
 
 interface Recording {
