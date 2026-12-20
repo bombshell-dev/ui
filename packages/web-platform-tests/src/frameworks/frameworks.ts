@@ -28,7 +28,8 @@ const core = [
 /**
  * Measured DOM baseline per framework, from the non-hydrated happy-dom recorder study.
  * Recorded against React 19.3.1, Preact 11.2.0, Vue 3.5.45 (plus `Element#hasAttribute` from
- * 3.6.0-rc.17's checkbox `v-model`), Solid 1.9.19, and Svelte 5.57.3.
+ * 3.6.0-rc.17's checkbox `v-model`), Solid 1.9.19, Svelte 5.57.3, and Ember 7.5.0
+ * (strict-mode component through `renderComponent`, no application boot).
  */
 export const frameworks = {
 	react: {
@@ -196,6 +197,27 @@ export const frameworks = {
 		optional: {
 			hydration: ['DocumentFragment#querySelectorAll', 'Element#getAttribute'],
 		},
+	},
+	ember: {
+		required: [
+			...core,
+			'Document#createElement',
+			'Document#createElementNS',
+			'Document#createComment',
+			'Node#insertBefore',
+			'Node#firstChild',
+			'Node#lastChild',
+			'Node#nextSibling',
+			'Node#removeChild',
+			'Node#nodeValue',
+			'Element#namespaceURI',
+			'Element#tagName',
+			'Element#insertAdjacentHTML',
+			'ParentNode#replaceChildren',
+			'EventTarget#removeEventListener',
+			'HTMLOptionElement#selected',
+		],
+		optional: {},
 	},
 } as const satisfies Record<string, FrameworkProfile>;
 

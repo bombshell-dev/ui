@@ -18,8 +18,10 @@ const { driver } = await import(`./drivers/${framework}.ts`);
 const { runScenario } = await import('./scenario.ts');
 await runScenario(driver, document);
 
+/** npm package names that differ from the framework name. */
+const packages: Record<string, string> = { solid: 'solid-js', ember: 'ember-source' };
 const { version } = createRequire(import.meta.url)(
-	`${framework === 'solid' ? 'solid-js' : framework}/package.json`,
+	`${packages[framework] ?? framework}/package.json`,
 );
 const members = Object.fromEntries([...recorded].toSorted(([a], [b]) => a.localeCompare(b)));
 // Exit rather than unregister: framework schedulers may still fire against the window.
