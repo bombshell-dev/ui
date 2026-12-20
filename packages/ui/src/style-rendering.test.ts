@@ -113,6 +113,12 @@ describe('style rendering', () => {
 		['0.5em', 1, 0],
 		['0.6em', 1, 1],
 		['1.5em', 3, 1],
+		['0.25in', 3, 1],
+		['1cm', 5, 2],
+		['10mm', 5, 2],
+		['40Q', 5, 2],
+		['12pt', 2, 1],
+		['1pc', 2, 1],
 	] as const)('lays out %s as %i columns across and %i rows down', async (length, across, down) => {
 		await using ui = await createTestUI({ cols: 12, rows: 5 });
 		const { document, terminal } = ui;

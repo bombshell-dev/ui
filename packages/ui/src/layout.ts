@@ -209,7 +209,8 @@ function collectInlineText(element: Element): string {
 	return content;
 }
 
-// TTY takes whole cells for padding and gap. Half a cell rounds down, as in TTY's own cell coverage.
+// TTY takes whole cells for padding and gap until https://github.com/bombshell-dev/tty/issues/201 lands.
+// Half a cell rounds down, as in TTY's own cell coverage.
 
 /** CSS px across as the nearest whole number of columns. */
 function columns(px: number): number {

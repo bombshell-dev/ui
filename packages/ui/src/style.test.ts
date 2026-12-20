@@ -314,7 +314,7 @@ describe('inline style declarations', () => {
 		expect(style.flexDirection).toBe('column');
 	});
 
-	it('accepts nonnegative lengths in px and font-relative units for gap and each padding side', () => {
+	it('accepts nonnegative lengths in px, font-relative and absolute units for gap and each padding side', () => {
 		const style = new Document(() => {}).createElement('div').style;
 
 		for (const property of [
@@ -324,7 +324,17 @@ describe('inline style declarations', () => {
 			'paddingBottom',
 			'paddingLeft',
 		] as const) {
-			for (const value of ['0px', '1.5px', '2ch', '0.5em', '1rem', '1lh', '3ric'] as const) {
+			for (const value of [
+				'0px',
+				'1.5px',
+				'2ch',
+				'0.5em',
+				'1rem',
+				'1lh',
+				'3ric',
+				'12pt',
+				'4Q',
+			] as const) {
 				style[property] = value;
 				expect(style[property]).toBe(value);
 			}
