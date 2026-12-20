@@ -93,15 +93,15 @@ describe('style rendering', () => {
 	});
 
 	it.each([
-		['8px', 1, 1],
+		['8px', 1, 0],
 		['7px', 1, 0],
 		['3px', 0, 0],
-		['4px', 1, 0],
+		['4px', 0, 0],
 		['16px', 2, 1],
-		['1ch', 1, 1],
-		['1ex', 1, 1],
-		['1rch', 1, 1],
-		['1rex', 1, 1],
+		['1ch', 1, 0],
+		['1ex', 1, 0],
+		['1rch', 1, 0],
+		['1rex', 1, 0],
 		['1lh', 2, 1],
 		['1cap', 2, 1],
 		['1em', 2, 1],
@@ -110,8 +110,9 @@ describe('style rendering', () => {
 		['1rcap', 2, 1],
 		['1rem', 2, 1],
 		['1ric', 2, 1],
-		['0.5em', 1, 1],
-		['1.5em', 3, 2],
+		['0.5em', 1, 0],
+		['0.6em', 1, 1],
+		['1.5em', 3, 1],
 	] as const)('lays out %s as %i columns across and %i rows down', async (length, across, down) => {
 		await using ui = await createTestUI({ cols: 12, rows: 5 });
 		const { document, terminal } = ui;
