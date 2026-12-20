@@ -179,14 +179,16 @@ function collectInlineText(element: Element): string {
 	return content;
 }
 
-/** CSS px across as the nearest whole number of cells, with half a cell rounding up. */
+// TTY takes whole cells for padding and gap. Half a cell rounds down, as in TTY's own cell coverage.
+
+/** CSS px across as the nearest whole number of columns. */
 function columns(px: number): number {
-	return Math.round(px / CELL_WIDTH);
+	return Math.ceil(px / CELL_WIDTH - 0.5);
 }
 
-/** CSS px down as the nearest whole number of cells, with half a cell rounding up. */
+/** CSS px down as the nearest whole number of rows. */
 function rows(px: number): number {
-	return Math.round(px / CELL_HEIGHT);
+	return Math.ceil(px / CELL_HEIGHT - 0.5);
 }
 
 /**
