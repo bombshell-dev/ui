@@ -1,7 +1,7 @@
 /* oxlint-disable bombshell-dev/max-params -- Layout helpers pass the element and rendering context explicitly. */
 import { close, open, text, type BorderSide, type Op, type RenderInfo } from '@bomb.sh/tty';
 import { convert } from 'hueful';
-import { Element, Text, type Node } from './dom.ts';
+import { Element, HTMLAnchorElement, Text, type Node } from './dom.ts';
 import { compile } from './css-select.ts';
 import { StyleDeclaration, type CursorValue, type StyleValues } from './style.ts';
 import { stylesheet } from './user-agent.css.ts';
@@ -10,8 +10,8 @@ type TTYContainerOptions = NonNullable<Parameters<typeof open>[1]>;
 type TTYTextOptions = NonNullable<Parameters<typeof text>[1]>;
 type TTYPointerShape = NonNullable<TTYContainerOptions['cursor']>;
 
-/** The lines a decorating box propagates to the text inside it; `attrs` only ever holds strike. */
-type Decoration = Readonly<Pick<TTYTextOptions, 'underline' | 'underlineColor' | 'attrs'>>;
+/** The lines and link target a box propagates to the text inside it; `attrs` only ever holds strike. */
+type Decoration = Readonly<Pick<TTYTextOptions, 'underline' | 'underlineColor' | 'attrs' | 'href'>>;
 
 const NO_DECORATION: Decoration = Object.freeze({});
 
@@ -39,7 +39,7 @@ export class Layout {
 		if (style.display.value === 'inline') {
 			const content = collectInlineText(element);
 			if (content !== '') {
-				yield text(content, ttyTextOptions(style, textDecoration(style, NO_DECORATION)));
+				yield text(content, ttyTextOptions(style, decorationOf(element, style, NO_DECORATION)));
 			}
 			return;
 		}
@@ -52,7 +52,7 @@ export class Layout {
 
 		// Decorations propagate to the text of every descendant, so each open container carries its attributes.
 		const stack = [element.childNodes[Symbol.iterator]()];
-		const decorations = [textDecoration(style, NO_DECORATION)];
+		const decorations = [decorationOf(element, style, NO_DECORATION)];
 		try {
 			yield this.#open(element, style, decorations[0]!);
 			let content = '';
@@ -83,7 +83,7 @@ export class Layout {
 						if (inlineContent !== '') {
 							yield text(
 								inlineContent,
-								ttyTextOptions(childStyle, textDecoration(childStyle, inherited)),
+								ttyTextOptions(childStyle, decorationOf(child, childStyle, inherited)),
 							);
 						}
 					} else {
@@ -91,7 +91,7 @@ export class Layout {
 						if (childReplay) {
 							yield childReplay;
 						} else {
-							const childDecoration = textDecoration(childStyle, inherited);
+							const childDecoration = decorationOf(child, childStyle, inherited);
 							stack.push(child.childNodes[Symbol.iterator]());
 							decorations.push(childDecoration);
 							yield this.#open(child, childStyle, childDecoration);
@@ -146,7 +146,7 @@ export class Layout {
 		if (
 			style === undefined ||
 			opened === undefined ||
-			!sameDecoration(opened, textDecoration(style, inherited))
+			!sameDecoration(opened, decorationOf(element, style, inherited))
 		) {
 			return;
 		}
@@ -326,6 +326,26 @@ function ttyTextOptions(style: StyleValues, decoration: Decoration): TTYTextOpti
 	return options;
 }
 
+/** What an element's text is drawn with: its text decoration, and the link it is in. */
+function decorationOf(element: Element, style: StyleValues, inherited: Decoration): Decoration {
+	const decoration = textDecoration(style, inherited);
+	if (!(element instanceof HTMLAnchorElement) || !element.hasAttribute('href')) {
+		return decoration;
+	}
+	const { href: _, ...lines } = decoration;
+	const href = linkTarget(element.getAttribute('href')!);
+	return href === undefined ? lines : { ...lines, href };
+}
+
+/**
+ * The absolute URL for a terminal to open, percent-encoded by the URL parser. A document has no
+ * base URL, so a relative `href` has no target, and a terminal can't run a `javascript:` one.
+ */
+function linkTarget(href: string): string | undefined {
+	const url = URL.parse(href);
+	return url === null || url.protocol === 'javascript:' ? undefined : url.href;
+}
+
 /** The text attribute bit for strikethrough. */
 const ATTR_STRIKE = 0x40;
 
@@ -360,6 +380,9 @@ function textDecoration(style: StyleValues, inherited: Decoration): Decoration {
 	if (lines.lineThrough || inherited.attrs !== undefined) {
 		decoration.attrs = ATTR_STRIKE;
 	}
+	if (inherited.href !== undefined) {
+		decoration.href = inherited.href;
+	}
 	return decoration;
 }
 
@@ -373,7 +396,10 @@ function isTransparent(color: StyleValues['textDecorationColor']['value']): bool
 
 function sameDecoration(a: Decoration, b: Decoration): boolean {
 	return (
-		a.underline === b.underline && a.underlineColor === b.underlineColor && a.attrs === b.attrs
+		a.underline === b.underline &&
+		a.underlineColor === b.underlineColor &&
+		a.attrs === b.attrs &&
+		a.href === b.href
 	);
 }
 

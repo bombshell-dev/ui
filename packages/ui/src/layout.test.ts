@@ -1,4 +1,4 @@
-import { close, createTerm, open, pack, text, type Op } from '@bomb.sh/tty';
+import { close, createTerm, open, pack, text, type Op, type RenderInfo } from '@bomb.sh/tty';
 import { assert, describe, expect, it, vi } from 'vitest';
 import { createHTMLDocument, type HTMLTemplateElement } from './dom.ts';
 import { asap } from './frame-clock.ts';
@@ -725,3 +725,71 @@ function packed(ops: Op[]): Uint8Array {
 	const buffer = new ArrayBuffer(4096);
 	return new Uint8Array(buffer, 0, pack(ops, buffer, 0) * 4);
 }
+
+describe('hyperlinks', () => {
+	/** The text and link target of each text run. */
+	function links(html: string): [string, string | undefined][] {
+		const body = createHTMLDocument(() => {}).body!;
+		body.innerHTML = html;
+		return [...new Layout(body).layout()].flatMap((op) =>
+			'content' in op ? [[op.content, op.href] as [string, string | undefined]] : [],
+		);
+	}
+
+	it('links the text of an anchor and its descendants', () => {
+		expect(
+			links('a<a href="https://bomb.sh/">b<span>c</span><div>d</div></a><span>e</span>'),
+		).toEqual([
+			['a', undefined],
+			['b', 'https://bomb.sh/'],
+			['c', 'https://bomb.sh/'],
+			['d', 'https://bomb.sh/'],
+			['e', undefined],
+		]);
+	});
+
+	it('leaves an anchor inside inline text unlinked, in the same text flow', () => {
+		// A text run carries one style, so nested text takes the outer inline element's.
+		expect(links('<span>see <a href="https://bomb.sh/">here</a>.</span>')).toEqual([
+			['see here.', undefined],
+		]);
+	});
+
+	it('percent-encodes targets, since terminals only take printable ASCII', () => {
+		expect(links('<a href=" https://bömb.sh/é?q=ü ">a</a>')).toEqual([
+			['a', 'https://xn--bmb-sna.sh/%C3%A9?q=%C3%BC'],
+		]);
+	});
+
+	it.each(['/docs', '#top', '', 'javascript:alert(1)'])('leaves href="%s" unlinked', (href) => {
+		expect(links(`<a href="${href}">a</a>`)).toEqual([['a', undefined]]);
+	});
+
+	it('updates and removes the link of unchanged descendants', async () => {
+		const document = createHTMLDocument(() => {});
+		const anchor = document.createElement('a');
+		const child = document.createElement('div');
+		child.append('docs');
+		anchor.append(child);
+		const layout = new Layout(anchor);
+		const term = await createTerm({ width: 8, height: 1 });
+		const changes = new Set([anchor]);
+		const render = (info?: RenderInfo) =>
+			term.render([...layout.layout(info ? { changes, info } : {})]);
+		const decode = (bytes: Uint8Array) => new TextDecoder().decode(bytes);
+
+		anchor.setAttribute('href', 'https://bomb.sh/a');
+		let result = render();
+		expect(result.errors).toEqual([]);
+		expect(decode(result.output)).toContain('https://bomb.sh/a');
+
+		anchor.setAttribute('href', 'https://bomb.sh/b');
+		result = render(result.info);
+		expect(decode(result.output)).toContain('https://bomb.sh/b');
+
+		anchor.removeAttribute('href');
+		result = render(result.info);
+		expect(decode(result.output)).toContain('docs');
+		expect(decode(result.output)).not.toContain('https://');
+	});
+});
