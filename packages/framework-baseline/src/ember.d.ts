@@ -17,3 +17,17 @@ declare module 'ember-source/@ember/template/index.js' {
 declare module 'ember-source/@ember/reactive/collections.js' {
 	export * from '@ember/reactive/collections';
 }
+declare module 'ember-source/@ember/application/index.js' {
+	export * from '@ember/application';
+	export { default } from '@ember/application';
+}
+declare module 'ember-source/@ember/routing/router.js' {
+	export * from '@ember/routing/router';
+	export { default } from '@ember/routing/router';
+}
+declare module 'ember-source/@ember/runloop/index.js' {
+	export * from '@ember/runloop';
+}
+declare module 'ember-source/@ember/application/instance.js' {
+	export { default } from '@ember/application/instance';
+}

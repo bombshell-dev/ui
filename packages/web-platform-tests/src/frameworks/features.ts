@@ -40,6 +40,7 @@ export const features = {
 	'Node#firstChild': {},
 	'Node#lastChild': {},
 	'Node#nextSibling': {},
+	'Node#previousSibling': {},
 	'Node#childNodes': { 'dom/nodes/Node-childNodes.html': true },
 	'Node#insertBefore': { 'dom/nodes/Node-insertBefore.html': true },
 	'Node#appendChild': {},
@@ -93,6 +94,8 @@ export const features = {
 		'dom/nodes/Document-createElementNS.html': true,
 	},
 	'Element#id': {},
+	// Ember's rehydration reads server-rendered attributes before reusing an element.
+	'Element#attributes': {},
 	'Element#tagName': {},
 	'Element#nodeName': {},
 	'Element#removeAttribute': { 'dom/nodes/Element-removeAttribute.html': true },

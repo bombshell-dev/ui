@@ -6,43 +6,42 @@ import { trackedObject } from 'ember-source/@ember/reactive/collections.js';
 import type { Driver, Props } from '../scenario.ts';
 
 /**
- * Strict-mode (`<template>` tag) component rendered with `renderComponent` (RFC 1099), so no
- * application, owner, or resolver is booted. The template is compiled at runtime; a build would
- * precompile it to the same wire format, so the DOM calls the VM makes are the same.
+ * The scenario app as a strict-mode (`<template>` tag) component reading `props` from closure
+ * scope. The template is compiled at runtime; a build would precompile it to the same wire
+ * format, so the DOM calls the VM makes are the same.
  */
-export const driver: Driver = {
-	async mount(container, initial) {
-		const props = trackedObject<Props>({ ...initial });
-		const state = trackedObject({
-			count: 0,
-			pings: 0,
-			text: '',
-			area: '',
-			checked: false,
-			choice: 'a',
-		});
-		const inc = (): void => void state.count++;
-		const ping = (): void => void state.pings++;
-		const ignore = (): void => {};
-		// `{{on}}` removes the old listener and adds the new one when its handler changes.
-		const pingHandler = (listen: boolean): (() => void) => (listen ? ping : ignore);
-		const setText = (event: Event): void => {
-			state.text = (event.currentTarget as HTMLInputElement).value;
-		};
-		const setArea = (event: Event): void => {
-			state.area = (event.currentTarget as HTMLTextAreaElement).value;
-		};
-		const setChecked = (event: Event): void => {
-			state.checked = (event.currentTarget as HTMLInputElement).checked;
-		};
-		const setChoice = (event: Event): void => {
-			state.choice = (event.currentTarget as HTMLSelectElement).value;
-		};
-		const style = (color: string): string => `color: ${color}`;
-		const onOff = (checked: boolean): string => (checked ? 'on' : 'off');
+export function scenarioComponent(initial: Props): { App: object; props: Props } {
+	const props = trackedObject<Props>({ ...initial });
+	const state = trackedObject({
+		count: 0,
+		pings: 0,
+		text: '',
+		area: '',
+		checked: false,
+		choice: 'a',
+	});
+	const inc = (): void => void state.count++;
+	const ping = (): void => void state.pings++;
+	const ignore = (): void => {};
+	// `{{on}}` removes the old listener and adds the new one when its handler changes.
+	const pingHandler = (listen: boolean): (() => void) => (listen ? ping : ignore);
+	const setText = (event: Event): void => {
+		state.text = (event.currentTarget as HTMLInputElement).value;
+	};
+	const setArea = (event: Event): void => {
+		state.area = (event.currentTarget as HTMLTextAreaElement).value;
+	};
+	const setChecked = (event: Event): void => {
+		state.checked = (event.currentTarget as HTMLInputElement).checked;
+	};
+	const setChoice = (event: Event): void => {
+		state.choice = (event.currentTarget as HTMLSelectElement).value;
+	};
+	const style = (color: string): string => `color: ${color}`;
+	const onOff = (checked: boolean): string => (checked ? 'on' : 'off');
 
-		const App = template(
-			`<div id="app" class={{props.className}} style={{style props.color}}>
+	const App = template(
+		`<div id="app" class={{props.className}} style={{style props.color}}>
 				<button id="inc" type="button" {{on "click" inc}}>{{state.count}}</button>
 				<button id="ping" type="button" {{on "click" (pingHandler props.listen)}}>{{state.pings}}</button>
 				<ul>{{#each props.items key="@identity" as |item|}}<li>{{item}}</li>{{/each}}</ul>
@@ -61,26 +60,32 @@ export const driver: Driver = {
 				<span id="choice-echo">{{state.choice}}</span>
 				<svg><circle r={{props.radius}}></circle></svg>
 			</div>`,
-			{
-				scope: () => ({
-					on,
-					trustHTML,
-					props,
-					state,
-					inc,
-					pingHandler,
-					setText,
-					setArea,
-					setChecked,
-					setChoice,
-					style,
-					onOff,
-					eqA: (choice: string) => choice === 'a',
-					eqB: (choice: string) => choice === 'b',
-				}),
-			},
-		);
+		{
+			scope: () => ({
+				on,
+				trustHTML,
+				props,
+				state,
+				inc,
+				pingHandler,
+				setText,
+				setArea,
+				setChecked,
+				setChoice,
+				style,
+				onOff,
+				eqA: (choice: string) => choice === 'a',
+				eqB: (choice: string) => choice === 'b',
+			}),
+		},
+	);
+	return { App, props };
+}
 
+/** Renders with `renderComponent` (RFC 1099): no application, owner, resolver, or router. */
+export const driver: Driver = {
+	async mount(container, initial) {
+		const { App, props } = scenarioComponent(initial);
 		const result = renderComponent(App, { into: container });
 		await renderSettled();
 
