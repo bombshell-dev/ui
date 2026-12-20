@@ -16,11 +16,12 @@ export type DisplayValue = 'inline' | 'flex';
 
 export type FlexDirectionValue = 'row' | 'column';
 
-/** A terminal cell in CSS px. */
+/** A terminal cell in CSS px: https://github.com/bombshell-dev/tty/issues/201 */
 export const CELL_WIDTH = 8;
 export const CELL_HEIGHT = 16;
 
 const FONT_SIZE = 16;
+const INCH = 96;
 
 /** CSS px in one of each supported length unit. */
 const LENGTH_UNITS = {
@@ -37,6 +38,12 @@ const LENGTH_UNITS = {
 	rcap: CELL_HEIGHT,
 	rem: FONT_SIZE,
 	ric: FONT_SIZE,
+	in: INCH,
+	cm: INCH / 2.54,
+	mm: INCH / 25.4,
+	Q: INCH / 101.6,
+	pt: INCH / 72,
+	pc: INCH / 6,
 } as const;
 
 export type LengthValue = `${number}${keyof typeof LENGTH_UNITS}`;
@@ -471,7 +478,7 @@ function styleProperty(property: string): keyof StyleValues | undefined {
 
 /** A nonnegative length in CSS px. */
 function parseLength(representation: string): number | null {
-	const match = /^(\d*\.?\d+)([a-z]+)$/.exec(representation);
+	const match = /^(\d*\.?\d+)([a-zA-Z]+)$/.exec(representation);
 	if (match === null || !Object.hasOwn(LENGTH_UNITS, match[2]!)) {
 		return null;
 	}
