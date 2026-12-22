@@ -2,6 +2,7 @@ export { createUI } from './ui.ts';
 export { Window } from './window.ts';
 export { Selection } from './selection.ts';
 export { CustomElementRegistry } from './custom-elements.ts';
+export { DOMTokenList } from './dom-token-list.ts';
 export { NodeFilter, TreeWalker, type NodeFilterInput } from './traversal.ts';
 export {
 	MutationObserver,

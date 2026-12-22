@@ -34,6 +34,7 @@ import {
 	validateDocumentTypeName,
 } from './validation.ts';
 import { DOMStringMap } from './dom-string-map.ts';
+import { DOMTokenList } from './dom-token-list.ts';
 import { traverse } from './traverse.ts';
 import {
 	defineEventHandlers,
@@ -1336,6 +1337,17 @@ export class Element extends mixin(Node, [ParentNode, ChildNode]) {
 		this.#attributes.setAttributeNS(null, 'id', value);
 	}
 
+	#classList: DOMTokenList | undefined;
+
+	/** The tokens of the `class` attribute. https://dom.spec.whatwg.org/#dom-element-classlist */
+	get classList(): DOMTokenList {
+		return (this.#classList ??= new DOMTokenList(this, 'class'));
+	}
+
+	set classList(value: string) {
+		this.classList.value = value;
+	}
+
 	/** Reflects the `class` attribute. https://dom.spec.whatwg.org/#dom-element-classname */
 	get className(): string {
 		return this.#attributes.getNamedItemNS(null, 'class')?.value ?? '';
@@ -1397,10 +1409,12 @@ export class Attr extends Node {
 
 	set value(value: string) {
 		const normal = `${value}`;
-		if (this.#value !== normal) {
-			const oldValue = this.#value;
-			this.#value = normal;
-			attributeChanged(this, normal, oldValue);
+		const oldValue = this.#value;
+		this.#value = normal;
+		// Setting a value changes the attribute, with a mutation record, even when it is the same.
+		// https://dom.spec.whatwg.org/#concept-element-attributes-change
+		attributeChanged(this, normal, oldValue);
+		if (oldValue !== normal) {
 			this.notify([this.ownerElement ?? this]);
 		}
 	}

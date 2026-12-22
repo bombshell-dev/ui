@@ -45,6 +45,7 @@ import { MouseEvent, PointerEvent, UIEvent, WheelEvent } from './src/ui-events.t
 import { RenderApi } from './src/render.ts';
 import { MutationObserver, MutationRecord } from './src/mutation-observer.ts';
 import { NodeFilter, TreeWalker } from './src/traversal.ts';
+import { DOMTokenList } from './src/dom-token-list.ts';
 import { fps } from './src/frame-clock.ts';
 
 // Cases that load a document from a file need an iframe.
@@ -111,6 +112,7 @@ const config: WPTConfig<Document> = {
 		MutationObserver,
 		MutationRecord,
 		NamedNodeMap,
+		DOMTokenList,
 		Node,
 		NodeFilter,
 		PointerEvent,
@@ -123,6 +125,7 @@ const config: WPTConfig<Document> = {
 		XMLDocument,
 	},
 	include: {
+		'dom/nodes/Element-classlist.html': true,
 		'dom/traversal/NodeFilter-constants.html': true,
 		'dom/traversal/TreeWalker-acceptNode-filter.html': true,
 		'dom/traversal/TreeWalker-basic.html': true,
