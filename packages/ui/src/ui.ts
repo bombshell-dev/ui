@@ -56,7 +56,8 @@ export interface UI {
 	 * const { mount } = await import('./app.ts');
 	 * ```
 	 *
-	 * Disposing restores whatever `target` held before. Modules that captured a global keep it.
+	 * Shims can be disposed in any order: the newest one still applied wins, and disposing the last
+	 * restores whatever `target` held before. Modules that captured a global keep it.
 	 */
 	applyShims(target: object): Disposable;
 	main(): Promise<void>;

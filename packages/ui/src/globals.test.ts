@@ -89,4 +89,39 @@ describe('applyShims', () => {
 		}
 		expect(scope.document).toBe(outer.document);
 	});
+
+	it('keeps the newest remaining window when shims are disposed out of order', async () => {
+		await using first = await createTestUI();
+		await using second = await createTestUI();
+		const target: Record<string, unknown> = {};
+		const a = first.applyShims(target);
+		const b = second.applyShims(target);
+		a[Symbol.dispose]();
+		expect(target.document).toBe(second.document);
+		expect(target.window).toBe(second.window);
+		b[Symbol.dispose]();
+		expect(Object.keys(target)).toEqual([]);
+	});
+
+	it('ignores a second dispose', async () => {
+		await using first = await createTestUI();
+		await using second = await createTestUI();
+		const target: Record<string, unknown> = {};
+		const a = first.applyShims(target);
+		a[Symbol.dispose]();
+		using _ = second.applyShims(target);
+		a[Symbol.dispose]();
+		expect(target.document).toBe(second.document);
+	});
+
+	it('exposes the event interfaces', async () => {
+		await using ui = await createTestUI();
+		const window = ui.window as unknown as Record<string, unknown>;
+		expect(window.Event).toBe(Event);
+		expect(window.EventTarget).toBe(EventTarget);
+		expect(window.CustomEvent).toBe(CustomEvent);
+		const target: Record<string, unknown> = {};
+		using _ = ui.applyShims(target);
+		expect(new (target.Event as typeof Event)('x')).toBeInstanceOf(Event);
+	});
 });
