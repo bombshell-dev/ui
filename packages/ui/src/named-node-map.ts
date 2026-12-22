@@ -58,6 +58,10 @@ export class NamedNodeMap {
 		return this.#attributes.length;
 	}
 
+	*[Symbol.iterator](): IterableIterator<Attr> {
+		yield* this.#attributes.slice();
+	}
+
 	item(index: number): Attr | null {
 		return this.#attributes[index] ?? null;
 	}

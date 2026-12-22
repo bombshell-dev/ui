@@ -52,6 +52,10 @@ export {
 	HTMLParagraphElement,
 	HTMLTitleElement,
 	HTMLUnknownElement,
+	HTMLMediaElement,
+	HTMLAudioElement,
+	HTMLVideoElement,
+	SVGElement,
 } from './dom.ts';
 
 export type {

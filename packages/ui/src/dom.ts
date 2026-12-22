@@ -2078,6 +2078,16 @@ export class HTMLLabelElement extends HTMLElement {
 
 export class HTMLUnknownElement extends HTMLElement {}
 
+/** Audio and video elements: nothing plays in a terminal, but frameworks test for the interface. */
+export class HTMLMediaElement extends HTMLElement {}
+
+export class HTMLAudioElement extends HTMLMediaElement {}
+
+export class HTMLVideoElement extends HTMLMediaElement {}
+
+/** An element in the SVG namespace. A terminal does not paint SVG; the tree is kept as is. */
+export class SVGElement extends Element {}
+
 const HTML_ELEMENTS = new Map<string, typeof HTMLElement>([
 	['html', HTMLHtmlElement],
 	['head', HTMLHeadElement],
@@ -2099,6 +2109,8 @@ const HTML_ELEMENTS = new Map<string, typeof HTMLElement>([
 	['span', HTMLSpanElement],
 	['div', HTMLDivElement],
 	['p', HTMLParagraphElement],
+	['audio', HTMLAudioElement],
+	['video', HTMLVideoElement],
 ]);
 
 /**
@@ -2113,6 +2125,9 @@ export function createElementUnchecked(
 	if (name.namespaceURI === HTML_NS && document instanceof HTMLDocument) {
 		const ElementConstructor = HTML_ELEMENTS.get(name.localName) ?? HTMLUnknownElement;
 		return new ElementConstructor(document, name.localName, name);
+	}
+	if (name.namespaceURI === SVG_NS) {
+		return new SVGElement(document, name.localName, name);
 	}
 	return new Element(document, name.localName, name);
 }
