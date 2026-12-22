@@ -190,11 +190,13 @@ export function rowColor(task: Task): ColorValue {
 	return task.done ? SUBTLE : 'white';
 }
 
-
 /** A style attribute's text from a camelCase style object, which Svelte sets as the attribute. */
 export function css(style: object): string {
 	return Object.entries(style)
 		.filter(([, value]) => value !== undefined && value !== '')
-		.map(([key, value]) => `${key.replaceAll(/[A-Z]/g, (letter) => `-${letter.toLowerCase()}`)}: ${value}`)
+		.map(
+			([key, value]) =>
+				`${key.replaceAll(/[A-Z]/g, (letter) => `-${letter.toLowerCase()}`)}: ${value}`,
+		)
 		.join('; ');
 }

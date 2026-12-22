@@ -237,30 +237,31 @@ export function App(props: AppProps): JSX.Element {
 					// The tabs sit flush against each other.
 					html`<div>
 						${FILTERS.map(
-							(option) => html`<button
-								ref=${(button: HTMLButtonElement) => (tabs[option] = button)}
-								tabindex=${() => (option === filter() ? '0' : '-1')}
-								name="filter"
-								value=${option}
-								aria-pressed=${() => String(option === filter())}
-								onPointerEnter=${hoverable(`tab-${option}`).onPointerEnter}
-								onPointerLeave=${hoverable(`tab-${option}`).onPointerLeave}
-								onFocus=${focusable(`tab-${option}`).onFocus}
-								onBlur=${focusable(`tab-${option}`).onBlur}
-								style=${() =>
-									css(tabStyle(option === filter(), hoveredField() === `tab-${option}`))}
-								onClick=${() => selectFilter(option)}
-								onKeyDown=${(event: KeyboardEvent) => {
-									const next = adjacentFilter(option, event.key);
-									if (next) {
-										event.preventDefault();
-										selectFilter(next);
-										tabs[next]?.focus();
-									}
-								}}
-							>
-								${option}
-							</button>`,
+							(option) =>
+								html`<button
+									ref=${(button: HTMLButtonElement) => (tabs[option] = button)}
+									tabindex=${() => (option === filter() ? '0' : '-1')}
+									name="filter"
+									value=${option}
+									aria-pressed=${() => String(option === filter())}
+									onPointerEnter=${hoverable(`tab-${option}`).onPointerEnter}
+									onPointerLeave=${hoverable(`tab-${option}`).onPointerLeave}
+									onFocus=${focusable(`tab-${option}`).onFocus}
+									onBlur=${focusable(`tab-${option}`).onBlur}
+									style=${() =>
+										css(tabStyle(option === filter(), hoveredField() === `tab-${option}`))}
+									onClick=${() => selectFilter(option)}
+									onKeyDown=${(event: KeyboardEvent) => {
+										const next = adjacentFilter(option, event.key);
+										if (next) {
+											event.preventDefault();
+											selectFilter(next);
+											tabs[next]?.focus();
+										}
+									}}
+								>
+									${option}
+								</button>`,
 						)}
 					</div>` as JSX.Element,
 				)}
@@ -337,8 +338,9 @@ function coords(x: number, y: number): string {
 
 /** One coordinate of the readout, on a subtle fill. */
 function coordinate(value: () => number | undefined): JSX.Element {
-	return html`<span style=${css({ display: 'flex', backgroundColor: READOUT_FILL })}>${() =>
-		padded(value())}</span>` as JSX.Element;
+	return html`<span style=${css({ display: 'flex', backgroundColor: READOUT_FILL })}
+		>${() => padded(value())}</span
+	>` as JSX.Element;
 }
 
 /** The gray level of the dark terminal background the app's mixes assume. */

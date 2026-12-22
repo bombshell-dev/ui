@@ -67,26 +67,41 @@ export const App = defineComponent({
 				log.value = [{ id, text, at }, ...log.value].slice(0, LOG_LIMIT);
 			};
 			listeners.push(
-				['pointermove', (event) => {
-					const { clientX, clientY } = event as PointerEvent;
-					pointer.value = [clientX, clientY];
-				}],
-				['pointerdown', (event) => {
-					const { button, clientX, clientY } = event as PointerEvent;
-					record(`down ${button} ${coords(clientX, clientY)}`, clientX, clientY);
-				}],
-				['pointerup', (event) => {
-					const { button, clientX, clientY } = event as PointerEvent;
-					record(`up   ${button} ${coords(clientX, clientY)}`, clientX, clientY);
-				}],
-				['click', (event) => {
-					const { clientX, clientY } = event as MouseEvent;
-					record(`click  ${coords(clientX, clientY)}`, clientX, clientY);
-				}],
-				['wheel', (event) => {
-					const { deltaY, clientX, clientY } = event as WheelEvent;
-					record(`wheel${deltaY < 0 ? '↑' : '↓'} ${coords(clientX, clientY)}`, clientX, clientY);
-				}],
+				[
+					'pointermove',
+					(event) => {
+						const { clientX, clientY } = event as PointerEvent;
+						pointer.value = [clientX, clientY];
+					},
+				],
+				[
+					'pointerdown',
+					(event) => {
+						const { button, clientX, clientY } = event as PointerEvent;
+						record(`down ${button} ${coords(clientX, clientY)}`, clientX, clientY);
+					},
+				],
+				[
+					'pointerup',
+					(event) => {
+						const { button, clientX, clientY } = event as PointerEvent;
+						record(`up   ${button} ${coords(clientX, clientY)}`, clientX, clientY);
+					},
+				],
+				[
+					'click',
+					(event) => {
+						const { clientX, clientY } = event as MouseEvent;
+						record(`click  ${coords(clientX, clientY)}`, clientX, clientY);
+					},
+				],
+				[
+					'wheel',
+					(event) => {
+						const { deltaY, clientX, clientY } = event as WheelEvent;
+						record(`wheel${deltaY < 0 ? '↑' : '↓'} ${coords(clientX, clientY)}`, clientX, clientY);
+					},
+				],
 				['keydown', (event) => record(`key  ${(event as KeyboardEvent).key}`)],
 			);
 			for (const [type, listener] of listeners) {
@@ -333,11 +348,7 @@ export const App = defineComponent({
 						coordinate(pointer.value?.[1]),
 					),
 					...log.value.map((entry) =>
-						h(
-							'span',
-							{ key: entry.id, style: { color: faded(now.value - entry.at) } },
-							entry.text,
-						),
+						h('span', { key: entry.id, style: { color: faded(now.value - entry.at) } }, entry.text),
 					),
 				),
 			);
