@@ -68,6 +68,8 @@ export const features = {
 	'ChildNode#before': {},
 	'ParentNode#moveBefore': {},
 	'ChildNode#after': {},
+	// Solid 2's `html` runtime appends parsed children while building template content.
+	'ParentNode#append': {},
 	'ParentNode#children': { 'dom/nodes/ParentNode-children.html': true },
 	// Ember's renderComponent clears the target before rendering into it.
 	'ParentNode#replaceChildren': { 'dom/nodes/ParentNode-replaceChildren.html': true },

@@ -28,7 +28,7 @@ const core = [
 /**
  * Measured DOM baseline per framework, from the non-hydrated happy-dom recorder study.
  * Recorded against React 19.3.1, Preact 11.2.0, Vue 3.5.45 (plus `Element#hasAttribute` from
- * 3.6.0-rc.17's checkbox `v-model`), Solid 1.9.19, Svelte 5.57.3, and Ember 7.5.0
+ * 3.6.0-rc.17's checkbox `v-model`), Solid 2.0.5, Svelte 5.57.3, and Ember 7.5.0
  * (strict-mode component through `renderComponent`, no application boot).
  */
 export const frameworks = {
@@ -141,7 +141,6 @@ export const frameworks = {
 			'Node#parentNode',
 			'Node#textContent',
 			'ChildNode#remove',
-			'Element#className',
 			'Element#classList',
 			'Node#appendChild',
 			'Node#cloneNode',
@@ -152,6 +151,12 @@ export const frameworks = {
 			'HTMLInputElement#disabled',
 			'HTMLTextAreaElement#disabled',
 			'Event#composedPath',
+			'Document#createComment',
+			'Document#createTreeWalker',
+			'Element#namespaceURI',
+			'Element#nodeName',
+			'EventTarget#removeEventListener',
+			'ParentNode#append',
 		],
 		optional: {
 			hydration: ['Document#importNode', 'DocumentFragment#querySelectorAll', 'Node#isConnected'],

@@ -1,6 +1,6 @@
-import { createSignal, For, Show, type JSX } from 'solid-js';
-import { render } from 'solid-js/web';
-import html from 'solid-js/html';
+import { createSignal, flush, For, Show } from 'solid-js';
+import { render, type JSX } from '@solidjs/web';
+import html from '@solidjs/html';
 import type { Driver, Props } from '../scenario.ts';
 
 export const driver: Driver = {
@@ -8,9 +8,14 @@ export const driver: Driver = {
 		const [props, setProps] = createSignal<Props>(initial);
 		const [count, setCount] = createSignal(0);
 		const [pings, setPings] = createSignal(0);
-		// Solid event bindings are static; a reactive spread is how handlers come and go.
-		const ping = (): { onClick?: () => void } =>
-			props().listen ? { onClick: () => setPings((value) => value + 1) } : {};
+		const onPing = (): void => void setPings((value) => value + 1);
+		// Solid event bindings are static; a spread getter is how handlers come and go. `html` only
+		// spreads objects, and the spread tracks what its getters read.
+		const ping = {
+			get onClick() {
+				return props().listen ? onPing : undefined;
+			},
+		};
 		const [text, setText] = createSignal('');
 		const [area, setArea] = createSignal('');
 		const [checked, setChecked] = createSignal(false);
@@ -58,7 +63,7 @@ export const driver: Driver = {
 					<span id="choice-echo">${choice}</span>
 					<svg><circle r=${() => props().radius} /></svg>
 				</div>
-			`;
+			` as JSX.Element;
 		}
 
 		const dispose = render(App, container);
@@ -66,9 +71,11 @@ export const driver: Driver = {
 		return {
 			async update(next) {
 				setProps(next);
+				// Solid 2 batches writes until the next microtask; flush commits them now.
+				flush();
 			},
 			async flush() {
-				await Promise.resolve();
+				flush();
 			},
 			async unmount() {
 				dispose();
