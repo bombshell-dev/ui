@@ -1322,6 +1322,15 @@ export class Element extends mixin(Node, [ParentNode, ChildNode]) {
 	set id(value: string) {
 		this.#attributes.setAttributeNS(null, 'id', value);
 	}
+
+	/** Reflects the `class` attribute. https://dom.spec.whatwg.org/#dom-element-classname */
+	get className(): string {
+		return this.#attributes.getNamedItemNS(null, 'class')?.value ?? '';
+	}
+
+	set className(value: string) {
+		this.#attributes.setAttributeNS(null, 'class', `${value}`);
+	}
 }
 
 export class Attr extends Node {

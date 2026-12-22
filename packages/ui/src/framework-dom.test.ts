@@ -59,6 +59,14 @@ describe('DOM members frameworks use', () => {
 		).toEqual([false, true]);
 	});
 
+	it('reflects class as className', () => {
+		const document = createHTMLDocument(() => {});
+		const div = document.createElement('div');
+		div.className = 'task done';
+		expect(div.getAttributeNS(null, 'class')).toBe('task done');
+		expect(div.matches('.done')).toBe(true);
+	});
+
 	it('tracks checkedness apart from the checked attribute once it is set', () => {
 		const document = createHTMLDocument(() => {});
 		const body = document.documentElement!.appendChild(document.createElement('body'));
