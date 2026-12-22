@@ -7,7 +7,7 @@ import { readFileSync } from 'node:fs';
  * - `stable`: the newest stable release.
  * - `canary`: the newest prerelease while its line is active (React canary, Vue release
  *   candidates), otherwise the newest stable release. A line is active while it has published
- *   in the last 60 days and after the newest stable release.
+ *   in the last 60 days, unless a stable release of its version or later has shipped since.
  *
  * A newer major is reported, never installed: it can change entry points the driver
  * imports, so moving to it is a deliberate driver change.
@@ -94,13 +94,14 @@ function select({ name, versions, major, release }: Selection): Version {
 		.filter((version) => version.prerelease)
 		.toSorted((a, b) => a.published - b.published)
 		.at(-1);
-	// A prerelease line ends when a stable release ships after it (Solid's 2.0 release candidates
-	// once 2.0.0 was out). React canaries keep the previous minor's number, so the comparison is by
-	// publish date, not version.
+	// A prerelease line ends once a stable release of its version or later ships after it
+	// (Solid's 2.0 release candidates once 2.0.x was out). Patches to an older line, such as Vue
+	// 3.5.x beside 3.6 release candidates, don't end it. React canaries keep the previous minor's
+	// number, so the date comparison covers them.
 	const active =
 		prerelease &&
 		now - prerelease.published < ACTIVE_PRERELEASE_DAYS * 24 * 60 * 60 * 1000 &&
-		(!stable || prerelease.published > stable.published);
+		(!stable || prerelease.published > stable.published || byRelease(stable, prerelease) < 0);
 	const chosen = release === Release.canary && active ? prerelease : (stable ?? prerelease);
 	if (!chosen) throw new ResolveError(name, `no ${major}.x release found`);
 	return chosen;
