@@ -17,8 +17,8 @@ export type DisplayValue = 'inline' | 'flex';
 export type FlexDirectionValue = 'row' | 'column';
 
 export type LengthValue = `${number}px`;
-export type BorderWidthValue = '0px' | '1px';
-export type BorderStyleValue = 'solid' | 'none';
+export type BorderWidthValue = '0px' | '1px' | 'thin';
+export type BorderStyleValue = 'solid' | 'double' | 'dotted' | 'dashed' | 'none';
 /** The `text-decoration-line` keywords, in the order their values serialize. */
 const TEXT_DECORATION_LINES = ['underline', 'overline', 'line-through', 'blink'] as const;
 export type TextDecorationLineKeyword = (typeof TEXT_DECORATION_LINES)[number];
@@ -90,10 +90,10 @@ export interface StyleValues {
 	paddingBottom: StyleValue<number, LengthValue>;
 	paddingLeft: StyleValue<number, LengthValue>;
 	borderStyle: StyleValue<BorderStyleValue>;
-	borderTopWidth: StyleValue<number, BorderWidthValue>;
-	borderRightWidth: StyleValue<number, BorderWidthValue>;
-	borderBottomWidth: StyleValue<number, BorderWidthValue>;
-	borderLeftWidth: StyleValue<number, BorderWidthValue>;
+	borderTopWidth: StyleValue<number | 'thin', BorderWidthValue>;
+	borderRightWidth: StyleValue<number | 'thin', BorderWidthValue>;
+	borderBottomWidth: StyleValue<number | 'thin', BorderWidthValue>;
+	borderLeftWidth: StyleValue<number | 'thin', BorderWidthValue>;
 	borderColor: StyleValue<ParseResult | 'currentColor', ColorValue>;
 	cursor: StyleValue<CursorValue>;
 	textDecorationLine: StyleValue<TextDecorationLines, TextDecorationLineValue>;
@@ -725,7 +725,11 @@ function parseLength(representation: LengthValue): number | null {
 	return /^\d+px$/.test(representation) && Number.isSafeInteger(value) ? value : null;
 }
 
-function parseBorderWidth(representation: BorderWidthValue): number | null {
+/** A border width in cells, or `thin`: a line under a cell wide, which tty draws itself. */
+function parseBorderWidth(representation: BorderWidthValue): number | 'thin' | null {
+	if (representation === 'thin') {
+		return 'thin';
+	}
 	const value = parseLength(representation);
 	return value !== null && value <= 1 ? value : null;
 }
@@ -761,15 +765,15 @@ const schema = {
 		'~standard': {
 			version: 1,
 			vendor: '@clack/ui',
-			validate(input: unknown): StandardSchemaV1.Result<number> {
+			validate(input: unknown): StandardSchemaV1.Result<number | 'thin'> {
 				const value =
 					typeof input === 'string' ? parseBorderWidth(input as BorderWidthValue) : null;
 				return value === null
-					? { issues: [{ message: 'Expected a border width of 0px or 1px' }] }
+					? { issues: [{ message: 'Expected a border width of 0px, 1px, or thin' }] }
 					: { value };
 			},
 		},
-	} satisfies StandardSchemaV1<BorderWidthValue, number>,
+	} satisfies StandardSchemaV1<BorderWidthValue, number | 'thin'>,
 	borderColor: {
 		'~standard': {
 			version: 1,
@@ -845,7 +849,7 @@ const propertySchemas = {
 	paddingRight: schema.length,
 	paddingBottom: schema.length,
 	paddingLeft: schema.length,
-	borderStyle: schema.enum('solid', 'none'),
+	borderStyle: schema.enum('solid', 'double', 'dotted', 'dashed', 'none'),
 	borderTopWidth: schema.borderWidth,
 	borderRightWidth: schema.borderWidth,
 	borderBottomWidth: schema.borderWidth,

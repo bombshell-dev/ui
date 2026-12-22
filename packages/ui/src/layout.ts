@@ -1,5 +1,5 @@
 /* oxlint-disable bombshell-dev/max-params -- Layout helpers pass the element and rendering context explicitly. */
-import { close, open, text, type Op, type RenderInfo } from '@bomb.sh/tty';
+import { close, open, text, type BorderSide, type Op, type RenderInfo } from '@bomb.sh/tty';
 import { convert } from 'hueful';
 import { Element, Text, type Node } from './dom.ts';
 import { compile } from './css-select.ts';
@@ -10,8 +10,8 @@ type TTYContainerOptions = NonNullable<Parameters<typeof open>[1]>;
 type TTYTextOptions = NonNullable<Parameters<typeof text>[1]>;
 type TTYPointerShape = NonNullable<TTYContainerOptions['cursor']>;
 
-/** The underline a decorating box propagates to the text inside it. */
-type Decoration = Readonly<Pick<TTYTextOptions, 'underline' | 'underlineColor'>>;
+/** The lines a decorating box propagates to the text inside it; `attrs` only ever holds strike. */
+type Decoration = Readonly<Pick<TTYTextOptions, 'underline' | 'underlineColor' | 'attrs'>>;
 
 const NO_DECORATION: Decoration = Object.freeze({});
 
@@ -225,25 +225,26 @@ function ttyContainerOptions(style: StyleValues): TTYContainerOptions {
 	const borderRight = style.borderRightWidth.value;
 	const borderBottom = style.borderBottomWidth.value;
 	const borderLeft = style.borderLeftWidth.value;
-	if (
-		style.borderStyle.value === 'solid' &&
-		(borderTop || borderRight || borderBottom || borderLeft)
-	) {
+	const borderStyle = style.borderStyle.value;
+	if (borderStyle !== 'none' && (borderTop || borderRight || borderBottom || borderLeft)) {
 		props.border = {};
 		if (style.borderColor.value !== 'currentColor') {
 			props.border.color = style.borderColor.representation;
 		}
+		// tty draws a thin side itself, in the border's style where the line can take one.
+		const side = (width: number | 'thin'): BorderSide =>
+			width === 'thin' && borderStyle !== 'solid' ? { width, style: borderStyle } : width;
 		if (borderTop !== 0) {
-			props.border.top = borderTop;
+			props.border.top = side(borderTop);
 		}
 		if (borderRight !== 0) {
-			props.border.right = borderRight;
+			props.border.right = side(borderRight);
 		}
 		if (borderBottom !== 0) {
-			props.border.bottom = borderBottom;
+			props.border.bottom = side(borderBottom);
 		}
 		if (borderLeft !== 0) {
-			props.border.left = borderLeft;
+			props.border.left = side(borderLeft);
 		}
 	}
 
@@ -325,22 +326,41 @@ function ttyTextOptions(style: StyleValues, decoration: Decoration): TTYTextOpti
 	return options;
 }
 
+/** The text attribute bit for strikethrough. */
+const ATTR_STRIKE = 0x40;
+
 /**
- * The underline for an element's text. An element's own underline replaces the one its ancestors
- * propagate, since a terminal cell holds one underline; `none` cannot remove a propagated one.
- * A `currentColor` underline follows the text's color.
+ * The lines for an element's text. An element's own underline replaces the one its ancestors
+ * propagate, since a terminal cell holds one underline; a line-through adds to theirs. `none`
+ * cannot remove a propagated line. A `currentColor` underline follows the text's color; a
+ * terminal draws a line-through in the text's color only, so the style and color are the
+ * underline's alone.
  */
 function textDecoration(style: StyleValues, inherited: Decoration): Decoration {
+	const lines = style.textDecorationLine.value;
+	if (!lines.underline && !lines.lineThrough) {
+		return inherited;
+	}
+	const decoration: { -readonly [K in keyof Decoration]: Decoration[K] } = {};
 	const color = style.textDecorationColor;
 	// A transparent underline draws nothing (tty hides it too), but CSS still draws the
 	// ancestors' underlines beneath it. A text carries one underline, so the nearest
 	// visible one wins.
-	if (!style.textDecorationLine.value.underline || isTransparent(color.value)) {
-		return inherited;
+	if (lines.underline && !isTransparent(color.value)) {
+		decoration.underline = style.textDecorationStyle.value;
+		if (color.value !== 'currentColor') {
+			decoration.underlineColor = color.representation;
+		}
+	} else if (inherited.underline !== undefined) {
+		decoration.underline = inherited.underline;
+		if (inherited.underlineColor !== undefined) {
+			decoration.underlineColor = inherited.underlineColor;
+		}
 	}
-	return color.value === 'currentColor'
-		? { underline: style.textDecorationStyle.value }
-		: { underline: style.textDecorationStyle.value, underlineColor: color.representation };
+	if (lines.lineThrough || inherited.attrs !== undefined) {
+		decoration.attrs = ATTR_STRIKE;
+	}
+	return decoration;
 }
 
 function isTransparent(color: StyleValues['textDecorationColor']['value']): boolean {
@@ -351,7 +371,9 @@ function isTransparent(color: StyleValues['textDecorationColor']['value']): bool
 }
 
 function sameDecoration(a: Decoration, b: Decoration): boolean {
-	return a.underline === b.underline && a.underlineColor === b.underlineColor;
+	return (
+		a.underline === b.underline && a.underlineColor === b.underlineColor && a.attrs === b.attrs
+	);
 }
 
 function computeStyle(element: Element): StyleValues {

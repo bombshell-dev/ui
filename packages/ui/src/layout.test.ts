@@ -413,6 +413,20 @@ describe('sparse layout options', () => {
 		);
 	});
 
+	it('passes thin border sides to tty with their style', () => {
+		const document = createHTMLDocument(() => {});
+		const body = document.body!;
+		body.innerHTML =
+			'<div style="border-style: dashed; border-color: white; border-top-width: 0px; border-right-width: 0px; border-left-width: 0px; border-bottom-width: thin">a</div><div style="border-style: solid; border-left-width: thin; border-bottom-width: thin; border-top-width: thin; border-right-width: 1px">b</div>';
+		const opened = [...new Layout(body).layout()].filter((op) => 'id' in op).slice(1);
+		expect(opened[0]).toMatchObject({
+			border: { color: 'white', bottom: { width: 'thin', style: 'dashed' } },
+		});
+		expect(opened[1]).toMatchObject({
+			border: { top: 'thin', right: 1, bottom: 'thin', left: 'thin' },
+		});
+	});
+
 	it('leaves text color to inheritance from the containing element', () => {
 		const document = createHTMLDocument(() => {});
 		const body = document.body!;
@@ -540,6 +554,18 @@ describe('text-decoration', () => {
 		expect(ops).toContainEqual(text('c', { underline: 'double' }));
 	});
 
+	it('decorates the elements browsers underline and strike through', () => {
+		const document = createHTMLDocument(() => {});
+		const body = document.body!;
+		body.innerHTML = '<u>a</u><ins>b</ins><s>c</s><strike>d</strike><del>e</del>';
+		const ops = [...new Layout(body).layout()];
+		expect(ops).toContainEqual(text('a', { underline: 'solid' }));
+		expect(ops).toContainEqual(text('b', { underline: 'solid' }));
+		for (const content of ['c', 'd', 'e']) {
+			expect(ops).toContainEqual(text(content, { attrs: 0x40 }));
+		}
+	});
+
 	it("keeps an ancestor's underline under a transparent one", () => {
 		const document = createHTMLDocument(() => {});
 		const body = document.body!;
@@ -557,6 +583,21 @@ describe('text-decoration', () => {
 		const ops = [...new Layout(body).layout()];
 		expect(ops).toContainEqual(text('link', { underline: 'solid' }));
 		expect(ops).toContainEqual(text('anchor'));
+	});
+
+	it('strikes through text and adds a line-through to a propagated underline', () => {
+		const document = createHTMLDocument(() => {});
+		const body = document.body!;
+		body.innerHTML =
+			'<span style="text-decoration: line-through">a</span><div style="text-decoration: underline wavy red">b<span style="text-decoration-line: line-through">c</span></div><div style="text-decoration-line: line-through">d<span style="text-decoration: underline">e</span></div>';
+		const ops = [...new Layout(body).layout()];
+		expect(ops).toContainEqual(text('a', { attrs: 0x40 }));
+		expect(ops).toContainEqual(text('b', { underline: 'wavy', underlineColor: 'red' }));
+		expect(ops).toContainEqual(
+			text('c', { underline: 'wavy', underlineColor: 'red', attrs: 0x40 }),
+		);
+		expect(ops).toContainEqual(text('d', { attrs: 0x40 }));
+		expect(ops).toContainEqual(text('e', { underline: 'solid', attrs: 0x40 }));
 	});
 
 	it('keeps a link nested in an inline element in the same text flow', () => {
