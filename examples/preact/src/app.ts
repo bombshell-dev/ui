@@ -342,13 +342,24 @@ function coordinate(value: number | undefined): ComponentChildren {
 	return h('span', { style: { display: 'flex', backgroundColor: READOUT_FILL } }, padded(value));
 }
 
-/** The readout's coordinate fill: the app's white over the terminal's background. */
-const READOUT_FILL: ColorValue = 'rgb(255 255 255 / 0.12)';
+/** The gray level of the dark terminal background the app's mixes assume. */
+const DARK_BACKGROUND = 30;
+
+/** The readout's coordinate fill: the app's white at 0.12 over the terminal's background. */
+const READOUT_FILL: ColorValue = whiteOver(0.12);
 
 /** The app's white, fading out with CSS `ease-in` over the log's lifetime. */
 function faded(age: number): ColorValue {
-	const alpha = 1 - easeIn(Math.min(1, Math.max(0, age / LOG_LIFETIME)));
-	return `rgb(255 255 255 / ${alpha.toFixed(2)})`;
+	return whiteOver(1 - easeIn(Math.min(1, Math.max(0, age / LOG_LIFETIME))));
+}
+
+/**
+ * White at `opacity` over a dark terminal background, mixed opaque: released tty drops alpha from
+ * colors, so the app blends against an assumed background until tty composites.
+ */
+function whiteOver(opacity: number): ColorValue {
+	const level = Math.round(DARK_BACKGROUND + (255 - DARK_BACKGROUND) * opacity);
+	return `rgb(${level} ${level} ${level})`;
 }
 
 /**
@@ -440,12 +451,11 @@ function labelStyle(
 	};
 }
 
-/** Subtle text: the app's white at half opacity, which tty blends over what is behind it. */
-const SUBTLE: ColorValue = 'rgb(255 255 255 / 0.5)';
+/** Subtle text: the app's white at half opacity. */
+const SUBTLE: ColorValue = whiteOver(0.5);
 
 /**
- * The resting rule under fields and tabs. Terminals draw underline colors opaque, so this is a
- * solid gray rather than SUBTLE.
+ * The resting rule under fields and tabs, a little darker than SUBTLE text.
  */
 const SUBTLE_RULE: ColorValue = 'gray';
 

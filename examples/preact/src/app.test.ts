@@ -65,7 +65,7 @@ function draftRow(value: string): string {
 const EMPTY_DRAFT = draftRow('what needs doing?');
 
 /** The app's subtle text color, which labels rest in. */
-const SUBTLE = 'rgb(255 255 255 / 0.5)';
+const SUBTLE = 'rgb(143 143 143)';
 
 /** The demo's padding: one cell above and below, two either side. */
 const PAD_X = 2;
