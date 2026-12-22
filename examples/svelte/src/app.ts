@@ -3,17 +3,12 @@ import { compile } from 'svelte/compiler';
 import { mount as mountSvelte, unmount, type Component } from 'svelte';
 import type { Element } from '@clack/ui';
 
-export type Filter = 'all' | 'active' | 'done';
+import type { Task } from './demo.ts';
 
-export interface Task {
-	id: number;
-	text: string;
-	done: boolean;
-}
+export type { Filter, Task } from './demo.ts';
 
 export interface AppProps {
 	tasks?: Task[];
-	notes?: string;
 }
 
 // SPIKE: compile the component on import instead of adding a bundler. The output lands inside this
