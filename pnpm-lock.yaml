@@ -271,6 +271,21 @@ importers:
         specifier: 1.9.19
         version: 1.9.19
 
+  examples/solid2:
+    dependencies:
+      '@clack/ui':
+        specifier: workspace:*
+        version: link:../../packages/ui
+      '@solidjs/html':
+        specifier: 2.0.3
+        version: 2.0.3(@solidjs/web@2.0.5(solid-js@2.0.5))
+      '@solidjs/web':
+        specifier: 2.0.5
+        version: 2.0.5(solid-js@2.0.5)
+      solid-js:
+        specifier: 2.0.5
+        version: 2.0.5
+
   examples/svelte:
     dependencies:
       '@clack/ui':

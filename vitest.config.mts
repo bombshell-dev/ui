@@ -16,7 +16,7 @@ export default defineConfig({
 				},
 				test: {
 					name: 'unit',
-					exclude: [...configDefaults.exclude, 'dist/**', 'examples/{solid,svelte}/**'],
+					exclude: [...configDefaults.exclude, 'dist/**', 'examples/{solid,solid2,svelte}/**'],
 				},
 			},
 			{
@@ -27,7 +27,7 @@ export default defineConfig({
 				ssr: { resolve: { conditions: ['browser'], externalConditions: ['browser'] } },
 				test: {
 					name: 'unit-browser',
-					include: ['examples/{solid,svelte}/**/*.test.ts'],
+					include: ['examples/{solid,solid2,svelte}/**/*.test.ts'],
 					execArgv: ['--conditions=browser'],
 				},
 			},

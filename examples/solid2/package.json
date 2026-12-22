@@ -1,0 +1,15 @@
+{
+	"name": "@examples/solid2",
+	"private": true,
+	"type": "module",
+	"scripts": {
+		"start": "node --conditions=browser --experimental-strip-types src/index.ts",
+		"lint": "bsh lint"
+	},
+	"dependencies": {
+		"@clack/ui": "workspace:*",
+		"@solidjs/html": "2.0.3",
+		"@solidjs/web": "2.0.5",
+		"solid-js": "2.0.5"
+	}
+}
