@@ -1,6 +1,8 @@
 /* oxlint-disable bombshell-dev/exported-function-async -- DOM apis are synchronous. */
 
 import { Node, type Document } from './dom.ts';
+import type { Selection } from './selection.ts';
+import { CustomElementRegistry } from './custom-elements.ts';
 import type { RequestAnimationFrame } from './render.ts';
 
 export interface WindowOptions extends RequestAnimationFrame {
@@ -16,6 +18,12 @@ export class Window extends EventTarget implements RequestAnimationFrame {
 	declare readonly document: Document;
 	declare requestAnimationFrame: RequestAnimationFrame['requestAnimationFrame'];
 	declare cancelAnimationFrame: RequestAnimationFrame['cancelAnimationFrame'];
+
+	readonly customElements = new CustomElementRegistry();
+
+	getSelection(): Selection | null {
+		return this.document.getSelection();
+	}
 
 	static init(window: unknown, options: WindowOptions): Window {
 		const { document, requestAnimationFrame, cancelAnimationFrame } = options;
