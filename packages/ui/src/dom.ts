@@ -41,6 +41,7 @@ import {
 	type GlobalEventHandlers,
 } from './event-handlers.ts';
 import { getSelection, type Selection } from './selection.ts';
+import { NodeFilter, TreeWalker, type NodeFilterInput } from './traversal.ts';
 import { queueMutationRecord, withoutMutationRecords } from './mutation-observer.ts';
 import { getUserAgentStates, hasUserAgentState } from './element-state.ts';
 
@@ -754,6 +755,18 @@ export class Document extends mixin(Node, [ParentNode]) {
 
 	getSelection(): Selection | null {
 		return getSelection(this);
+	}
+
+	/** https://dom.spec.whatwg.org/#dom-document-createtreewalker */
+	createTreeWalker(
+		root: Node,
+		whatToShow: number = NodeFilter.SHOW_ALL,
+		filter: NodeFilterInput = null,
+	): TreeWalker {
+		if (!(root instanceof Node)) {
+			throw new TypeError('createTreeWalker requires a node');
+		}
+		return new TreeWalker(root, whatToShow, filter ?? null);
 	}
 
 	/** @clack/ui documents have no browsing context, so they have no location. */

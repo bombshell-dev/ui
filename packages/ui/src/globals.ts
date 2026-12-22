@@ -54,6 +54,7 @@ import { MouseEvent, PointerEvent, UIEvent, WheelEvent } from './ui-events.ts';
 import { MutationObserver, MutationRecord } from './mutation-observer.ts';
 import { Selection } from './selection.ts';
 import { CustomElementRegistry } from './custom-elements.ts';
+import { NodeFilter, TreeWalker } from './traversal.ts';
 import { Window } from './window.ts';
 
 /** The interface objects a window exposes, keyed by their global name. */
@@ -106,11 +107,13 @@ const interfaces = {
 	MutationRecord,
 	NamedNodeMap,
 	Node,
+	NodeFilter,
 	PointerEvent,
 	ProcessingInstruction,
 	Selection,
 	SVGElement,
 	Text,
+	TreeWalker,
 	UIEvent,
 	WheelEvent,
 	Window,

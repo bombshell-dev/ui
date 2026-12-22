@@ -44,6 +44,7 @@ import { createNativeDispatch } from './src/dispatch.ts';
 import { MouseEvent, PointerEvent, UIEvent, WheelEvent } from './src/ui-events.ts';
 import { RenderApi } from './src/render.ts';
 import { MutationObserver, MutationRecord } from './src/mutation-observer.ts';
+import { NodeFilter, TreeWalker } from './src/traversal.ts';
 import { fps } from './src/frame-clock.ts';
 
 // Cases that load a document from a file need an iframe.
@@ -111,15 +112,29 @@ const config: WPTConfig<Document> = {
 		MutationRecord,
 		NamedNodeMap,
 		Node,
+		NodeFilter,
 		PointerEvent,
 		ProcessingInstruction,
 		Text,
+		TreeWalker,
 		UIEvent,
 		WheelEvent,
 		Window,
 		XMLDocument,
 	},
 	include: {
+		'dom/traversal/NodeFilter-constants.html': true,
+		'dom/traversal/TreeWalker-acceptNode-filter.html': true,
+		'dom/traversal/TreeWalker-basic.html': true,
+		'dom/traversal/TreeWalker-currentNode.html': true,
+		'dom/traversal/TreeWalker-nextNode-detached-currentNode.window.js': true,
+		'dom/traversal/TreeWalker-previousNodeLastChildReject.html': true,
+		'dom/traversal/TreeWalker-previousSiblingLastChildSkip.html': true,
+		'dom/traversal/TreeWalker-traversal-reject.html': true,
+		'dom/traversal/TreeWalker-traversal-skip-most.html': true,
+		'dom/traversal/TreeWalker-traversal-skip.html': true,
+		'dom/traversal/TreeWalker-walking-outside-a-tree.html': true,
+		'dom/traversal/TreeWalker.html': true,
 		'dom/nodes/MutationObserver-callback-tricky.html': true,
 		'dom/nodes/MutationObserver-characterData.html': [
 			'characterData Text.data: simple mutation without oldValue',
