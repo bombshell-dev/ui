@@ -377,6 +377,7 @@ export abstract class Node implements EventTarget {
 		}
 		// A removed subtree is no longer under the pointer.
 		clearHover(node);
+		optionsChanged(this, { child: node, inserted: false });
 
 		this.notify([this]);
 		return node;
@@ -433,6 +434,7 @@ export abstract class Node implements EventTarget {
 		node.#parentNode = this;
 		// Mark the new parent even if the child was already dirty while detached.
 		this.notify([this, node]);
+		optionsChanged(this, { child: node, inserted: true });
 
 		return node;
 	}
@@ -1009,6 +1011,17 @@ function attributeChanged(attr: Attr, value: string | null): void {
 			break;
 		case 'style':
 			element.style.cssText = value ?? '';
+			break;
+		case 'selected':
+			if (element instanceof HTMLOptionElement && !optionState(element).dirty) {
+				setSelectedness(element, value !== null);
+				const select = owningSelect(element);
+				if (select) resetSelect(select);
+			}
+			break;
+		case 'multiple':
+		case 'size':
+			if (element instanceof HTMLSelectElement) resetSelect(element);
 			break;
 	}
 }
@@ -1649,7 +1662,12 @@ export class HTMLParagraphElement extends HTMLElement {}
 
 export class HTMLAnchorElement extends mixin(HTMLElement, [Focusable]) {}
 
-export class HTMLButtonElement extends mixin(HTMLElement, [Disablable, Focusable]) {}
+export class HTMLButtonElement extends mixin(HTMLElement, [Disablable, Focusable]) {
+	/** Reflects the `name` attribute, defined on the prototype below. */
+	declare name: string;
+	/** Reflects the `value` attribute, defined on the prototype below. */
+	declare value: string;
+}
 
 function insertText(
 	input: HTMLInputElement,
@@ -1696,6 +1714,44 @@ export class HTMLInputElement extends mixin(HTMLElement, [Disablable, Focusable]
 		this.#value = this.#sanitizeValue(value === null ? '' : `${value}`);
 		if (this.#value !== previous) {
 			this.#setSelectionRange(this.#value.length, this.#value.length, 'none', false);
+			this.notify([this]);
+		}
+	}
+
+	/** Checkedness once it is dirty; until then it follows the `checked` attribute. */
+	#checked: boolean | null = null;
+	/** Reflects the `name` attribute, defined on the prototype below. */
+	declare name: string;
+
+	get defaultChecked(): boolean {
+		return this.hasAttributeNS(null, 'checked');
+	}
+
+	set defaultChecked(value: boolean) {
+		this.toggleAttribute('checked', Boolean(value));
+	}
+
+	/**
+	 * The input's checkedness. Setting it makes it dirty, so the `checked` attribute stops
+	 * changing it, and checking a radio button unchecks the others in its group.
+	 * https://html.spec.whatwg.org/multipage/input.html#dom-input-checked
+	 */
+	get checked(): boolean {
+		return this.#checked ?? this.defaultChecked;
+	}
+
+	set checked(value: boolean) {
+		const previous = this.checked;
+		this.#checked = Boolean(value);
+		if (this.#checked && this.type === 'radio') {
+			for (const other of radioGroup(this)) {
+				if (other !== this && other.checked) {
+					other.#checked = false;
+					this.notify([other]);
+				}
+			}
+		}
+		if (this.#checked !== previous) {
 			this.notify([this]);
 		}
 	}
@@ -2016,13 +2072,350 @@ function adjacentGraphemeOffset(
 	return segment ? segment.index + segment.segment.length : value.length;
 }
 
-export class HTMLSelectElement extends mixin(HTMLElement, [Disablable, Focusable]) {}
+export class HTMLSelectElement extends mixin(HTMLElement, [Disablable, Focusable]) {
+	/** Reflects the `name` attribute, defined on the prototype below. */
+	declare name: string;
+	#options?: HTMLOptionsCollection;
+	#selectedOptions?: HTMLCollection;
 
-export class HTMLTextAreaElement extends mixin(HTMLElement, [Disablable, Focusable]) {}
+	get type(): string {
+		return this.multiple ? 'select-multiple' : 'select-one';
+	}
 
-export class HTMLFieldSetElement extends mixin(HTMLElement, [Disablable]) {}
+	get multiple(): boolean {
+		return this.hasAttributeNS(null, 'multiple');
+	}
 
-export class HTMLOptionElement extends mixin(HTMLElement, [Disablable]) {}
+	set multiple(value: boolean) {
+		this.toggleAttribute('multiple', !!value);
+	}
+
+	get size(): number {
+		const size = Number.parseInt(this.getAttributeNS(null, 'size') ?? '', 10);
+		return Number.isFinite(size) && size >= 0 ? size : 0;
+	}
+
+	set size(value: number) {
+		this.setAttributeNS(null, 'size', `${value >>> 0}`);
+	}
+
+	/** The option children, and the option children of optgroup children, in tree order. */
+	get options(): HTMLOptionsCollection {
+		return (this.#options ??= new HTMLOptionsCollection(this));
+	}
+
+	get length(): number {
+		return listOfOptions(this).length;
+	}
+
+	set length(value: number) {
+		this.options.length = value;
+	}
+
+	item(index: number): Element | null {
+		return listOfOptions(this)[index >>> 0] ?? null;
+	}
+
+	namedItem(name: string): Element | null {
+		return this.options.namedItem(name);
+	}
+
+	add(
+		element: HTMLOptionElement | HTMLOptGroupElement,
+		before?: HTMLElement | number | null,
+	): void {
+		this.options.add(element, before);
+	}
+
+	override remove(index?: number): void {
+		if (arguments.length === 0) {
+			super.remove();
+			return;
+		}
+		this.options.remove(index!);
+	}
+
+	get selectedOptions(): HTMLCollection {
+		return (this.#selectedOptions ??= new HTMLCollection(() =>
+			listOfOptions(this).filter((option) => selectedness(option)),
+		));
+	}
+
+	get selectedIndex(): number {
+		return listOfOptions(this).findIndex((option) => selectedness(option));
+	}
+
+	set selectedIndex(value: number) {
+		const index = Number(value);
+		for (const [i, option] of listOfOptions(this).entries()) {
+			setSelectedness(option, false);
+			if (i === index) {
+				setSelectedness(option, true);
+				optionState(option).dirty = true;
+			}
+		}
+		this.notify([this]);
+	}
+
+	get value(): string {
+		return listOfOptions(this).find((option) => selectedness(option))?.value ?? '';
+	}
+
+	set value(value: string) {
+		const target = `${value}`;
+		let found = false;
+		for (const option of listOfOptions(this)) {
+			setSelectedness(option, false);
+			if (!found && option.value === target) {
+				found = true;
+				setSelectedness(option, true);
+				optionState(option).dirty = true;
+			}
+		}
+		this.notify([this]);
+	}
+}
+
+export class HTMLOptionsCollection extends HTMLCollection {
+	readonly #select: HTMLSelectElement;
+
+	constructor(select: HTMLSelectElement) {
+		super(() => listOfOptions(select));
+		this.#select = select;
+	}
+
+	override get length(): number {
+		return listOfOptions(this.#select).length;
+	}
+
+	override set length(value: number) {
+		const length = value >>> 0;
+		const options = listOfOptions(this.#select);
+		if (length < options.length) {
+			for (const option of options.slice(length)) option.remove();
+			return;
+		}
+		const document = this.#select.ownerDocument;
+		const fragment = document.createDocumentFragment();
+		for (let i = options.length; i < length; i++)
+			fragment.appendChild(document.createElement('option'));
+		this.#select.appendChild(fragment);
+	}
+
+	get selectedIndex(): number {
+		return this.#select.selectedIndex;
+	}
+
+	set selectedIndex(value: number) {
+		this.#select.selectedIndex = value;
+	}
+
+	add(
+		element: HTMLOptionElement | HTMLOptGroupElement,
+		before?: HTMLElement | number | null,
+	): void {
+		if (!(element instanceof HTMLOptionElement || element instanceof HTMLOptGroupElement)) {
+			throw new TypeError('add requires an option or optgroup');
+		}
+		const select = this.#select;
+		if (element.contains(select)) {
+			throw new DOMException('cannot add an ancestor of the select', 'HierarchyRequestError');
+		}
+		let reference: Node | null = null;
+		if (typeof before === 'number') {
+			reference = listOfOptions(select)[before] ?? null;
+		} else if (before != null) {
+			if (!select.contains(before)) {
+				throw new DOMException('before is not a descendant of the select', 'NotFoundError');
+			}
+			reference = before;
+		}
+		if (reference === element) return;
+		const parent = reference ? reference.parentNode! : select;
+		parent.insertBefore(element, reference);
+	}
+
+	remove(index: number): void {
+		listOfOptions(this.#select)[index]?.remove();
+	}
+}
+
+interface OptionState {
+	selectedness: boolean;
+	dirty: boolean;
+}
+
+const optionStates = new WeakMap<HTMLOptionElement, OptionState>();
+
+function optionState(option: HTMLOptionElement): OptionState {
+	let state = optionStates.get(option);
+	if (!state) {
+		state = { selectedness: option.hasAttributeNS(null, 'selected'), dirty: false };
+		optionStates.set(option, state);
+	}
+	return state;
+}
+
+function selectedness(option: HTMLOptionElement): boolean {
+	return optionState(option).selectedness;
+}
+
+/** Set an option's selectedness; in a single select, a selected option deselects the rest. */
+/**
+ * The other radio buttons in `input`'s group: same name, in the same tree. Form owners are not
+ * tracked yet, so a group spans forms.
+ * https://html.spec.whatwg.org/multipage/input.html#radio-button-group
+ */
+function radioGroup(input: HTMLInputElement): HTMLInputElement[] {
+	const name = input.getAttributeNS(null, 'name');
+	if (!name) {
+		return [];
+	}
+	const root = input.getRootNode();
+	if (!(root instanceof Document || root instanceof DocumentFragment || root instanceof Element)) {
+		return [];
+	}
+	return [...root.querySelectorAll('input')].filter(
+		(other): other is HTMLInputElement =>
+			other instanceof HTMLInputElement &&
+			other.type === 'radio' &&
+			other.getAttributeNS(null, 'name') === name,
+	);
+}
+
+function setSelectedness(option: HTMLOptionElement, value: boolean): void {
+	optionState(option).selectedness = value;
+	const select = owningSelect(option);
+	if (value && select && !select.multiple) {
+		for (const other of listOfOptions(select)) {
+			if (other !== option) optionState(other).selectedness = false;
+		}
+	}
+}
+
+function listOfOptions(select: HTMLSelectElement): HTMLOptionElement[] {
+	const options: HTMLOptionElement[] = [];
+	for (const child of select.childNodes) {
+		if (child instanceof HTMLOptionElement) {
+			options.push(child);
+		} else if (child instanceof HTMLOptGroupElement) {
+			for (const grandchild of child.childNodes) {
+				if (grandchild instanceof HTMLOptionElement) options.push(grandchild);
+			}
+		}
+	}
+	return options;
+}
+
+function owningSelect(option: HTMLOptionElement): HTMLSelectElement | null {
+	const parent = option.parentNode;
+	if (parent instanceof HTMLSelectElement) return parent;
+	if (parent instanceof HTMLOptGroupElement && parent.parentNode instanceof HTMLSelectElement) {
+		return parent.parentNode;
+	}
+	return null;
+}
+
+/** The selectedness setting algorithm, which a select runs when asked for a reset. */
+function resetSelect(select: HTMLSelectElement): void {
+	if (select.multiple) return;
+	const options = listOfOptions(select);
+	const selected = options.filter((option) => selectedness(option));
+	const displaySize = select.size || 1;
+	if (selected.length === 0 && displaySize === 1) {
+		const first = options.find((option) => !option.disabled);
+		if (first) optionState(first).selectedness = true;
+	} else if (selected.length > 1) {
+		for (const option of selected.slice(0, -1)) optionState(option).selectedness = false;
+	}
+}
+
+/** Run after a child is inserted into or removed from `parent`: a select's list of options may have changed. */
+function optionsChanged(
+	parent: Node,
+	{ child, inserted }: { child: Node; inserted: boolean },
+): void {
+	const select =
+		parent instanceof HTMLSelectElement
+			? parent
+			: parent instanceof HTMLOptGroupElement && parent.parentNode instanceof HTMLSelectElement
+				? parent.parentNode
+				: null;
+	if (!select || !(child instanceof HTMLOptionElement || child instanceof HTMLOptGroupElement)) {
+		return;
+	}
+	if (inserted && !select.multiple) {
+		const options =
+			child instanceof HTMLOptionElement
+				? [child]
+				: child.childNodes.filter((node) => node instanceof HTMLOptionElement);
+		const last = options.findLast((option) => selectedness(option as HTMLOptionElement));
+		if (last) setSelectedness(last as HTMLOptionElement, true);
+	}
+	resetSelect(select);
+}
+
+export class HTMLTextAreaElement extends mixin(HTMLElement, [Disablable, Focusable]) {
+	/** Reflects the `name` attribute, defined on the prototype below. */
+	declare name: string;
+}
+
+export class HTMLFieldSetElement extends mixin(HTMLElement, [Disablable]) {
+	/** Reflects the `name` attribute, defined on the prototype below. */
+	declare name: string;
+}
+
+export class HTMLOptionElement extends mixin(HTMLElement, [Disablable]) {
+	get value(): string {
+		return this.getAttributeNS(null, 'value') ?? this.text;
+	}
+
+	set value(value: string) {
+		this.setAttributeNS(null, 'value', `${value}`);
+	}
+
+	/** The text content with ASCII whitespace stripped and collapsed. */
+	get text(): string {
+		return (this.textContent ?? '').replace(/[\t\n\f\r ]+/g, ' ').replace(/^ | $/g, '');
+	}
+
+	set text(value: string) {
+		this.textContent = `${value}`;
+	}
+
+	get label(): string {
+		return this.getAttributeNS(null, 'label') ?? this.text;
+	}
+
+	set label(value: string) {
+		this.setAttributeNS(null, 'label', `${value}`);
+	}
+
+	get defaultSelected(): boolean {
+		return this.hasAttributeNS(null, 'selected');
+	}
+
+	set defaultSelected(value: boolean) {
+		this.toggleAttribute('selected', !!value);
+	}
+
+	get selected(): boolean {
+		return selectedness(this);
+	}
+
+	set selected(value: boolean) {
+		setSelectedness(this, !!value);
+		optionState(this).dirty = true;
+		const select = owningSelect(this);
+		if (select) resetSelect(select);
+		this.notify([select ?? this]);
+	}
+
+	get index(): number {
+		const select = owningSelect(this);
+		return select ? listOfOptions(select).indexOf(this) : 0;
+	}
+}
 
 export class HTMLOptGroupElement extends mixin(HTMLElement, [Disablable]) {}
 
@@ -2410,3 +2803,29 @@ const inputTypes = new Set([
 	'reset',
 	'button',
 ]);
+
+// Form controls reflect `name`, and buttons `value`, as accessors on their prototypes.
+/** Reflect a content attribute as a string IDL attribute. */
+function reflectString(prototype: object, name: string): void {
+	Object.defineProperty(prototype, name, {
+		configurable: true,
+		enumerable: true,
+		get(this: Element): string {
+			return this.getAttributeNS(null, name) ?? '';
+		},
+		set(this: Element, value: string) {
+			this.setAttributeNS(null, name, `${value}`);
+		},
+	});
+}
+
+for (const control of [
+	HTMLButtonElement,
+	HTMLFieldSetElement,
+	HTMLInputElement,
+	HTMLSelectElement,
+	HTMLTextAreaElement,
+]) {
+	reflectString(control.prototype, 'name');
+}
+reflectString(HTMLButtonElement.prototype, 'value');

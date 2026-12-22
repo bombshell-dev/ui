@@ -43,6 +43,7 @@ export {
 	HTMLFieldSetElement,
 	HTMLOptionElement,
 	HTMLOptGroupElement,
+	HTMLOptionsCollection,
 	HTMLIFrameElement,
 	HTMLDetailsElement,
 	HTMLSummaryElement,
