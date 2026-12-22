@@ -21,4 +21,33 @@ describe('on* event handler properties', () => {
 		button.dispatchEvent(new Event('click'));
 		expect(second).toHaveBeenCalledOnce();
 	});
+
+	it('run a handler set after null or undefined', () => {
+		const document = createHTMLDocument(() => {});
+		const button = document.createElement('button') as HTMLButtonElement;
+		const handler = vi.fn();
+		button.onclick = null;
+		button.onclick = handler;
+		button.dispatchEvent(new Event('click'));
+		expect(handler).toHaveBeenCalledOnce();
+		(button as unknown as { onclick: undefined }).onclick = undefined;
+		expect(button.onclick).toBeNull();
+		button.onclick = handler;
+		button.dispatchEvent(new Event('click'));
+		expect(handler).toHaveBeenCalledTimes(2);
+	});
+
+	it('take a new place among listeners once reset by null', () => {
+		const document = createHTMLDocument(() => {});
+		const button = document.createElement('button') as HTMLButtonElement;
+		const order: string[] = [];
+		button.onclick = () => order.push('handler');
+		button.addEventListener('click', () => order.push('listener'));
+		button.onclick = () => order.push('reassigned');
+		button.dispatchEvent(new Event('click'));
+		button.onclick = null;
+		button.onclick = () => order.push('reset');
+		button.dispatchEvent(new Event('click'));
+		expect(order).toEqual(['reassigned', 'listener', 'listener', 'reset']);
+	});
 });

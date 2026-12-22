@@ -56,14 +56,23 @@ export type GlobalEventHandlers = {
 
 interface Target {
 	addEventListener(type: string, listener: (event: Event) => void): void;
+	removeEventListener(type: string, listener: (event: Event) => void): void;
 }
 
-const handlers = new WeakMap<object, Map<string, Handler>>();
+/** An active event handler: the current value and the one listener that calls it. */
+interface Active {
+	handler: NonNullable<Handler>;
+	listener: (event: Event) => void;
+}
+
+const handlers = new WeakMap<object, Map<string, Active>>();
 
 /**
- * Define `on<name>` event handler IDL attributes on `prototype`. The first non-null handler adds
- * one listener that stays registered, so its place among the target's listeners is kept across
- * reassignment; it calls whatever handler is current, and a `false` return cancels the event.
+ * Define `on<name>` event handler IDL attributes on `prototype`. The first handler adds one
+ * listener, which keeps its place among the target's listeners while the handler is reassigned;
+ * it calls whatever handler is current, and a `false` return cancels the event. Setting `null`
+ * removes the listener, so a later handler is added after any listeners registered meanwhile.
+ * https://html.spec.whatwg.org/multipage/webappapis.html#event-handler-attributes
  */
 export function defineEventHandlers(prototype: object, names: readonly string[]): void {
 	for (const name of names) {
@@ -71,32 +80,44 @@ export function defineEventHandlers(prototype: object, names: readonly string[])
 			configurable: true,
 			enumerable: true,
 			get(this: object): Handler {
-				return handlers.get(this)?.get(name) ?? null;
+				return handlers.get(this)?.get(name)?.handler ?? null;
 			},
 			set(this: Target, value: unknown) {
 				const handler =
 					typeof value === 'function' || (typeof value === 'object' && value !== null)
-						? (value as Handler)
+						? (value as NonNullable<Handler>)
 						: null;
 				let map = handlers.get(this);
+				const active = map?.get(name);
+				if (handler === null) {
+					if (active) {
+						this.removeEventListener(name, active.listener);
+						map!.delete(name);
+					}
+					return;
+				}
+				if (active) {
+					active.handler = handler;
+					return;
+				}
 				if (!map) {
 					map = new Map();
 					handlers.set(this, map);
 				}
-				const registered = map.has(name);
-				map.set(name, handler);
-				if (registered || handler === null) {
-					return;
-				}
-				this.addEventListener(name, function (this: unknown, event: Event) {
-					const current = handlers.get(this as object)?.get(name);
-					if (typeof current !== 'function') {
-						return;
-					}
-					if (current.call(this, event) === false) {
-						event.preventDefault();
-					}
-				});
+				const entry: Active = {
+					handler,
+					listener(this: unknown, event: Event) {
+						const current = entry.handler;
+						if (typeof current !== 'function') {
+							return;
+						}
+						if (current.call(this, event) === false) {
+							event.preventDefault();
+						}
+					},
+				};
+				map.set(name, entry);
+				this.addEventListener(name, entry.listener);
 			},
 		});
 	}
