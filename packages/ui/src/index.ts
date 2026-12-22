@@ -1,6 +1,7 @@
 export { createUI } from './ui.ts';
 export { Window } from './window.ts';
 export { Selection } from './selection.ts';
+export { CustomElementRegistry } from './custom-elements.ts';
 export {
 	MutationObserver,
 	MutationRecord,

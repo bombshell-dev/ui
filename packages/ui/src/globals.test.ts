@@ -39,6 +39,8 @@ describe('applyShims', () => {
 			expect(scope.window).toBe(ui.window);
 			expect(scope.document).toBe(ui.document);
 			expect(scope.Element).toBe(Element);
+			expect(scope.customElements).toBe(ui.window.customElements);
+			expect((scope.customElements as { get(name: string): unknown }).get('x-tag')).toBeUndefined();
 			const timestamp = await new Promise<number>((resolve) =>
 				(scope.requestAnimationFrame as (callback: (time: number) => void) => number)(resolve),
 			);
@@ -48,6 +50,7 @@ describe('applyShims', () => {
 		expect('document' in scope).toBe(false);
 		expect('Element' in scope).toBe(false);
 		expect('requestAnimationFrame' in scope).toBe(false);
+		expect('customElements' in scope).toBe(false);
 	});
 
 	it('applies to any target, such as a vm context', async () => {

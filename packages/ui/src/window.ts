@@ -3,6 +3,7 @@
 
 import { Node, type Document } from './dom.ts';
 import type { Selection } from './selection.ts';
+import { CustomElementRegistry } from './custom-elements.ts';
 import type { RequestAnimationFrame } from './render.ts';
 import {
 	defineEventHandlers,
@@ -23,6 +24,8 @@ export class Window extends EventTarget implements RequestAnimationFrame {
 	declare readonly document: Document;
 	declare requestAnimationFrame: RequestAnimationFrame['requestAnimationFrame'];
 	declare cancelAnimationFrame: RequestAnimationFrame['cancelAnimationFrame'];
+
+	readonly customElements = new CustomElementRegistry();
 
 	getSelection(): Selection | null {
 		return this.document.getSelection();

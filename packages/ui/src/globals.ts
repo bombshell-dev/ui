@@ -53,6 +53,7 @@ import { StyleDeclaration } from './style.ts';
 import { MouseEvent, PointerEvent, UIEvent, WheelEvent } from './ui-events.ts';
 import { MutationObserver, MutationRecord } from './mutation-observer.ts';
 import { Selection } from './selection.ts';
+import { CustomElementRegistry } from './custom-elements.ts';
 import { Window } from './window.ts';
 
 /** The interface objects a window exposes, keyed by their global name. */
@@ -62,6 +63,7 @@ const interfaces = {
 	CharacterData,
 	Comment,
 	CSSStyleDeclaration: StyleDeclaration,
+	CustomElementRegistry,
 	Document,
 	DocumentFragment,
 	DocumentType,
@@ -122,7 +124,8 @@ for (const [name, value] of Object.entries(interfaces)) {
 
 /**
  * Point `target`'s browser globals at `window` until disposed: `window`, `document`,
- * `requestAnimationFrame`, `cancelAnimationFrame`, `getSelection`, and the DOM interface objects. Disposing
+ * `requestAnimationFrame`, `cancelAnimationFrame`, `getSelection`, `customElements`, and the DOM
+ * interface objects. Disposing
  * restores whatever `target` held before; modules that captured a global keep it.
  */
 export function applyShims(window: Window, target: object): Disposable {
@@ -146,6 +149,8 @@ export function applyShims(window: Window, target: object): Disposable {
 		value: window.cancelAnimationFrame.bind(window),
 		writable: true,
 	});
+	define('getSelection', { value: window.getSelection.bind(window), writable: true });
+	define('customElements', { value: window.customElements, writable: true });
 	for (const [name, value] of Object.entries(interfaces)) {
 		define(name, { value, writable: true });
 	}
