@@ -151,30 +151,24 @@ export class Layout {
 	}
 
 	/**
-	 * The innermost rendered box at cell (`x`, `y`) in the frame `info` describes. Inline
+	 * The topmost rendered box at cell (`x`, `y`) in the frame `info` describes. Inline
 	 * elements are laid out as text inside their box, so a point over one resolves to that box.
 	 */
 	elementFromPoint(x: number, y: number, info: RenderInfo): Element | null {
+		// Topmost first. Elements removed since the frame keep their place here but not in the tree.
+		const ids = info.at(x, y);
 		let hit: Element | null = null;
+		let rank = ids.length;
 		const stack: Element[] = [this.#root];
-		while (stack.length > 0) {
+		while (rank > 0 && stack.length > 0) {
 			const element = stack.pop()!;
 			const id = this.#stableIds.get(element);
-			const bounds = id === undefined ? undefined : info.get(id)?.bounds;
-			if (
-				bounds &&
-				x >= bounds.x &&
-				y >= bounds.y &&
-				x < bounds.x + bounds.width &&
-				y < bounds.y + bounds.height
-			) {
-				// Later boxes in document order paint over earlier ones and their ancestors.
+			const index = id === undefined ? -1 : ids.indexOf(id);
+			if (index !== -1 && index < rank) {
 				hit = element;
+				rank = index;
 			}
-			// `children` filters `childNodes` on every index, so walk the nodes directly.
-			const nodes = element.childNodes;
-			for (let index = nodes.length - 1; index >= 0; index--) {
-				const child = nodes[index];
+			for (const child of element.childNodes) {
 				if (child instanceof Element && isRendered(child)) {
 					stack.push(child);
 				}

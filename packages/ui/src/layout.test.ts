@@ -289,6 +289,22 @@ describe('Layout', () => {
 		expect(term.render(ops).errors).toEqual([]);
 	});
 
+	it('finds the box beneath an element removed since the last frame', async () => {
+		const document = createHTMLDocument(() => {});
+		const outer = document.createElement('div');
+		const inner = document.createElement('div');
+		inner.append('text');
+		outer.append(inner);
+		document.body!.append(outer);
+		const layout = new Layout(document.body!);
+		const term = await createTerm({ width: 8, height: 1 });
+		const { info } = term.render([...layout.layout()]);
+		expect(layout.elementFromPoint(0, 0, info)).toBe(inner);
+
+		inner.remove();
+		expect(layout.elementFromPoint(0, 0, info)).toBe(outer);
+	});
+
 	it('groups adjacent text around nested and empty elements and keeps IDs stable', () => {
 		const document = createHTMLDocument(() => {});
 		const root = document.createElement('document');
