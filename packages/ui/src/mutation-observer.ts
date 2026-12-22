@@ -61,6 +61,8 @@ interface Registration {
 }
 
 const registrations = new WeakMap<Node, Registration[]>();
+/** How many registrations exist, so DOM changes skip building records while nothing observes. */
+let registered = 0;
 const queues = new WeakMap<MutationObserver, MutationRecord[]>();
 const callbacks = new WeakMap<MutationObserver, MutationCallback>();
 const observedNodes = new WeakMap<MutationObserver, Set<Node>>();
@@ -121,6 +123,7 @@ export class MutationObserver {
 			list[existing] = registration;
 		} else {
 			list.push(registration);
+			registered++;
 		}
 		registrations.set(target, list);
 		observedNodes.get(this)!.add(target);
@@ -130,10 +133,9 @@ export class MutationObserver {
 		for (const node of observedNodes.get(this)!) {
 			const list = registrations.get(node);
 			if (list) {
-				registrations.set(
-					node,
-					list.filter((entry) => entry.observer !== this),
-				);
+				const remaining = list.filter((entry) => entry.observer !== this);
+				registered -= list.length - remaining.length;
+				registrations.set(node, remaining);
 			}
 		}
 		observedNodes.get(this)!.clear();
@@ -161,7 +163,7 @@ export function withoutMutationRecords<T>(fn: () => T): T {
 
 /** Queue a mutation record for every observer interested in `target`: https://dom.spec.whatwg.org/#queue-a-mutation-record */
 export function queueMutationRecord(init: MutationRecordInit): void {
-	if (suppressed > 0) {
+	if (suppressed > 0 || registered === 0) {
 		return;
 	}
 	const interested = new Map<MutationObserver, string | null>();

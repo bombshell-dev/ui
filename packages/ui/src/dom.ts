@@ -398,22 +398,53 @@ export abstract class Node implements EventTarget {
 		this.parentNode?.removeChild(this);
 	}
 
+	/** https://dom.spec.whatwg.org/#concept-node-replace */
 	replaceChild(node: Node, child: Node): Node {
+		// Validate before anything moves, so a failed replace leaves `child` in place.
+		// oxlint-disable-next-line typescript/no-this-alias -- This cursor walks the parent's ancestry.
+		for (let current: Node | null = this; current; current = current.parentNode) {
+			if (current === node) {
+				throw new DOMException(
+					'cannot add an ancestor Node to its descendant',
+					'HierarchyRequestError',
+				);
+			}
+		}
 		if (child.parentNode !== this) {
 			throw new DOMException(
 				'The node to be replaced is not a child of this node',
 				'NotFoundError',
 			);
 		}
-		if (node === child) {
-			return child;
-		}
 		let reference = child.nextSibling;
 		if (reference === node) {
 			reference = node.nextSibling;
 		}
-		this.removeChild(child);
-		this.insertBefore(node, reference);
+		const previousSibling = child.previousSibling;
+		const addedNodes = node instanceof DocumentFragment ? node.childNodes.slice() : [node];
+		if (node instanceof DocumentFragment) {
+			if (addedNodes.length > 0) {
+				queueMutationRecord({ type: 'childList', target: node, removedNodes: addedNodes });
+			}
+		} else if (node.parentNode) {
+			// Adopting `node` removes it from its old parent first, with a record of its own.
+			node.parentNode.removeChild(node);
+		}
+		const removedNodes = child.parentNode === this ? [child] : [];
+		withoutMutationRecords(() => {
+			if (removedNodes.length > 0) {
+				this.removeChild(child);
+			}
+			this.insertBefore(node, reference);
+		});
+		queueMutationRecord({
+			type: 'childList',
+			target: this,
+			addedNodes,
+			removedNodes,
+			previousSibling,
+			nextSibling: reference,
+		});
 		return child;
 	}
 
@@ -441,6 +472,8 @@ export abstract class Node implements EventTarget {
 			if (children.length === 0) {
 				return node;
 			}
+			// The fragment's children leave it before they arrive, as the DOM's insert does.
+			queueMutationRecord({ type: 'childList', target: node, removedNodes: children });
 			withoutMutationRecords(() => {
 				for (const child of children) {
 					this.insertBefore(child, anchor);
@@ -479,16 +512,16 @@ export abstract class Node implements EventTarget {
 				node.parentNode.removeChild(node);
 			}
 		}
-		if (anchor) this.#childNodes.splice(this.#childNodes.indexOf(anchor), 0, node);
-		else this.#childNodes.push(node);
+		const index = anchor ? this.#childNodes.indexOf(anchor) : this.#childNodes.length;
+		this.#childNodes.splice(index, 0, node);
 
 		node.#parentNode = this;
 		queueMutationRecord({
 			type: 'childList',
 			target: this,
 			addedNodes: [node],
-			previousSibling: node.previousSibling,
-			nextSibling: node.nextSibling,
+			previousSibling: this.#childNodes[index - 1] ?? null,
+			nextSibling: anchor,
 		});
 		// Mark the new parent even if the child was already dirty while detached.
 		this.notify([this, node]);
@@ -2519,8 +2552,13 @@ function replaceAll(parent: Node, node: Node | null): void {
 	const removedNodes = parent.childNodes.slice();
 	const addedNodes =
 		node instanceof DocumentFragment ? node.childNodes.slice() : node ? [node] : [];
-	if (node?.parentNode) {
-		// The node leaves its old parent first, with a record there.
+	if (node instanceof DocumentFragment) {
+		if (addedNodes.length > 0) {
+			queueMutationRecord({ type: 'childList', target: node, removedNodes: addedNodes });
+		}
+	} else if (node?.parentNode && node.parentNode !== parent) {
+		// The node leaves another parent first, with a record there. Leaving `parent` itself is part
+		// of this record instead (whatwg/dom#814).
 		node.parentNode.removeChild(node);
 	}
 	withoutMutationRecords(() => {
