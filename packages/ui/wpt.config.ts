@@ -40,6 +40,7 @@ import { DOMParser } from './src/dom-parser.ts';
 import { createNativeDispatch } from './src/dispatch.ts';
 import { MouseEvent, PointerEvent, UIEvent, WheelEvent } from './src/ui-events.ts';
 import { RenderApi } from './src/render.ts';
+import { MutationObserver, MutationRecord } from './src/mutation-observer.ts';
 import { fps } from './src/frame-clock.ts';
 
 // Cases that load a document from a file need an iframe.
@@ -100,6 +101,8 @@ const config: WPTConfig<Document> = {
 		InputEvent,
 		KeyboardEvent,
 		MouseEvent,
+		MutationObserver,
+		MutationRecord,
 		NamedNodeMap,
 		Node,
 		PointerEvent,
@@ -172,6 +175,95 @@ const config: WPTConfig<Document> = {
 			// The compatMode cases need quirks mode.
 		],
 		'html/semantics/grouping-content/the-p-element/grouping-p.html': true,
+		'dom/nodes/MutationObserver-callback-tricky.html': true,
+		'dom/nodes/MutationObserver-characterData.html': [
+			'characterData Text.data: simple mutation without oldValue',
+			'characterData Text.data: simple mutation',
+			'characterData/characterDataOldValue alone Text.data: simple mutation',
+			// Other cases need CharacterData editing methods, pre-insertion validation, XML documents, or transient observers.
+		],
+		'dom/nodes/MutationObserver-disconnect.html': true,
+		'dom/nodes/MutationObserver-document.html': [
+			'setup test',
+			// Other cases need CharacterData editing methods, pre-insertion validation, XML documents, or transient observers.
+		],
+		'dom/nodes/MutationObserver-overlapping-registrations.html': true,
+		'dom/nodes/MutationObserver-sanity.html': true,
+		'dom/nodes/MutationObserver-takeRecords.html': [
+			'unreachabled test',
+			'No more records present',
+			// Other cases need CharacterData editing methods, pre-insertion validation, XML documents, or transient observers.
+		],
+		'dom/nodes/ChildNode-after.html': true,
+		'dom/nodes/ChildNode-before.html': true,
+		'dom/nodes/ChildNode-replaceWith.html': true,
+		'dom/nodes/Node-replaceChild.html': [
+			"Should check whether 'child' is a child of 'parent' before checking whether 'node' is of a type that can have a parent.",
+			"Should check whether 'child' is a child of 'parent' before checking whether 'node' is of a type that can have a parent of the type that 'parent' is.",
+			"Should check whether 'child' is a child of 'parent' before checking whether 'node' can be inserted into the document given the kids the document has right now.",
+			"If child's parent is not the context node, a NotFoundError exception should be thrown",
+			'Replacing a node with its next sibling should work (2 children)',
+			'Replacing a node with its next sibling should work (4 children)',
+			'Replacing a node with itself should not move the node',
+			'If the context node is a document, inserting a new doctype should work.',
+			'Replacing the document element with a DocumentFragment containing a single element should work.',
+			'Replacing the document element with a DocumentFragment containing a single element and comments should work.',
+			'Replacing the document element with a single element should work.',
+			'replaceChild should work in the presence of mutation events.',
+			'Replacing an element with a DocumentFragment should allow a child of the DocumentFragment to be found by Id.',
+			// Other cases need CharacterData editing methods, pre-insertion validation, XML documents, or transient observers.
+		],
+		'dom/nodes/ParentNode-prepend.html': [
+			'If node is a host-including inclusive ancestor of parent, then throw a HierarchyRequestError DOMException.',
+			'Element.prepend() without any argument, on a parent having no child.',
+			'Element.prepend() with null as an argument, on a parent having no child.',
+			'Element.prepend() with undefined as an argument, on a parent having no child.',
+			'Element.prepend() with only text as an argument, on a parent having no child.',
+			'Element.prepend() with only one element as an argument, on a parent having no child.',
+			'Element.prepend() with null as an argument, on a parent having a child.',
+			'Element.prepend() with one element and text as argument, on a parent having a child.',
+			'DocumentFragment.prepend() without any argument, on a parent having no child.',
+			'DocumentFragment.prepend() with null as an argument, on a parent having no child.',
+			'DocumentFragment.prepend() with undefined as an argument, on a parent having no child.',
+			'DocumentFragment.prepend() with only text as an argument, on a parent having no child.',
+			'DocumentFragment.prepend() with only one element as an argument, on a parent having no child.',
+			'DocumentFragment.prepend() with null as an argument, on a parent having a child.',
+			'DocumentFragment.prepend() with one element and text as argument, on a parent having a child.',
+			// Other cases need CharacterData editing methods, pre-insertion validation, XML documents, or transient observers.
+		],
+		'dom/nodes/ParentNode-replaceChildren.html': [
+			'If node is a host-including inclusive ancestor of parent, then throw a HierarchyRequestError DOMException.',
+			'Element.replaceChildren() without any argument, on a parent having no child.',
+			'Element.replaceChildren() with null as an argument, on a parent having no child.',
+			'Element.replaceChildren() with undefined as an argument, on a parent having no child.',
+			'Element.replaceChildren() with only text as an argument, on a parent having no child.',
+			'Element.replaceChildren() with only one element as an argument, on a parent having no child.',
+			'Element.replaceChildren() without any argument, on a parent having a child.',
+			'Element.replaceChildren() with null as an argument, on a parent having a child.',
+			'Element.replaceChildren() with one element and text as argument, on a parent having a child.',
+			'Element.replaceChildren() should move nodes in the right order',
+			'DocumentFragment.replaceChildren() without any argument, on a parent having no child.',
+			'DocumentFragment.replaceChildren() with null as an argument, on a parent having no child.',
+			'DocumentFragment.replaceChildren() with undefined as an argument, on a parent having no child.',
+			'DocumentFragment.replaceChildren() with only text as an argument, on a parent having no child.',
+			'DocumentFragment.replaceChildren() with only one element as an argument, on a parent having no child.',
+			'DocumentFragment.replaceChildren() without any argument, on a parent having a child.',
+			'DocumentFragment.replaceChildren() with null as an argument, on a parent having a child.',
+			'DocumentFragment.replaceChildren() with one element and text as argument, on a parent having a child.',
+			'DocumentFragment.replaceChildren() should move nodes in the right order',
+			'Document.replaceChildren() with an element, replacing an existing doctype and element.',
+			'Document.replaceChildren() with a DocumentFragment containing a single element, replacing an existing doctype and element.',
+			'Document.replaceChildren() with a doctype, replacing an existing doctype and element.',
+			'Document.replaceChildren() without any argument, removing an existing doctype and element.',
+			'There should be a MutationRecord for the node removed from another parent node.',
+			'There should be MutationRecords for the nodes removed from another parent node.',
+			// Other cases need CharacterData editing methods, pre-insertion validation, XML documents, or transient observers.
+		],
+		'dom/nodes/prepend-on-Document.html': [
+			'Document.prepend() without any argument, on a Document having no child.',
+			'Document.prepend() with only one element as an argument, on a Document having no child.',
+			// Other cases need CharacterData editing methods, pre-insertion validation, XML documents, or transient observers.
+		],
 		'domparsing/domparser-spurious-attributes.html': true,
 		'dom/nodes/Document-contentType/contentType/createDocument.html': true,
 		'dom/nodes/Document-contentType/contentType/createHTMLDocument.html': true,
