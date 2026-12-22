@@ -45,6 +45,9 @@ describe('DOM members frameworks use', () => {
 		const input = document.createElement('input') as HTMLInputElement;
 		input.name = 'draft';
 		expect(input.getAttribute('name')).toBe('draft');
+		const button = document.createElement('button') as HTMLButtonElement;
+		button.value = 'all';
+		expect(button.getAttribute('value')).toBe('all');
 	});
 
 	it('controls a select through value and options', () => {

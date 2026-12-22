@@ -3007,6 +3007,7 @@ export interface HTMLElement extends GlobalEventHandlers {}
 export interface Document extends GlobalEventHandlers {}
 export interface HTMLButtonElement {
 	name: string;
+	value: string;
 }
 export interface HTMLFieldSetElement {
 	name: string;
@@ -3047,3 +3048,4 @@ for (const control of [
 ]) {
 	reflectString(control.prototype, 'name');
 }
+reflectString(HTMLButtonElement.prototype, 'value');
