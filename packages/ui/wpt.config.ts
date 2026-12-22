@@ -1373,6 +1373,14 @@ const config: WPTConfig<Document> = {
 		'html/syntax/parsing/the-end.html': ['pageshow', 'order'],
 		// Waits on an iframe load the fixture cannot deliver.
 		'dom/nodes/Node-parentNode.html': ['Removed iframe'],
+		// CSS transitions and animations never run, and real clicks need test_driver input.
+		'dom/events/Event-dispatch-on-disabled-elements.html': [
+			'CSS Animation animationstart, animationiteration, animationend fire on disabled form elements',
+			'CSS Transitions transitionrun, transitionstart, transitionend events fire on disabled form elements',
+			'CSS Transitions transitioncancel event fires on disabled form elements',
+			"CSS Animation's animationcancel event fires on disabled form elements",
+			'Real clicks on disabled elements must not dispatch events.',
+		],
 	},
 };
 

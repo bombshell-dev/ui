@@ -1,4 +1,5 @@
 /* oxlint-disable bombshell-dev/exported-function-async -- DOM apis are synchronous. */
+/* oxlint-disable bombshell-dev/no-generic-error -- Web IDL requires TypeError for bad arguments. */
 import type { Element } from './dom.ts';
 
 const owners = new WeakMap<object, { element: Element; attribute: string }>();

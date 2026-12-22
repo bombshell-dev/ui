@@ -1,4 +1,5 @@
 /* oxlint-disable bombshell-dev/exported-function-async -- DOM apis are synchronous. */
+/* oxlint-disable bombshell-dev/no-generic-error -- Web IDL requires TypeError for bad arguments. */
 // dom.ts imports this module too; Node is only read once a walker runs, after both have loaded.
 import { Node } from './dom.ts';
 
@@ -40,6 +41,7 @@ export class TreeWalker {
 	#current: Node;
 
 	/** Use `document.createTreeWalker()`. */
+	// oxlint-disable-next-line bombshell-dev/max-params -- mirrors createTreeWalker's three positional arguments.
 	constructor(root: Node, whatToShow: number, filter: NodeFilterInput) {
 		this.#root = root;
 		this.#whatToShow = whatToShow >>> 0;
