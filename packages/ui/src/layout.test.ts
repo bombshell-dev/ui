@@ -678,6 +678,16 @@ describe('text-decoration', () => {
 			close(),
 			close(),
 		]);
+
+		root.style.textDecoration = 'underline line-through';
+		const struck = [...layout.layout({ changes: new Set([root]), info: result.info })];
+		expect(struck).toEqual([
+			open('DOCUMENT: 0'),
+			open('DOCUMENT: 1'),
+			text('a', { underline: 'solid', attrs: 0x40 }),
+			close(),
+			close(),
+		]);
 	});
 });
 
