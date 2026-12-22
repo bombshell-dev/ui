@@ -20,6 +20,10 @@ describe('inline style declarations', () => {
 			['borderStyle', 'border-style', 'none', 'solid'],
 			['borderColor', 'border-color', 'red', 'blue'],
 			['cursor', 'cursor', 'pointer', 'text'],
+			['textDecorationLine', 'text-decoration-line', 'underline', 'none'],
+			['textDecorationStyle', 'text-decoration-style', 'wavy', 'dotted'],
+			['textDecorationColor', 'text-decoration-color', 'red', 'blue'],
+			['textDecoration', 'text-decoration', 'underline', 'none'],
 		] as const;
 		for (const [camel, dashed, first, second] of properties) {
 			Reflect.set(style, camel, first);
@@ -33,6 +37,100 @@ describe('inline style declarations', () => {
 			style.setProperty(dashed, '');
 			expect(style[camel], camel).toBe('');
 		}
+	});
+
+	it('parses the text-decoration shorthand into its longhands', () => {
+		const style = new StyleDeclaration();
+		style.textDecoration = 'red wavy underline';
+		expect([
+			style.textDecorationLine,
+			style.textDecorationStyle,
+			style.textDecorationColor,
+		]).toEqual(['underline', 'wavy', 'red']);
+		expect(style.textDecoration).toBe('underline wavy red');
+
+		style.setProperty('text-decoration', 'underline rgb(0 0 255)', 'important');
+		expect(style.textDecorationStyle).toBe('solid');
+		expect(style.textDecorationColor).toBe('rgb(0 0 255)');
+		expect(style.getPropertyValue('text-decoration')).toBe('underline rgb(0 0 255)');
+		expect(style.getPropertyPriority('text-decoration')).toBe('important');
+
+		// Invalid values change nothing, and a missing longhand leaves the shorthand empty.
+		style.textDecoration = 'underline underline';
+		style.textDecoration = 'wavy dotted';
+		expect(style.textDecoration).toBe('underline rgb(0 0 255)');
+		style.textDecorationStyle = '';
+		expect(style.textDecoration).toBe('');
+		style.textDecoration = '';
+		expect(style.textDecorationLine).toBe('');
+		expect(style.cssText).toBe('');
+
+		style.cssText = 'text-decoration: dashed';
+		expect(style.textDecoration).toBe('dashed');
+		expect(style.textDecorationLine).toBe('none');
+	});
+
+	it('parses every text-decoration line, in any order and serialized in canonical order', () => {
+		const style = new StyleDeclaration();
+		style.textDecorationLine = 'line-through underline';
+		expect(style.textDecorationLine).toBe('underline line-through');
+		expect(style.values.textDecorationLine?.value).toEqual({
+			underline: true,
+			overline: false,
+			lineThrough: true,
+			blink: false,
+		});
+		style.textDecorationLine = 'blink overline line-through underline';
+		expect(style.textDecorationLine).toBe('underline overline line-through blink');
+
+		// `none` stands alone, and each line appears at most once.
+		for (const invalid of ['none underline', 'underline underline', 'under-line', '']) {
+			style.textDecorationLine = 'blink';
+			style.textDecorationLine = invalid as never;
+			expect(style.textDecorationLine).toBe(invalid === '' ? '' : 'blink');
+		}
+
+		for (const [value, line] of [
+			['underline line-through', 'underline line-through'],
+			['overline underline wavy', 'underline overline'],
+			['blink', 'blink'],
+		] as const) {
+			style.textDecoration = value;
+			expect(style.textDecorationLine).toBe(line);
+		}
+		// The line's keywords form one component in the shorthand.
+		style.textDecoration = 'overline blue underline';
+		expect(style.textDecorationLine).toBe('blink');
+	});
+
+	it('accepts and ignores a thickness in the text-decoration shorthand', () => {
+		const style = new StyleDeclaration();
+		for (const value of [
+			'underline 2px',
+			'underline auto',
+			'from-font underline',
+			'underline 10%',
+			'underline 0.1em red',
+		]) {
+			style.textDecoration = 'none';
+			style.textDecoration = value;
+			expect(style.textDecorationLine, value).toBe('underline');
+		}
+		expect(style.textDecorationColor).toBe('red');
+		style.textDecoration = 'underline 2px 3px';
+		expect(style.textDecorationLine).toBe('underline');
+		expect(style.textDecorationColor).toBe('red');
+	});
+
+	it('matches currentcolor in any case for underline colors', () => {
+		const style = new StyleDeclaration();
+		style.textDecoration = 'underline red';
+		style.textDecoration = 'underline currentcolor';
+		expect(style.values.textDecorationColor?.value).toBe('currentColor');
+		expect(style.textDecoration).toBe('underline');
+		style.textDecorationColor = 'red';
+		style.setProperty('text-decoration-color', 'CurrentColor');
+		expect(style.values.textDecorationColor?.value).toBe('currentColor');
 	});
 
 	it('commits values and priorities together before notifying the terminal', () => {
