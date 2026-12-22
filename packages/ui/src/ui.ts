@@ -78,10 +78,11 @@ export async function createUI(options: UIOptions): Promise<UI> {
 	const render = new RenderApi({ signal: lifetime, clock });
 
 	const document = createHTMLDocument((nodes) => render.request(nodes));
+	// The document's window schedules animation frames on the render loop, before each frame lays out.
 	const window = createWindow({
 		document,
-		requestAnimationFrame: render.requestAnimationFrame.bind(render),
-		cancelAnimationFrame: render.cancelAnimationFrame.bind(render),
+		requestAnimationFrame: (callback) => render.requestAnimationFrame(callback),
+		cancelAnimationFrame: (id) => render.cancelAnimationFrame(id),
 	});
 	const layout = new Layout(document.documentElement!);
 	// Pointer input targets what is on screen: the boxes of the last rendered frame.
@@ -90,6 +91,8 @@ export async function createUI(options: UIOptions): Promise<UI> {
 		elementFromPoint: (x, y) => (info ? layout.elementFromPoint(x, y, info) : null),
 	});
 	const translatePointer = createPointerTranslator();
+	// The renderer sets the terminal's pointer shape from the cursor of the box under the pointer.
+	let pointerAt: { x: number; y: number; down: boolean } | undefined = undefined;
 
 	let running: Promise<void> | undefined = undefined;
 	const exit = Promise.withResolvers<void>();
@@ -116,7 +119,7 @@ export async function createUI(options: UIOptions): Promise<UI> {
 				}
 				for await (const changes of render) {
 					const ops = [...layout.layout({ changes, info })];
-					const result = term.render(ops, { title: document.title });
+					const result = term.render(ops, { title: document.title, pointer: pointerAt });
 					info = result.info;
 					await write(output, result.output);
 				}
@@ -160,8 +163,16 @@ export async function createUI(options: UIOptions): Promise<UI> {
 					if (!mouse) {
 						continue;
 					}
+					const moved = pointerAt?.x !== event.x || pointerAt?.y !== event.y;
+					const down =
+						event.type === 'mousedown' || (event.type !== 'mouseup' && pointerAt?.down === true);
+					pointerAt = { x: event.x, y: event.y, down };
 					for (const native of translatePointer(event)) {
 						dispatch(native);
+					}
+					// A new cell can need a new shape even when the DOM did not change.
+					if (moved && term.capabilities.pointerShape) {
+						render.request();
 					}
 					continue;
 				}

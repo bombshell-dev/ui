@@ -4,9 +4,47 @@ import { parse, type names, type ParseResult } from 'hueful';
 import type { StandardSchemaV1 } from '@standard-schema/spec';
 import { asciiLowercase } from './ascii.ts';
 
+/**
+ * The terminal's own colors, which follow its theme: `canvas` and `canvastext` name its
+ * default background and foreground, and `-ansi-*` its 16-color palette. They pass
+ * through to `@bomb.sh/tty` as keywords, so the terminal resolves them, not Hueful.
+ * `accentcolor` and `accentcolortext` name the user agent's accent and the text drawn on
+ * it, which layout maps to palette colors.
+ */
+const SYSTEM_COLOR_KEYWORDS = [
+	'canvas',
+	'canvastext',
+	'accentcolor',
+	'accentcolortext',
+	'-ansi-black',
+	'-ansi-red',
+	'-ansi-green',
+	'-ansi-yellow',
+	'-ansi-blue',
+	'-ansi-magenta',
+	'-ansi-cyan',
+	'-ansi-white',
+	'-ansi-bright-black',
+	'-ansi-bright-red',
+	'-ansi-bright-green',
+	'-ansi-bright-yellow',
+	'-ansi-bright-blue',
+	'-ansi-bright-magenta',
+	'-ansi-bright-cyan',
+	'-ansi-bright-white',
+] as const;
+
+export type SystemColorValue = (typeof SYSTEM_COLOR_KEYWORDS)[number];
+
+const systemColors: ReadonlySet<string> = new Set(SYSTEM_COLOR_KEYWORDS);
+
+/** A parsed color, a system color keyword, or `currentColor`. */
+export type ColorComputedValue = ParseResult | SystemColorValue | 'currentColor';
+
 /** Approximate CSS color syntax; Hueful validates the contents at runtime. */
 export type ColorValue =
 	| keyof typeof names
+	| SystemColorValue
 	| 'transparent'
 	| 'currentColor'
 	| `#${string}`
@@ -17,8 +55,26 @@ export type DisplayValue = 'inline' | 'flex';
 export type FlexDirectionValue = 'row' | 'column';
 
 export type LengthValue = `${number}px`;
-export type BorderWidthValue = '0px' | '1px';
-export type BorderStyleValue = 'solid' | 'none';
+export type BorderWidthValue = '0px' | '1px' | 'thin';
+export type BorderStyleValue = 'solid' | 'double' | 'dotted' | 'dashed' | 'none';
+/** The `text-decoration-line` keywords, in the order their values serialize. */
+const TEXT_DECORATION_LINES = ['underline', 'overline', 'line-through', 'blink'] as const;
+export type TextDecorationLineKeyword = (typeof TEXT_DECORATION_LINES)[number];
+/** `none`, or each line keyword at most once, in any order. */
+export type TextDecorationLineValue =
+	| 'none'
+	| TextDecorationLineKeyword
+	| `${TextDecorationLineKeyword} ${string}`;
+
+/** The lines a `text-decoration-line` value draws. */
+export interface TextDecorationLines {
+	readonly underline: boolean;
+	readonly overline: boolean;
+	readonly lineThrough: boolean;
+	readonly blink: boolean;
+}
+
+export type TextDecorationStyleValue = 'solid' | 'double' | 'dotted' | 'dashed' | 'wavy';
 
 /** The CSS `cursor` keywords. */
 const CURSOR_KEYWORDS = [
@@ -62,8 +118,11 @@ const CURSOR_KEYWORDS = [
 
 export type CursorValue = (typeof CURSOR_KEYWORDS)[number];
 
+/** `normal`, `bold`, or a number from 1 to 1000. Relative weights are not supported. */
+export type FontWeightValue = 'normal' | 'bold' | `${number}`;
+
 export interface StyleValues {
-	color: StyleValue<ParseResult | 'currentColor', ColorValue>;
+	color: StyleValue<ColorComputedValue, ColorValue>;
 	display: StyleValue<DisplayValue>;
 	flexDirection: StyleValue<FlexDirectionValue>;
 	gap: StyleValue<number, LengthValue>;
@@ -72,12 +131,18 @@ export interface StyleValues {
 	paddingBottom: StyleValue<number, LengthValue>;
 	paddingLeft: StyleValue<number, LengthValue>;
 	borderStyle: StyleValue<BorderStyleValue>;
-	borderTopWidth: StyleValue<number, BorderWidthValue>;
-	borderRightWidth: StyleValue<number, BorderWidthValue>;
-	borderBottomWidth: StyleValue<number, BorderWidthValue>;
-	borderLeftWidth: StyleValue<number, BorderWidthValue>;
-	borderColor: StyleValue<ParseResult | 'currentColor', ColorValue>;
+	borderTopWidth: StyleValue<number | 'thin', BorderWidthValue>;
+	borderRightWidth: StyleValue<number | 'thin', BorderWidthValue>;
+	borderBottomWidth: StyleValue<number | 'thin', BorderWidthValue>;
+	borderLeftWidth: StyleValue<number | 'thin', BorderWidthValue>;
+	borderColor: StyleValue<ColorComputedValue, ColorValue>;
+	backgroundColor: StyleValue<ColorComputedValue, ColorValue>;
+	accentColor: StyleValue<ColorComputedValue | 'auto', ColorValue | 'auto'>;
 	cursor: StyleValue<CursorValue>;
+	fontWeight: StyleValue<number, FontWeightValue>;
+	textDecorationLine: StyleValue<TextDecorationLines, TextDecorationLineValue>;
+	textDecorationStyle: StyleValue<TextDecorationStyleValue>;
+	textDecorationColor: StyleValue<ColorComputedValue, ColorValue>;
 }
 
 export interface StyleValue<T, R extends string = T extends string ? T : never> {
@@ -102,7 +167,11 @@ export class StyleDeclaration {
 		if (arguments.length === 0) {
 			throw new TypeError('getPropertyValue requires a property name');
 		}
-		const key = styleProperty(`${property}`);
+		const name = asciiLowercase(`${property}`);
+		if (name === 'text-decoration') {
+			return this.textDecoration;
+		}
+		const key = styleProperty(name);
 		return key === undefined ? '' : this.#getProperty(key);
 	}
 
@@ -110,7 +179,11 @@ export class StyleDeclaration {
 		if (arguments.length === 0) {
 			throw new TypeError('getPropertyPriority requires a property name');
 		}
-		const key = styleProperty(`${property}`);
+		const name = asciiLowercase(`${property}`);
+		if (name === 'text-decoration') {
+			return TEXT_DECORATION.every((key) => this.#important.has(key)) ? 'important' : '';
+		}
+		const key = styleProperty(name);
 		return key !== undefined && this.#important.has(key) ? 'important' : '';
 	}
 
@@ -143,11 +216,17 @@ export class StyleDeclaration {
 		const name = `${property}`;
 		const normalValue = value === null ? '' : `${value}`;
 		const normalPriority = priority === null ? '' : asciiLowercase(`${priority}`);
-		const key = styleProperty(name);
-		if (key === undefined) {
+		if (normalValue !== '' && normalPriority !== '' && normalPriority !== 'important') {
 			return;
 		}
-		if (normalValue !== '' && normalPriority !== '' && normalPriority !== 'important') {
+		if (asciiLowercase(name) === 'text-decoration') {
+			if (this.#storeTextDecoration(normalValue, normalPriority === 'important')) {
+				this.#changed();
+			}
+			return;
+		}
+		const key = styleProperty(name);
+		if (key === undefined) {
 			return;
 		}
 		this.#setProperty(key, normalValue, normalPriority === 'important');
@@ -353,6 +432,54 @@ export class StyleDeclaration {
 		return this.borderColor;
 	}
 
+	set backgroundColor(value: ColorValue | '') {
+		this.#setProperty('backgroundColor', value);
+	}
+
+	get backgroundColor(): ColorValue | '' {
+		return this.#getProperty('backgroundColor');
+	}
+
+	set 'background-color'(value: ColorValue | '') {
+		this.backgroundColor = value;
+	}
+
+	get 'background-color'(): ColorValue | '' {
+		return this.backgroundColor;
+	}
+
+	set accentColor(value: ColorValue | 'auto' | '') {
+		this.#setProperty('accentColor', value);
+	}
+
+	get accentColor(): ColorValue | 'auto' | '' {
+		return this.#getProperty('accentColor');
+	}
+
+	set 'accent-color'(value: ColorValue | 'auto' | '') {
+		this.accentColor = value;
+	}
+
+	get 'accent-color'(): ColorValue | 'auto' | '' {
+		return this.accentColor;
+	}
+
+	set fontWeight(value: FontWeightValue | '') {
+		this.#setProperty('fontWeight', value);
+	}
+
+	get fontWeight(): FontWeightValue | '' {
+		return this.#getProperty('fontWeight');
+	}
+
+	set 'font-weight'(value: FontWeightValue | '') {
+		this.fontWeight = value;
+	}
+
+	get 'font-weight'(): FontWeightValue | '' {
+		return this.fontWeight;
+	}
+
 	set cursor(value: CursorValue | '') {
 		this.#setProperty('cursor', value);
 	}
@@ -361,10 +488,112 @@ export class StyleDeclaration {
 		return this.#getProperty('cursor');
 	}
 
+	set textDecorationLine(value: TextDecorationLineValue | '') {
+		this.#setProperty('textDecorationLine', value);
+	}
+
+	get textDecorationLine(): TextDecorationLineValue | '' {
+		return this.#getProperty('textDecorationLine');
+	}
+
+	set 'text-decoration-line'(value: TextDecorationLineValue | '') {
+		this.textDecorationLine = value;
+	}
+
+	get 'text-decoration-line'(): TextDecorationLineValue | '' {
+		return this.textDecorationLine;
+	}
+
+	set textDecorationStyle(value: TextDecorationStyleValue | '') {
+		this.#setProperty('textDecorationStyle', value);
+	}
+
+	get textDecorationStyle(): TextDecorationStyleValue | '' {
+		return this.#getProperty('textDecorationStyle');
+	}
+
+	set 'text-decoration-style'(value: TextDecorationStyleValue | '') {
+		this.textDecorationStyle = value;
+	}
+
+	get 'text-decoration-style'(): TextDecorationStyleValue | '' {
+		return this.textDecorationStyle;
+	}
+
+	set textDecorationColor(value: ColorValue | '') {
+		this.#setProperty('textDecorationColor', value);
+	}
+
+	get textDecorationColor(): ColorValue | '' {
+		return this.#getProperty('textDecorationColor');
+	}
+
+	set 'text-decoration-color'(value: ColorValue | '') {
+		this.textDecorationColor = value;
+	}
+
+	get 'text-decoration-color'(): ColorValue | '' {
+		return this.textDecorationColor;
+	}
+
+	/** The `text-decoration` shorthand: a line, style, and color in any order, each optional. */
+	set textDecoration(value: string) {
+		if (this.#storeTextDecoration(`${value}`, false)) {
+			this.#changed();
+		}
+	}
+
+	/** Serializes the shorthand only when every longhand is set, leaving out initial values. */
+	get textDecoration(): string {
+		const line = this.#values.textDecorationLine;
+		const style = this.#values.textDecorationStyle;
+		const color = this.#values.textDecorationColor;
+		if (line === undefined || style === undefined || color === undefined) {
+			return '';
+		}
+		const parts: string[] = [];
+		if (style.value !== 'solid') parts.push(style.representation);
+		if (color.value !== 'currentColor') parts.push(color.representation);
+		if (line.representation !== 'none' || parts.length === 0) parts.unshift(line.representation);
+		return parts.join(' ');
+	}
+
+	set 'text-decoration'(value: string) {
+		this.textDecoration = value;
+	}
+
+	get 'text-decoration'(): string {
+		return this.textDecoration;
+	}
+
+	/**
+	 * Applies the `text-decoration` shorthand to its three longhands, resetting the ones it omits,
+	 * and reports whether it changed anything. An empty value clears them; an invalid one changes nothing.
+	 */
+	#storeTextDecoration(value: string, important: boolean): boolean {
+		if (value.trim() === '') {
+			let changed = false;
+			for (const key of TEXT_DECORATION) {
+				changed = this.#store(key, '', important) || changed;
+			}
+			return changed;
+		}
+		const parsed = parseTextDecoration(value);
+		if (parsed === undefined) {
+			return false;
+		}
+		let changed = false;
+		for (const key of TEXT_DECORATION) {
+			changed = this.#store(key, parsed[key], important) || changed;
+		}
+		return changed;
+	}
+
 	#declare(declaration: string): void {
 		const colon = declaration.indexOf(':');
-		const key = colon === -1 ? undefined : styleProperty(declaration.slice(0, colon).trim());
-		if (key === undefined) {
+		const name = colon === -1 ? '' : asciiLowercase(declaration.slice(0, colon).trim());
+		const key = styleProperty(name);
+		if (key === undefined && name !== 'text-decoration') {
 			return;
 		}
 		let value = declaration.slice(colon + 1).trim();
@@ -372,6 +601,10 @@ export class StyleDeclaration {
 		const important = bang !== -1 && asciiLowercase(value.slice(bang + 1).trim()) === 'important';
 		if (important) {
 			value = value.slice(0, bang);
+		}
+		if (key === undefined) {
+			if (value.trim() !== '') this.#storeTextDecoration(value, important);
+			return;
 		}
 		this.#store(key, value, important);
 	}
@@ -393,7 +626,7 @@ export class StyleDeclaration {
 			this.#important.delete(key);
 			return true;
 		}
-		const representation = value.trim() as StyleValues[K]['representation'];
+		let representation = value.trim() as StyleValues[K]['representation'];
 		const result = propertySchemas[key]['~standard'].validate(
 			representation,
 		) as StandardSchemaV1.Result<StyleValues[K]['value']>;
@@ -401,6 +634,12 @@ export class StyleDeclaration {
 		// ignore styles that can't be validated and converted;
 		if (result.issues) {
 			return false; //todo: issue warning.
+		}
+		if (key === 'textDecorationLine') {
+			// Line keywords serialize in a fixed order, whatever order they were written in.
+			representation = serializeTextDecorationLines(
+				result.value as TextDecorationLines,
+			) as StyleValues[K]['representation'];
 		}
 
 		this.#values[key] = { value: result.value, representation } as StyleValues[K];
@@ -432,7 +671,13 @@ const propertyNames = {
 	'border-bottom-width': 'borderBottomWidth',
 	'border-left-width': 'borderLeftWidth',
 	'border-color': 'borderColor',
+	'background-color': 'backgroundColor',
+	'accent-color': 'accentColor',
 	cursor: 'cursor',
+	'font-weight': 'fontWeight',
+	'text-decoration-line': 'textDecorationLine',
+	'text-decoration-style': 'textDecorationStyle',
+	'text-decoration-color': 'textDecorationColor',
 } as const satisfies Record<string, keyof StyleValues>;
 
 const dashedNames = Object.fromEntries(
@@ -446,17 +691,166 @@ function styleProperty(property: string): keyof StyleValues | undefined {
 		: undefined;
 }
 
+/** The longhands of the `text-decoration` shorthand. */
+const TEXT_DECORATION = [
+	'textDecorationLine',
+	'textDecorationStyle',
+	'textDecorationColor',
+] as const;
+
+const TEXT_DECORATION_STYLES = ['solid', 'double', 'dotted', 'dashed', 'wavy'] as const;
+
+/** The field of {@link TextDecorationLines} each line keyword sets. */
+const TEXT_DECORATION_LINE_FIELDS = {
+	underline: 'underline',
+	overline: 'overline',
+	'line-through': 'lineThrough',
+	blink: 'blink',
+} as const satisfies Record<TextDecorationLineKeyword, keyof TextDecorationLines>;
+
+/** The lines of a `text-decoration-line` value: `none`, or each line keyword at most once. */
+function parseTextDecorationLines(lines: readonly string[]): TextDecorationLines | null {
+	if (lines.length === 1 && lines[0] === 'none') {
+		return { underline: false, overline: false, lineThrough: false, blink: false };
+	}
+	if (lines.length === 0 || new Set(lines).size !== lines.length) {
+		return null;
+	}
+	if (!lines.every((line) => (TEXT_DECORATION_LINES as readonly string[]).includes(line))) {
+		return null;
+	}
+	return {
+		underline: lines.includes('underline'),
+		overline: lines.includes('overline'),
+		lineThrough: lines.includes('line-through'),
+		blink: lines.includes('blink'),
+	};
+}
+
+function serializeTextDecorationLines(lines: TextDecorationLines): TextDecorationLineValue {
+	const keywords = TEXT_DECORATION_LINES.filter(
+		(keyword) => lines[TEXT_DECORATION_LINE_FIELDS[keyword]],
+	);
+	return keywords.length === 0 ? 'none' : (keywords.join(' ') as TextDecorationLineValue);
+}
+
+/**
+ * Whether a token is a `text-decoration-thickness`: `auto`, `from-font`, or a length or
+ * percentage. The shorthand accepts one, but a terminal cell draws one weight of underline.
+ */
+function isTextDecorationThickness(token: string): boolean {
+	const value = asciiLowercase(token);
+	return (
+		value === 'auto' ||
+		value === 'from-font' ||
+		value === '0' ||
+		/^[+-]?(?:\d+\.?\d*|\.\d+)(?:e[+-]?\d+)?(?:%|[a-z]+)$/.test(value) ||
+		/^calc\(.*\)$/.test(value)
+	);
+}
+
+/** Splits a value on whitespace outside parentheses, so `rgb(0 0 0)` stays one token. */
+function tokens(value: string): string[] {
+	const result: string[] = [];
+	let depth = 0;
+	let token = '';
+	for (const char of value.trim()) {
+		if (char === '(') depth++;
+		if (char === ')') depth--;
+		if (depth === 0 && /\s/.test(char)) {
+			if (token !== '') result.push(token);
+			token = '';
+		} else {
+			token += char;
+		}
+	}
+	if (token !== '') result.push(token);
+	return result;
+}
+
+/** The longhand values a `text-decoration` value sets, with initial values for the parts it omits. */
+function parseTextDecoration(
+	value: string,
+): Record<(typeof TEXT_DECORATION)[number], string> | undefined {
+	let line: string[] | undefined;
+	let lineEnded = false;
+	let style: string | undefined;
+	let color: string | undefined;
+	let thickness: string | undefined;
+	for (const token of tokens(value)) {
+		const isLine = token === 'none' || (TEXT_DECORATION_LINES as readonly string[]).includes(token);
+		if (line !== undefined && !isLine) {
+			lineEnded = true;
+		}
+		if (isLine && !lineEnded) {
+			// The line's keywords form one component, so they sit together.
+			line ??= [];
+			line.push(token);
+		} else if (
+			style === undefined &&
+			(TEXT_DECORATION_STYLES as readonly string[]).includes(token)
+		) {
+			style = token;
+		} else if (
+			color === undefined &&
+			!(schema.textDecorationColor['~standard'].validate(token) as StandardSchemaV1.Result<unknown>)
+				.issues
+		) {
+			color = token;
+		} else if (thickness === undefined && isTextDecorationThickness(token)) {
+			// Accepted for compatibility and ignored.
+			thickness = token;
+		} else {
+			return undefined;
+		}
+	}
+	const lines = line === undefined ? undefined : parseTextDecorationLines(line);
+	if (lines === null) {
+		return undefined;
+	}
+	return {
+		textDecorationLine: lines === undefined ? 'none' : serializeTextDecorationLines(lines),
+		textDecorationStyle: style ?? 'solid',
+		textDecorationColor: color ?? 'currentColor',
+	};
+}
+
 function parseLength(representation: LengthValue): number | null {
 	const value = Number(representation.slice(0, -2));
 	return /^\d+px$/.test(representation) && Number.isSafeInteger(value) ? value : null;
 }
 
-function parseBorderWidth(representation: BorderWidthValue): number | null {
+/** A border width in cells, or `thin`: a line under a cell wide, which tty draws itself. */
+function parseBorderWidth(representation: BorderWidthValue): number | 'thin' | null {
+	if (representation === 'thin') {
+		return 'thin';
+	}
 	const value = parseLength(representation);
 	return value !== null && value <= 1 ? value : null;
 }
 
 const schema = {
+	// https://drafts.csswg.org/css-fonts-4/#font-weight-prop
+	fontWeight: {
+		'~standard': {
+			version: 1,
+			vendor: '@clack/ui',
+			validate(input: unknown): StandardSchemaV1.Result<number> {
+				const keyword = typeof input === 'string' ? asciiLowercase(input.trim()) : '';
+				const value =
+					keyword === 'normal'
+						? 400
+						: keyword === 'bold'
+							? 700
+							: /^\d+(?:\.\d+)?$/.test(keyword)
+								? Number(keyword)
+								: Number.NaN;
+				return value >= 1 && value <= 1000
+					? { value }
+					: { issues: [{ message: 'Expected normal, bold, or a number from 1 to 1000' }] };
+			},
+		},
+	} satisfies StandardSchemaV1<FontWeightValue, number>,
 	enum<const T extends string>(...values: T[]) {
 		return {
 			'~standard': {
@@ -487,33 +881,46 @@ const schema = {
 		'~standard': {
 			version: 1,
 			vendor: '@clack/ui',
-			validate(input: unknown): StandardSchemaV1.Result<number> {
+			validate(input: unknown): StandardSchemaV1.Result<number | 'thin'> {
 				const value =
 					typeof input === 'string' ? parseBorderWidth(input as BorderWidthValue) : null;
 				return value === null
-					? { issues: [{ message: 'Expected a border width of 0px or 1px' }] }
+					? { issues: [{ message: 'Expected a border width of 0px, 1px, or thin' }] }
 					: { value };
 			},
 		},
-	} satisfies StandardSchemaV1<BorderWidthValue, number>,
+	} satisfies StandardSchemaV1<BorderWidthValue, number | 'thin'>,
 	borderColor: {
 		'~standard': {
 			version: 1,
 			vendor: '@clack/ui',
-			validate(input: unknown): StandardSchemaV1.Result<ParseResult | 'currentColor'> {
+			validate(input: unknown): StandardSchemaV1.Result<ColorComputedValue> {
 				if (input === 'currentColor') {
 					return { value: input };
 				}
 				return schema.color['~standard'].validate(input);
 			},
 		},
-	} satisfies StandardSchemaV1<ColorValue, ParseResult | 'currentColor'>,
+	} satisfies StandardSchemaV1<ColorValue, ColorComputedValue>,
+
+	accentColor: {
+		'~standard': {
+			version: 1,
+			vendor: '@clack/ui',
+			validate(input: unknown): StandardSchemaV1.Result<ColorComputedValue | 'auto'> {
+				if (typeof input === 'string' && asciiLowercase(input.trim()) === 'auto') {
+					return { value: 'auto' };
+				}
+				return schema.color['~standard'].validate(input);
+			},
+		},
+	} satisfies StandardSchemaV1<ColorValue | 'auto', ColorComputedValue | 'auto'>,
 
 	color: {
 		'~standard': {
 			version: 1,
 			vendor: '@clack/ui',
-			validate(input: unknown): StandardSchemaV1.Result<ParseResult | 'currentColor'> {
+			validate(input: unknown): StandardSchemaV1.Result<ColorComputedValue> {
 				if (typeof input !== 'string') {
 					return { issues: [{ message: 'Expected a CSS color string' }] };
 				}
@@ -521,11 +928,49 @@ const schema = {
 				if (representation === 'currentColor') {
 					return { value: representation };
 				}
+				const keyword = asciiLowercase(representation);
+				if (systemColors.has(keyword)) {
+					return { value: keyword as SystemColorValue };
+				}
 				const value = parse(representation);
 				return value === null ? { issues: [{ message: 'Invalid CSS color' }] } : { value };
 			},
 		},
-	} satisfies StandardSchemaV1<ColorValue, ParseResult | 'currentColor'>,
+	} satisfies StandardSchemaV1<ColorValue, ColorComputedValue>,
+
+	textDecorationLine: {
+		'~standard': {
+			version: 1,
+			vendor: '@clack/ui',
+			validate(input: unknown): StandardSchemaV1.Result<TextDecorationLines> {
+				const value = typeof input === 'string' ? parseTextDecorationLines(tokens(input)) : null;
+				return value === null
+					? {
+							issues: [
+								{
+									message:
+										'Expected none, or underline, overline, line-through, and blink at most once each',
+								},
+							],
+						}
+					: { value };
+			},
+		},
+	} satisfies StandardSchemaV1<TextDecorationLineValue, TextDecorationLines>,
+
+	/** A color, where `currentcolor` matches in any case, as color keywords do. */
+	textDecorationColor: {
+		'~standard': {
+			version: 1,
+			vendor: '@clack/ui',
+			validate(input: unknown): StandardSchemaV1.Result<ColorComputedValue> {
+				if (typeof input === 'string' && asciiLowercase(input.trim()) === 'currentcolor') {
+					return { value: 'currentColor' };
+				}
+				return schema.color['~standard'].validate(input);
+			},
+		},
+	} satisfies StandardSchemaV1<ColorValue, ColorComputedValue>,
 };
 
 const propertySchemas = {
@@ -537,13 +982,19 @@ const propertySchemas = {
 	paddingRight: schema.length,
 	paddingBottom: schema.length,
 	paddingLeft: schema.length,
-	borderStyle: schema.enum('solid', 'none'),
+	borderStyle: schema.enum('solid', 'double', 'dotted', 'dashed', 'none'),
 	borderTopWidth: schema.borderWidth,
 	borderRightWidth: schema.borderWidth,
 	borderBottomWidth: schema.borderWidth,
 	borderLeftWidth: schema.borderWidth,
 	borderColor: schema.borderColor,
+	backgroundColor: schema.color,
+	accentColor: schema.accentColor,
 	cursor: schema.enum(...CURSOR_KEYWORDS),
+	fontWeight: schema.fontWeight,
+	textDecorationLine: schema.textDecorationLine,
+	textDecorationStyle: schema.enum(...TEXT_DECORATION_STYLES),
+	textDecorationColor: schema.textDecorationColor,
 } satisfies {
 	[K in keyof StyleValues]: StandardSchemaV1<
 		StyleValues[K]['representation'],

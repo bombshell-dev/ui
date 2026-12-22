@@ -193,11 +193,8 @@ settings:
   autoInstallPeers: true
   excludeLinksFromLockfile: false
 
-catalogs:
-  default:
-    '@bomb.sh/tty':
-      specifier: ^0.13.0
-      version: 0.13.0
+overrides:
+  '@bomb.sh/tty': file:vendor/bomb.sh-tty-0.14.0-alpha.4.tgz
 
 importers:
 
@@ -243,52 +240,6 @@ importers:
         specifier: 11.2.0
         version: 11.2.0
 
-  examples/react:
-    dependencies:
-      '@clack/ui':
-        specifier: workspace:*
-        version: link:../../packages/ui
-      react:
-        specifier: 19.3.1
-        version: 19.3.1
-      react-dom:
-        specifier: 19.3.1
-        version: 19.3.1(react@19.3.1)
-    devDependencies:
-      '@types/react':
-        specifier: ^19.3.0
-        version: 19.3.3
-      '@types/react-dom':
-        specifier: ^19.3.0
-        version: 19.3.0(@types/react@19.3.3)
-
-  examples/solid:
-    dependencies:
-      '@clack/ui':
-        specifier: workspace:*
-        version: link:../../packages/ui
-      solid-js:
-        specifier: 1.9.19
-        version: 1.9.19
-
-  examples/svelte:
-    dependencies:
-      '@clack/ui':
-        specifier: workspace:*
-        version: link:../../packages/ui
-      svelte:
-        specifier: 5.60.2
-        version: 5.60.2
-
-  examples/vue:
-    dependencies:
-      '@clack/ui':
-        specifier: workspace:*
-        version: link:../../packages/ui
-      vue:
-        specifier: 3.5.45
-        version: 3.5.45(typescript@7.0.2)
-
   packages/framework-baseline:
     devDependencies:
       '@bomb.sh/web-platform-tests':
@@ -331,8 +282,8 @@ importers:
         specifier: ^0.2.0
         version: 0.2.0
       '@bomb.sh/tty':
-        specifier: 'catalog:'
-        version: 0.13.0
+        specifier: file:../../vendor/bomb.sh-tty-0.14.0-alpha.4.tgz
+        version: file:vendor/bomb.sh-tty-0.14.0-alpha.4.tgz
       '@standard-schema/spec':
         specifier: ^1.1.0
         version: 1.1.0
@@ -405,8 +356,9 @@ packages:
     resolution: {integrity: sha512-iaWws8S5kMuS6zImKXPSguUoQYA5M8XlK4ObVJI5jvubNeSlCI6feGPwex9GHyO+eIsi6izv/swO1ceO2MWEvw==}
     hasBin: true
 
-  '@bomb.sh/tty@0.13.0':
-    resolution: {integrity: sha512-Hr+zDxq34M9DvJGeijQzrJTpksCnUGC3F30HCJoMelzPBtBNeDycunrJuncVrXvom0wSvUdBCto0SFhG1Ogy+w==}
+  '@bomb.sh/tty@file:vendor/bomb.sh-tty-0.14.0-alpha.4.tgz':
+    resolution: {integrity: sha512-tYLHEO/2akrQ7RU0ZfRPupezUxmaqLeGM3kM566RF9xehkFI+cyWQSRSuQuYY4pSiqJlAP7iAF93Ox8xGNtsSg==, tarball: file:vendor/bomb.sh-tty-0.14.0-alpha.4.tgz}
+    version: 0.14.0-alpha.4
     engines: {node: '>= 22'}
 
   '@changesets/apply-release-plan@8.1.1':
@@ -2614,7 +2566,7 @@ snapshots:
       - vite-plus
       - vue-tsc
 
-  '@bomb.sh/tty@0.13.0':
+  '@bomb.sh/tty@file:vendor/bomb.sh-tty-0.14.0-alpha.4.tgz':
     dependencies:
       hueful: 0.8.1
 
@@ -4265,16 +4217,6 @@ snapshots:
       '@vue/shared': 3.5.45
     optionalDependencies:
       typescript: 6.0.3
-
-  vue@3.5.45(typescript@7.0.2):
-    dependencies:
-      '@vue/compiler-dom': 3.5.45
-      '@vue/compiler-sfc': 3.5.45
-      '@vue/runtime-dom': 3.5.45
-      '@vue/server-renderer': 3.5.45
-      '@vue/shared': 3.5.45
-    optionalDependencies:
-      typescript: 7.0.2
 
   walk-up-path@4.0.0: {}
 

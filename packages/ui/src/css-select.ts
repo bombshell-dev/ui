@@ -84,8 +84,7 @@ export function compile(selector: string, context?: Node): (node: Node) => boole
 						: element.localName === 'input' &&
 							/^(checkbox|radio)$/i.test(element.getAttributeNS(null, 'type') ?? '') &&
 							element.hasAttributeNS(null, 'checked'),
-				// Focused elements always indicate focus in the terminal.
-				'focus-visible': ':focus',
+				'focus-visible': (element) => hasUserAgentState(element, 'focus-visible'),
 				'focus-within': (element) => element.contains(getActiveElement(element.ownerDocument)),
 			},
 		});

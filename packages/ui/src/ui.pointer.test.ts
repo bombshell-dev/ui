@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { createTestUI, type TestUI } from '../test/ui.ts';
-import type { Element, HTMLButtonElement } from './dom.ts';
+import type { Element, HTMLButtonElement, HTMLElement } from './dom.ts';
 import type { MouseEvent, PointerEvent, WheelEvent } from './ui-events.ts';
 
 /** SGR mouse report at cell [x, y], 0-based. Releases end in `m`, everything else in `M`. */
@@ -133,7 +133,7 @@ describe('UI pointer input', () => {
 		button.append('ok');
 		ui.first.textContent = '';
 		ui.first.append(button);
-		await expect.poll(() => ui.terminal.screen.getLines()[0]?.trimEnd()).toBe('ok');
+		await expect.poll(() => ui.terminal.screen.getLines()[0]?.trimEnd()).toBe(' ok');
 
 		ui.send(sgr(LEFT, [0, 0]), sgr(LEFT, [0, 0, 'release']));
 		await ui.settled();
@@ -144,13 +144,53 @@ describe('UI pointer input', () => {
 		expect(ui.document.activeElement).toBe(ui.document.body);
 	});
 
+	it('indicates focus from the keyboard, or from a pointer only where text is typed', async () => {
+		await using ui = await setup();
+		const button = ui.document.createElement('button') as HTMLButtonElement;
+		button.append('ok');
+		ui.first.textContent = '';
+		ui.first.append(button);
+		// Editable text takes typed input, as a text field does.
+		const field = ui.second as HTMLElement;
+		field.setAttribute('contenteditable', '');
+		await expect.poll(() => ui.terminal.screen.getLines()[0]?.trim()).toBe('ok');
+		const focused = (): string | undefined => ui.document.activeElement?.localName;
+		const visible = (): boolean => ui.document.activeElement!.matches(':focus-visible');
+
+		// Before any interaction, scripted focus is indicated.
+		button.focus();
+		expect(visible()).toBe(true);
+
+		// A click focuses a button without indicating it, and scripted focus follows the pointer.
+		ui.send(sgr(LEFT, [1, 1]), sgr(LEFT, [1, 1, 'release']));
+		await expect.poll(focused).toBe('div');
+		expect(visible()).toBe(true);
+		ui.send(sgr(LEFT, [0, 0]), sgr(LEFT, [0, 0, 'release']));
+		await expect.poll(focused).toBe('button');
+		expect(visible()).toBe(false);
+		field.focus();
+		expect(visible()).toBe(true);
+		button.focus();
+		expect(visible()).toBe(false);
+		expect(button.matches(':focus')).toBe(true);
+
+		// A key press indicates the focus in place, and focus it moves.
+		ui.terminal.press('Tab');
+		await expect.poll(focused).toBe('div');
+		ui.send(sgr(LEFT, [0, 0]), sgr(LEFT, [0, 0, 'release']));
+		await expect.poll(focused).toBe('button');
+		expect(visible()).toBe(false);
+		ui.terminal.press('x');
+		await expect.poll(visible).toBe(true);
+	});
+
 	it('keeps focus when mousedown is canceled', async () => {
 		await using ui = await setup();
 		const button = ui.document.createElement('button') as HTMLButtonElement;
 		button.append('ok');
 		ui.first.textContent = '';
 		ui.first.append(button);
-		await expect.poll(() => ui.terminal.screen.getLines()[0]?.trimEnd()).toBe('ok');
+		await expect.poll(() => ui.terminal.screen.getLines()[0]?.trimEnd()).toBe(' ok');
 		ui.second.addEventListener('mousedown', (event) => event.preventDefault());
 
 		ui.send(sgr(LEFT, [0, 0]), sgr(LEFT, [0, 0, 'release']));
