@@ -2,8 +2,9 @@
 export const stylesheet: Record<string, string> = {
 	span: 'display: inline',
 
-	// Browsers' own UA stylesheets underline links and give them a pointer.
-	'a:any-link': 'cursor: pointer; text-decoration: underline',
+	// Browsers' own UA stylesheets color and underline links and give them a pointer. ui keeps no
+	// history, so no link is :visited.
+	'a:any-link': 'color: -ansi-blue; cursor: pointer; text-decoration: underline',
 	u: 'text-decoration: underline',
 	ins: 'text-decoration: underline',
 	s: 'text-decoration: line-through',

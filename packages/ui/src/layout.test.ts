@@ -600,6 +600,16 @@ describe('text-decoration', () => {
 		expect(ops).toContainEqual(text('c', { underline: 'solid', underlineColor: 'red' }));
 	});
 
+	it('colors links blue', () => {
+		const document = createHTMLDocument(() => {});
+		const body = document.body!;
+		body.innerHTML = '<a href="/">link</a><a href="/" style="color: red">red</a><a>anchor</a>';
+		const opened = [...new Layout(body).layout()].filter((op) => 'id' in op).slice(1);
+		expect(opened[0]).toMatchObject({ color: '-ansi-blue', cursor: 'pointer' });
+		expect(opened[1]).toMatchObject({ color: 'red' });
+		expect(opened[2]).not.toHaveProperty('color');
+	});
+
 	it('underlines links', () => {
 		const document = createHTMLDocument(() => {});
 		const body = document.body!;
