@@ -1,6 +1,7 @@
 export { createUI } from './ui.ts';
 export { fps, asap, type FrameClock } from './frame-clock.ts';
 export { DOMParser } from './dom-parser.ts';
+export { NodeFilter, TreeWalker, type NodeFilterInput } from './traversal.ts';
 export {
 	type NativeEventDispatch,
 	type NativeEvent,

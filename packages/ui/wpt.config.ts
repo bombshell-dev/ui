@@ -41,6 +41,7 @@ import { createNativeDispatch } from './src/dispatch.ts';
 import { MouseEvent, PointerEvent, UIEvent, WheelEvent } from './src/ui-events.ts';
 import { RenderApi } from './src/render.ts';
 import { fps } from './src/frame-clock.ts';
+import { NodeFilter, TreeWalker } from './src/traversal.ts';
 
 // Cases that load a document from a file need an iframe.
 const notLoadedFromFile = /^(?!.*(?:from a file|from file|loading a HTML file))/;
@@ -102,9 +103,11 @@ const config: WPTConfig<Document> = {
 		MouseEvent,
 		NamedNodeMap,
 		Node,
+		NodeFilter,
 		PointerEvent,
 		ProcessingInstruction,
 		Text,
+		TreeWalker,
 		UIEvent,
 		WheelEvent,
 		Window,
@@ -159,6 +162,18 @@ const config: WPTConfig<Document> = {
 			// Wildcard namespace selectors and webkitMatchesSelector remain unsupported.
 		],
 		'dom/nodes/ParentNode-querySelector-matches.html': true,
+		'dom/traversal/NodeFilter-constants.html': true,
+		'dom/traversal/TreeWalker-acceptNode-filter.html': true,
+		'dom/traversal/TreeWalker-basic.html': true,
+		'dom/traversal/TreeWalker-currentNode.html': true,
+		'dom/traversal/TreeWalker-nextNode-detached-currentNode.window.js': true,
+		'dom/traversal/TreeWalker-previousNodeLastChildReject.html': true,
+		'dom/traversal/TreeWalker-previousSiblingLastChildSkip.html': true,
+		'dom/traversal/TreeWalker-traversal-reject.html': true,
+		'dom/traversal/TreeWalker-traversal-skip-most.html': true,
+		'dom/traversal/TreeWalker-traversal-skip.html': true,
+		'dom/traversal/TreeWalker-walking-outside-a-tree.html': true,
+		'dom/traversal/TreeWalker.html': true,
 		'html/syntax/parsing/the-end.html': ['DOMContentLoaded', 'load'],
 		'domparsing/DOMParser-parseFromString-html.html': [
 			'Parsing of id attribute',
