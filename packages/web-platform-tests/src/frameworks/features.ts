@@ -40,6 +40,7 @@ export const features = {
 	'Node#firstChild': {},
 	'Node#lastChild': {},
 	'Node#nextSibling': {},
+	'Node#previousSibling': {},
 	'Node#childNodes': { 'dom/nodes/Node-childNodes.html': true },
 	'Node#insertBefore': { 'dom/nodes/Node-insertBefore.html': true },
 	'Node#appendChild': {},
@@ -68,6 +69,8 @@ export const features = {
 	'ParentNode#moveBefore': {},
 	'ChildNode#after': {},
 	'ParentNode#children': { 'dom/nodes/ParentNode-children.html': true },
+	// Ember's renderComponent clears the target before rendering into it.
+	'ParentNode#replaceChildren': { 'dom/nodes/ParentNode-replaceChildren.html': true },
 	'CharacterData#data': { 'dom/nodes/CharacterData-data.html': true },
 
 	// Element
@@ -91,6 +94,8 @@ export const features = {
 		'dom/nodes/Document-createElementNS.html': true,
 	},
 	'Element#id': {},
+	// Ember's rehydration reads server-rendered attributes before reusing an element.
+	'Element#attributes': { 'dom/nodes/attributes.html': true },
 	'Element#tagName': {},
 	'Element#nodeName': {},
 	'Element#removeAttribute': { 'dom/nodes/Element-removeAttribute.html': true },
@@ -103,6 +108,8 @@ export const features = {
 		'domparsing/innerhtml-li-autoclosing.html': true,
 		'html/syntax/serializing-html-fragments/serializing.html': [/^innerHTML /],
 	},
+	// Ember inserts trusted HTML (`{{trustHTML}}`, triple curlies) beside a marker node.
+	'Element#insertAdjacentHTML': { 'domparsing/insert_adjacent_html.html': true },
 	// Svelte's select binding queries `:checked`, `[selected]`, and `option:not([disabled])` only.
 	'Element#querySelector': { 'html/semantics/selectors/pseudo-classes/checked.html': true },
 	'DocumentFragment#querySelectorAll': {

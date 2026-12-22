@@ -19,7 +19,7 @@ type Release = (typeof Release)[keyof typeof Release];
 const ACTIVE_PRERELEASE_DAYS = 60;
 
 /** Frameworks follow the release; tooling always takes its newest stable release. */
-const frameworks = ['preact', 'react', 'solid-js', 'svelte', 'vue'];
+const frameworks = ['ember-source', 'preact', 'react', 'solid-js', 'svelte', 'vue'];
 const tooling = ['@happy-dom/global-registrator'];
 /** Installed at the same version as their key. */
 const companions: Readonly<Record<string, string>> = { 'react-dom': 'react' };
