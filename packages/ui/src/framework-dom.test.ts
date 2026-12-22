@@ -59,6 +59,27 @@ describe('DOM members frameworks use', () => {
 		).toEqual([false, true]);
 	});
 
+	it('tracks checkedness apart from the checked attribute once it is set', () => {
+		const document = createHTMLDocument(() => {});
+		const body = document.documentElement!.appendChild(document.createElement('body'));
+		const [a, b] = ['a', 'b'].map((value) => {
+			const input = body.appendChild(document.createElement('input')) as HTMLInputElement;
+			input.setAttributeNS(null, 'type', 'radio');
+			input.setAttributeNS(null, 'name', 'pick');
+			input.setAttributeNS(null, 'value', value);
+			return input;
+		}) as [HTMLInputElement, HTMLInputElement];
+		a.setAttributeNS(null, 'checked', '');
+		expect([a.checked, a.defaultChecked, a.matches(':checked')]).toEqual([true, true, true]);
+		b.checked = true;
+		expect([a.checked, b.checked]).toEqual([false, true]);
+		expect(b.matches(':checked')).toBe(true);
+		// Dirty now, so the attribute no longer moves it.
+		b.removeAttributeNS(null, 'checked');
+		b.toggleAttribute('checked', false);
+		expect(b.checked).toBe(true);
+	});
+
 	it('creates SVG and media elements with their interfaces', () => {
 		const document = createHTMLDocument(() => {});
 		expect(document.createElementNS('http://www.w3.org/2000/svg', 'svg')).toBeInstanceOf(

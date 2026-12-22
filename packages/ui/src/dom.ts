@@ -1791,6 +1791,8 @@ function moveInputCaret(input: HTMLInputElement, ...args: [key: ArrowKey, extend
 
 export class HTMLInputElement extends mixin(HTMLElement, [Disablable, Focusable]) {
 	#value: string | null = null;
+	/** Checkedness once it is dirty; until then it follows the `checked` attribute. */
+	#checked: boolean | null = null;
 	#selectionStart = 0;
 	#selectionEnd = 0;
 	#selectionDirection: SelectionDirection = 'none';
@@ -1822,6 +1824,39 @@ export class HTMLInputElement extends mixin(HTMLElement, [Disablable, Focusable]
 		this.#value = this.#sanitizeValue(value === null ? '' : `${value}`);
 		if (this.#value !== previous) {
 			this.#setSelectionRange(this.#value.length, this.#value.length, 'none', false);
+			this.notify([this]);
+		}
+	}
+
+	get defaultChecked(): boolean {
+		return this.hasAttributeNS(null, 'checked');
+	}
+
+	set defaultChecked(value: boolean) {
+		this.toggleAttribute('checked', Boolean(value));
+	}
+
+	/**
+	 * The input's checkedness. Setting it makes it dirty, so the `checked` attribute stops
+	 * changing it, and checking a radio button unchecks the others in its group.
+	 * https://html.spec.whatwg.org/multipage/input.html#dom-input-checked
+	 */
+	get checked(): boolean {
+		return this.#checked ?? this.defaultChecked;
+	}
+
+	set checked(value: boolean) {
+		const previous = this.checked;
+		this.#checked = Boolean(value);
+		if (this.#checked && this.type === 'radio') {
+			for (const other of radioGroup(this)) {
+				if (other !== this && other.checked) {
+					other.#checked = false;
+					this.notify([other]);
+				}
+			}
+		}
+		if (this.#checked !== previous) {
 			this.notify([this]);
 		}
 	}
@@ -2317,6 +2352,28 @@ function selectedness(option: HTMLOptionElement): boolean {
 }
 
 /** Set an option's selectedness; in a single select, a selected option deselects the rest. */
+/**
+ * The other radio buttons in `input`'s group: same name, in the same tree. Form owners are not
+ * tracked yet, so a group spans forms.
+ * https://html.spec.whatwg.org/multipage/input.html#radio-button-group
+ */
+function radioGroup(input: HTMLInputElement): HTMLInputElement[] {
+	const name = input.getAttributeNS(null, 'name');
+	if (!name) {
+		return [];
+	}
+	const root = input.getRootNode();
+	if (!(root instanceof Document || root instanceof DocumentFragment || root instanceof Element)) {
+		return [];
+	}
+	return [...root.querySelectorAll('input')].filter(
+		(other): other is HTMLInputElement =>
+			other instanceof HTMLInputElement &&
+			other.type === 'radio' &&
+			other.getAttributeNS(null, 'name') === name,
+	);
+}
+
 function setSelectedness(option: HTMLOptionElement, value: boolean): void {
 	optionState(option).selectedness = value;
 	const select = owningSelect(option);

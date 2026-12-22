@@ -173,14 +173,12 @@ const RADIO_MARKS: Marks = ['○', '●'];
 
 /**
  * A one-cell mark that shows whether the input is checked, in its accent color when it is.
- * It reads the `checked` attribute, as `:checked` does, until inputs track checkedness of
- * their own.
  */
 function paintMark(
 	input: HTMLInputElement,
 	{ marks: [unchecked, checked], accent }: { marks: Marks; accent: string | undefined },
 ): ControlPaint {
-	const content = input.hasAttributeNS(null, 'checked')
+	const content = input.checked
 		? text(checked, accent === undefined ? {} : { color: accent })
 		: text(unchecked);
 	return { width: 1, height: 1, content: [content] };

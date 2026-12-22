@@ -1,6 +1,6 @@
 import type { Options } from 'css-select';
 import { compile as compileSelector, selectAll, selectOne } from 'css-select';
-import { Element, getActiveElement, HTMLOptionElement, Node } from './dom.ts';
+import { Element, getActiveElement, HTMLInputElement, HTMLOptionElement, Node } from './dom.ts';
 import { hasUserAgentState } from './element-state.ts';
 
 type Adapter = NonNullable<Options<Node, Element>['adapter']>;
@@ -81,9 +81,9 @@ export function compile(selector: string, context?: Node): (node: Node) => boole
 				'ui-checked': (element) =>
 					element instanceof HTMLOptionElement
 						? element.selected
-						: element.localName === 'input' &&
-							/^(checkbox|radio)$/i.test(element.getAttributeNS(null, 'type') ?? '') &&
-							element.hasAttributeNS(null, 'checked'),
+						: element instanceof HTMLInputElement &&
+							(element.type === 'checkbox' || element.type === 'radio') &&
+							element.checked,
 				'focus-visible': (element) => hasUserAgentState(element, 'focus-visible'),
 				'focus-within': (element) => element.contains(getActiveElement(element.ownerDocument)),
 			},
