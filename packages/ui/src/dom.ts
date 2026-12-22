@@ -12,6 +12,11 @@ import { asciiUppercase, asciiLowercase } from './ascii.ts';
 import { exposeAttributes, NamedNodeMap } from './named-node-map.ts';
 import { HTMLCollection } from './html-collection.ts';
 import { StyleDeclaration } from './style.ts';
+import {
+	defineEventHandlers,
+	globalEventHandlers,
+	type GlobalEventHandlers,
+} from './event-handlers.ts';
 import type { Window } from './window.ts';
 import { serialize, serializeOuter } from './serialize.ts';
 import { parseFragment } from './parse.ts';
@@ -613,6 +618,7 @@ function templateContentsOwner(document: Document): Document {
 /** The DOM keeps `ownerDocument` readonly to script; adoption is the one place that changes it. */
 type NodeDocument = { ownerDocument: Document | null };
 
+// oxlint-disable-next-line typescript/no-unsafe-declaration-merging -- an interface below types its on* accessors.
 export class Document extends mixin(Node, [ParentNode]) {
 	declare readonly ownerDocument: null;
 
@@ -1521,10 +1527,9 @@ export class HTMLDocument extends Document {
 	}
 }
 
+// oxlint-disable-next-line typescript/no-unsafe-declaration-merging -- an interface below types its on* accessors.
 export class HTMLElement extends Element {
 	#dataset = new DOMStringMap(this);
-	#onfocus: EventListener | undefined = undefined;
-	#onblur: EventListener | undefined = undefined;
 
 	get dataset(): DOMStringMap {
 		return this.#dataset;
@@ -1563,31 +1568,14 @@ export class HTMLElement extends Element {
 			transitionActiveElement(this.ownerDocument, null);
 		}
 	}
-
-	get onfocus(): EventListener | undefined {
-		return this.#onfocus;
-	}
-
-	set onfocus(listener: EventListener) {
-		if (this.#onfocus) {
-			this.removeEventListener('focus', this.#onfocus);
-		}
-		this.#onfocus = listener;
-		this.addEventListener('focus', listener);
-	}
-
-	get onblur(): EventListener | undefined {
-		return this.#onblur;
-	}
-
-	set onblur(listener: EventListener) {
-		if (this.#onblur) {
-			this.removeEventListener('blur', this.#onblur);
-		}
-		this.#onblur = listener;
-		this.addEventListener('blur', listener);
-	}
 }
+
+// Each on* property is an accessor on the prototype; these interfaces type them.
+export interface HTMLElement extends GlobalEventHandlers {}
+export interface Document extends GlobalEventHandlers {}
+
+defineEventHandlers(HTMLElement.prototype, globalEventHandlers);
+defineEventHandlers(Document.prototype, globalEventHandlers);
 
 export interface Focusable extends HTMLElement {}
 
@@ -1668,7 +1656,6 @@ export class HTMLInputElement extends mixin(HTMLElement, [Disablable, Focusable]
 	#selectionEnd = 0;
 	#selectionDirection: SelectionDirection = 'none';
 	#selectionChangeQueued = false;
-	#onselect: EventListener | null = null;
 
 	get type(): string {
 		const type = asciiLowercase(this.getAttributeNS(null, 'type') ?? 'text');
@@ -1816,18 +1803,6 @@ export class HTMLInputElement extends mixin(HTMLElement, [Disablable, Focusable]
 		if (this.#value !== value) {
 			this.notify([this]);
 		}
-	}
-
-	get onselect(): EventListener | null {
-		return this.#onselect;
-	}
-
-	set onselect(listener: EventListener | null) {
-		if (this.#onselect) {
-			this.removeEventListener('select', this.#onselect);
-		}
-		this.#onselect = listener;
-		this.addEventListener('select', listener);
 	}
 
 	[Symbol.for('insertText')](
