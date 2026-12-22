@@ -18,6 +18,13 @@ describe('Layout', () => {
 		expect([...new Layout(root).layout()]).toContainEqual(text('a'));
 	});
 
+	it('keeps a non-breaking space between boxes', () => {
+		const document = createHTMLDocument(() => {});
+		const root = document.createElement('div');
+		root.innerHTML = '<b>Name:</b>&nbsp;<i>Paul</i>';
+		expect([...new Layout(root).layout()]).toContainEqual(text('\u00a0'));
+	});
+
 	it('replays unchanged subtrees without reading their children', async () => {
 		const document = createHTMLDocument(() => {});
 		const root = document.createElement('document');
