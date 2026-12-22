@@ -3,6 +3,7 @@ import { createInput, type KeyEvent } from '@bomb.sh/tty';
 import { describe, expect, it, onTestFinished, vi } from 'vitest';
 import type { NativeKeyboardEvent } from './dispatch.ts';
 import {
+	createKeyboardTranslator,
 	createPointerTranslator,
 	nativeKeyboardEvents,
 	makeRaw,
@@ -14,6 +15,90 @@ async function parse(bytes: string): Promise<NativeKeyboardEvent[]> {
 	const { events } = parser.scan(Buffer.from(bytes));
 	return events.flatMap((event) => nativeKeyboardEvents(event as KeyEvent));
 }
+
+describe('createKeyboardTranslator', () => {
+	async function translate(bytes: string[], reportReleasesAfter = 0): Promise<string[]> {
+		const parser = await createInput();
+		const translateKey = createKeyboardTranslator();
+		const received: string[] = [];
+		bytes.forEach((chunk, index) => {
+			if (index === reportReleasesAfter) {
+				translateKey.reportReleases();
+			}
+			for (const event of parser.scan(Buffer.from(chunk)).events) {
+				for (const native of translateKey(event as KeyEvent)) {
+					received.push(`${native.type}:${native.key}`);
+				}
+			}
+		});
+		return received;
+	}
+
+	it('makes keyups up until the terminal reports releases', async () => {
+		expect(await translate(['a', '\x1b[97;1:3u'], Infinity)).toEqual(['keydown:a', 'keyup:a']);
+	});
+
+	it('passes the terminal releases through once it reports them', async () => {
+		expect(await translate(['\x1b[97;;97u', '\x1b[13u', '\x1b[13;1:3u', '\x1b[97;1:3u'])).toEqual([
+			'keydown:a',
+			'keydown:Enter',
+			'keyup:Enter',
+			'keyup:a',
+		]);
+	});
+
+	it('names a shifted press by its typed text, and its release the same', async () => {
+		expect(await translate(['\x1b[97;2;65u', '\x1b[97;2:3u'])).toEqual(['keydown:A', 'keyup:A']);
+	});
+
+	it('marks repeats without making a keyup up', async () => {
+		const parser = await createInput();
+		const translateKey = createKeyboardTranslator();
+		translateKey.reportReleases();
+		const [event] = parser.scan(Buffer.from('\x1b[97;1:2u')).events;
+		expect(translateKey(event as KeyEvent)).toEqual([
+			expect.objectContaining({ type: 'keydown', key: 'a', repeat: true }),
+		]);
+	});
+
+	it('drops the release of a key already given a made-up keyup', async () => {
+		// `a` is pressed before releases are reported, and released after.
+		expect(await translate(['\x1b[97;;97u', '\x1b[97;1:3u'], 1)).toEqual(['keydown:a', 'keyup:a']);
+	});
+
+	it('still drops that release after the held key repeats', async () => {
+		expect(await translate(['\x1b[97;;97u', '\x1b[97;1:2u', '\x1b[97;1:3u'], 1)).toEqual([
+			'keydown:a',
+			'keyup:a',
+			'keydown:a',
+		]);
+	});
+
+	it('dispatches a bare modifier press and release', async () => {
+		expect(await translate(['\x1b[57441;2u', '\x1b[57441;1:3u'])).toEqual([
+			'keydown:Shift',
+			'keyup:Shift',
+		]);
+	});
+
+	it('keeps the release of a key pressed and released before the switch', async () => {
+		expect(await translate(['a', '\x1b[97u', '\x1b[97;1:3u'], 1)).toEqual([
+			'keydown:a',
+			'keyup:a',
+			'keydown:a',
+			'keyup:a',
+		]);
+	});
+
+	it('keeps the release of Ctrl+C pressed before the switch', async () => {
+		expect(await translate(['\x03', '\x1b[99;5u', '\x1b[99;5:3u'], 1)).toEqual([
+			'keydown:c',
+			'keyup:c',
+			'keydown:c',
+			'keyup:c',
+		]);
+	});
+});
 
 describe('nativeKeyboardEvents', () => {
 	it.each([

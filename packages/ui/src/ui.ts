@@ -5,7 +5,9 @@ import {
 	cursor,
 	detectTerminal,
 	mouseTracking,
+	progressiveInput,
 	settings,
+	type KittyKeyboardFlag,
 	type RenderInfo,
 	type Setting,
 } from '@bomb.sh/tty';
@@ -16,12 +18,24 @@ import { Layout } from './layout.ts';
 import { asap, type FrameClock } from './frame-clock.ts';
 import { createNativeDispatch } from './dispatch.ts';
 import {
+	createKeyboardTranslator,
 	createPointerTranslator,
 	isTerminalMouseEvent,
-	nativeKeyboardEvents,
 	makeRaw,
 	onTerminalEvents,
 } from './input.ts';
+
+/**
+ * Kitty keyboard enhancements to ask for: disambiguate (1), event types (2), all keys as escape
+ * codes (8) and associated text (16). Enter, Tab and Backspace report releases only with 8, and
+ * with 8 a press names its unshifted key, so 16 is what still says that Shift+A typed `A`.
+ */
+const keyboardEnhancements = progressiveInput(0b11011);
+const releaseFlags: KittyKeyboardFlag[] = [
+	'report-event-types',
+	'report-all-keys-as-escape-codes',
+	'report-associated-text',
+];
 
 export interface UI {
 	document: HTMLDocument;
@@ -65,6 +79,16 @@ export async function createUI(options: UIOptions): Promise<UI> {
 		elementFromPoint: (x, y) => (info ? layout.elementFromPoint(x, y, info) : null),
 	});
 	const translatePointer = createPointerTranslator();
+	const translateKey = createKeyboardTranslator();
+	const tty = (input as { isTTY?: boolean }).isTTY === true;
+
+	// Probe batches written so far, and fences received: the fence for batch n is the n-th.
+	let probes = 0;
+	let fences = 0;
+	// The batch that reports which pushed enhancements the terminal honours.
+	let enhancementProbe: number | undefined = undefined;
+	let enhanced = false;
+	let declined = false;
 
 	let running: Promise<void> | undefined = undefined;
 	const exit = Promise.withResolvers<void>();
@@ -86,7 +110,8 @@ export async function createUI(options: UIOptions): Promise<UI> {
 			try {
 				// Replies arrive on the input as capability events, which term.update folds in.
 				// Only a terminal answers, and a piped input would leave the replies for the shell.
-				if ((input as { isTTY?: boolean }).isTTY === true) {
+				if (tty) {
+					probes++;
 					await write(output, terminfo.probe);
 				}
 				for await (const changes of render) {
@@ -130,6 +155,29 @@ export async function createUI(options: UIOptions): Promise<UI> {
 			}
 
 			for (const event of events) {
+				if (event.type === 'capability' && event.key === 'kitty-keyboard') {
+					if (event.value && tty && !enhanced && !declined) {
+						// Probe again: its reply says which of the pushed flags the terminal honours.
+						enhanced = true;
+						enhancementProbe = ++probes;
+						await write(output, concat(keyboardEnhancements.apply, terminfo.probe));
+					}
+					continue;
+				}
+				if (event.type === 'probe-complete') {
+					if (++fences === enhancementProbe) {
+						const flags = term.capabilities.kittyKeyboardFlags;
+						if (releaseFlags.every((flag) => flags.includes(flag))) {
+							translateKey.reportReleases();
+						} else {
+							// Without all three, keys could lose their releases or their typed text.
+							enhanced = false;
+							declined = true;
+							await write(output, keyboardEnhancements.revert);
+						}
+					}
+					continue;
+				}
 				if (isTerminalMouseEvent(event)) {
 					// A terminal still in tracking mode from an earlier app can send reports anyway.
 					if (!mouse) {
@@ -143,7 +191,7 @@ export async function createUI(options: UIOptions): Promise<UI> {
 				if (event.type !== 'keydown' && event.type !== 'keyrepeat' && event.type !== 'keyup') {
 					continue;
 				}
-				for (const native of nativeKeyboardEvents(event)) {
+				for (const native of translateKey(event)) {
 					const performDefaultAction = dispatch(native);
 					// Raw mode delivers Ctrl+C as a key; its default action is to end the UI.
 					if (
@@ -173,6 +221,16 @@ export async function createUI(options: UIOptions): Promise<UI> {
 		if (lifetime.aborted) {
 			return;
 		}
+
+		// Pops the keyboard enhancements before the terminal settings are restored.
+		await using ____ = {
+			async [Symbol.asyncDispose]() {
+				if (enhanced) {
+					enhanced = false;
+					await write(output, keyboardEnhancements.revert);
+				}
+			},
+		};
 
 		const scanning = scanLoop();
 
@@ -207,6 +265,10 @@ function viewport({ output, width, height }: UIOptions): { width: number; height
 
 function dimension(value: number | undefined): number | undefined {
 	return Number.isInteger(value) && value! > 0 ? value : undefined;
+}
+
+function concat(...chunks: Uint8Array[]): Uint8Array {
+	return Buffer.concat(chunks);
 }
 
 function write(stream: Writable, bytes: Uint8Array): Promise<void> {
