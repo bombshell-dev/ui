@@ -1,0 +1,92 @@
+import { describe, expect, it } from 'vitest';
+import { createTestUI } from '../test/ui.ts';
+import { Element, HTMLIFrameElement } from './dom.ts';
+import { Window } from './window.ts';
+
+const scope = globalThis as Record<string, unknown>;
+
+describe('createUI window', () => {
+	it('is the document default view', async () => {
+		await using ui = await createTestUI();
+		expect(ui.window).toBeInstanceOf(Window);
+		expect(ui.document.defaultView).toBe(ui.window);
+		expect(ui.window.document).toBe(ui.document);
+	});
+
+	it('runs animation frames in the render loop', async () => {
+		await using ui = await createTestUI();
+		const timestamp = await new Promise<number>((resolve) =>
+			ui.window.requestAnimationFrame(resolve),
+		);
+		expect(typeof timestamp).toBe('number');
+	});
+
+	it('exposes interface objects', async () => {
+		await using ui = await createTestUI();
+		expect((ui.window as unknown as Record<string, unknown>).HTMLIFrameElement).toBe(
+			HTMLIFrameElement,
+		);
+		expect(Object.keys(ui.window)).not.toContain('Element');
+	});
+});
+
+describe('applyShims', () => {
+	it('points the globals at a window until disposed', async () => {
+		await using ui = await createTestUI();
+		expect('document' in scope).toBe(false);
+		{
+			using _ = ui.applyShims(globalThis);
+			expect(scope.window).toBe(ui.window);
+			expect(scope.document).toBe(ui.document);
+			expect(scope.Element).toBe(Element);
+			expect(scope.customElements).toBe(ui.window.customElements);
+			expect((scope.customElements as { get(name: string): unknown }).get('x-tag')).toBeUndefined();
+			const timestamp = await new Promise<number>((resolve) =>
+				(scope.requestAnimationFrame as (callback: (time: number) => void) => number)(resolve),
+			);
+			expect(typeof timestamp).toBe('number');
+		}
+		expect('window' in scope).toBe(false);
+		expect('document' in scope).toBe(false);
+		expect('Element' in scope).toBe(false);
+		expect('requestAnimationFrame' in scope).toBe(false);
+		expect('customElements' in scope).toBe(false);
+	});
+
+	it('applies to any target, such as a vm context', async () => {
+		await using ui = await createTestUI();
+		const target: Record<string, unknown> = {};
+		{
+			using _ = ui.applyShims(target);
+			expect(target.document).toBe(ui.document);
+			expect('document' in scope).toBe(false);
+		}
+		expect(Object.keys(target)).toEqual([]);
+	});
+
+	it('restores globals that were already defined', async () => {
+		await using ui = await createTestUI();
+		const before = { marker: true };
+		scope.window = before;
+		try {
+			{
+				using _ = ui.applyShims(globalThis);
+				expect(scope.window).toBe(ui.window);
+			}
+			expect(scope.window).toBe(before);
+		} finally {
+			delete scope.window;
+		}
+	});
+
+	it('nests, with the inner window winning until it is disposed', async () => {
+		await using outer = await createTestUI();
+		await using inner = await createTestUI();
+		using _ = outer.applyShims(globalThis);
+		{
+			using __ = inner.applyShims(globalThis);
+			expect(scope.document).toBe(inner.document);
+		}
+		expect(scope.document).toBe(outer.document);
+	});
+});

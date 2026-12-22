@@ -13,6 +13,7 @@ import { exposeAttributes, NamedNodeMap } from './named-node-map.ts';
 import { HTMLCollection } from './html-collection.ts';
 import { StyleDeclaration } from './style.ts';
 import type { Window } from './window.ts';
+import { getSelection, type Selection } from './selection.ts';
 import { serialize, serializeOuter } from './serialize.ts';
 import { parseFragment } from './parse.ts';
 import { createMixin, mixin, type Constructor } from './mixin.ts';
@@ -635,6 +636,10 @@ export class Document extends mixin(Node, [ParentNode]) {
 
 	get contentType(): string {
 		return this.#contentType;
+	}
+
+	getSelection(): Selection | null {
+		return getSelection(this);
 	}
 
 	readonly #contentType: string;
