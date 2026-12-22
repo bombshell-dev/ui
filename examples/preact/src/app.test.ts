@@ -210,10 +210,10 @@ describe('preact example', () => {
 
 		// Clicking a label focuses its control, and the label takes the accent.
 		ui.type(`\x1b[<0;2;${row + 1}M\x1b[<0;2;${row + 1}m`);
-		// The focused control's tab value, or its name.
+		// The focused tab's value, or the focused field's name.
 		const focused = (): string | null | undefined => {
 			const active = ui.document.activeElement;
-			return active?.getAttributeNS(null, 'value') ?? active?.getAttributeNS(null, 'name');
+			return active?.getAttributeNS(null, active.localName === 'button' ? 'value' : 'name');
 		};
 		await expect.poll(focused).toBe('draft');
 		expect(labels()).toEqual(['accentcolor', SUBTLE]);
