@@ -1,7 +1,16 @@
 import { createEffect, createSignal, For, onCleanup, onMount, Show, type JSX } from 'solid-js';
 import { delegateEvents, DelegatedEvents, render } from 'solid-js/web';
 import html from 'solid-js/html';
-import type { ColorValue, Element } from '@clack/ui';
+import type {
+	ColorValue,
+	Element,
+	HTMLButtonElement,
+	HTMLInputElement,
+	KeyboardEvent,
+	MouseEvent,
+	PointerEvent,
+	WheelEvent,
+} from '@clack/ui';
 
 export type Filter = 'all' | 'active' | 'done';
 

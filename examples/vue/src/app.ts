@@ -12,7 +12,16 @@ import {
 	type VNode,
 	type VNodeChild,
 } from 'vue';
-import type { ColorValue, Element } from '@clack/ui';
+import type {
+	ColorValue,
+	Element,
+	HTMLButtonElement,
+	HTMLInputElement,
+	KeyboardEvent,
+	MouseEvent,
+	PointerEvent,
+	WheelEvent,
+} from '@clack/ui';
 
 export type Filter = 'all' | 'active' | 'done';
 
@@ -201,7 +210,7 @@ export const App = defineComponent({
 			const hovered = hoveredField.value;
 			const focused = focusedField.value;
 
-			return h(
+			return el(
 				'div',
 				{
 					ref: app,
@@ -214,14 +223,14 @@ export const App = defineComponent({
 						paddingRight: '2px',
 					},
 				},
-				h(
+				el(
 					'div',
 					{ class: 'app', style: { flexDirection: 'column', gap: '1px' } },
-					h(
+					el(
 						'div',
 						{ style: { gap: '1px' } },
-						h('span', { style: { color: 'cyan' } }, 'tasks'),
-						h('span', { style: { color: SUBTLE } }, `· ${remaining} left`),
+						el('span', { style: { color: 'cyan' } }, 'tasks'),
+						el('span', { style: { color: SUBTLE } }, `· ${remaining} left`),
 					),
 					field(
 						'new',
@@ -232,7 +241,7 @@ export const App = defineComponent({
 						},
 						// `v-model` compiles to this directive; templates need the compiler.
 						withDirectives(
-							h('input', {
+							el('input', {
 								ref: draftInput,
 								...hoverable('draft'),
 								...focusable('draft'),
@@ -251,7 +260,7 @@ export const App = defineComponent({
 							}),
 							[[vModelText, draft.value]],
 						),
-						h('button', { name: 'add', onClick: add }, `${ICON_ADD} add`),
+						el('button', { name: 'add', onClick: add }, `${ICON_ADD} add`),
 					),
 					field(
 						'show',
@@ -264,11 +273,11 @@ export const App = defineComponent({
 							onClick: () => tabs[filter.value]?.focus(),
 						},
 						// The tabs sit flush against each other.
-						h(
+						el(
 							'div',
 							{},
 							...FILTERS.map((option) =>
-								h(
+								el(
 									'button',
 									{
 										key: option,
@@ -298,13 +307,13 @@ export const App = defineComponent({
 							),
 						),
 					),
-					h(
+					el(
 						'div',
 						{ class: 'tasks', style: { flexDirection: 'column', paddingLeft: KEYLINE } },
 						visible.length === 0
-							? h('span', { style: { color: SUBTLE } }, 'nothing here')
+							? el('span', { style: { color: SUBTLE } }, 'nothing here')
 							: visible.map((task) =>
-									h(
+									el(
 										'div',
 										{
 											key: task.id,
@@ -314,7 +323,7 @@ export const App = defineComponent({
 											// Clicking a checkbox does not toggle it yet, so the whole row does.
 											onClick: () => toggle(task.id),
 										},
-										h('input', {
+										el('input', {
 											type: 'checkbox',
 											// Its mark takes the row's color, checked or not.
 											style: { color: rowColor(task) },
@@ -322,7 +331,7 @@ export const App = defineComponent({
 											checked: task.done,
 											onChange: () => toggle(task.id),
 										}),
-										h(
+										el(
 											'span',
 											{
 												style: {
@@ -337,18 +346,22 @@ export const App = defineComponent({
 								),
 					),
 				),
-				h(
+				el(
 					'div',
 					{ class: 'events', style: { flexDirection: 'column' } },
-					h(
+					el(
 						'div',
 						{ class: 'pointer', style: { gap: '1px' } },
-						h('span', { style: { color: SUBTLE } }, 'pointer'),
+						el('span', { style: { color: SUBTLE } }, 'pointer'),
 						coordinate(pointer.value?.[0]),
 						coordinate(pointer.value?.[1]),
 					),
 					...log.value.map((entry) =>
-						h('span', { key: entry.id, style: { color: faded(now.value - entry.at) } }, entry.text),
+						el(
+							'span',
+							{ key: entry.id, style: { color: faded(now.value - entry.at) } },
+							entry.text,
+						),
 					),
 				),
 			);
@@ -379,7 +392,7 @@ function coords(x: number, y: number): string {
 
 /** One coordinate of the readout, on a subtle fill. */
 function coordinate(value: number | undefined): VNode {
-	return h('span', { style: { display: 'flex', backgroundColor: READOUT_FILL } }, padded(value));
+	return el('span', { style: { display: 'flex', backgroundColor: READOUT_FILL } }, padded(value));
 }
 
 /** The gray level of the dark terminal background the app's mixes assume. */
@@ -460,11 +473,11 @@ function field(
 	labelProps: Record<string, unknown>,
 	...controls: VNodeChild[]
 ): VNode {
-	return h(
+	return el(
 		'div',
 		{ style: { gap: '1px' } },
 		// A flex box rather than inline text, so the label is a pointer target of its own.
-		h(
+		el(
 			'span',
 			{
 				class: 'label',
@@ -557,6 +570,11 @@ function complete(tasks: Task[], event: Task['completesOn']): Task[] {
 
 function rowColor(task: Task): ColorValue {
 	return task.done ? SUBTLE : 'white';
+}
+
+/** `h` with its children spread after the props, as Preact's takes them; Vue's types want one array. */
+function el(tag: string, props: Record<string, unknown> | null, ...children: VNodeChild[]): VNode {
+	return h(tag, props, children);
 }
 
 /* oxlint-disable bombshell-dev/exported-function-async -- unmounting is synchronous. */

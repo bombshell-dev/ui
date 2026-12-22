@@ -3,7 +3,7 @@ import { renderComponent } from 'ember-source/@ember/renderer/index.js';
 import { template } from 'ember-source/@ember/template-compiler/runtime.js';
 import { on } from 'ember-source/@ember/modifier/index.js';
 import { trackedObject } from 'ember-source/@ember/reactive/collections.js';
-import type { Element } from '@clack/ui';
+import type { Element, KeyboardEvent, MouseEvent, PointerEvent, WheelEvent } from '@clack/ui';
 import {
 	BRIGHT,
 	FILTERS,
@@ -341,7 +341,7 @@ export function mount(root: Element, props: AppProps = {}): () => void {
 
 	// renderComponent's `into` is lib.dom's Element; @clack/ui implements the members Glimmer calls.
 	const result = renderComponent(createApp(state, root), {
-		into: root as unknown as HTMLElement,
+		into: root as unknown as Parameters<typeof renderComponent>[1]['into'],
 	});
 	return () => {
 		for (const [type, listener] of listeners) {

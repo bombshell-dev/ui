@@ -7,7 +7,16 @@ import {
 	type ReactNode,
 } from 'react';
 import { createRoot, type Container } from 'react-dom/client';
-import type { ColorValue, Element } from '@clack/ui';
+import type {
+	ColorValue,
+	Element,
+	HTMLButtonElement,
+	HTMLInputElement,
+	KeyboardEvent,
+	MouseEvent,
+	PointerEvent,
+	WheelEvent,
+} from '@clack/ui';
 
 export type Filter = 'all' | 'active' | 'done';
 
@@ -242,7 +251,8 @@ export function App({ tasks: initialTasks = [] }: AppProps): ReactElement {
 							{
 								key: option,
 								ref: (button) => {
-									tabs.current[option] = button;
+									// @types/react types the button with lib.dom; it is a @clack/ui button.
+									tabs.current[option] = button as unknown as HTMLButtonElement | null;
 								},
 								// Only the selected tab is in the tab order; arrow keys move between them.
 								tabIndex: option === filter ? 0 : -1,
