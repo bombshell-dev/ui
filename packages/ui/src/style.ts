@@ -232,6 +232,19 @@ export class StyleDeclaration {
 		this.#setProperty(key, normalValue, normalPriority === 'important');
 	}
 
+	/**
+	 * Removes a declaration and returns its old value.
+	 * https://drafts.csswg.org/cssom/#dom-cssstyledeclaration-removeproperty
+	 */
+	removeProperty(property: string): string {
+		if (arguments.length === 0) {
+			throw new TypeError('removeProperty requires a property name');
+		}
+		const previous = this.getPropertyValue(property);
+		this.setProperty(property, '');
+		return previous;
+	}
+
 	set color(value: ColorValue | '') {
 		this.#setProperty('color', value);
 	}

@@ -5,6 +5,14 @@ import { StyleDeclaration, type ColorValue } from './style.ts';
 
 describe('inline style declarations', () => {
 	// These checks cover the shared declaration and terminal notification behavior.
+	it('removes a declaration and returns its old value', () => {
+		const style = new StyleDeclaration();
+		style.setProperty('padding-top', '2px');
+		expect(style.removeProperty('padding-top')).toBe('2px');
+		expect(style.paddingTop).toBe('');
+		expect(style.removeProperty('padding-top')).toBe('');
+	});
+
 	it('shares declarations between camelCase, dashed aliases, and setProperty', () => {
 		const style = new StyleDeclaration();
 		const properties = [
