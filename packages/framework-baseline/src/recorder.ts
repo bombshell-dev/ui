@@ -2,7 +2,7 @@ import { fileURLToPath } from 'node:url';
 
 /** Packages whose stack frames count as framework code. */
 const FRAMEWORK_FRAME =
-	/\/node_modules\/(?:\.pnpm\/[^/]+\/node_modules\/)?(?:react-dom|react|scheduler|preact|vue|@vue\/[^/]+|solid-js|svelte|ember-source)\//;
+	/\/node_modules\/(?:\.pnpm\/[^/]+\/node_modules\/)?(?:react-dom|react|scheduler|preact|vue|@vue\/[^/]+|solid-js|@solidjs\/[^/]+|svelte|ember-source)\//;
 /** Svelte components compile into this directory; their frames are framework output too. */
 export const COMPILED_DIR = fileURLToPath(new URL('../.compiled/', import.meta.url));
 const SELF = fileURLToPath(import.meta.url);

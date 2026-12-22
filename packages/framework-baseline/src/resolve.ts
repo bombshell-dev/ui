@@ -6,7 +6,8 @@ import { readFileSync } from 'node:fs';
  *
  * - `stable`: the newest stable release.
  * - `canary`: the newest prerelease while its line is active (React canary, Vue release
- *   candidates), otherwise the newest stable release.
+ *   candidates), otherwise the newest stable release. A line is active while it has published
+ *   in the last 60 days and after the newest stable release.
  *
  * A newer major is reported, never installed: it can change entry points the driver
  * imports, so moving to it is a deliberate driver change.
@@ -19,7 +20,16 @@ type Release = (typeof Release)[keyof typeof Release];
 const ACTIVE_PRERELEASE_DAYS = 60;
 
 /** Frameworks follow the release; tooling always takes its newest stable release. */
-const frameworks = ['ember-source', 'preact', 'react', 'solid-js', 'svelte', 'vue'];
+const frameworks = [
+	'@solidjs/html',
+	'@solidjs/web',
+	'ember-source',
+	'preact',
+	'react',
+	'solid-js',
+	'svelte',
+	'vue',
+];
 const tooling = ['@happy-dom/global-registrator'];
 /** Installed at the same version as their key. */
 const companions: Readonly<Record<string, string>> = { 'react-dom': 'react' };
@@ -84,8 +94,13 @@ function select({ name, versions, major, release }: Selection): Version {
 		.filter((version) => version.prerelease)
 		.toSorted((a, b) => a.published - b.published)
 		.at(-1);
+	// A prerelease line ends when a stable release ships after it (Solid's 2.0 release candidates
+	// once 2.0.0 was out). React canaries keep the previous minor's number, so the comparison is by
+	// publish date, not version.
 	const active =
-		prerelease && now - prerelease.published < ACTIVE_PRERELEASE_DAYS * 24 * 60 * 60 * 1000;
+		prerelease &&
+		now - prerelease.published < ACTIVE_PRERELEASE_DAYS * 24 * 60 * 60 * 1000 &&
+		(!stable || prerelease.published > stable.published);
 	const chosen = release === Release.canary && active ? prerelease : (stable ?? prerelease);
 	if (!chosen) throw new ResolveError(name, `no ${major}.x release found`);
 	return chosen;
