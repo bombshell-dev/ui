@@ -364,7 +364,8 @@ function textDecoration(style: StyleValues, inherited: Decoration): Decoration {
 }
 
 function isTransparent(color: StyleValues['textDecorationColor']['value']): boolean {
-	if (color === 'currentColor') {
+	// System colors are opaque palette entries.
+	if (typeof color === 'string') {
 		return false;
 	}
 	return convert(color.space, 'rgb', color.value as never)[3] === 0;
