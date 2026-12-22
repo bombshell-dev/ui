@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { Layout } from './layout.ts';
 import {
 	createHTMLDocument,
 	HTMLAudioElement,
@@ -24,5 +25,27 @@ describe('interfaces frameworks test for', () => {
 		div.setAttribute('id', 'a');
 		div.setAttribute('class', 'b');
 		expect([...div.attributes].map((attr) => attr.name)).toEqual(['id', 'class']);
+	});
+
+	it('iterates attributes live', () => {
+		const document = createHTMLDocument(() => {});
+		const element = document.createElement('div');
+		element.setAttribute('a', '1');
+		const seen: string[] = [];
+		for (const attr of element.attributes) {
+			seen.push(attr.name);
+			if (attr.name === 'a') element.setAttribute('b', '2');
+		}
+		expect(seen).toEqual(['a', 'b']);
+	});
+
+	it('lays out no SVG text', () => {
+		const document = createHTMLDocument(() => {});
+		const button = document.createElement('button');
+		document.body!.append(button);
+		button.innerHTML = '<svg><title>Close icon</title></svg>Close';
+		const ops = JSON.stringify([...new Layout(document.body!).layout()]);
+		expect(ops).toContain('Close');
+		expect(ops).not.toContain('Close icon');
 	});
 });

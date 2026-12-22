@@ -2085,7 +2085,7 @@ export class HTMLAudioElement extends HTMLMediaElement {}
 
 export class HTMLVideoElement extends HTMLMediaElement {}
 
-/** An element in the SVG namespace. A terminal does not paint SVG; the tree is kept as is. */
+/** An element in the SVG namespace. A terminal can't paint SVG, so layout skips it and its text. */
 export class SVGElement extends Element {}
 
 const HTML_ELEMENTS = new Map<string, typeof HTMLElement>([

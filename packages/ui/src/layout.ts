@@ -176,6 +176,10 @@ export class Layout {
 const UNRENDERED_HTML_ELEMENTS = new Set(['head', 'title']);
 
 function isRendered(element: Element): boolean {
+	// A terminal can't paint SVG, so its text (`<title>`, `<text>`) isn't laid out either.
+	if (element.namespaceURI === 'http://www.w3.org/2000/svg') {
+		return false;
+	}
 	return !(
 		element.namespaceURI === 'http://www.w3.org/1999/xhtml' &&
 		UNRENDERED_HTML_ELEMENTS.has(element.localName)
