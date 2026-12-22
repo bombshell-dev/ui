@@ -5,16 +5,17 @@ interface ControlState {
 }
 
 /**
- * Shared fills and text colors for filled form controls, by state. Each state lays a stronger
- * white over the terminal's background, like Material's state layers, so the fill brightens with
- * the placeholder above it. Text keeps the control's own color: a palette color there, such as
- * `-ansi-bright-white`, can't carry alpha, and would drop the placeholder to the palette's gray.
+ * Shared fills and text colors for filled form controls, by state. Each state is a lighter gray,
+ * like Material's state layers (white at 0.08, 0.16 and 0.2) over a dark background, mixed opaque
+ * because released tty drops alpha from fills. Text keeps the control's own color: a palette color
+ * there, such as `-ansi-bright-white`, can't be mixed, and would drop the placeholder to the
+ * palette's gray.
  */
 const form = {
-	rest: { color: '', background: 'rgb(255 255 255 / 0.08)' },
-	hover: { color: '', background: 'rgb(255 255 255 / 0.16)' },
+	rest: { color: '', background: 'rgb(48 48 48)' },
+	hover: { color: '', background: 'rgb(66 66 66)' },
 	active: { color: '', background: '' },
-	focus: { color: '', background: 'rgb(255 255 255 / 0.2)' },
+	focus: { color: '', background: 'rgb(75 75 75)' },
 } satisfies Record<string, ControlState>;
 
 /** The declarations for a control state, followed by any others, skipping empty values. */

@@ -38,9 +38,9 @@ export interface PaintContext {
 	/** Whether a rule sets the element's own `color`, which then wins over the accent. */
 	colored: boolean;
 	/**
-	 * The placeholder's color: the control's text color at reduced opacity. Absent when that color
-	 * can't carry alpha, such as a terminal palette color, and the placeholder takes the palette's
-	 * gray instead.
+	 * The placeholder's color: the control's text color mixed toward the background. Absent when
+	 * that color can't be mixed, such as a terminal palette color, and the placeholder takes the
+	 * palette's gray instead.
 	 */
 	placeholder?: string;
 }
@@ -140,7 +140,7 @@ function paintTextArea(
 }
 
 /**
- * The placeholder's color when the control's own can't carry alpha. It is a color rather than
+ * The placeholder's color when the control's own can't be mixed. It is a color rather than
  * the terminal's dim attribute, which would dim the field's underline beneath the text too.
  */
 const PLACEHOLDER_FALLBACK = '-ansi-bright-black';
