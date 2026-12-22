@@ -8,7 +8,7 @@ interface FrameworkProfile {
 	optional: Readonly<Record<string, readonly DOMFeature[]>>;
 }
 
-/** Shared by every measured framework. */
+/** Shared by every measured framework except Ember, which lists its own (see its profile). */
 const core = [
 	'Element#innerHTML',
 	'Element#setAttribute',
@@ -28,7 +28,8 @@ const core = [
 /**
  * Measured DOM baseline per framework, from the non-hydrated happy-dom recorder study.
  * Recorded against React 19.3.1, Preact 11.2.0, Vue 3.5.45 (plus `Element#hasAttribute` from
- * 3.6.0-rc.17's checkbox `v-model`), Solid 1.9.19, and Svelte 5.57.3.
+ * 3.6.0-rc.17's checkbox `v-model`), Solid 1.9.19, Svelte 5.57.3, and Ember 7.5.0
+ * (strict-mode component through `renderComponent`, no application boot).
  */
 export const frameworks = {
 	react: {
@@ -195,6 +196,48 @@ export const frameworks = {
 		],
 		optional: {
 			hydration: ['DocumentFragment#querySelectorAll', 'Element#getAttribute'],
+		},
+	},
+	// Ember sets `style` as an attribute, inserts trusted HTML with `insertAdjacentHTML`, and never
+	// reads `nodeType` or `input.type`, so it lists its features rather than spreading `core`.
+	ember: {
+		required: [
+			'Element#setAttribute',
+			'EventTarget#addEventListener',
+			'EventTarget#dispatchEvent',
+			'Event',
+			'Document#createTextNode',
+			'HTMLInputElement#value',
+			'HTMLInputElement#checked',
+			'HTMLTextAreaElement#value',
+			'Document#createElement',
+			'Document#createElementNS',
+			'Document#createComment',
+			'Node#insertBefore',
+			'Node#firstChild',
+			'Node#lastChild',
+			'Node#nextSibling',
+			'Node#removeChild',
+			'Node#nodeValue',
+			'Element#namespaceURI',
+			'Element#tagName',
+			'Element#insertAdjacentHTML',
+			'ParentNode#replaceChildren',
+			'EventTarget#removeEventListener',
+			'HTMLOptionElement#selected',
+		],
+		optional: {
+			// A booted `Application` (router, `{{outlet}}`) instead of `renderComponent`. It toggles the
+			// `ember-application` class on the root element, and RSVP schedules its microtasks by
+			// observing a Text node's character data. The event dispatcher only listens for classic
+			// components' event handlers, so strict components add no listeners.
+			application: ['Element#classList', 'MutationObserver#observe'],
+			// `Component.extend` with wrapper elements (`elementId`, bindings), built-in `<Input>` and
+			// `<Textarea>`, and `click()` methods. The event dispatcher now listens on the root and
+			// walks `parentNode` from the target to find the component that handles the event.
+			classic: ['Element#id', 'HTMLInputElement#type', 'Node#parentNode'],
+			// Rehydrating serialize-mode markup in place, matched through comment markers.
+			hydration: ['Node#nodeType', 'Node#parentNode', 'Node#previousSibling', 'Element#attributes'],
 		},
 	},
 } as const satisfies Record<string, FrameworkProfile>;
