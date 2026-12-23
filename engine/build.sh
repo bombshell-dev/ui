@@ -9,9 +9,9 @@ OUT=ui/engine/build
 FEATURES="--enable-exception-handling --enable-simd --enable-tail-call --enable-gc --enable-reference-types --enable-bulk-memory --enable-sign-ext --enable-mutable-globals --enable-nontrapping-float-to-int"
 CLOSED="--low-memory-unused --closed-world --gufa-optimizing --one-caller-inline-max-function-size=600"
 mkdir -p "$OUT"
-"$ZENA" -O s build ui/engine/main.zena -o "$OUT/engine.zena.wasm" --target core
-"$BIN/wasm-opt" "$OUT/engine.zena.wasm" $FEATURES --remove-exports "--pass-arg=remove-exports@\$string*,__zena_exception" -o "$OUT/engine.exports.wasm"
-"$BIN/wasm-opt" "$OUT/engine.exports.wasm" $FEATURES $CLOSED --skip-pass=memory-packing --always-inline-max-function-size=5 -Oz --converge --precompute-propagate --simplify-locals-nostructure -Oz --converge -o "$OUT/engine.wasm"
+"$ZENA" -O 1 build ui/engine/main.zena -o "$OUT/engine.zena.wasm" --target core
+"$BIN/wasm-opt" "$OUT/engine.zena.wasm" $FEATURES --enable-multivalue --remove-exports "--pass-arg=remove-exports@\$string*,__zena_exception" -o "$OUT/engine.exports.wasm"
+"$BIN/wasm-opt" "$OUT/engine.exports.wasm" $FEATURES --enable-multivalue $CLOSED --skip-pass=memory-packing --always-inline-max-function-size=5 -Oz --converge --precompute-propagate --simplify-locals-nostructure -Oz --converge -o "$OUT/engine.wasm"
 for f in engine.zena.wasm engine.wasm; do
   printf '%s %s bytes, brotli -11 %s\n' "$f" "$(wc -c < "$OUT/$f" | tr -d ' ')" "$(brotli -q 11 -c "$OUT/$f" | wc -c | tr -d ' ')"
 done

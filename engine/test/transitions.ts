@@ -31,27 +31,13 @@ eq('the animation log stays empty until a host turns it on', e.x.effectStats(3, 
 
 setWidth(7);
 e.frame((now += 16));
-const n = e.x.animList(0, 1);
-const listed = Array.from(new Int32Array(e.x.memory.buffer, e.x.listAddr(), n));
-eq('the running transition is listed', listed.length, 1);
-for (const a of listed) e.x.animHold(a, 1);
 setWidth(20);
 for (let f = 0; f < 10; f++) e.frame((now += 16));
-eq('a held transition stays readable after it is replaced and done', listed.map((a) => e.x.animRead(a) >= 0), [true]);
-eq('the unheld one that replaced it is freed once its property changes again', (() => {
+eq('a replaced transition is freed once its property changes again', (() => {
 	setWidth(3);
 	for (let f = 0; f < 10; f++) e.frame((now += 16));
 	return e.x.effectStats(2, 64) <= 3;
 })(), true);
-for (const a of listed) e.x.animHold(a, -1);
-eq('released, it is freed at once', listed.map((a) => e.x.animRead(a) >= 0), [false]);
-
-e.x.animLogOn(1);
-setWidth(14);
-for (let f = 0; f < 10; f++) e.frame((now += 16));
-eq('with logging on, transitions record events', e.x.effectStats(3, 0) > 0, true);
-e.x.animLogOn(0);
-eq('turning it off drops them', e.x.effectStats(3, 0), 0);
 
 console.log(failed ? `${failed} failed` : 'all ok');
 if (failed) process.exitCode = 1;

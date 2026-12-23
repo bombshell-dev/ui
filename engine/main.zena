@@ -67,11 +67,7 @@ import {
   storeSetData as css_storeSetData,
   storeAppendData as css_storeAppendData,
   storeState as css_storeState,
-  storeAttachShadow as css_storeAttachShadow,
   storeSetValue as css_storeSetValue,
-  storeCustomStates as css_storeCustomStates,
-  storeSlotAssignment as css_storeSlotAssignment,
-  storeManualSlot as css_storeManualSlot,
   storeMarkDirty as css_storeMarkDirty,
   storeClearDirty as css_storeClearDirty,
   storeQuirksMode as css_storeQuirksMode,
@@ -91,8 +87,6 @@ import {
   nodePrefix as css_nodePrefix,
   nodeNsUri as css_nodeNsUri,
   nodeContent as css_nodeContent,
-  nodeShadowRoot as css_nodeShadowRoot,
-  nodeHost as css_nodeHost,
   nodeAttrCount as css_nodeAttrCount,
   nodeAttrQ as css_nodeAttrQ,
   nodeAttrValueAddr as css_nodeAttrValueAddr,
@@ -110,17 +104,19 @@ import {
   sheetAdd as css_sheetAdd,
   sheetReplace as css_sheetReplace,
   sheetRemove as css_sheetRemove,
+  styleParse as css_styleParse,
   env as css_env,
   viewportDependent as css_viewportDependent,
   resolveInherited as css_resolveInherited,
+  setSystemColor as css_setSystemColor,
   containerSize as css_containerSize,
-  containerScroll as css_containerScroll,
   containers as css_containers,
   update as css_update,
   compute as css_compute,
   recordOf as css_recordOf,
   recordAddr as css_recordAddr,
   recordSize as css_recordSize,
+  usedLength as css_usedLength,
   propertyCount as css_propertyCount,
   propertyName as css_propertyName,
   propertyInherited as css_propertyInherited,
@@ -133,47 +129,6 @@ import {
   animTime as css_animTime,
   animRunning as css_animRunning,
 } from '../../css/engine/main.zena';
-// The CSSOM layer's calls, which only css's test engine still exports.
-import {
-  animEffectNew as css_animEffectNew,
-  animEffectFree as css_animEffectFree,
-  animEffectTarget as css_animEffectTarget,
-  animEffectTiming as css_animEffectTiming,
-  animEffectComposite as css_animEffectComposite,
-  animKeyframesClear as css_animKeyframesClear,
-  animKeyframeAdd as css_animKeyframeAdd,
-  animKeyframeOffset as css_animKeyframeOffset,
-  animEffectComputed as css_animEffectComputed,
-  animEffectRead as css_animEffectRead,
-  animNew as css_animNew,
-  animFree as css_animFree,
-  animHold as css_animHold,
-  animHoldNew as css_animHoldNew,
-  animLogOn as css_animLogOn,
-  animSetEffect as css_animSetEffect,
-  animSetTimeline as css_animSetTimeline,
-  animPlay as css_animPlay,
-  animPause as css_animPause,
-  animFinish as css_animFinish,
-  animCancel as css_animCancel,
-  animReverse as css_animReverse,
-  animPersist as css_animPersist,
-  animKeyframeRead as css_animKeyframeRead,
-  animKeyframeDeclRead as css_animKeyframeDeclRead,
-  animKeyframeEasing as css_animKeyframeEasing,
-  animReplace as css_animReplace,
-  animCommit as css_animCommit,
-  animBaseValue as css_animBaseValue,
-  animUpdateRate as css_animUpdateRate,
-  animSetRate as css_animSetRate,
-  animSetCurrentTime as css_animSetCurrentTime,
-  animSetStartTime as css_animSetStartTime,
-  animOverride as css_animOverride,
-  animRead as css_animRead,
-  animLog as css_animLog,
-  animList as css_animList,
-  animAnimatable as css_animAnimatable,
-} from '../../css/engine/probe.zena';
 // </css-abi-imports>
 
 // Parses len bytes of UTF-8 at inbuf's address as a document and makes it the store's tree, replacing the old one.
@@ -768,24 +723,8 @@ export function storeState(node: i32, bits: i32): i32 {
   return css_storeState(node, bits);
 }
 
-export function storeAttachShadow(host: i32): i32 {
-  return css_storeAttachShadow(host);
-}
-
 export function storeSetValue(el: i32, off: i32, len: i32): i32 {
   return css_storeSetValue(el, off, len);
-}
-
-export function storeCustomStates(el: i32, off: i32, len: i32): i32 {
-  return css_storeCustomStates(el, off, len);
-}
-
-export function storeSlotAssignment(sr: i32, manual: i32): i32 {
-  return css_storeSlotAssignment(sr, manual);
-}
-
-export function storeManualSlot(node: i32, slot: i32): i32 {
-  return css_storeManualSlot(node, slot);
 }
 
 export function storeMarkDirty(node: i32, bits: i32): i32 {
@@ -864,14 +803,6 @@ export function nodeContent(id: i32): i32 {
   return css_nodeContent(id);
 }
 
-export function nodeShadowRoot(id: i32): i32 {
-  return css_nodeShadowRoot(id);
-}
-
-export function nodeHost(id: i32): i32 {
-  return css_nodeHost(id);
-}
-
 export function nodeAttrCount(id: i32): i32 {
   return css_nodeAttrCount(id);
 }
@@ -940,13 +871,13 @@ export function sheetRemove(s: i32): i32 {
   return css_sheetRemove(s);
 }
 
-
+export function styleParse(len: i32): i32 {
+  return css_styleParse(len);
+}
 
 export function env(): i32 {
   return css_env();
 }
-
-
 
 export function viewportDependent(): i32 {
   return css_viewportDependent();
@@ -956,12 +887,12 @@ export function resolveInherited(prop: i32, on: i32): i32 {
   return css_resolveInherited(prop, on);
 }
 
-export function containerSize(node: i32): i32 {
-  return css_containerSize(node);
+export function setSystemColor(i: i32, rgb: i32): i32 {
+  return css_setSystemColor(i, rgb);
 }
 
-export function containerScroll(node: i32, bits: i32): i32 {
-  return css_containerScroll(node, bits);
+export function containerSize(node: i32): i32 {
+  return css_containerSize(node);
 }
 
 export function containers(): i32 {
@@ -976,7 +907,6 @@ export function compute(node: i32): i32 {
   return css_compute(node);
 }
 
-
 export function recordOf(node: i32): i32 {
   return css_recordOf(node);
 }
@@ -987,6 +917,10 @@ export function recordAddr(rec: i32): i32 {
 
 export function recordSize(rec: i32): i32 {
   return css_recordSize(rec);
+}
+
+export function usedLength(frame: i32, off: i32, prop: i32): i32 {
+  return css_usedLength(frame, off, prop);
 }
 
 export function propertyCount(): i32 {
@@ -1031,166 +965,5 @@ export function animTime(): i32 {
 
 export function animRunning(): i32 {
   return css_animRunning();
-}
-
-export function animEffectNew(): i32 {
-  return css_animEffectNew();
-}
-
-export function animEffectFree(e: i32): i32 {
-  return css_animEffectFree(e);
-}
-
-export function animEffectTarget(e: i32, node: i32, pe: i32): i32 {
-  return css_animEffectTarget(e, node, pe);
-}
-
-export function animEffectTiming(e: i32): i32 {
-  return css_animEffectTiming(e);
-}
-
-export function animEffectComposite(e: i32, c: i32, ic: i32): i32 {
-  return css_animEffectComposite(e, c, ic);
-}
-
-export function animKeyframesClear(e: i32): i32 {
-  return css_animKeyframesClear(e);
-}
-
-export function animKeyframeAdd(e: i32): i32 {
-  return css_animKeyframeAdd(e);
-}
-
-export function animKeyframeOffset(e: i32, k: i32): i32 {
-  return css_animKeyframeOffset(e, k);
-}
-
-export function animEffectComputed(e: i32): i32 {
-  return css_animEffectComputed(e);
-}
-
-export function animEffectRead(e: i32): i32 {
-  return css_animEffectRead(e);
-}
-
-export function animNew(e: i32, timeline: i32): i32 {
-  return css_animNew(e, timeline);
-}
-
-export function animFree(a: i32): i32 {
-  return css_animFree(a);
-}
-
-export function animSetEffect(a: i32, e: i32): i32 {
-  return css_animSetEffect(a, e);
-}
-
-export function animSetTimeline(a: i32, t: i32): i32 {
-  return css_animSetTimeline(a, t);
-}
-
-export function animPlay(a: i32, autoRewind: i32): i32 {
-  return css_animPlay(a, autoRewind);
-}
-
-export function animPause(a: i32): i32 {
-  return css_animPause(a);
-}
-
-export function animFinish(a: i32): i32 {
-  return css_animFinish(a);
-}
-
-export function animCancel(a: i32): i32 {
-  return css_animCancel(a);
-}
-
-export function animReverse(a: i32): i32 {
-  return css_animReverse(a);
-}
-
-export function animPersist(a: i32): i32 {
-  return css_animPersist(a);
-}
-
-export function animKeyframeRead(e: i32, k: i32): i32 {
-  return css_animKeyframeRead(e, k);
-}
-
-export function animKeyframeDeclRead(e: i32, k: i32, i: i32): i32 {
-  return css_animKeyframeDeclRead(e, k, i);
-}
-
-export function animKeyframeEasing(e: i32, k: i32): i32 {
-  return css_animKeyframeEasing(e, k);
-}
-
-export function animReplace(): i32 {
-  return css_animReplace();
-}
-
-export function animCommit(a: i32): i32 {
-  return css_animCommit(a);
-}
-
-export function animBaseValue(node: i32, p: i32, name: i32): i32 {
-  return css_animBaseValue(node, p, name);
-}
-
-export function animUpdateRate(a: i32): i32 {
-  return css_animUpdateRate(a);
-}
-
-export function animSetRate(a: i32): i32 {
-  return css_animSetRate(a);
-}
-
-export function animSetCurrentTime(a: i32): i32 {
-  return css_animSetCurrentTime(a);
-}
-
-export function animSetStartTime(a: i32): i32 {
-  return css_animSetStartTime(a);
-}
-
-export function animOverride(a: i32, bits: i32): i32 {
-  return css_animOverride(a, bits);
-}
-
-export function animRead(a: i32): i32 {
-  return css_animRead(a);
-}
-
-export function animLog(): i32 {
-  return css_animLog();
-}
-
-// The host's holds on animation a: a CSS animation or transition style lets go of is freed once none is left
-// (css's AnimationHost holds each one it wraps).
-export function animHold(a: i32, delta: i32): i32 {
-  return css_animHold(a, delta);
-}
-
-export function animHoldNew(on: i32): i32 {
-  return css_animHoldNew(on);
-}
-
-// Whether the engine records animation events for animLog: off until a host that reads them (css's AnimationHost)
-// turns it on; off drops what it held.
-export function animLogOn(on: i32): i32 {
-  return css_animLogOn(on);
-}
-
-// Where animList and animLog leave their results.
-export function listAddr(): i32 {
-  return regBase(R_MOUT);
-}
-
-export function animList(node: i32, subtree: i32): i32 {
-  return css_animList(node, subtree);
-}
-
-export function animAnimatable(p: i32): i32 {
-  return css_animAnimatable(p);
 }
 // </css-abi>

@@ -132,7 +132,7 @@ async function engine(css: string, html: string, w = 12, h = 3) {
 		`<div class=mix></div><div class=rel></div><div class=ld></div>`, 12, 4);
 	e.frame(0);
 	eq('color-mix() resolves', hex(e.x.cellBg(0, 0)), 'ff2d5080');
-	eq('a relative color resolves', hex(e.x.cellBg(0, 1)), 'ffffa05a');
+	eq('a relative color, which css leaves out, is dropped', hex(e.x.cellBg(0, 1)), '00000001');
 	eq('light-dark() resolves in the light scheme', hex(e.x.cellBg(0, 2)), 'ffff0000');
 	const c = await engine(`div { height: 1px; color: rgb(200 100 0); background-color: color-mix(in srgb, currentcolor 50%, rgb(0 0 0)) }`, `<div></div>`);
 	c.frame(0);
