@@ -47,6 +47,7 @@ import { inclusiveDescendants, traverse } from './traverse.ts';
 import { NodeFilter, TreeWalker, type NodeFilterInput } from './traversal.ts';
 import { getBuiltInInternals } from './element-internals.ts';
 import { getUserAgentStates, hasUserAgentState } from './element-state.ts';
+import type { Direction, SelectionOffsets, TextUpdate } from './input/editor.ts';
 
 export { NodeFilter, TreeWalker, type NodeFilterInput } from './traversal.ts';
 
@@ -1857,12 +1858,18 @@ export class HTMLButtonElement extends mixin(HTMLElement, [Disablable, Focusable
 	}
 }
 
-/** Edits an input the way typing does, without exposing the operations to script. */
-let insertText: (
-	input: HTMLInputElement,
-	...args: [text: string, range: { start: number; end: number }]
-) => void;
-let moveInputCaret: (input: HTMLInputElement, ...args: [key: ArrowKey, extend: boolean]) => void;
+/**
+ * The selection as anchor and focus. One without a direction is anchored on the side opposite
+ * `towards`, so extending it that way grows it.
+ */
+export let inputSelection: (input: HTMLInputElement, towards?: Direction) => SelectionOffsets;
+/** EditContext's `updateText()`: replace a range of the value from a native edit. */
+export let updateInputText: (input: HTMLInputElement, update: TextUpdate) => void;
+/**
+ * EditContext's `updateSelection()`: the order of anchor and focus gives the direction. A
+ * non-empty selection made this way fires `select`.
+ */
+export let updateInputSelection: (input: HTMLInputElement, selection: SelectionOffsets) => void;
 
 let resetInput: (input: HTMLInputElement) => void;
 let cloneInput: (input: HTMLInputElement, copy: HTMLInputElement) => void;
@@ -1898,6 +1905,29 @@ export class HTMLInputElement extends mixin(HTMLElement, [Disablable, Focusable,
 			syncCheckedState(input);
 			input.#uncheckGroup();
 		};
+		inputSelection = (input, towards = 'forward') => {
+			const start = input.selectionStart!;
+			const end = input.selectionEnd!;
+			const direction = input.#selectionDirection;
+			const backward = direction === 'backward' || (direction === 'none' && towards === 'backward');
+			return backward ? { anchor: end, focus: start } : { anchor: start, focus: end };
+		};
+		updateInputText = (input, { rangeStart, rangeEnd, text }) => {
+			const value = input.value;
+			input.#value = input.#sanitizeValue(
+				value.slice(0, rangeStart) + text + value.slice(rangeEnd),
+			);
+			input.notify([input]);
+		};
+		updateInputSelection = (input, { anchor, focus }) => {
+			const direction = focus < anchor ? 'backward' : focus > anchor ? 'forward' : 'none';
+			input.#setSelectionRange(
+				Math.min(anchor, focus),
+				Math.max(anchor, focus),
+				direction,
+				anchor !== focus,
+			);
+		};
 	}
 
 	#value: string | null = null;
@@ -1905,11 +1935,6 @@ export class HTMLInputElement extends mixin(HTMLElement, [Disablable, Focusable,
 	#selectionEnd = 0;
 	#selectionDirection: SelectionDirection = 'none';
 	#selectionChangeQueued = false;
-
-	static {
-		insertText = (input, ...args) => input.#insertText(...args);
-		moveInputCaret = (input, ...args) => input.#moveCaret(...args);
-	}
 
 	get type(): string {
 		const type = asciiLowercase(this.getAttributeNS(null, 'type') ?? 'text');
@@ -2112,47 +2137,6 @@ export class HTMLInputElement extends mixin(HTMLElement, [Disablable, Focusable,
 		}
 	}
 
-	#insertText(text: string, { start, end }: { start: number; end: number }): void {
-		const value = this.value;
-		this.#value = this.#sanitizeValue(value.slice(0, start) + text + value.slice(end));
-		this.#setSelectionRange(start + text.length, start + text.length, 'none', false);
-		this.notify([this]);
-	}
-
-	#moveCaret(key: ArrowKey, extend: boolean): void {
-		const start = this.selectionStart!;
-		const end = this.selectionEnd!;
-		const direction = this.selectionDirection!;
-		const backward = key === 'ArrowLeft' || key === 'ArrowUp';
-		const anchor = direction === 'backward' || (direction === 'none' && backward) ? end : start;
-		const focus = anchor === start ? end : start;
-		let offset = extend ? focus : backward ? start : end;
-		switch (key) {
-			case 'ArrowLeft':
-			case 'ArrowRight':
-				if (extend || start === end) {
-					offset = adjacentGraphemeOffset(this.value, { offset, direction: backward ? -1 : 1 });
-				}
-				break;
-			case 'ArrowUp':
-				offset = 0;
-				break;
-			case 'ArrowDown':
-				offset = this.value.length;
-				break;
-		}
-		if (!extend) {
-			this.#setSelectionRange(offset, offset, 'none', false);
-		} else if (offset !== focus) {
-			this.#setSelectionRange(
-				Math.min(anchor, offset),
-				Math.max(anchor, offset),
-				offset < anchor ? 'backward' : offset > anchor ? 'forward' : direction,
-				offset !== anchor,
-			);
-		}
-	}
-
 	#requireTextSelection(): void {
 		if (!textInputTypes.has(this.type)) {
 			throw new DOMException(
@@ -2201,103 +2185,6 @@ export class HTMLInputElement extends mixin(HTMLElement, [Disablable, Focusable,
 			}, 0);
 		}
 	}
-}
-
-function isChordOrComposition(event: KeyboardEvent): boolean {
-	return event.ctrlKey || event.metaKey || event.altKey || event.isComposing;
-}
-
-/** Whether typing can change `input`: it takes focus, isn't read-only and holds selectable text. */
-function isEditableInput(input: HTMLInputElement): boolean {
-	return isFocusable(input) && !input.readOnly && input.selectionStart !== null;
-}
-
-export function editText(document: Document, event: KeyboardEvent): void {
-	if (isChordOrComposition(event)) {
-		return;
-	}
-	const inputType =
-		event.key === 'Backspace'
-			? 'deleteContentBackward'
-			: event.key === 'Delete'
-				? 'deleteContentForward'
-				: 'insertText';
-	if (
-		inputType === 'insertText' &&
-		([...event.key].length !== 1 || /[\p{Cc}\p{Cs}]/u.test(event.key))
-	) {
-		return;
-	}
-	const target = getActiveElement(document);
-	if (!(target instanceof HTMLInputElement) || !isEditableInput(target)) {
-		return;
-	}
-	const init = {
-		data: inputType === 'insertText' ? event.key : null,
-		inputType,
-		bubbles: true,
-		composed: true,
-	};
-	if (
-		!dispatch(target, {
-			event: new InputEvent('beforeinput', { ...init, cancelable: true }),
-			isTrusted: true,
-		})
-	) {
-		return;
-	}
-	// The listeners may have changed the input.
-	if (!isEditableInput(target)) {
-		return;
-	}
-	let start = target.selectionStart!;
-	let end = target.selectionEnd!;
-	if (inputType !== 'insertText' && start === end) {
-		if (inputType === 'deleteContentBackward') {
-			start = adjacentGraphemeOffset(target.value, { offset: start, direction: -1 });
-		} else {
-			end = adjacentGraphemeOffset(target.value, { offset: end, direction: 1 });
-		}
-		if (start === end) {
-			return;
-		}
-	}
-	insertText(target, init.data ?? '', { start, end });
-	dispatch(target, { event: new InputEvent('input', init), isTrusted: true });
-}
-
-export function moveCaret(document: Document, event: KeyboardEvent): void {
-	if (isChordOrComposition(event)) {
-		return;
-	}
-	const target = getActiveElement(document);
-	if (
-		!(target instanceof HTMLInputElement) ||
-		!isFocusable(target) ||
-		target.selectionStart === null
-	) {
-		return;
-	}
-	switch (event.key) {
-		case 'ArrowLeft':
-		case 'ArrowRight':
-		case 'ArrowUp':
-		case 'ArrowDown':
-			moveInputCaret(target, event.key, event.shiftKey);
-			break;
-	}
-}
-
-function adjacentGraphemeOffset(
-	value: string,
-	{ offset, direction }: { offset: number; direction: 1 | -1 },
-): number {
-	const segments = graphemes.segment(value);
-	if (direction < 0) {
-		return segments.containing(offset - 1)?.index ?? 0;
-	}
-	const segment = segments.containing(offset);
-	return segment ? segment.index + segment.segment.length : value.length;
 }
 
 export class HTMLSelectElement extends mixin(HTMLElement, [Disablable, Focusable, FormControl]) {
@@ -3161,10 +3048,8 @@ function replaceAll(parent: Node, node: Node | null): void {
 
 type SelectionDirection = 'none' | 'forward' | 'backward';
 type SelectionMode = 'select' | 'start' | 'end' | 'preserve';
-type ArrowKey = 'ArrowLeft' | 'ArrowRight' | 'ArrowUp' | 'ArrowDown';
 
 const textInputTypes = new Set(['text', 'search', 'tel', 'url', 'password']);
-const graphemes = new Intl.Segmenter(undefined, { granularity: 'grapheme' });
 const inputTypes = new Set([
 	...textInputTypes,
 	'hidden',

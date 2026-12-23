@@ -4,14 +4,13 @@ import {
 	getActiveElement,
 	getFocusOrder,
 	incrementFocus,
-	editText,
-	moveCaret,
 	KeyboardEvent,
 	transitionActiveElement,
 	type Document,
 	type KeyboardEventInit,
 } from './dom.ts';
 import { dispatch } from './events.ts';
+import { applyFocusedEdit } from './input/edit.ts';
 import { createPointerDispatch, type PointerDispatchOptions } from './pointer.ts';
 
 /** Dispatches a native event; returns false when a listener canceled its default action. */
@@ -44,18 +43,10 @@ export function createNativeDispatch(
 		const performDefaultAction = dispatch(target, { event, isTrusted: true });
 
 		if (performDefaultAction && event.type === 'keydown') {
-			switch (event.key) {
-				case 'Tab':
-					moveFocus(document, event.shiftKey);
-					break;
-				case 'ArrowLeft':
-				case 'ArrowRight':
-				case 'ArrowUp':
-				case 'ArrowDown':
-					moveCaret(document, event);
-					break;
-				default:
-					editText(document, event);
+			if (event.key === 'Tab') {
+				moveFocus(document, event.shiftKey);
+			} else {
+				applyFocusedEdit(document, event);
 			}
 		}
 		return performDefaultAction;
