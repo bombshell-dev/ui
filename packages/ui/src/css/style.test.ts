@@ -27,6 +27,7 @@ describe('inline style declarations', () => {
 			['borderLeftWidth', 'border-left-width', '0px', '1px'],
 			['borderStyle', 'border-style', 'none', 'solid'],
 			['borderColor', 'border-color', 'red', 'blue'],
+			['backgroundColor', 'background-color', 'red', '-ansi-bright-black'],
 			['cursor', 'cursor', 'pointer', 'text'],
 			['textDecorationLine', 'text-decoration-line', 'underline', 'none'],
 			['textDecorationStyle', 'text-decoration-style', 'wavy', 'dotted'],
