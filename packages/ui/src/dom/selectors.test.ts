@@ -5,6 +5,7 @@ import {
 	type HTMLDocument,
 	type HTMLElement,
 	type HTMLInputElement,
+	setInputModality,
 	type Text,
 } from '../dom.ts';
 import { getUserAgentStates } from './element-state.ts';
@@ -75,6 +76,26 @@ describe('selectors', () => {
 		]);
 		wrapper.remove();
 		expect(names(document.querySelectorAll(':focus-within'))).toEqual([]);
+	});
+
+	it('follow focus indication rather than focus', () => {
+		const { document, button } = setup();
+		document.body!.append(document.createElement('input'));
+		const input = document.querySelector('input') as HTMLInputElement;
+		// After a pointer interaction, only elements that take typed text indicate focus.
+		setInputModality(document, 'pointer');
+		(button as HTMLElement).focus();
+		expect(button.matches(':focus')).toBe(true);
+		expect(document.querySelector(':focus-visible')).toBe(null);
+		input.focus();
+		expect(document.querySelector(':focus-visible')).toBe(input);
+		(button as HTMLElement).focus();
+		expect(document.querySelector(':focus-visible')).toBe(null);
+		// The keyboard indicates the focus already in place.
+		setInputModality(document, 'keyboard');
+		expect(document.querySelector(':focus-visible')).toBe(button);
+		(button as HTMLElement).blur();
+		expect(document.querySelector(':focus-visible')).toBe(null);
 	});
 
 	it('follow checkedness rather than the checked attribute', () => {
