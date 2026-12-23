@@ -49,6 +49,7 @@ export {
 	HTMLSelectElement,
 	HTMLTextAreaElement,
 	HTMLFieldSetElement,
+	HTMLFormElement,
 	HTMLOptionElement,
 	HTMLOptGroupElement,
 	HTMLOptionsCollection,

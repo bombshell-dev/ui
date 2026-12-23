@@ -540,6 +540,7 @@ export abstract class Node implements EventTarget {
 		// Mark the new parent even if the child was already dirty while detached.
 		this.notify([this, node]);
 		optionsChanged(this, { child: node, inserted: true });
+		radiosInserted(node);
 
 		return node;
 	}
@@ -1218,8 +1219,12 @@ function attributeChanged(attr: Attr, value: string | null, oldValue: string | n
 			if (element instanceof HTMLSelectElement) resetSelect(element);
 			break;
 		case 'checked':
+			if (element instanceof HTMLInputElement) checkedAttributeChanged(element);
+			break;
 		case 'type':
-			if (element instanceof HTMLInputElement) syncCheckedState(element);
+		case 'name':
+		case 'form':
+			if (element instanceof HTMLInputElement) radioGroupChanged(element);
 			break;
 	}
 }
@@ -1889,23 +1894,37 @@ function moveInputCaret(input: HTMLInputElement, ...args: [key: ArrowKey, extend
 
 let resetInput: (input: HTMLInputElement) => void;
 let cloneInput: (input: HTMLInputElement, copy: HTMLInputElement) => void;
+let checkedAttributeChanged: (input: HTMLInputElement) => void;
+let radioGroupChanged: (input: HTMLInputElement) => void;
 
 export class HTMLInputElement extends mixin(HTMLElement, [Disablable, Focusable]) {
 	static {
 		// The reset algorithm: drop the dirty value and checkedness, so both follow their attributes.
 		resetInput = (input) => {
 			input.#value = null;
-			input.#checked = null;
+			input.#dirtyCheckedness = false;
 			const end = input.value.length;
 			input.#setSelectionRange(end, end, 'none', false);
-			syncCheckedState(input);
+			input.#setCheckedness(input.defaultChecked);
 			input.notify([input]);
 		};
 		// The cloning steps: the copy keeps the value, checkedness and their dirty flags.
 		cloneInput = (input, copy) => {
 			copy.#value = input.#value;
-			copy.#checked = input.#checked;
+			copy.#checkedness = input.#checkedness;
+			copy.#dirtyCheckedness = input.#dirtyCheckedness;
 			syncCheckedState(copy);
+		};
+		// Until checkedness is dirty, the `checked` attribute sets it.
+		checkedAttributeChanged = (input) => {
+			if (!input.#dirtyCheckedness) {
+				input.#setCheckedness(input.defaultChecked);
+			}
+		};
+		// A checked radio button whose group changed unchecks the rest of its new group.
+		radioGroupChanged = (input) => {
+			syncCheckedState(input);
+			input.#uncheckGroup();
 		};
 	}
 
@@ -1945,8 +1964,9 @@ export class HTMLInputElement extends mixin(HTMLElement, [Disablable, Focusable]
 		}
 	}
 
-	/** Checkedness once it is dirty; until then it follows the `checked` attribute. */
-	#checked: boolean | null = null;
+	#checkedness = false;
+	/** Once checkedness is dirty, the `checked` attribute no longer changes it. */
+	#dirtyCheckedness = false;
 	/** The form owner, defined on the prototype below. */
 	declare readonly form: HTMLFormElement | null;
 	/** Reflects the `name` attribute, defined on the prototype below. */
@@ -1966,24 +1986,38 @@ export class HTMLInputElement extends mixin(HTMLElement, [Disablable, Focusable]
 	 * https://html.spec.whatwg.org/multipage/input.html#dom-input-checked
 	 */
 	get checked(): boolean {
-		return this.#checked ?? this.defaultChecked;
+		return this.#checkedness;
 	}
 
 	set checked(value: boolean) {
-		const previous = this.checked;
-		this.#checked = Boolean(value);
-		if (this.#checked && this.type === 'radio') {
-			for (const other of radioGroup(this)) {
-				if (other !== this && other.checked) {
-					other.#checked = false;
-					syncCheckedState(other);
-					this.notify([other]);
-				}
-			}
-		}
+		this.#dirtyCheckedness = true;
+		this.#setCheckedness(Boolean(value));
+	}
+
+	#setCheckedness(value: boolean): void {
+		const previous = this.#checkedness;
+		this.#checkedness = value;
 		syncCheckedState(this);
-		if (this.#checked !== previous) {
+		this.#uncheckGroup();
+		if (value !== previous) {
 			this.notify([this]);
+		}
+	}
+
+	/**
+	 * A checked radio button unchecks the others in its group, without making them dirty.
+	 * https://html.spec.whatwg.org/multipage/input.html#radio-button-state-(type=radio)
+	 */
+	#uncheckGroup(): void {
+		if (!this.#checkedness || this.type !== 'radio') {
+			return;
+		}
+		for (const other of radioGroup(this)) {
+			if (other !== this && other.#checkedness) {
+				other.#checkedness = false;
+				syncCheckedState(other);
+				this.notify([other]);
+			}
 		}
 	}
 
@@ -2480,6 +2514,19 @@ function optionState(option: HTMLOptionElement): OptionState {
 function writeSelectedness(option: HTMLOptionElement, value: boolean): void {
 	optionState(option).selectedness = value;
 	syncCheckedState(option);
+	if (value) {
+		const select = owningSelect(option);
+		if (select) selectedOptionHints.set(select, option);
+	}
+}
+
+/** The last option known to be selected in each select, so most option changes skip a full scan. */
+const selectedOptionHints = new WeakMap<HTMLSelectElement, HTMLOptionElement>();
+
+/** Whether `select` still has the selected option it last recorded. */
+function hasSelectedOptionHint(select: HTMLSelectElement): boolean {
+	const option = selectedOptionHints.get(select);
+	return option !== undefined && selectedness(option) && owningSelect(option) === select;
 }
 
 /** Keep the user agent's `checked` state, which `:checked` matches, in step with checkedness or selectedness. */
@@ -2510,7 +2557,6 @@ function selectedness(option: HTMLOptionElement): boolean {
 	return optionState(option).selectedness;
 }
 
-/** Set an option's selectedness; in a single select, a selected option deselects the rest. */
 /**
  * The radio buttons in `input`'s group: same name, same form owner, in the same tree.
  * https://html.spec.whatwg.org/multipage/input.html#radio-button-group
@@ -2533,6 +2579,19 @@ function radioGroup(input: HTMLInputElement): HTMLInputElement[] {
 	);
 }
 
+/** Run after `node` is inserted: each checked radio button in it unchecks the rest of its group, in tree order. */
+function radiosInserted(node: Node): void {
+	if (node instanceof HTMLInputElement) {
+		radioGroupChanged(node);
+	}
+	if (node instanceof Element || node instanceof DocumentFragment) {
+		for (const child of node.childNodes) {
+			radiosInserted(child);
+		}
+	}
+}
+
+/** Set an option's selectedness; in a single select, a selected option deselects the rest. */
 function setSelectedness(option: HTMLOptionElement, value: boolean): void {
 	writeSelectedness(option, value);
 	const select = owningSelect(option);
@@ -2594,15 +2653,25 @@ function optionsChanged(
 	if (!select || !(child instanceof HTMLOptionElement || child instanceof HTMLOptGroupElement)) {
 		return;
 	}
-	if (inserted && !select.multiple) {
-		const options =
-			child instanceof HTMLOptionElement
-				? [child]
-				: child.childNodes.filter((node) => node instanceof HTMLOptionElement);
-		const last = options.findLast((option) => selectedness(option as HTMLOptionElement));
-		if (last) setSelectedness(last as HTMLOptionElement, true);
+	if (select.multiple) {
+		return;
 	}
-	resetSelect(select);
+	const options =
+		child instanceof HTMLOptionElement
+			? [child]
+			: child.childNodes.filter((node) => node instanceof HTMLOptionElement);
+	const last = inserted
+		? options.findLast((option) => selectedness(option as HTMLOptionElement))
+		: undefined;
+	if (last) {
+		setSelectedness(last as HTMLOptionElement, true);
+		return;
+	}
+	// When unselected options come or go, the selectedness setting algorithm only acts on a
+	// drop-down that has no selected option left.
+	if ((select.size || 1) === 1 && !hasSelectedOptionHint(select)) {
+		resetSelect(select);
+	}
 }
 
 export class HTMLTextAreaElement extends mixin(HTMLElement, [Disablable, Focusable]) {

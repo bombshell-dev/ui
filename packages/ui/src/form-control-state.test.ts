@@ -87,6 +87,32 @@ describe('form control state', () => {
 		radio('a').checked = true;
 		expect(radio('b').checked).toBe(true);
 	});
+	it('keeps one checked radio button per group', () => {
+		const document = createHTMLDocument(() => {});
+		const body = document.documentElement!.appendChild(
+			document.createElement('body'),
+		) as HTMLElement;
+		body.innerHTML =
+			'<input type=radio name=a id=one checked><input type=radio name=a id=two checked>' +
+			'<input type=radio name=b id=three checked>';
+		const radio = (id: string): HTMLInputElement => document.getElementById(id) as HTMLInputElement;
+		const checked = (): boolean[] => ['one', 'two', 'three'].map((id) => radio(id).checked);
+		expect(checked()).toEqual([false, true, true]);
+		// Renaming a checked radio into the group unchecks the rest.
+		radio('three').name = 'a';
+		expect(checked()).toEqual([false, false, true]);
+		// So does appending a checked one.
+		const extra = document.createElement('input') as HTMLInputElement;
+		extra.type = 'radio';
+		extra.name = 'a';
+		extra.defaultChecked = true;
+		body.appendChild(extra);
+		expect([...checked(), extra.checked]).toEqual([false, false, false, true]);
+		// Unchecked by the group, not by script, so the attribute still moves it.
+		radio('one').removeAttribute('checked');
+		radio('one').setAttribute('checked', '');
+		expect([radio('one').checked, extra.checked]).toEqual([true, false]);
+	});
 	it('matches :checked from the user agent state, also for parsed options', () => {
 		const document = createHTMLDocument(() => {});
 		const body = document.documentElement!.appendChild(
