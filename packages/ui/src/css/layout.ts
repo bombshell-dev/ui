@@ -1,6 +1,7 @@
 /* oxlint-disable bombshell-dev/max-params -- Layout helpers pass the element and rendering context explicitly. */
 import { close, open, text, type BorderSide, type Op, type RenderInfo } from '@bomb.sh/tty';
-import { convert } from 'hueful';
+import { convert, parse } from 'hueful';
+import { asciiLowercase } from '../dom/ascii.ts';
 import { Element, Text, type Node } from '../dom.ts';
 import { matches } from '../dom/selectors.ts';
 import { HTML_NS, SVG_NS } from '../dom/namespaces.ts';
@@ -215,6 +216,9 @@ function ttyContainerOptions(style: StyleValues): TTYContainerOptions {
 	if (style.color.value !== 'currentColor') {
 		props.color = style.color.representation;
 	}
+	if (hasBackground(style)) {
+		props.bg = style.backgroundColor.representation;
+	}
 	const layout: NonNullable<typeof props.layout> = {};
 	if (style.flexDirection.value === 'column') {
 		layout.direction = 'ttb';
@@ -300,7 +304,15 @@ function ttyTextOptions(style: StyleValues, decoration: Decoration): TTYTextOpti
 	if (style.color.value !== 'currentColor') {
 		options.color = style.color.representation;
 	}
+	if (hasBackground(style)) {
+		options.bg = style.backgroundColor.representation;
+	}
 	return options;
+}
+
+/** `transparent`, the initial value, paints nothing, so it isn't sent. */
+function hasBackground(style: StyleValues): boolean {
+	return asciiLowercase(style.backgroundColor.representation) !== 'transparent';
 }
 
 /** The text attribute bit for strikethrough. */
@@ -358,6 +370,8 @@ function computeStyle(element: Element): StyleValues {
 	return { ...DEFAULTS, ...userAgentStyles(element), ...element.style.values };
 }
 
+const TRANSPARENT = parse('transparent')!;
+
 /** Defaults are shared, so they must never be mutated. */
 const DEFAULTS = Object.freeze<StyleValues>({
 	color: { value: 'currentColor', representation: 'currentColor' },
@@ -374,6 +388,7 @@ const DEFAULTS = Object.freeze<StyleValues>({
 	borderBottomWidth: { value: 1, representation: '1px' },
 	borderLeftWidth: { value: 1, representation: '1px' },
 	borderColor: { value: 'currentColor', representation: 'currentColor' },
+	backgroundColor: { value: TRANSPARENT, representation: 'transparent' },
 	cursor: { value: 'auto', representation: 'auto' },
 	textDecorationLine: {
 		value: Object.freeze({ underline: false, overline: false, lineThrough: false, blink: false }),

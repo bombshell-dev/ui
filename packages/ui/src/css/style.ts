@@ -128,6 +128,7 @@ export interface StyleValues {
 	borderBottomWidth: StyleValue<number | 'thin', BorderWidthValue>;
 	borderLeftWidth: StyleValue<number | 'thin', BorderWidthValue>;
 	borderColor: StyleValue<ColorComputedValue, ColorValue>;
+	backgroundColor: StyleValue<ColorComputedValue, ColorValue>;
 	cursor: StyleValue<CursorValue>;
 	textDecorationLine: StyleValue<TextDecorationLines, TextDecorationLineValue>;
 	textDecorationStyle: StyleValue<TextDecorationStyleValue>;
@@ -155,6 +156,7 @@ const propertyNames = {
 	'border-bottom-width': 'borderBottomWidth',
 	'border-left-width': 'borderLeftWidth',
 	'border-color': 'borderColor',
+	'background-color': 'backgroundColor',
 	cursor: 'cursor',
 	'text-decoration-line': 'textDecorationLine',
 	'text-decoration-style': 'textDecorationStyle',
@@ -579,6 +581,7 @@ const propertyParsers = {
 	borderBottomWidth: parseBorderWidth,
 	borderLeftWidth: parseBorderWidth,
 	borderColor: parseColor,
+	backgroundColor: parseColor,
 	cursor: oneOf(...CURSOR_KEYWORDS),
 	textDecorationLine: (representation) => parseTextDecorationLines(tokens(representation)),
 	textDecorationStyle: oneOf(...TEXT_DECORATION_STYLES),
