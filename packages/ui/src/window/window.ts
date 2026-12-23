@@ -1,8 +1,10 @@
 /* oxlint-disable bombshell-dev/exported-function-async -- DOM apis are synchronous. */
+/* oxlint-disable bombshell-dev/no-generic-error -- Web IDL requires TypeError for missing arguments. */
 
 import { Node, type Document } from '../dom.ts';
 import type { Selection } from './selection.ts';
 import { CustomElementRegistry } from './custom-elements.ts';
+import { matchMedia, type MediaQueryList } from './match-media.ts';
 import type { RequestAnimationFrame } from '../terminal/render.ts';
 import {
 	defineEventHandlers,
@@ -29,6 +31,14 @@ export class Window extends EventTarget implements RequestAnimationFrame {
 
 	getSelection(): Selection | null {
 		return this.document.getSelection();
+	}
+
+	/** A live result for a media query, such as `(prefers-color-scheme: dark)`, in this terminal. */
+	matchMedia(query: string): MediaQueryList {
+		if (arguments.length === 0) {
+			throw new TypeError('matchMedia requires a query');
+		}
+		return matchMedia(this, String(query));
 	}
 
 	static init(window: unknown, options: WindowOptions): Window {

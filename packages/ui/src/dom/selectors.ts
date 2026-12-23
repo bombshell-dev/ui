@@ -15,6 +15,7 @@ import {
 	ProcessingInstruction,
 } from '../dom.ts';
 import { hasUserAgentState } from './element-state.ts';
+import { observeColorScheme, preferredColorScheme } from '../css/environment.ts';
 import { inclusiveDescendants } from './traverse.ts';
 import { HTML_NS } from './namespaces.ts';
 import { registerSteps } from './steps.ts';
@@ -52,6 +53,7 @@ class Mirror {
 
 	constructor(document: Document) {
 		this.style.tree.setXml(!(document instanceof HTMLDocument));
+		this.style.setEnvironment({ colorScheme: preferredColorScheme(document.defaultView) });
 		this.#remember(document, 0);
 		this.#append([0, document], focusPathOf(document));
 	}
@@ -232,6 +234,11 @@ function mirrorOf(node: Node): Mirror {
 	}
 	return copy;
 }
+
+// The copy answers `prefers-color-scheme` and `light-dark()` with its window's scheme.
+observeColorScheme((view, colorScheme) => {
+	mirrors.get(view.document as Document)?.style.setEnvironment({ colorScheme });
+});
 
 registerSteps({
 	inserted(node) {

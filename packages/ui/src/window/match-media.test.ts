@@ -1,0 +1,82 @@
+import { describe, expect, it } from 'vitest';
+import { createHTMLDocument } from '../dom.ts';
+import { setPreferredColorScheme } from '../css/environment.ts';
+import { MediaQueryList, MediaQueryListEvent } from './match-media.ts';
+import { createWindow, type Window } from './window.ts';
+
+function setup(): Window {
+	const document = createHTMLDocument(() => {});
+	return createWindow({
+		document,
+		requestAnimationFrame: () => 0,
+		cancelAnimationFrame: () => {},
+	});
+}
+
+describe('matchMedia', () => {
+	it('answers prefers-color-scheme with light until the terminal says otherwise', () => {
+		const window = setup();
+		expect(window.matchMedia('(prefers-color-scheme: light)').matches).toBe(true);
+		expect(window.matchMedia('(prefers-color-scheme: dark)').matches).toBe(false);
+		setPreferredColorScheme(window, 'dark');
+		expect(window.matchMedia('(prefers-color-scheme: dark)').matches).toBe(true);
+	});
+
+	it('evaluates media query lists as the css engine does', () => {
+		const window = setup();
+		expect(window.matchMedia('').matches).toBe(true);
+		expect(window.matchMedia('screen').matches).toBe(true);
+		expect(window.matchMedia('print').matches).toBe(false);
+		expect(window.matchMedia('print, (prefers-color-scheme: light)').matches).toBe(true);
+		expect(window.matchMedia('not all and (prefers-color-scheme: dark)').matches).toBe(true);
+		expect(window.matchMedia('(unknown-feature)').matches).toBe(false);
+	});
+
+	it('treats a query that would close the rule as not all', () => {
+		const window = setup();
+		const list = window.matchMedia('all { } :root { order: 1 } @media all');
+		expect(list.media).toBe('not all');
+		expect(list.matches).toBe(false);
+	});
+
+	it('fires change at the lists a scheme switch flips, oldest first', () => {
+		const window = setup();
+		const dark = window.matchMedia('(prefers-color-scheme: dark)');
+		const light = window.matchMedia('(prefers-color-scheme: light)');
+		const screen = window.matchMedia('screen');
+		const events: [string, boolean][] = [];
+		const record = (event: Event): void => {
+			expect(event).toBeInstanceOf(MediaQueryListEvent);
+			const { media, matches } = event as MediaQueryListEvent;
+			events.push([media, matches]);
+		};
+		dark.addEventListener('change', record);
+		// oxlint-disable-next-line unicorn/prefer-add-event-listener -- onchange is under test.
+		light.onchange = record;
+		screen.addListener(record);
+
+		setPreferredColorScheme(window, 'dark');
+		expect(events).toEqual([
+			['(prefers-color-scheme: dark)', true],
+			['(prefers-color-scheme: light)', false],
+		]);
+		expect(dark.matches).toBe(true);
+		expect(light.matches).toBe(false);
+
+		setPreferredColorScheme(window, 'dark');
+		expect(events).toHaveLength(2);
+	});
+
+	it('keeps each window to its own scheme', () => {
+		const one = setup();
+		const two = setup();
+		setPreferredColorScheme(one, 'dark');
+		expect(one.matchMedia('(prefers-color-scheme: dark)').matches).toBe(true);
+		expect(two.matchMedia('(prefers-color-scheme: dark)').matches).toBe(false);
+	});
+
+	it('makes lists only through matchMedia', () => {
+		expect(() => new (MediaQueryList as unknown as new () => MediaQueryList)()).toThrow(TypeError);
+		expect(() => (setup().matchMedia as (query?: string) => MediaQueryList)()).toThrow(TypeError);
+	});
+});
