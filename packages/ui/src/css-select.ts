@@ -1,6 +1,6 @@
 import type { Options } from 'css-select';
 import { compile as compileSelector, selectAll, selectOne } from 'css-select';
-import { Element, getActiveElement, Node } from './dom.ts';
+import { Element, getActiveElement, type Node } from './dom.ts';
 import { hasUserAgentState } from './element-state.ts';
 
 type Adapter = NonNullable<Options<Node, Element>['adapter']>;
@@ -31,18 +31,7 @@ const adapter: Adapter = {
 	},
 
 	getText(node): string {
-		const parts: string[] = [];
-		const stack = [node];
-		while (stack.length > 0) {
-			const current = stack.pop()!;
-			if (current.nodeType === Node.TEXT_NODE) {
-				parts.push(current.nodeValue ?? '');
-			}
-			for (let index = current.childNodes.length - 1; index >= 0; index--) {
-				stack.push(current.childNodes[index]!);
-			}
-		}
-		return parts.join('');
+		return node.textContent ?? '';
 	},
 
 	hasAttrib(element, name): boolean {
@@ -75,6 +64,10 @@ export function compile(selector: string, context?: Node): (node: Node) => boole
 			pseudos: {
 				focus: (element) => hasUserAgentState(element, 'focus'),
 				hover: (element) => hasUserAgentState(element, 'hover'),
+				// Checked inputs and selected options carry the user agent's `checked` state. css-select
+				// resolves its own `checked` alias before a function pseudo, so the alias is replaced by a string.
+				checked: ':ui-checked',
+				'ui-checked': (element) => hasUserAgentState(element, 'checked'),
 				// Focused elements always indicate focus in the terminal.
 				'focus-visible': ':focus',
 				'focus-within': (element) => element.contains(getActiveElement(element.ownerDocument)),
@@ -89,14 +82,17 @@ export function compile(selector: string, context?: Node): (node: Node) => boole
 }
 
 export function findElement(
-	nodes: Node[],
+	nodes: readonly Node[],
 	predicate: (element: Element) => boolean,
 ): Element | null {
-	return selectOne(predicate, nodes, { adapter, xmlMode: true });
+	return selectOne(predicate, [...nodes], { adapter, xmlMode: true });
 }
 
-export function findElements(nodes: Node[], predicate: (element: Element) => boolean): Element[] {
-	return selectAll(predicate, nodes, { adapter, xmlMode: true });
+export function findElements(
+	nodes: readonly Node[],
+	predicate: (element: Element) => boolean,
+): Element[] {
+	return selectAll(predicate, [...nodes], { adapter, xmlMode: true });
 }
 
 type Query = { selector: string; scope?: Node | null };

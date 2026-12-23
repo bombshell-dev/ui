@@ -1,13 +1,13 @@
 import { asciiLowercase } from './ascii.ts';
 import type { Attr, Element } from './dom.ts';
+import { isArrayIndex } from './array-index.ts';
+import { HTML_NS, toNamespace } from './namespaces.ts';
 import { validateAttributeName, validateAttributeNamespace } from './validation.ts';
 
-const HTML_NS = 'http://www.w3.org/1999/xhtml';
-
-type AttributeNamespace = Pick<Attr, 'namespaceURI' | 'prefix'>;
-type AttributeFactory = (localName: string, namespace: AttributeNamespace) => Attr;
+type AttributeInit = Pick<Attr, 'namespaceURI' | 'prefix' | 'value'>;
+type AttributeFactory = (localName: string, init: AttributeInit) => Attr;
 /** Called with `null` when the attribute is removed. */
-export type AttributeChanged = (attr: Attr, value: string | null) => void;
+export type AttributeChanged = (attr: Attr, value: string | null, oldValue: string | null) => void;
 
 /**
  * Marks the map as reachable from script, as Element.attributes hands it out. Only then does it keep its indexed and
@@ -58,6 +58,11 @@ export class NamedNodeMap {
 		return this.#attributes.length;
 	}
 
+	[Symbol.iterator](): IterableIterator<Attr> {
+		// Live, as browsers iterate it: attributes added or removed mid-loop are seen.
+		return this.#attributes.values();
+	}
+
 	item(index: number): Attr | null {
 		return this.#attributes[index] ?? null;
 	}
@@ -68,7 +73,7 @@ export class NamedNodeMap {
 	}
 
 	getNamedItemNS(namespace: string | null, localName: string): Attr | null {
-		const namespaceURI = namespace == null ? null : `${namespace}` || null;
+		const namespaceURI = toNamespace(namespace);
 		const name = `${localName}`;
 		return (
 			this.#attributes.find(
@@ -95,7 +100,7 @@ export class NamedNodeMap {
 			this.#attributes.push(attr);
 		}
 		attr.ownerElement = this.#ownerElement;
-		this.#attributeChanged(attr, attr.value);
+		this.#attributeChanged(attr, attr.value, previous ? previous.value : null);
 		this.#changed();
 		return previous;
 	}
@@ -118,7 +123,7 @@ export class NamedNodeMap {
 			throw new DOMException('Attribute is not attached to this element', 'NotFoundError');
 		}
 		this.#attributes.splice(index, 1);
-		this.#attributeChanged(attr, null);
+		this.#attributeChanged(attr, null, attr.value);
 		attr.ownerElement = null;
 		this.#changed();
 		return attr;
@@ -132,15 +137,15 @@ export class NamedNodeMap {
 		if (attr) {
 			attr.value = normalValue;
 		} else {
-			const created = this.#createAttribute(normal, { namespaceURI: null, prefix: null });
-			created.value = normalValue;
-			this.setNamedItem(created);
+			this.setNamedItem(
+				this.#createAttribute(normal, { namespaceURI: null, prefix: null, value: normalValue }),
+			);
 		}
 	}
 
 	// oxlint-disable-next-line bombshell-dev/max-params -- Mirrors Element.setAttributeNS for delegation.
 	setAttributeNS(namespace: string | null, qualifiedName: string, value: string): void {
-		const namespaceURI = namespace == null ? null : `${namespace}` || null;
+		const namespaceURI = toNamespace(namespace);
 		const name = `${qualifiedName}`;
 		const normalValue = `${value}`;
 		const { prefix, localName } = validateAttributeNamespace(namespaceURI, name);
@@ -148,9 +153,9 @@ export class NamedNodeMap {
 		if (attr) {
 			attr.value = normalValue;
 		} else {
-			const created = this.#createAttribute(localName, { namespaceURI, prefix });
-			created.value = normalValue;
-			this.setNamedItem(created);
+			this.setNamedItem(
+				this.#createAttribute(localName, { namespaceURI, prefix, value: normalValue }),
+			);
 		}
 	}
 
@@ -173,12 +178,11 @@ export class NamedNodeMap {
 		validateAttributeName(normal);
 		const attr = this.getNamedItem(normal);
 		if (attr) {
-			if (force !== undefined && force) {
+			if (force) {
 				return true;
-			} else {
-				this.removeAttributeNode(attr);
-				return false;
 			}
+			this.removeAttributeNode(attr);
+			return false;
 		}
 		if (force !== undefined && !force) {
 			return false;
@@ -208,10 +212,9 @@ export class NamedNodeMap {
 			const key = `${index}`;
 			Object.defineProperty(this, key, { value: attr, enumerable: true, configurable: true });
 			this.#properties.push(key);
-		}
-		for (const attr of this.#attributes) {
-			const name = attr.name;
-			if (name in this || this.#normalizeName(name) !== name || /^(0|[1-9][0-9]*)$/.test(name)) {
+
+			const { name } = attr;
+			if (name in this || this.#normalizeName(name) !== name || isArrayIndex(name)) {
 				continue;
 			}
 			Object.defineProperty(this, name, { value: attr, configurable: true });

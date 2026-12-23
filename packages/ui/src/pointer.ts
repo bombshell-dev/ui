@@ -232,21 +232,10 @@ function inclusiveAncestors(element: Element): Element[] {
 	return ancestors;
 }
 
+/** The `buttons` bit of each `button` value. Auxiliary and secondary swap places between them. */
+const BUTTON_BITS: readonly number[] = [1, 4, 2, 8, 16];
+
 /** The `buttons` bit for a `button` value, or 0 for an unknown button. */
 function buttonBit(button: number): number {
-	switch (button) {
-		case 0:
-			return 1;
-		// Auxiliary and secondary swap places in `buttons`.
-		case 1:
-			return 4;
-		case 2:
-			return 2;
-		case 3:
-			return 8;
-		case 4:
-			return 16;
-		default:
-			return 0;
-	}
+	return BUTTON_BITS[button] ?? 0;
 }

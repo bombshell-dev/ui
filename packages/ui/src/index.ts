@@ -1,6 +1,14 @@
 export { createUI } from './ui.ts';
+export {
+	MutationObserver,
+	MutationRecord,
+	type MutationCallback,
+	type MutationObserverInit,
+} from './mutation-observer.ts';
 export { fps, asap, type FrameClock } from './frame-clock.ts';
+export { DOMTokenList } from './dom-token-list.ts';
 export { DOMParser } from './dom-parser.ts';
+export { NodeFilter, TreeWalker, type NodeFilterInput } from './traversal.ts';
 export {
 	type NativeEventDispatch,
 	type NativeEvent,
@@ -41,8 +49,10 @@ export {
 	HTMLSelectElement,
 	HTMLTextAreaElement,
 	HTMLFieldSetElement,
+	HTMLFormElement,
 	HTMLOptionElement,
 	HTMLOptGroupElement,
+	HTMLOptionsCollection,
 	HTMLIFrameElement,
 	HTMLDetailsElement,
 	HTMLSummaryElement,
@@ -52,6 +62,10 @@ export {
 	HTMLParagraphElement,
 	HTMLTitleElement,
 	HTMLUnknownElement,
+	HTMLMediaElement,
+	HTMLAudioElement,
+	HTMLVideoElement,
+	SVGElement,
 } from './dom.ts';
 
 export type {
@@ -62,3 +76,6 @@ export type {
 	LengthValue,
 	BorderStyleValue,
 } from './style.ts';
+export { Window } from './window.ts';
+export { Selection } from './selection.ts';
+export { CustomElementRegistry } from './custom-elements.ts';

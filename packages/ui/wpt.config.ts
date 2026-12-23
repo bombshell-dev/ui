@@ -19,7 +19,10 @@ import {
 	HTMLHtmlElement,
 	HTMLInputElement,
 	HTMLLabelElement,
+	HTMLOptGroupElement,
+	HTMLOptionElement,
 	HTMLParagraphElement,
+	HTMLSelectElement,
 	HTMLSpanElement,
 	HTMLTemplateElement,
 	HTMLTitleElement,
@@ -36,11 +39,14 @@ import { StyleDeclaration } from './src/style.ts';
 import { dispatch } from './src/events.ts';
 import { Window } from './src/window.ts';
 import { DOMStringMap } from './src/dom-string-map.ts';
+import { DOMTokenList } from './src/dom-token-list.ts';
 import { DOMParser } from './src/dom-parser.ts';
 import { createNativeDispatch } from './src/dispatch.ts';
 import { MouseEvent, PointerEvent, UIEvent, WheelEvent } from './src/ui-events.ts';
 import { RenderApi } from './src/render.ts';
+import { MutationObserver, MutationRecord } from './src/mutation-observer.ts';
 import { fps } from './src/frame-clock.ts';
+import { NodeFilter, TreeWalker } from './src/traversal.ts';
 
 // Cases that load a document from a file need an iframe.
 const notLoadedFromFile = /^(?!.*(?:from a file|from file|loading a HTML file))/;
@@ -80,6 +86,7 @@ const config: WPTConfig<Document> = {
 		DOMException: globalThis.DOMException,
 		DOMParser,
 		DOMStringMap,
+		DOMTokenList,
 		Element,
 		Event: globalThis.Event,
 		EventTarget: globalThis.EventTarget,
@@ -92,7 +99,10 @@ const config: WPTConfig<Document> = {
 		HTMLHtmlElement,
 		HTMLInputElement,
 		HTMLLabelElement,
+		HTMLOptGroupElement,
+		HTMLOptionElement,
 		HTMLParagraphElement,
+		HTMLSelectElement,
 		HTMLSpanElement,
 		HTMLTemplateElement,
 		HTMLTitleElement,
@@ -100,11 +110,15 @@ const config: WPTConfig<Document> = {
 		InputEvent,
 		KeyboardEvent,
 		MouseEvent,
+		MutationObserver,
+		MutationRecord,
 		NamedNodeMap,
 		Node,
+		NodeFilter,
 		PointerEvent,
 		ProcessingInstruction,
 		Text,
+		TreeWalker,
 		UIEvent,
 		WheelEvent,
 		Window,
@@ -159,6 +173,18 @@ const config: WPTConfig<Document> = {
 			// Wildcard namespace selectors and webkitMatchesSelector remain unsupported.
 		],
 		'dom/nodes/ParentNode-querySelector-matches.html': true,
+		'dom/traversal/NodeFilter-constants.html': true,
+		'dom/traversal/TreeWalker-acceptNode-filter.html': true,
+		'dom/traversal/TreeWalker-basic.html': true,
+		'dom/traversal/TreeWalker-currentNode.html': true,
+		'dom/traversal/TreeWalker-nextNode-detached-currentNode.window.js': true,
+		'dom/traversal/TreeWalker-previousNodeLastChildReject.html': true,
+		'dom/traversal/TreeWalker-previousSiblingLastChildSkip.html': true,
+		'dom/traversal/TreeWalker-traversal-reject.html': true,
+		'dom/traversal/TreeWalker-traversal-skip-most.html': true,
+		'dom/traversal/TreeWalker-traversal-skip.html': true,
+		'dom/traversal/TreeWalker-walking-outside-a-tree.html': true,
+		'dom/traversal/TreeWalker.html': true,
 		'html/syntax/parsing/the-end.html': ['DOMContentLoaded', 'load'],
 		'domparsing/DOMParser-parseFromString-html.html': [
 			'Parsing of id attribute',
@@ -172,6 +198,122 @@ const config: WPTConfig<Document> = {
 			// The compatMode cases need quirks mode.
 		],
 		'html/semantics/grouping-content/the-p-element/grouping-p.html': true,
+		'dom/nodes/MutationObserver-callback-tricky.html': true,
+		'dom/nodes/MutationObserver-characterData.html': [
+			'characterData Text.data: simple mutation without oldValue',
+			'characterData Text.data: simple mutation',
+			'characterData/characterDataOldValue alone Text.data: simple mutation',
+			// Other cases need CharacterData editing methods, pre-insertion validation, XML documents, or transient observers.
+		],
+		'dom/nodes/MutationObserver-childList.html': [
+			'childList Node.nodeValue: no mutation',
+			'childList Node.textContent: replace content mutation',
+			'childList Node.textContent: no previous content mutation',
+			'childList Node.textContent: textContent no mutation',
+			'childList Node.textContent: empty string mutation',
+			'childList Node.insertBefore: addition mutation',
+			'childList Node.insertBefore: removal mutation',
+			'childList Node.insertBefore: removal and addition mutations',
+			'childList Node.insertBefore: fragment addition mutations',
+			'childList Node.insertBefore: fragment removal mutations',
+			'childList Node.insertBefore: last child addition mutation',
+			'childList Node.appendChild: addition mutation',
+			'childList Node.appendChild: removal mutation',
+			'childList Node.appendChild: removal and addition mutations',
+			'childList Node.appendChild: fragment addition mutations',
+			'childList Node.appendChild: fragment removal mutations',
+			'childList Node.appendChild: addition outside document tree mutation',
+			'childList Node.replaceChild: replacement mutation',
+			'childList Node.replaceChild: removal mutation',
+			'childList Node.replaceChild: internal replacement mutation',
+			'childList Node.replaceChild: self internal replacement mutation',
+			'childList ParentNode.replaceChildren: move an existing child',
+			'childList ParentNode.replaceChildren: self replacement of only child',
+			'childList Node.removeChild: removal mutation',
+			// Other cases need Node.normalize() or Range.
+		],
+		'dom/nodes/MutationObserver-disconnect.html': true,
+		'dom/nodes/MutationObserver-document.html': [
+			'setup test',
+			// Other cases need CharacterData editing methods, pre-insertion validation, XML documents, or transient observers.
+		],
+		'dom/nodes/MutationObserver-overlapping-registrations.html': true,
+		'dom/nodes/MutationObserver-sanity.html': true,
+		'dom/nodes/MutationObserver-takeRecords.html': [
+			'unreachabled test',
+			'No more records present',
+			// Other cases need CharacterData editing methods, pre-insertion validation, XML documents, or transient observers.
+		],
+		'dom/nodes/ChildNode-after.html': true,
+		'dom/nodes/ChildNode-before.html': true,
+		'dom/nodes/ChildNode-replaceWith.html': true,
+		'dom/nodes/Node-replaceChild.html': [
+			"Should check whether 'child' is a child of 'parent' before checking whether 'node' is of a type that can have a parent.",
+			"Should check whether 'child' is a child of 'parent' before checking whether 'node' is of a type that can have a parent of the type that 'parent' is.",
+			"Should check whether 'child' is a child of 'parent' before checking whether 'node' can be inserted into the document given the kids the document has right now.",
+			"If child's parent is not the context node, a NotFoundError exception should be thrown",
+			'Replacing a node with its next sibling should work (2 children)',
+			'Replacing a node with its next sibling should work (4 children)',
+			'Replacing a node with itself should not move the node',
+			'If the context node is a document, inserting a new doctype should work.',
+			'Replacing the document element with a DocumentFragment containing a single element should work.',
+			'Replacing the document element with a DocumentFragment containing a single element and comments should work.',
+			'Replacing the document element with a single element should work.',
+			'replaceChild should work in the presence of mutation events.',
+			'Replacing an element with a DocumentFragment should allow a child of the DocumentFragment to be found by Id.',
+			// Other cases need CharacterData editing methods, pre-insertion validation, XML documents, or transient observers.
+		],
+		'dom/nodes/ParentNode-prepend.html': [
+			'If node is a host-including inclusive ancestor of parent, then throw a HierarchyRequestError DOMException.',
+			'Element.prepend() without any argument, on a parent having no child.',
+			'Element.prepend() with null as an argument, on a parent having no child.',
+			'Element.prepend() with undefined as an argument, on a parent having no child.',
+			'Element.prepend() with only text as an argument, on a parent having no child.',
+			'Element.prepend() with only one element as an argument, on a parent having no child.',
+			'Element.prepend() with null as an argument, on a parent having a child.',
+			'Element.prepend() with one element and text as argument, on a parent having a child.',
+			'DocumentFragment.prepend() without any argument, on a parent having no child.',
+			'DocumentFragment.prepend() with null as an argument, on a parent having no child.',
+			'DocumentFragment.prepend() with undefined as an argument, on a parent having no child.',
+			'DocumentFragment.prepend() with only text as an argument, on a parent having no child.',
+			'DocumentFragment.prepend() with only one element as an argument, on a parent having no child.',
+			'DocumentFragment.prepend() with null as an argument, on a parent having a child.',
+			'DocumentFragment.prepend() with one element and text as argument, on a parent having a child.',
+			// Other cases need CharacterData editing methods, pre-insertion validation, XML documents, or transient observers.
+		],
+		'dom/nodes/ParentNode-replaceChildren.html': [
+			'If node is a host-including inclusive ancestor of parent, then throw a HierarchyRequestError DOMException.',
+			'Element.replaceChildren() without any argument, on a parent having no child.',
+			'Element.replaceChildren() with null as an argument, on a parent having no child.',
+			'Element.replaceChildren() with undefined as an argument, on a parent having no child.',
+			'Element.replaceChildren() with only text as an argument, on a parent having no child.',
+			'Element.replaceChildren() with only one element as an argument, on a parent having no child.',
+			'Element.replaceChildren() without any argument, on a parent having a child.',
+			'Element.replaceChildren() with null as an argument, on a parent having a child.',
+			'Element.replaceChildren() with one element and text as argument, on a parent having a child.',
+			'Element.replaceChildren() should move nodes in the right order',
+			'DocumentFragment.replaceChildren() without any argument, on a parent having no child.',
+			'DocumentFragment.replaceChildren() with null as an argument, on a parent having no child.',
+			'DocumentFragment.replaceChildren() with undefined as an argument, on a parent having no child.',
+			'DocumentFragment.replaceChildren() with only text as an argument, on a parent having no child.',
+			'DocumentFragment.replaceChildren() with only one element as an argument, on a parent having no child.',
+			'DocumentFragment.replaceChildren() without any argument, on a parent having a child.',
+			'DocumentFragment.replaceChildren() with null as an argument, on a parent having a child.',
+			'DocumentFragment.replaceChildren() with one element and text as argument, on a parent having a child.',
+			'DocumentFragment.replaceChildren() should move nodes in the right order',
+			'Document.replaceChildren() with an element, replacing an existing doctype and element.',
+			'Document.replaceChildren() with a DocumentFragment containing a single element, replacing an existing doctype and element.',
+			'Document.replaceChildren() with a doctype, replacing an existing doctype and element.',
+			'Document.replaceChildren() without any argument, removing an existing doctype and element.',
+			'There should be a MutationRecord for the node removed from another parent node.',
+			'There should be MutationRecords for the nodes removed from another parent node.',
+			// Other cases need CharacterData editing methods, pre-insertion validation, XML documents, or transient observers.
+		],
+		'dom/nodes/prepend-on-Document.html': [
+			'Document.prepend() without any argument, on a Document having no child.',
+			'Document.prepend() with only one element as an argument, on a Document having no child.',
+			// Other cases need CharacterData editing methods, pre-insertion validation, XML documents, or transient observers.
+		],
 		'domparsing/domparser-spurious-attributes.html': true,
 		'dom/nodes/Document-contentType/contentType/createDocument.html': true,
 		'dom/nodes/Document-contentType/contentType/createHTMLDocument.html': true,
@@ -187,6 +329,7 @@ const config: WPTConfig<Document> = {
 		],
 		'domparsing/svg-template.html': true,
 		'dom/nodes/ParentNode-querySelector-dupe-id.html': true,
+		'dom/nodes/Element-classlist.html': true,
 		'html/syntax/parsing/newline-normalization-cr-then-lf.html': true,
 		'html/browsers/the-window-object/Document-defaultView.html': [
 			'Document in a browsing context',
@@ -224,6 +367,58 @@ const config: WPTConfig<Document> = {
 		],
 		// selection/textcontrols/selectionchange.html also needs cloneNode() and textarea selection.
 		'html/semantics/forms/textfieldselection/selection-not-application.html': true,
+		'html/semantics/forms/the-select-element/select-value.html': [
+			'options',
+			'optgroups',
+			'no options',
+			// Options nested in other select descendants remain unsupported.
+		],
+		'html/semantics/forms/form-control-infrastructure/form.html': [
+			/^(?:button|fieldset|input|select|textarea)\.form$/,
+			/^label(?:-form|-form-form2|-with-control|-for|-for-control-form-in-form|-for-control-form|-in-table)?\.form$/,
+			// object and output are not implemented, and the parser's form element pointer is not modelled.
+		],
+		'html/semantics/forms/form-control-infrastructure/form_attribute.html': [
+			/^\[(?:BUTTON|FIELDSET|INPUT|SELECT|TEXTAREA)\] /,
+			// object and output are not implemented, and nextElementSibling is missing.
+		],
+		'html/semantics/forms/form-control-infrastructure/association.window.js': true,
+		'html/semantics/forms/resetting-a-form/reset-event.html': true,
+		'html/semantics/forms/resetting-a-form/reset-form.html': [
+			/^Resetting <(?:input|select)> by calling the reset\(\) method$/,
+			// textarea values, output, and reset buttons remain unsupported.
+		],
+		'html/semantics/forms/the-form-element/form-attribute-form-owner.html': [
+			'The form attribute only matches null-namespace ID attributes',
+			// object and output are not implemented, and shadow roots are not supported.
+		],
+		'html/semantics/selectors/pseudo-classes/checked-after-clone.html': true,
+		'html/semantics/selectors/pseudo-classes/checked-002.html': true,
+		'html/semantics/forms/the-select-element/selected-index.html': true,
+		'html/semantics/forms/the-select-element/select-ask-for-reset.html': true,
+		'html/semantics/forms/the-select-element/select-selectedOptions.html': [
+			'.selectedOptions with no selected option',
+			'.selectedOptions with one selected option',
+			".selectedOptions using the 'multiple' attribute with no selected options",
+			".selectedOptions using the 'multiple' attribute with two selected options",
+			".selectedOptions without the 'multiple' attribute but more than one selected option should return the last one",
+			'.selectedOptions should return `HTMLCollection` instance',
+			'.selectedOptions should always return the same value - [SameObject]',
+			'.selectedOptions should return the same object after selection changes - [SameObject]',
+			// Option() remains unsupported.
+		],
+		'html/semantics/forms/the-select-element/select-named-getter.html': true,
+		'html/semantics/forms/the-select-element/select-remove.html': true,
+		'html/semantics/forms/the-select-element/select-multiple.html': true,
+		'html/semantics/forms/the-select-element/select-selectedOptions-and-selected.html': true,
+		'html/semantics/forms/the-select-element/inserted-or-removed.html': true,
+		'html/semantics/forms/the-option-element/option-value.html': true,
+		'html/semantics/forms/the-option-element/option-text-spaces.html': true,
+		'html/semantics/forms/the-option-element/option-text-setter.html': true,
+		'html/semantics/forms/the-option-element/option-label.html': true,
+		'html/semantics/forms/the-option-element/option-selected.html': true,
+		'html/semantics/forms/the-option-element/option-index.html': true,
+		'html/semantics/forms/the-option-element/option-text-label.html': true,
 		'html/semantics/forms/textfieldselection/textfieldselection-setSelectionRange.html': [
 			/^input /,
 			'test of input.setSelectionRange',
@@ -1211,6 +1406,14 @@ const config: WPTConfig<Document> = {
 		'html/syntax/parsing/the-end.html': ['pageshow', 'order'],
 		// Waits on an iframe load the fixture cannot deliver.
 		'dom/nodes/Node-parentNode.html': ['Removed iframe'],
+		// CSS transitions and animations never run, and real clicks need test_driver input.
+		'dom/events/Event-dispatch-on-disabled-elements.html': [
+			'CSS Animation animationstart, animationiteration, animationend fire on disabled form elements',
+			'CSS Transitions transitionrun, transitionstart, transitionend events fire on disabled form elements',
+			'CSS Transitions transitioncancel event fires on disabled form elements',
+			"CSS Animation's animationcancel event fires on disabled form elements",
+			'Real clicks on disabled elements must not dispatch events.',
+		],
 	},
 };
 

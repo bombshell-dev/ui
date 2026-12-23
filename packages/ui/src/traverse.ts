@@ -2,6 +2,17 @@
 
 import type { Node } from './dom.ts';
 
+/** Iterate `root` and its descendants in tree order. */
+export function* inclusiveDescendants(root: Node): Iterable<Node> {
+	const stack = [root];
+	for (let node = stack.pop(); node; node = stack.pop()) {
+		yield node;
+		for (const child of node.childNodes.toReversed()) {
+			stack.push(child);
+		}
+	}
+}
+
 /**
  * Iterate nodes in either forward or reverse DOM order starting with
  * `from` and looping around until `from` is encountered again.
