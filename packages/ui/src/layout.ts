@@ -21,6 +21,12 @@ interface LayoutOptions {
 	info?: RenderInfo;
 }
 
+/** A container being laid out: the children still to visit and the decoration their text inherits. */
+interface OpenContainer {
+	readonly children: Iterator<Node, undefined>;
+	readonly decoration: Decoration;
+}
+
 export class Layout {
 	#lastIdNumber = 0;
 	#stableIds = new WeakMap<Element, string>();
@@ -52,21 +58,20 @@ export class Layout {
 		}
 
 		// Decorations propagate to the text of every descendant, so each open container carries its attributes.
-		const stack = [element.childNodes[Symbol.iterator]()];
-		const decorations = [textDecoration(style, NO_DECORATION)];
+		const decoration = textDecoration(style, NO_DECORATION);
+		const stack: OpenContainer[] = [{ children: element.childNodes.values(), decoration }];
 		try {
-			yield this.#open(element, style, decorations[0]!);
+			yield this.#open(element, style, decoration);
 			let content = '';
 			while (stack.length > 0) {
-				const next = stack[stack.length - 1]!.next();
-				const inherited = decorations[decorations.length - 1]!;
+				const { children, decoration: inherited } = stack.at(-1)!;
+				const next = children.next();
 				if (next.done) {
 					if (!isWhitespaceOnly(content)) {
 						yield text(content, { ...inherited });
 					}
 					content = '';
 					stack.pop();
-					decorations.pop();
 					yield close();
 					continue;
 				}
@@ -93,8 +98,7 @@ export class Layout {
 							yield childReplay;
 						} else {
 							const childDecoration = textDecoration(childStyle, inherited);
-							stack.push(child.childNodes[Symbol.iterator]());
-							decorations.push(childDecoration);
+							stack.push({ children: child.childNodes.values(), decoration: childDecoration });
 							yield this.#open(child, childStyle, childDecoration);
 						}
 					}
@@ -187,15 +191,15 @@ function isRendered(element: Element): boolean {
 /** Inline elements collect descendant text using the outer element's styles. */
 function collectInlineText(element: Element): string {
 	let content = '';
-	const stack = [element.childNodes[Symbol.iterator]()];
+	const stack = [element.childNodes.values()];
 	while (stack.length > 0) {
-		const next = stack[stack.length - 1]!.next();
+		const next = stack.at(-1)!.next();
 		if (next.done) {
 			stack.pop();
 		} else if (next.value instanceof Text) {
 			content += next.value.data;
 		} else if (next.value instanceof Element && isRendered(next.value)) {
-			stack.push(next.value.childNodes[Symbol.iterator]());
+			stack.push(next.value.childNodes.values());
 		}
 	}
 	return content;
@@ -219,53 +223,35 @@ function ttyContainerOptions(style: StyleValues): TTYContainerOptions {
 		layout.gap = style.gap.value;
 	}
 
-	const top = style.paddingTop.value;
-	const right = style.paddingRight.value;
-	const bottom = style.paddingBottom.value;
-	const left = style.paddingLeft.value;
-	const borderTop = style.borderTopWidth.value;
-	const borderRight = style.borderRightWidth.value;
-	const borderBottom = style.borderBottomWidth.value;
-	const borderLeft = style.borderLeftWidth.value;
 	const borderStyle = style.borderStyle.value;
-	if (borderStyle !== 'none' && (borderTop || borderRight || borderBottom || borderLeft)) {
-		props.border = {};
-		if (style.borderColor.value !== 'currentColor') {
-			props.border.color = style.borderColor.representation;
-		}
+	if (borderStyle !== 'none') {
 		// tty draws a thin side itself, in the border's style where the line can take one.
 		const side = (width: number | 'thin'): BorderSide =>
 			width === 'thin' && borderStyle !== 'solid' ? { width, style: borderStyle } : width;
-		if (borderTop !== 0) {
-			props.border.top = side(borderTop);
-		}
-		if (borderRight !== 0) {
-			props.border.right = side(borderRight);
-		}
-		if (borderBottom !== 0) {
-			props.border.bottom = side(borderBottom);
-		}
-		if (borderLeft !== 0) {
-			props.border.left = side(borderLeft);
+		const border = nonZeroSides<BorderSide>({
+			top: side(style.borderTopWidth.value),
+			right: side(style.borderRightWidth.value),
+			bottom: side(style.borderBottomWidth.value),
+			left: side(style.borderLeftWidth.value),
+		});
+		if (border) {
+			props.border = border;
+			if (style.borderColor.value !== 'currentColor') {
+				props.border.color = style.borderColor.representation;
+			}
 		}
 	}
 
-	if (top || right || bottom || left) {
-		layout.padding = {};
-		if (top !== 0) {
-			layout.padding.top = top;
-		}
-		if (right !== 0) {
-			layout.padding.right = right;
-		}
-		if (bottom !== 0) {
-			layout.padding.bottom = bottom;
-		}
-		if (left !== 0) {
-			layout.padding.left = left;
-		}
+	const padding = nonZeroSides({
+		top: style.paddingTop.value,
+		right: style.paddingRight.value,
+		bottom: style.paddingBottom.value,
+		left: style.paddingLeft.value,
+	});
+	if (padding) {
+		layout.padding = padding;
 	}
-	const cursor = POINTER_SHAPES[style.cursor.value];
+	const cursor = pointerShape(style.cursor.value);
 	if (cursor !== undefined) {
 		props.cursor = cursor;
 	}
@@ -276,49 +262,40 @@ function ttyContainerOptions(style: StyleValues): TTYContainerOptions {
 	return props;
 }
 
+const SIDES = ['top', 'right', 'bottom', 'left'] as const;
+type Sides<T> = Record<(typeof SIDES)[number], T>;
+
+/** The sides that aren't zero, or undefined when every side is. */
+function nonZeroSides<T>(sides: Sides<T>): Partial<Sides<T>> | undefined {
+	let result: Partial<Sides<T>> | undefined;
+	for (const side of SIDES) {
+		if (sides[side] !== 0) {
+			result ??= {};
+			result[side] = sides[side];
+		}
+	}
+	return result;
+}
+
 /**
- * TTY pointer shapes for each cursor keyword. `auto` sends nothing, so the
+ * The TTY pointer shape for a cursor keyword. `auto` sends nothing, so the
  * pointer shape of the nearest ancestor with one shows through; keywords TTY
  * lacks fall back to their closest shape.
  */
-const POINTER_SHAPES: Record<CursorValue, TTYPointerShape | undefined> = {
-	auto: undefined,
-	default: 'default',
-	none: 'none',
-	'context-menu': 'context-menu',
-	help: 'help',
-	pointer: 'pointer',
-	progress: 'progress',
-	wait: 'wait',
-	cell: 'cell',
-	crosshair: 'crosshair',
-	text: 'text',
-	'vertical-text': 'vertical-text',
-	alias: 'alias',
-	copy: 'copy',
-	move: 'move',
-	'no-drop': 'no-drop',
-	'not-allowed': 'not-allowed',
-	grab: 'grab',
-	grabbing: 'grabbing',
-	'e-resize': 'e-resize',
-	'n-resize': 'n-resize',
-	'ne-resize': 'ne-resize',
-	'nw-resize': 'nw-resize',
-	's-resize': 's-resize',
-	'se-resize': 'se-resize',
-	'sw-resize': 'sw-resize',
-	'w-resize': 'w-resize',
-	'ew-resize': 'ew-resize',
-	'ns-resize': 'ns-resize',
-	'nesw-resize': 'nesw-resize',
-	'nwse-resize': 'nwse-resize',
-	'col-resize': 'ew-resize',
-	'row-resize': 'ns-resize',
-	'all-scroll': 'move',
-	'zoom-in': 'zoom-in',
-	'zoom-out': 'zoom-out',
-};
+function pointerShape(cursor: CursorValue): TTYPointerShape | undefined {
+	switch (cursor) {
+		case 'auto':
+			return undefined;
+		case 'col-resize':
+			return 'ew-resize';
+		case 'row-resize':
+			return 'ns-resize';
+		case 'all-scroll':
+			return 'move';
+		default:
+			return cursor;
+	}
+}
 
 function ttyTextOptions(style: StyleValues, decoration: Decoration): TTYTextOptions {
 	const options: TTYTextOptions = { ...decoration };
