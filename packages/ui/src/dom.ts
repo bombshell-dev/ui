@@ -240,21 +240,13 @@ export abstract class Node implements EventTarget {
 		if (node2 instanceof Attr) {
 			attr2 = node2;
 			node2 = attr2.ownerElement;
-			if (attr1 && node1 && node2 === node1) {
-				const { attributes } = node1;
-				for (let index = 0; index < attributes.length; index++) {
-					const attr = attributes.item(index);
-					if (attr === attr1) {
-						return (
-							Node.DOCUMENT_POSITION_IMPLEMENTATION_SPECIFIC | Node.DOCUMENT_POSITION_PRECEDING
-						);
-					}
-					if (attr === attr2) {
-						return (
-							Node.DOCUMENT_POSITION_IMPLEMENTATION_SPECIFIC | Node.DOCUMENT_POSITION_FOLLOWING
-						);
-					}
-				}
+			if (attr2.ownerElement && attr1?.ownerElement === attr2.ownerElement) {
+				const attributes = [...attributesOf(attr2.ownerElement)];
+				const direction =
+					attributes.indexOf(attr1) < attributes.indexOf(attr2)
+						? Node.DOCUMENT_POSITION_PRECEDING
+						: Node.DOCUMENT_POSITION_FOLLOWING;
+				return Node.DOCUMENT_POSITION_IMPLEMENTATION_SPECIFIC | direction;
 			}
 		}
 
@@ -307,23 +299,20 @@ export abstract class Node implements EventTarget {
 	}
 
 	get lastChild(): Node | null {
-		return this.#childNodes[this.childNodes.length - 1] ?? null;
+		return this.#childNodes.at(-1) ?? null;
 	}
 
 	get previousSibling(): Node | null {
-		if (!this.#parentNode) {
-			return null;
-		}
-		const siblings = this.#parentNode.#childNodes;
-		return siblings[siblings.indexOf(this) - 1] ?? null;
+		return this.#sibling(-1);
 	}
 
 	get nextSibling(): Node | null {
-		if (!this.#parentNode) {
-			return null;
-		}
-		const siblings = this.#parentNode.#childNodes;
-		return siblings[siblings.indexOf(this) + 1] ?? null;
+		return this.#sibling(1);
+	}
+
+	#sibling(offset: 1 | -1): Node | null {
+		const siblings = this.#parentNode?.childNodes;
+		return siblings?.[siblings.indexOf(this) + offset] ?? null;
 	}
 
 	get nodeValue(): string | null {
@@ -343,23 +332,16 @@ export abstract class Node implements EventTarget {
 	}
 
 	get isConnected(): boolean {
-		// oxlint-disable-next-line typescript/no-this-alias -- This cursor walks the node's ancestry.
-		for (let current: Node | null = this; current; current = current.parentNode) {
-			if (current instanceof Document) {
-				return true;
-			}
-		}
-		return false;
+		return this.getRootNode() instanceof Document;
 	}
 
 	getRootNode(): Node {
 		// oxlint-disable-next-line typescript/no-this-alias -- This cursor walks the node's ancestry.
-		for (let node: Node | null = this; node; node = node.parentNode) {
-			if (!node.parentNode) {
-				return node;
-			}
+		let root: Node = this;
+		while (root.parentNode) {
+			root = root.parentNode;
 		}
-		return this;
+		return root;
 	}
 
 	appendChild(node: Node): Node {
@@ -393,7 +375,7 @@ export abstract class Node implements EventTarget {
 		});
 
 		// Removing the focused subtree clears focus without dispatching focus events.
-		const document = this instanceof Document ? this : this.ownerDocument;
+		const document = nodeDocument(this);
 		const activeElement = document ? getActiveElement(document) : null;
 		if (document && activeElement && node.contains(activeElement)) {
 			setActiveElement(document, null);
@@ -413,15 +395,7 @@ export abstract class Node implements EventTarget {
 	/** https://dom.spec.whatwg.org/#concept-node-replace */
 	replaceChild(node: Node, child: Node): Node {
 		// Validate before anything moves, so a failed replace leaves `child` in place.
-		// oxlint-disable-next-line typescript/no-this-alias -- This cursor walks the parent's ancestry.
-		for (let current: Node | null = this; current; current = current.parentNode) {
-			if (current === node) {
-				throw new DOMException(
-					'cannot add an ancestor Node to its descendant',
-					'HierarchyRequestError',
-				);
-			}
-		}
+		assertNotAncestor(node, this);
 		if (child.parentNode !== this) {
 			throw new DOMException(
 				'The node to be replaced is not a child of this node',
@@ -461,22 +435,10 @@ export abstract class Node implements EventTarget {
 	}
 
 	insertBefore(node: Node, anchor: Node | null): Node {
-		// oxlint-disable-next-line typescript/no-this-alias -- This cursor walks the insertion parent's ancestry.
-		for (let current: Node | null = this; current; current = current.parentNode) {
-			if (current === node) {
-				throw new DOMException(
-					'cannot add an ancestor Node to its descendant',
-					'HierarchyRequestError',
-				);
-			}
-		}
+		assertNotAncestor(node, this);
 
 		if (anchor && anchor.parentNode !== this) {
 			throw new DOMException('Anchor is not a child of this node', 'NotFoundError');
-		}
-
-		if (node === this) {
-			throw new DOMException('cannot make a Node a child of itself', 'HierarchyRequestError');
 		}
 
 		if (node instanceof DocumentFragment) {
@@ -505,7 +467,7 @@ export abstract class Node implements EventTarget {
 		if (node === anchor) {
 			return node;
 		}
-		const document = this instanceof Document ? this : this.ownerDocument;
+		const document = nodeDocument(this);
 		if (document && node.ownerDocument !== document) {
 			document.adoptNode(node);
 		}
@@ -546,6 +508,20 @@ export abstract class Node implements EventTarget {
 
 Object.setPrototypeOf(Node, EventTarget);
 Object.setPrototypeOf(Node.prototype, EventTarget.prototype);
+
+/** The document a node belongs to, which for a document is itself: https://dom.spec.whatwg.org/#concept-node-document */
+function nodeDocument(node: Node): Document | null {
+	return node instanceof Document ? node : node.ownerDocument;
+}
+
+function assertNotAncestor(node: Node, parent: Node): void {
+	if (node.contains(parent)) {
+		throw new DOMException(
+			'cannot add an ancestor Node to its descendant',
+			'HierarchyRequestError',
+		);
+	}
+}
 
 export interface ParentNode extends Node {
 	readonly children: HTMLCollection;
@@ -617,18 +593,15 @@ export const ParentNode = createMixin<ParentNode, Constructor<Node>>((Base) => {
 		}
 
 		append(...nodes: (Node | string)[]): void {
-			const document = this instanceof Document ? this : this.ownerDocument!;
-			this.appendChild(convertNodesIntoNode(document, nodes));
+			this.appendChild(convertNodesIntoNode(nodeDocument(this)!, nodes));
 		}
 
 		prepend(...nodes: (Node | string)[]): void {
-			const document = this instanceof Document ? this : this.ownerDocument!;
-			this.insertBefore(convertNodesIntoNode(document, nodes), this.firstChild);
+			this.insertBefore(convertNodesIntoNode(nodeDocument(this)!, nodes), this.firstChild);
 		}
 
 		replaceChildren(...nodes: (Node | string)[]): void {
-			const document = this instanceof Document ? this : this.ownerDocument!;
-			replaceAll(this, convertNodesIntoNode(document, nodes));
+			replaceAll(this, convertNodesIntoNode(nodeDocument(this)!, nodes));
 		}
 	}
 	return ParentNodeMixin;
@@ -638,6 +611,13 @@ export interface ChildNode extends Node {
 	before(...nodes: (Node | string)[]): void;
 	after(...nodes: (Node | string)[]): void;
 	replaceWith(...nodes: (Node | string)[]): void;
+}
+
+/** The first sibling after `node` that isn't itself being inserted. */
+function viableNextSibling(node: Node, nodes: (Node | string)[]): Node | null {
+	let next = node.nextSibling;
+	while (next && nodes.includes(next)) next = next.nextSibling;
+	return next;
 }
 
 /** DocumentType, Element and CharacterData: nodes that sit in a parent's children. */
@@ -655,16 +635,14 @@ export const ChildNode = createMixin<ChildNode, Constructor<Node>>((Base) => {
 		after(...nodes: (Node | string)[]): void {
 			const parent = this.parentNode;
 			if (!parent) return;
-			let next = this.nextSibling;
-			while (next && nodes.includes(next)) next = next.nextSibling;
+			const next = viableNextSibling(this, nodes);
 			parent.insertBefore(convertNodesIntoNode(this.ownerDocument!, nodes), next);
 		}
 
 		replaceWith(...nodes: (Node | string)[]): void {
 			const parent = this.parentNode;
 			if (!parent) return;
-			let next = this.nextSibling;
-			while (next && nodes.includes(next)) next = next.nextSibling;
+			const next = viableNextSibling(this, nodes);
 			const node = convertNodesIntoNode(this.ownerDocument!, nodes);
 			if (this.parentNode === parent) {
 				parent.replaceChild(node, this);
@@ -784,7 +762,7 @@ export class Document extends mixin(Node, [ParentNode]) {
 	readonly implementation: DOMImplementation;
 	readonly #forms = new HTMLCollection(() =>
 		findElements(
-			Array.from(this.childNodes),
+			this.childNodes,
 			(element) => element.namespaceURI === HTML_NS && element.localName === 'form',
 		),
 	);
@@ -849,21 +827,11 @@ export class Document extends mixin(Node, [ParentNode]) {
 	}
 
 	get doctype(): DocumentType | null {
-		for (const child of this.childNodes) {
-			if (child instanceof DocumentType) {
-				return child;
-			}
-		}
-		return null;
+		return this.childNodes.find((child) => child instanceof DocumentType) ?? null;
 	}
 
 	get documentElement(): Element | null {
-		for (const child of this.childNodes) {
-			if (child instanceof Element) {
-				return child;
-			}
-		}
-		return null;
+		return this.childNodes.find((child) => child instanceof Element) ?? null;
 	}
 
 	get forms(): HTMLCollection {
@@ -874,7 +842,7 @@ export class Document extends mixin(Node, [ParentNode]) {
 		const root = this.documentElement;
 		const element = isElement(root, SVG_SVG)
 			? childElement(root, SVG_TITLE)
-			: findElement(Array.from(this.childNodes), (node) => isElement(node, HTML_TITLE));
+			: findElement(this.childNodes, (node) => isElement(node, HTML_TITLE));
 		return stripAndCollapseAsciiWhitespace(element ? childTextContent(element) : '');
 	}
 
@@ -890,7 +858,7 @@ export class Document extends mixin(Node, [ParentNode]) {
 				) as Element;
 			}
 		} else if (root?.namespaceURI === HTML_NS) {
-			element = findElement(Array.from(this.childNodes), (node) => isElement(node, HTML_TITLE));
+			element = findElement(this.childNodes, (node) => isElement(node, HTML_TITLE));
 			if (!element) {
 				const head = isElement(root, HTML_HTML) ? childElement(root, HTML_HEAD) : null;
 				if (!head) {
@@ -911,12 +879,10 @@ export class Document extends mixin(Node, [ParentNode]) {
 		const name = `${qualifiedName}`;
 		const lowerName = asciiLowercase(name);
 		return new HTMLCollection(() =>
-			findElements(Array.from(this.childNodes), (element) => {
-				const elementName =
-					element.prefix === null ? element.localName : `${element.prefix}:${element.localName}`;
+			findElements(this.childNodes, (element) => {
 				return (
 					name === '*' ||
-					elementName ===
+					toQualifiedName(element.prefix, element.localName) ===
 						(this instanceof HTMLDocument && element.namespaceURI === HTML_NS ? lowerName : name)
 				);
 			}),
@@ -931,7 +897,7 @@ export class Document extends mixin(Node, [ParentNode]) {
 		if (name === '') {
 			return null;
 		}
-		return findElement(Array.from(this.childNodes), (element) => element.id === name);
+		return findElement(this.childNodes, (element) => element.id === name);
 	}
 
 	createElement(tagName: string): Element {
@@ -1046,9 +1012,8 @@ export class Document extends mixin(Node, [ParentNode]) {
 	#copy(node: Node): Node {
 		if (node instanceof Element) {
 			const copy = createElementUnchecked(this, node);
-			const attributes = attributesOf(node);
-			for (let index = 0; index < attributes.length; index++) {
-				copy.setAttributeNodeNS(this.#copy(attributes.item(index)!) as Attr);
+			for (const attribute of attributesOf(node)) {
+				copy.setAttributeNodeNS(this.#copy(attribute) as Attr);
 			}
 			return copy;
 		}
@@ -1101,9 +1066,8 @@ export class Document extends mixin(Node, [ParentNode]) {
 			const current = moved[index]!;
 			(current as NodeDocument).ownerDocument = this;
 			if (current instanceof Element) {
-				const attributes = attributesOf(current);
-				for (let attr = 0; attr < attributes.length; attr++) {
-					(attributes.item(attr) as NodeDocument).ownerDocument = this;
+				for (const attribute of attributesOf(current)) {
+					(attribute as NodeDocument).ownerDocument = this;
 				}
 			}
 			if (current instanceof HTMLTemplateElement) {
@@ -1254,7 +1218,7 @@ export class Element extends mixin(Node, [ParentNode, ChildNode]) {
 		this.localName = localName;
 		this.namespaceURI = namespaceURI;
 		this.prefix = prefix;
-		this.#qualifiedName = prefix === null ? localName : `${prefix}:${localName}`;
+		this.#qualifiedName = toQualifiedName(prefix, localName);
 		this.#htmlName = namespaceURI === HTML_NS ? asciiUppercase(this.#qualifiedName) : null;
 		this.#attributes = new NamedNodeMap({
 			ownerElement: this,
@@ -1448,7 +1412,7 @@ export class Attr extends Node {
 	}
 
 	get name(): string {
-		return this.prefix === null ? this.localName : `${this.prefix}:${this.localName}`;
+		return toQualifiedName(this.prefix, this.localName);
 	}
 
 	get value(): string {
@@ -1565,6 +1529,10 @@ export class ProcessingInstruction extends CharacterData {
 	get nodeName(): string {
 		return this.target;
 	}
+}
+
+function toQualifiedName(prefix: string | null, localName: string): string {
+	return prefix === null ? localName : `${prefix}:${localName}`;
 }
 
 interface ElementNamespace {
@@ -1735,26 +1703,16 @@ export class HTMLDocument extends Document {
 
 	get head(): HTMLHeadElement | null {
 		const root = this.documentElement;
-		if (root instanceof HTMLHtmlElement) {
-			for (const child of root.childNodes) {
-				if (child instanceof HTMLHeadElement) {
-					return child;
-				}
-			}
-		}
-		return null;
+		return root instanceof HTMLHtmlElement
+			? (root.childNodes.find((child) => child instanceof HTMLHeadElement) ?? null)
+			: null;
 	}
 
 	get body(): HTMLBodyElement | null {
 		const root = this.documentElement;
-		if (root && root instanceof HTMLHtmlElement) {
-			for (const child of root.childNodes) {
-				if (child instanceof HTMLBodyElement) {
-					return child;
-				}
-			}
-		}
-		return null;
+		return root instanceof HTMLHtmlElement
+			? (root.childNodes.find((child) => child instanceof HTMLBodyElement) ?? null)
+			: null;
 	}
 }
 
@@ -2852,7 +2810,7 @@ export class HTMLLabelElement extends HTMLElement {
 			}
 
 			const root = this.getRootNode();
-			const nodes = root instanceof Element ? [root] : [...root.childNodes];
+			const nodes = root instanceof Element ? [root] : root.childNodes;
 			const target = findElement(nodes, (element) => element.id === id.value);
 
 			return target instanceof HTMLElement && isLabelable(target) ? target : null;
@@ -3145,14 +3103,14 @@ function getTextContent(node: Element | DocumentFragment): string {
 		if (descendant instanceof Text) {
 			parts.push(descendant.data);
 		}
-		for (let index = descendant.childNodes.length - 1; index >= 0; index--) {
-			stack.push(descendant.childNodes[index]!);
+		for (const child of descendant.childNodes.toReversed()) {
+			stack.push(child);
 		}
 	}
 	return parts.join('');
 }
 
-function isElement(node: Node | null, name: ElementName): node is Element {
+function isElement(node: Node | null, name: ElementName): node is Element & ElementName {
 	return (
 		node instanceof Element &&
 		node.namespaceURI === name.namespaceURI &&
@@ -3161,23 +3119,15 @@ function isElement(node: Node | null, name: ElementName): node is Element {
 }
 
 function childElement(parent: Element, name: ElementName): Element | null {
-	for (const child of parent.children) {
-		if (isElement(child, name)) {
-			return child;
-		}
-	}
-	return null;
+	return parent.childNodes.find((child) => isElement(child, name)) ?? null;
 }
 
 /** https://dom.spec.whatwg.org/#concept-child-text-content */
 function childTextContent(node: Element): string {
-	let content = '';
-	for (const child of node.childNodes) {
-		if (child instanceof Text) {
-			content += child.data;
-		}
-	}
-	return content;
+	return node.childNodes
+		.filter((child) => child instanceof Text)
+		.map((text) => text.data)
+		.join('');
 }
 
 /** https://infra.spec.whatwg.org/#strip-and-collapse-ascii-whitespace */
@@ -3191,11 +3141,8 @@ function setTextContent(node: Element | DocumentFragment, content: string): void
 
 /** Replace all children with `node`, queueing one record for the removed and added nodes. */
 function replaceAll(parent: Node, node: Node | null): void {
-	if (node?.contains(parent)) {
-		throw new DOMException(
-			'cannot add an ancestor Node to its descendant',
-			'HierarchyRequestError',
-		);
+	if (node) {
+		assertNotAncestor(node, parent);
 	}
 	const removedNodes = parent.childNodes.slice();
 	const addedNodes =

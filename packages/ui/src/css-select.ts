@@ -1,6 +1,6 @@
 import type { Options } from 'css-select';
 import { compile as compileSelector, selectAll, selectOne } from 'css-select';
-import { Element, getActiveElement, Node } from './dom.ts';
+import { Element, getActiveElement, type Node } from './dom.ts';
 import { hasUserAgentState } from './element-state.ts';
 
 type Adapter = NonNullable<Options<Node, Element>['adapter']>;
@@ -31,18 +31,7 @@ const adapter: Adapter = {
 	},
 
 	getText(node): string {
-		const parts: string[] = [];
-		const stack = [node];
-		while (stack.length > 0) {
-			const current = stack.pop()!;
-			if (current.nodeType === Node.TEXT_NODE) {
-				parts.push(current.nodeValue ?? '');
-			}
-			for (let index = current.childNodes.length - 1; index >= 0; index--) {
-				stack.push(current.childNodes[index]!);
-			}
-		}
-		return parts.join('');
+		return node.textContent ?? '';
 	},
 
 	hasAttrib(element, name): boolean {
@@ -93,14 +82,17 @@ export function compile(selector: string, context?: Node): (node: Node) => boole
 }
 
 export function findElement(
-	nodes: Node[],
+	nodes: readonly Node[],
 	predicate: (element: Element) => boolean,
 ): Element | null {
-	return selectOne(predicate, nodes, { adapter, xmlMode: true });
+	return selectOne(predicate, [...nodes], { adapter, xmlMode: true });
 }
 
-export function findElements(nodes: Node[], predicate: (element: Element) => boolean): Element[] {
-	return selectAll(predicate, nodes, { adapter, xmlMode: true });
+export function findElements(
+	nodes: readonly Node[],
+	predicate: (element: Element) => boolean,
+): Element[] {
+	return selectAll(predicate, [...nodes], { adapter, xmlMode: true });
 }
 
 type Query = { selector: string; scope?: Node | null };
