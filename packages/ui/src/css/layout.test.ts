@@ -940,3 +940,23 @@ function packed(ops: Op[]): Uint8Array {
 	const buffer = new ArrayBuffer(4096);
 	return new Uint8Array(buffer, 0, pack(ops, buffer, 0) * 4);
 }
+
+describe('root element', () => {
+	it('fills the viewport, so every cell has a box under it', async () => {
+		const term = await createTerm({ width: 40, height: 12 });
+		const document = createHTMLDocument(() => {});
+		const div = document.createElement('div');
+		div.append('hello');
+		document.body!.append(div);
+		const layout = new Layout(document.documentElement!);
+		const ops = [...layout.layout()];
+		const { info, events } = term.render(ops, { pointer: { x: 30, y: 10, down: false } });
+
+		const root = ops[0];
+		assert(root && 'id' in root);
+		expect(info.get(root.id)?.bounds).toEqual({ x: 0, y: 0, width: 40, height: 12 });
+		expect(events).toContainEqual({ type: 'pointerenter', id: root.id });
+		expect(layout.elementFromPoint(30, 10, info)).toBe(document.documentElement);
+		expect(layout.elementFromPoint(2, 0, info)).toBe(div);
+	});
+});
