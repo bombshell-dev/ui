@@ -16,6 +16,7 @@ import type { Window } from './window.ts';
 import { getSelection, type Selection } from './selection.ts';
 import { serialize, serializeOuter } from './serialize.ts';
 import { parseFragment } from './parse.ts';
+import { queueMutationRecord, withoutMutationRecords } from './mutation-observer.ts';
 import { createMixin, mixin, type Constructor } from './mixin.ts';
 import { parseTabIndex } from './parse-tab-index.ts';
 import {
@@ -44,6 +45,8 @@ interface ElementName {
 	namespaceURI: string;
 	localName: string;
 }
+
+export { MutationObserver, MutationRecord } from './mutation-observer.ts';
 
 const HTML_HTML: ElementName = { namespaceURI: HTML_NS, localName: 'html' };
 const HTML_HEAD: ElementName = { namespaceURI: HTML_NS, localName: 'head' };
@@ -367,8 +370,17 @@ export abstract class Node implements EventTarget {
 			);
 		}
 
+		const previousSibling = this.#childNodes[currentIndex - 1] ?? null;
+		const nextSibling = this.#childNodes[currentIndex + 1] ?? null;
 		this.#childNodes.splice(currentIndex, 1);
 		node.#parentNode = null;
+		queueMutationRecord({
+			type: 'childList',
+			target: this,
+			removedNodes: [node],
+			previousSibling,
+			nextSibling,
+		});
 
 		// Removing the focused subtree clears focus without dispatching focus events.
 		const document = this instanceof Document ? this : this.ownerDocument;
@@ -385,6 +397,56 @@ export abstract class Node implements EventTarget {
 
 	remove(): void {
 		this.parentNode?.removeChild(this);
+	}
+
+	/** https://dom.spec.whatwg.org/#concept-node-replace */
+	replaceChild(node: Node, child: Node): Node {
+		// Validate before anything moves, so a failed replace leaves `child` in place.
+		// oxlint-disable-next-line typescript/no-this-alias -- This cursor walks the parent's ancestry.
+		for (let current: Node | null = this; current; current = current.parentNode) {
+			if (current === node) {
+				throw new DOMException(
+					'cannot add an ancestor Node to its descendant',
+					'HierarchyRequestError',
+				);
+			}
+		}
+		if (child.parentNode !== this) {
+			throw new DOMException(
+				'The node to be replaced is not a child of this node',
+				'NotFoundError',
+			);
+		}
+		let reference = child.nextSibling;
+		if (reference === node) {
+			reference = node.nextSibling;
+		}
+		const previousSibling = child.previousSibling;
+		const addedNodes = node instanceof DocumentFragment ? node.childNodes.slice() : [node];
+		if (node instanceof DocumentFragment) {
+			if (addedNodes.length > 0) {
+				queueMutationRecord({ type: 'childList', target: node, removedNodes: addedNodes });
+			}
+		} else if (node.parentNode) {
+			// Adopting `node` removes it from its old parent first, with a record of its own.
+			node.parentNode.removeChild(node);
+		}
+		const removedNodes = child.parentNode === this ? [child] : [];
+		withoutMutationRecords(() => {
+			if (removedNodes.length > 0) {
+				this.removeChild(child);
+			}
+			this.insertBefore(node, reference);
+		});
+		queueMutationRecord({
+			type: 'childList',
+			target: this,
+			addedNodes,
+			removedNodes,
+			previousSibling,
+			nextSibling: reference,
+		});
+		return child;
 	}
 
 	insertBefore(node: Node, anchor: Node | null): Node {
@@ -407,9 +469,25 @@ export abstract class Node implements EventTarget {
 		}
 
 		if (node instanceof DocumentFragment) {
-			for (const child of node.childNodes.slice()) {
-				this.insertBefore(child, anchor);
+			const children = node.childNodes.slice();
+			if (children.length === 0) {
+				return node;
 			}
+			// The fragment's children leave it before they arrive, as the DOM's insert does.
+			queueMutationRecord({ type: 'childList', target: node, removedNodes: children });
+			withoutMutationRecords(() => {
+				for (const child of children) {
+					this.insertBefore(child, anchor);
+				}
+			});
+			// One record for the whole fragment, as the DOM's insert does.
+			queueMutationRecord({
+				type: 'childList',
+				target: this,
+				addedNodes: children,
+				previousSibling: children[0]!.previousSibling,
+				nextSibling: anchor,
+			});
 			return node;
 		}
 
@@ -424,14 +502,28 @@ export abstract class Node implements EventTarget {
 			if (node.parentNode === this) {
 				const currentIndex = this.childNodes.indexOf(node);
 				this.#childNodes.splice(currentIndex, 1);
+				queueMutationRecord({
+					type: 'childList',
+					target: this,
+					removedNodes: [node],
+					previousSibling: this.#childNodes[currentIndex - 1] ?? null,
+					nextSibling: this.#childNodes[currentIndex] ?? null,
+				});
 			} else {
 				node.parentNode.removeChild(node);
 			}
 		}
-		if (anchor) this.#childNodes.splice(this.#childNodes.indexOf(anchor), 0, node);
-		else this.#childNodes.push(node);
+		const index = anchor ? this.#childNodes.indexOf(anchor) : this.#childNodes.length;
+		this.#childNodes.splice(index, 0, node);
 
 		node.#parentNode = this;
+		queueMutationRecord({
+			type: 'childList',
+			target: this,
+			addedNodes: [node],
+			previousSibling: this.#childNodes[index - 1] ?? null,
+			nextSibling: anchor,
+		});
 		// Mark the new parent even if the child was already dirty while detached.
 		this.notify([this, node]);
 
@@ -450,6 +542,23 @@ export interface ParentNode extends Node {
 	querySelector(selector: string): Element | null;
 	querySelectorAll(selector: string): Element[];
 	append(...nodes: (Node | string)[]): void;
+	prepend(...nodes: (Node | string)[]): void;
+	replaceChildren(...nodes: (Node | string)[]): void;
+}
+
+/** Convert nodes and strings into one node, as the ParentNode and ChildNode methods take them. */
+function convertNodesIntoNode(document: Document, nodes: (Node | string)[]): Node {
+	const converted = nodes.map((node) =>
+		node instanceof Node ? node : document.createTextNode(`${node}`),
+	);
+	if (converted.length === 1) {
+		return converted[0]!;
+	}
+	const fragment = document.createDocumentFragment();
+	for (const node of converted) {
+		fragment.appendChild(node);
+	}
+	return fragment;
 }
 
 export const ParentNode = createMixin<ParentNode, Constructor<Node>>((Base) => {
@@ -496,21 +605,62 @@ export const ParentNode = createMixin<ParentNode, Constructor<Node>>((Base) => {
 
 		append(...nodes: (Node | string)[]): void {
 			const document = this instanceof Document ? this : this.ownerDocument!;
-			const converted = nodes.map((node) =>
-				node instanceof Node ? node : document.createTextNode(`${node}`),
-			);
-			if (converted.length === 1) {
-				this.appendChild(converted[0]!);
-				return;
-			}
-			const fragment = document.createDocumentFragment();
-			for (const node of converted) {
-				fragment.appendChild(node);
-			}
-			this.appendChild(fragment);
+			this.appendChild(convertNodesIntoNode(document, nodes));
+		}
+
+		prepend(...nodes: (Node | string)[]): void {
+			const document = this instanceof Document ? this : this.ownerDocument!;
+			this.insertBefore(convertNodesIntoNode(document, nodes), this.firstChild);
+		}
+
+		replaceChildren(...nodes: (Node | string)[]): void {
+			const document = this instanceof Document ? this : this.ownerDocument!;
+			replaceAll(this, convertNodesIntoNode(document, nodes));
 		}
 	}
 	return ParentNodeMixin;
+});
+
+export interface ChildNode extends Node {
+	before(...nodes: (Node | string)[]): void;
+	after(...nodes: (Node | string)[]): void;
+	replaceWith(...nodes: (Node | string)[]): void;
+}
+
+/** DocumentType, Element and CharacterData: nodes that sit in a parent's children. */
+export const ChildNode = createMixin<ChildNode, Constructor<Node>>((Base) => {
+	abstract class ChildNodeMixin extends Base {
+		before(...nodes: (Node | string)[]): void {
+			const parent = this.parentNode;
+			if (!parent) return;
+			let previous = this.previousSibling;
+			while (previous && nodes.includes(previous)) previous = previous.previousSibling;
+			const node = convertNodesIntoNode(this.ownerDocument!, nodes);
+			parent.insertBefore(node, previous ? previous.nextSibling : parent.firstChild);
+		}
+
+		after(...nodes: (Node | string)[]): void {
+			const parent = this.parentNode;
+			if (!parent) return;
+			let next = this.nextSibling;
+			while (next && nodes.includes(next)) next = next.nextSibling;
+			parent.insertBefore(convertNodesIntoNode(this.ownerDocument!, nodes), next);
+		}
+
+		replaceWith(...nodes: (Node | string)[]): void {
+			const parent = this.parentNode;
+			if (!parent) return;
+			let next = this.nextSibling;
+			while (next && nodes.includes(next)) next = next.nextSibling;
+			const node = convertNodesIntoNode(this.ownerDocument!, nodes);
+			if (this.parentNode === parent) {
+				parent.replaceChild(node, this);
+			} else {
+				parent.insertBefore(node, next);
+			}
+		}
+	}
+	return ChildNodeMixin;
 });
 
 /** The content type `createDocument` gives a document, by the namespace of its element. */
@@ -973,7 +1123,7 @@ export class DocumentFragment extends mixin(Node, [ParentNode]) {
 	}
 }
 
-export class DocumentType extends Node {
+export class DocumentType extends mixin(Node, [ChildNode]) {
 	declare readonly ownerDocument: Document;
 
 	readonly name: string;
@@ -997,9 +1147,20 @@ export class DocumentType extends Node {
 }
 
 /** Mirrors the DOM spec's attribute change steps: https://dom.spec.whatwg.org/#concept-element-attributes-change-ext */
-function attributeChanged(attr: Attr, value: string | null): void {
+// oxlint-disable-next-line bombshell-dev/max-params -- Mirrors the spec's attribute change steps (attribute, value, old value).
+function attributeChanged(attr: Attr, value: string | null, oldValue: string | null): void {
 	const element = attr.ownerElement;
-	if (element === null || attr.namespaceURI !== null) {
+	if (element === null) {
+		return;
+	}
+	queueMutationRecord({
+		type: 'attributes',
+		target: element,
+		attributeName: attr.localName,
+		attributeNamespace: attr.namespaceURI,
+		oldValue,
+	});
+	if (attr.namespaceURI !== null) {
 		return;
 	}
 	switch (attr.localName) {
@@ -1018,7 +1179,7 @@ function attributeChanged(attr: Attr, value: string | null): void {
 	}
 }
 
-export class Element extends mixin(Node, [ParentNode]) {
+export class Element extends mixin(Node, [ParentNode, ChildNode]) {
 	declare readonly ownerDocument: Document;
 
 	readonly style: StyleDeclaration;
@@ -1230,9 +1391,12 @@ export class Attr extends Node {
 
 	set value(value: string) {
 		const normal = `${value}`;
-		if (this.#value !== normal) {
-			this.#value = normal;
-			attributeChanged(this, normal);
+		const oldValue = this.#value;
+		this.#value = normal;
+		// Setting a value changes the attribute, with a mutation record, even when it is the same.
+		// https://dom.spec.whatwg.org/#concept-element-attributes-change
+		attributeChanged(this, normal, oldValue);
+		if (oldValue !== normal) {
 			this.notify([this.ownerElement ?? this]);
 		}
 	}
@@ -1246,7 +1410,7 @@ export class Attr extends Node {
 	}
 }
 
-export abstract class CharacterData extends Node {
+export abstract class CharacterData extends mixin(Node, [ChildNode]) {
 	declare readonly ownerDocument: Document;
 
 	#data: string;
@@ -1262,7 +1426,9 @@ export abstract class CharacterData extends Node {
 	set data(data: string) {
 		const normal = data === null ? '' : String(data);
 		if (normal !== this.data) {
+			const oldValue = this.#data;
 			this.#data = normal;
+			queueMutationRecord({ type: 'characterData', target: this, oldValue });
 			this.notify([this]);
 		}
 	}
@@ -2380,12 +2546,36 @@ function setTextContent(node: Element | DocumentFragment, content: string): void
 	replaceAll(node, content === '' ? null : node.ownerDocument.createTextNode(content));
 }
 
-function replaceAll(parent: Element | DocumentFragment, node: Node | null): void {
-	while (parent.firstChild) {
-		parent.removeChild(parent.firstChild);
+/** Replace all children with `node`, queueing one record for the removed and added nodes. */
+function replaceAll(parent: Node, node: Node | null): void {
+	if (node?.contains(parent)) {
+		throw new DOMException(
+			'cannot add an ancestor Node to its descendant',
+			'HierarchyRequestError',
+		);
 	}
-	if (node) {
-		parent.appendChild(node);
+	const removedNodes = parent.childNodes.slice();
+	const addedNodes =
+		node instanceof DocumentFragment ? node.childNodes.slice() : node ? [node] : [];
+	if (node instanceof DocumentFragment) {
+		if (addedNodes.length > 0) {
+			queueMutationRecord({ type: 'childList', target: node, removedNodes: addedNodes });
+		}
+	} else if (node?.parentNode && node.parentNode !== parent) {
+		// The node leaves another parent first, with a record there. Leaving `parent` itself is part
+		// of this record instead (whatwg/dom#814).
+		node.parentNode.removeChild(node);
+	}
+	withoutMutationRecords(() => {
+		while (parent.firstChild) {
+			parent.removeChild(parent.firstChild);
+		}
+		if (node) {
+			parent.appendChild(node);
+		}
+	});
+	if (removedNodes.length > 0 || addedNodes.length > 0) {
+		queueMutationRecord({ type: 'childList', target: parent, addedNodes, removedNodes });
 	}
 }
 
