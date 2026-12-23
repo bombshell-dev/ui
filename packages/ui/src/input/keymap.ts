@@ -24,7 +24,7 @@ export interface KeyStroke {
 	readonly isComposing: boolean;
 }
 
-const { Character, Word, LineBoundary } = Granularity;
+const { Character, Word, UnixWord, LineBoundary } = Granularity;
 
 function move(granularity: Granularity, direction: Direction): MoveOp {
 	return { type: 'move', direction, granularity };
@@ -62,7 +62,7 @@ const CTRL = new Map<string, EditorOp>([
 	['f', move(Character, 'forward')],
 	['h', del(Character, 'backward')],
 	['d', del(Character, 'forward')],
-	['w', del(Word, 'backward')],
+	['w', del(UnixWord, 'backward')],
 	['u', del(LineBoundary, 'backward')],
 	['k', del(LineBoundary, 'forward')],
 ]);

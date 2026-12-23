@@ -222,7 +222,7 @@ describe('terminal bindings', () => {
 		press(ctrl('w'));
 		expect(state()).toEqual(['rm -rf ', 7, 7]);
 		press(alt('Backspace'));
-		expect(state()).toEqual(['rm ', 3, 3]);
+		expect(state()).toEqual(['rm -', 4, 4]);
 		press(ctrl('u'));
 		expect(state()).toEqual(['', 0, 0]);
 		expect(log.filter((entry) => entry.startsWith('input:'))).toEqual([
@@ -230,6 +230,16 @@ describe('terminal bindings', () => {
 			'input:deleteWordBackward:',
 			'input:deleteSoftLineBackward:',
 		]);
+	});
+
+	it('stops at punctuation with alt, but not with ctrl+w', () => {
+		const { press, state } = setup('cd src/input/editor.ts');
+		press(alt('Backspace'));
+		expect(state()).toEqual(['cd src/input/editor.', 20, 20]);
+		press(alt('b'));
+		expect(state()).toEqual(['cd src/input/editor.', 13, 13]);
+		press(alt('f'), ctrl('w'));
+		expect(state()).toEqual(['cd .', 3, 3]);
 	});
 
 	it('moves and extends by words', () => {

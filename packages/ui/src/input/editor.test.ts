@@ -55,9 +55,21 @@ describe('delete', () => {
 	});
 
 	test('deletes words without splitting a grapheme cluster', () => {
-		// A space carrying a combining acute is one visible cluster: part of the word.
-		expect(apply(caret('xy ab \u0301cd'), del('word', 'backward'))).toEqual(caret('xy ', 3));
-		expect(apply(caret('xy ab \u0301cd', 2), del('word', 'forward'))).toEqual(caret('xy', 2));
+		// A space carrying a combining acute is one visible cluster, and not a blank.
+		const text = 'xy ab \u0301cd';
+		expect(apply(caret(text), del('unixword', 'backward'))).toEqual(caret('xy ', 3));
+		expect(apply(caret(text, 2), del('unixword', 'forward'))).toEqual(caret('xy', 2));
+		expect(apply(caret(text), del('word', 'backward'))).toEqual(caret('xy ab \u0301', 7));
+	});
+
+	test('ends words at punctuation, but unix words only at blanks', () => {
+		const path = 'cd src/input/editor.ts';
+		expect(apply(caret(path), del('word', 'backward'))).toEqual(caret('cd src/input/editor.'));
+		expect(apply(caret(path), del('unixword', 'backward'))).toEqual(caret('cd '));
+		expect(apply(caret(path, 2), del('word', 'forward'))).toEqual(caret('cd/input/editor.ts', 2));
+		expect(apply(caret(path, 20), move('word', 'backward'))).toEqual(caret(path, 13));
+		expect(apply(caret(path, 6), move('word', 'forward'))).toEqual(caret(path, 12));
+		expect(apply(caret('foo_bar'), del('word', 'backward'))).toEqual(caret('foo_'));
 	});
 
 	test('kills to either end of the line', () => {
@@ -68,7 +80,7 @@ describe('delete', () => {
 	});
 
 	test('removes the selection whatever the granularity', () => {
-		for (const granularity of ['character', 'word', 'lineboundary'] as const) {
+		for (const granularity of ['character', 'word', 'unixword', 'lineboundary'] as const) {
 			expect(apply(selection('hello', [1, 4]), del(granularity, 'backward'))).toEqual(
 				caret('ho', 1),
 			);
@@ -95,10 +107,10 @@ describe('move', () => {
 
 	test('moves by words without landing inside a grapheme cluster', () => {
 		expect(apply(caret('xy ab \u0301cd'), move('word', 'backward'))).toEqual(
-			caret('xy ab \u0301cd', 3),
+			caret('xy ab \u0301cd', 7),
 		);
 		expect(apply(caret('xy ab \u0301cd', 3), move('word', 'forward'))).toEqual(
-			caret('xy ab \u0301cd', 9),
+			caret('xy ab \u0301cd', 5),
 		);
 	});
 

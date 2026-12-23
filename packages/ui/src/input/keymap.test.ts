@@ -45,7 +45,7 @@ describe('terminal bindings win over browser defaults', () => {
 	test('readline kill and delete chords', () => {
 		const ctrl = (key: string): ReturnType<typeof resolve> =>
 			resolve(stroke(key, { ctrlKey: true }));
-		expect(ctrl('w')).toEqual({ type: 'delete', granularity: 'word', direction: 'backward' });
+		expect(ctrl('w')).toEqual({ type: 'delete', granularity: 'unixword', direction: 'backward' });
 		expect(ctrl('u')).toEqual({
 			type: 'delete',
 			granularity: 'lineboundary',

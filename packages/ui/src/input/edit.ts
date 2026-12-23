@@ -34,6 +34,7 @@ const DELETE_INPUT_TYPES: Record<Granularity, Record<Direction, string>> = {
 		forward: 'deleteContentForward',
 	},
 	[Granularity.Word]: { backward: 'deleteWordBackward', forward: 'deleteWordForward' },
+	[Granularity.UnixWord]: { backward: 'deleteWordBackward', forward: 'deleteWordForward' },
 	[Granularity.LineBoundary]: {
 		backward: 'deleteSoftLineBackward',
 		forward: 'deleteSoftLineForward',

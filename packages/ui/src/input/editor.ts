@@ -35,7 +35,10 @@ export type Direction = 'forward' | 'backward';
 
 export const Granularity = {
 	Character: 'character',
+	/** A run of letters and digits. */
 	Word: 'word',
+	/** A run of anything but blanks, as in readline's `unix-word-rubout`. */
+	UnixWord: 'unixword',
 	LineBoundary: 'lineboundary',
 } as const;
 
@@ -84,27 +87,33 @@ function graphemeBoundary(text: string, { from, direction }: Step): number {
 	return segment ? segment.index + segment.segment.length : text.length;
 }
 
-function isBlank({ segment }: Intl.SegmentData): boolean {
-	return segment === ' ' || segment === '\t';
-}
+type InWord = (segment: Intl.SegmentData) => boolean;
+
+/** Alt+B, Alt+F and Alt+D: letters and digits, so punctuation ends a word. */
+const isAlphanumeric: InWord = ({ segment }) => /^[\p{L}\p{N}]/u.test(segment);
+
+/** Ctrl+W: anything but blanks, so a whole path is one word. */
+const isNonBlank: InWord = ({ segment }) => segment !== ' ' && segment !== '\t';
 
 /**
- * readline's word boundary: skip blanks, then skip everything else. It walks
- * grapheme clusters, so a space carrying a combining mark counts as part of a
- * word and is never split.
+ * readline's word boundary: skip to the nearest word, then to its far end. It
+ * walks grapheme clusters, so none is ever split.
  */
-function wordBoundary(text: string, { from, direction }: Step): number {
+function wordBoundary(
+	text: string,
+	{ from, direction, inWord }: Step & { inWord: InWord },
+): number {
 	const segments = [...graphemes.segment(text)];
 	if (direction === 'backward') {
 		let i = segments.findLastIndex((segment) => segment.index < from);
-		while (i >= 0 && isBlank(segments[i]!)) i--;
-		while (i >= 0 && !isBlank(segments[i]!)) i--;
+		while (i >= 0 && !inWord(segments[i]!)) i--;
+		while (i >= 0 && inWord(segments[i]!)) i--;
 		return i < 0 ? 0 : segments[i + 1]!.index;
 	}
 	let i = segments.findIndex((segment) => segment.index + segment.segment.length > from);
 	if (i < 0) return text.length;
-	while (i < segments.length && isBlank(segments[i]!)) i++;
-	while (i < segments.length && !isBlank(segments[i]!)) i++;
+	while (i < segments.length && !inWord(segments[i]!)) i++;
+	while (i < segments.length && inWord(segments[i]!)) i++;
 	return i < segments.length ? segments[i]!.index : text.length;
 }
 
@@ -114,7 +123,9 @@ function boundary(text: string, step: Step): number {
 		case Granularity.Character:
 			return graphemeBoundary(text, step);
 		case Granularity.Word:
-			return wordBoundary(text, step);
+			return wordBoundary(text, { ...step, inWord: isAlphanumeric });
+		case Granularity.UnixWord:
+			return wordBoundary(text, { ...step, inWord: isNonBlank });
 		case Granularity.LineBoundary:
 			return step.direction === 'backward' ? 0 : text.length;
 	}
