@@ -120,15 +120,9 @@ function install(scope: Record<string, unknown>, window: Window): void {
 	}
 	define('window', { value: window, writable: true });
 	define('document', { get: () => window.document });
-	define('requestAnimationFrame', {
-		value: window.requestAnimationFrame.bind(window),
-		writable: true,
-	});
-	define('cancelAnimationFrame', {
-		value: window.cancelAnimationFrame.bind(window),
-		writable: true,
-	});
-	define('getSelection', { value: window.getSelection.bind(window), writable: true });
+	for (const name of ['requestAnimationFrame', 'cancelAnimationFrame', 'getSelection'] as const) {
+		define(name, { value: window[name].bind(window), writable: true });
+	}
 	define('customElements', { value: window.customElements, writable: true });
 	for (const [name, value] of Object.entries(interfaces)) {
 		define(name, { value, writable: true });
