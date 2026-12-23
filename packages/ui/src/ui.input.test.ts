@@ -22,6 +22,21 @@ describe('UI keyboard input', () => {
 		await expect.poll(() => input.value).toBe('hi');
 	});
 
+	it('edits the focused input with readline keys', async () => {
+		await using ui = await createTestUI({ cols: 20, rows: 2 });
+		const input = ui.document.createElement('input') as HTMLInputElement;
+		ui.document.body!.appendChild(input);
+		input.focus();
+
+		ui.terminal.type('rm -rf build');
+		ui.terminal.press('Ctrl+W');
+		ui.terminal.type('dist');
+		ui.terminal.press('Ctrl+A');
+		ui.terminal.type('$ ');
+
+		await expect.poll(() => input.value).toBe('$ rm -rf dist');
+	});
+
 	it('moves focus with Tab and Shift+Tab', async () => {
 		await using ui = await createTestUI({ cols: 20, rows: 2 });
 		const first = ui.document.createElement('button');
