@@ -1,6 +1,7 @@
 import type { Element, HTMLElement, HTMLFormElement, Node } from './dom.ts';
 import type { CustomStateSet } from './element-state.ts';
 import { getUserAgentStates } from './element-state.ts';
+import { inclusiveDescendants } from './traverse.ts';
 
 const HTML_NS = 'http://www.w3.org/1999/xhtml';
 
@@ -76,17 +77,9 @@ function formOwner(element: HTMLElement): HTMLFormElement | null {
 
 /** The first element in tree order under `root` whose ID is `id`. */
 function firstWithId(root: Node, id: string): Element | null {
-	for (const child of root.childNodes) {
-		const element = child as Element;
-		if (element.nodeType !== 1) {
-			continue;
-		}
-		if (element.getAttributeNS(null, 'id') === id) {
-			return element;
-		}
-		const found = firstWithId(element, id);
-		if (found) {
-			return found;
+	for (const node of inclusiveDescendants(root)) {
+		if (node.nodeType === 1 && (node as Element).id === id) {
+			return node as Element;
 		}
 	}
 	return null;

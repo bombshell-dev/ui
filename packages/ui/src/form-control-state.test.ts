@@ -7,6 +7,7 @@ import {
 	type HTMLInputElement,
 	type HTMLOptionElement,
 	type HTMLSelectElement,
+	type Node,
 } from './dom.ts';
 
 describe('form control state', () => {
@@ -170,5 +171,91 @@ describe('form control state', () => {
 		// Reset clears the dirty flags, so attributes move the state again.
 		input('box').removeAttribute('checked');
 		expect(input('box').checked).toBe(false);
+	});
+	it('ignores options in a disabled optgroup when picking the default option', () => {
+		const document = createHTMLDocument(() => {});
+		const select = document.createElement('select') as HTMLSelectElement;
+		select.innerHTML =
+			'<optgroup disabled><option value=a>A</option></optgroup><option value=b>B</option>';
+		expect(select.value).toBe('b');
+	});
+	it('converts selectedIndex to an integer', () => {
+		const document = createHTMLDocument(() => {});
+		const select = document.createElement('select') as HTMLSelectElement;
+		select.innerHTML = '<option>A</option><option>B</option>';
+		select.selectedIndex = 1.5;
+		expect(select.selectedIndex).toBe(1);
+		select.selectedIndex = -1;
+		expect(select.selectedIndex).toBe(-1);
+	});
+	it('does not grow a select past 100,000 options', () => {
+		const document = createHTMLDocument(() => {});
+		const select = document.createElement('select') as HTMLSelectElement;
+		select.length = 2;
+		select.length = 100_001;
+		expect(select.length).toBe(2);
+	});
+	it('empties a boolean attribute that is set to true again', () => {
+		const document = createHTMLDocument(() => {});
+		const input = document.createElement('input') as HTMLInputElement;
+		const option = document.createElement('option') as HTMLOptionElement;
+		const select = document.createElement('select') as HTMLSelectElement;
+		input.setAttribute('checked', 'yes');
+		input.setAttribute('readonly', 'yes');
+		option.setAttribute('selected', 'yes');
+		select.setAttribute('multiple', 'yes');
+		input.defaultChecked = true;
+		input.readOnly = true;
+		option.defaultSelected = true;
+		select.multiple = true;
+		expect([
+			input.getAttribute('checked'),
+			input.getAttribute('readonly'),
+			option.getAttribute('selected'),
+			select.getAttribute('multiple'),
+		]).toEqual(['', '', '', '']);
+	});
+	it('keeps the picked control when a boolean attribute that is present is set again', () => {
+		const document = createHTMLDocument(() => {});
+		const div = document.createElement('div');
+		div.innerHTML =
+			'<input type=radio name=pick checked><input type=radio name=pick>' +
+			'<select><option selected>A</option><option>B</option></select>';
+		const [first, second, select] = div.childNodes as unknown as [
+			HTMLInputElement,
+			HTMLInputElement,
+			HTMLSelectElement,
+		];
+		second.checked = true;
+		first.defaultChecked = true;
+		expect([first.checked, second.checked]).toEqual([false, true]);
+		select.selectedIndex = 1;
+		(select.options[0] as HTMLOptionElement).defaultSelected = true;
+		expect(select.selectedIndex).toBe(1);
+	});
+	it('groups radios and resets forms in deeply nested trees', () => {
+		const document = createHTMLDocument(() => {});
+		const radio = () => {
+			const input = document.createElement('input') as HTMLInputElement;
+			input.setAttribute('type', 'radio');
+			input.setAttribute('name', 'pick');
+			input.setAttribute('checked', '');
+			return input;
+		};
+		const form = document.createElement('form') as HTMLFormElement;
+		const first = radio();
+		form.appendChild(first);
+		const top = document.createElement('div');
+		let parent: Node = top;
+		for (let depth = 1; depth < 20_000; depth++) {
+			parent = parent.appendChild(document.createElement('div'));
+		}
+		const last = radio();
+		parent.appendChild(last);
+		form.appendChild(top);
+		expect([first.checked, last.checked]).toEqual([false, true]);
+		last.checked = false;
+		form.reset();
+		expect([first.checked, last.checked]).toEqual([false, true]);
 	});
 });
