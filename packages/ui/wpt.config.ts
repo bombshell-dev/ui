@@ -36,6 +36,7 @@ import { StyleDeclaration } from './src/style.ts';
 import { dispatch } from './src/events.ts';
 import { Window } from './src/window.ts';
 import { DOMStringMap } from './src/dom-string-map.ts';
+import { DOMTokenList } from './src/dom-token-list.ts';
 import { DOMParser } from './src/dom-parser.ts';
 import { createNativeDispatch } from './src/dispatch.ts';
 import { MouseEvent, PointerEvent, UIEvent, WheelEvent } from './src/ui-events.ts';
@@ -81,6 +82,7 @@ const config: WPTConfig<Document> = {
 		DOMException: globalThis.DOMException,
 		DOMParser,
 		DOMStringMap,
+		DOMTokenList,
 		Element,
 		Event: globalThis.Event,
 		EventTarget: globalThis.EventTarget,
@@ -306,6 +308,7 @@ const config: WPTConfig<Document> = {
 		],
 		'domparsing/svg-template.html': true,
 		'dom/nodes/ParentNode-querySelector-dupe-id.html': true,
+		'dom/nodes/Element-classlist.html': true,
 		'html/syntax/parsing/newline-normalization-cr-then-lf.html': true,
 		'html/browsers/the-window-object/Document-defaultView.html': [
 			'Document in a browsing context',
@@ -1330,6 +1333,14 @@ const config: WPTConfig<Document> = {
 		'html/syntax/parsing/the-end.html': ['pageshow', 'order'],
 		// Waits on an iframe load the fixture cannot deliver.
 		'dom/nodes/Node-parentNode.html': ['Removed iframe'],
+		// CSS transitions and animations never run, and real clicks need test_driver input.
+		'dom/events/Event-dispatch-on-disabled-elements.html': [
+			'CSS Animation animationstart, animationiteration, animationend fire on disabled form elements',
+			'CSS Transitions transitionrun, transitionstart, transitionend events fire on disabled form elements',
+			'CSS Transitions transitioncancel event fires on disabled form elements',
+			"CSS Animation's animationcancel event fires on disabled form elements",
+			'Real clicks on disabled elements must not dispatch events.',
+		],
 	},
 };
 

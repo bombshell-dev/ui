@@ -40,11 +40,14 @@ import {
 	validateDocumentTypeName,
 } from './validation.ts';
 import { DOMStringMap } from './dom-string-map.ts';
+import { DOMTokenList } from './dom-token-list.ts';
 import { traverse } from './traverse.ts';
 import { getUserAgentStates, hasUserAgentState } from './element-state.ts';
 
 const HTML_NS = 'http://www.w3.org/1999/xhtml';
 const SVG_NS = 'http://www.w3.org/2000/svg';
+
+export { DOMTokenList } from './dom-token-list.ts';
 
 interface ElementName {
 	namespaceURI: string;
@@ -1343,6 +1346,26 @@ export class Element extends mixin(Node, [ParentNode, ChildNode]) {
 
 	set id(value: string) {
 		this.#attributes.setAttributeNS(null, 'id', value);
+	}
+
+	#classList: DOMTokenList | undefined;
+
+	/** The tokens of the `class` attribute. https://dom.spec.whatwg.org/#dom-element-classlist */
+	get classList(): DOMTokenList {
+		return (this.#classList ??= new DOMTokenList(this, 'class'));
+	}
+
+	set classList(value: string) {
+		this.classList.value = value;
+	}
+
+	/** Reflects the `class` attribute. https://dom.spec.whatwg.org/#dom-element-classname */
+	get className(): string {
+		return this.#attributes.getNamedItemNS(null, 'class')?.value ?? '';
+	}
+
+	set className(value: string) {
+		this.#attributes.setAttributeNS(null, 'class', `${value}`);
 	}
 }
 
