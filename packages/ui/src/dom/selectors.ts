@@ -240,9 +240,11 @@ function stateOf(element: Element, focusWithin: boolean): number {
 	if (hasUserAgentState(element, 'hover')) {
 		state |= State.Hover;
 	}
-	// Focused elements always indicate focus in the terminal.
 	if (hasUserAgentState(element, 'focus')) {
-		state |= State.Focus | State.FocusVisible;
+		state |= State.Focus;
+	}
+	if (hasUserAgentState(element, 'focus-visible')) {
+		state |= State.FocusVisible;
 	}
 	if (focusWithin) {
 		state |= State.FocusWithin;
