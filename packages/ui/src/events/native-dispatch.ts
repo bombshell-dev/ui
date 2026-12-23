@@ -5,6 +5,7 @@ import {
 	getFocusOrder,
 	incrementFocus,
 	KeyboardEvent,
+	setInputModality,
 	transitionActiveElement,
 	type Document,
 	type KeyboardEventInit,
@@ -32,6 +33,9 @@ export function createNativeDispatch(
 		const target = document.activeElement;
 		if (!target) {
 			return true;
+		}
+		if (nativeEvent.type === 'keydown' && !MODIFIER_KEYS.has(nativeEvent.key)) {
+			setInputModality(document, 'keyboard');
 		}
 		const event = new KeyboardEvent(nativeEvent.type, {
 			...nativeEvent,
@@ -63,6 +67,9 @@ function moveFocus(document: Document, backward: boolean): void {
 		transitionActiveElement(document, next);
 	}
 }
+
+/** Keys that only modify others, which don't count as interacting with the keyboard. */
+const MODIFIER_KEYS: ReadonlySet<string> = new Set(['Shift', 'Control', 'Alt', 'Meta']);
 
 export type NativeEvent = NativeKeyboardEvent | NativePointerEvent | NativeWheelEvent;
 
