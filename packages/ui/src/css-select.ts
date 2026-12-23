@@ -75,6 +75,10 @@ export function compile(selector: string, context?: Node): (node: Node) => boole
 			pseudos: {
 				focus: (element) => hasUserAgentState(element, 'focus'),
 				hover: (element) => hasUserAgentState(element, 'hover'),
+				// Checked inputs and selected options carry the user agent's `checked` state. css-select
+				// resolves its own `checked` alias before a function pseudo, so the alias is replaced by a string.
+				checked: ':ui-checked',
+				'ui-checked': (element) => hasUserAgentState(element, 'checked'),
 				// Focused elements always indicate focus in the terminal.
 				'focus-visible': ':focus',
 				'focus-within': (element) => element.contains(getActiveElement(element.ownerDocument)),

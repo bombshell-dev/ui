@@ -19,7 +19,10 @@ import {
 	HTMLHtmlElement,
 	HTMLInputElement,
 	HTMLLabelElement,
+	HTMLOptGroupElement,
+	HTMLOptionElement,
 	HTMLParagraphElement,
+	HTMLSelectElement,
 	HTMLSpanElement,
 	HTMLTemplateElement,
 	HTMLTitleElement,
@@ -96,7 +99,10 @@ const config: WPTConfig<Document> = {
 		HTMLHtmlElement,
 		HTMLInputElement,
 		HTMLLabelElement,
+		HTMLOptGroupElement,
+		HTMLOptionElement,
 		HTMLParagraphElement,
+		HTMLSelectElement,
 		HTMLSpanElement,
 		HTMLTemplateElement,
 		HTMLTitleElement,
@@ -361,6 +367,58 @@ const config: WPTConfig<Document> = {
 		],
 		// selection/textcontrols/selectionchange.html also needs cloneNode() and textarea selection.
 		'html/semantics/forms/textfieldselection/selection-not-application.html': true,
+		'html/semantics/forms/the-select-element/select-value.html': [
+			'options',
+			'optgroups',
+			'no options',
+			// Options nested in other select descendants remain unsupported.
+		],
+		'html/semantics/forms/form-control-infrastructure/form.html': [
+			/^(?:button|fieldset|input|select|textarea)\.form$/,
+			/^label(?:-form|-form-form2|-with-control|-for|-for-control-form-in-form|-for-control-form|-in-table)?\.form$/,
+			// object and output are not implemented, and the parser's form element pointer is not modelled.
+		],
+		'html/semantics/forms/form-control-infrastructure/form_attribute.html': [
+			/^\[(?:BUTTON|FIELDSET|INPUT|SELECT|TEXTAREA)\] /,
+			// object and output are not implemented, and nextElementSibling is missing.
+		],
+		'html/semantics/forms/form-control-infrastructure/association.window.js': true,
+		'html/semantics/forms/resetting-a-form/reset-event.html': true,
+		'html/semantics/forms/resetting-a-form/reset-form.html': [
+			/^Resetting <(?:input|select)> by calling the reset\(\) method$/,
+			// textarea values, output, and reset buttons remain unsupported.
+		],
+		'html/semantics/forms/the-form-element/form-attribute-form-owner.html': [
+			'The form attribute only matches null-namespace ID attributes',
+			// object and output are not implemented, and shadow roots are not supported.
+		],
+		'html/semantics/selectors/pseudo-classes/checked-after-clone.html': true,
+		'html/semantics/selectors/pseudo-classes/checked-002.html': true,
+		'html/semantics/forms/the-select-element/selected-index.html': true,
+		'html/semantics/forms/the-select-element/select-ask-for-reset.html': true,
+		'html/semantics/forms/the-select-element/select-selectedOptions.html': [
+			'.selectedOptions with no selected option',
+			'.selectedOptions with one selected option',
+			".selectedOptions using the 'multiple' attribute with no selected options",
+			".selectedOptions using the 'multiple' attribute with two selected options",
+			".selectedOptions without the 'multiple' attribute but more than one selected option should return the last one",
+			'.selectedOptions should return `HTMLCollection` instance',
+			'.selectedOptions should always return the same value - [SameObject]',
+			'.selectedOptions should return the same object after selection changes - [SameObject]',
+			// Option() remains unsupported.
+		],
+		'html/semantics/forms/the-select-element/select-named-getter.html': true,
+		'html/semantics/forms/the-select-element/select-remove.html': true,
+		'html/semantics/forms/the-select-element/select-multiple.html': true,
+		'html/semantics/forms/the-select-element/select-selectedOptions-and-selected.html': true,
+		'html/semantics/forms/the-select-element/inserted-or-removed.html': true,
+		'html/semantics/forms/the-option-element/option-value.html': true,
+		'html/semantics/forms/the-option-element/option-text-spaces.html': true,
+		'html/semantics/forms/the-option-element/option-text-setter.html': true,
+		'html/semantics/forms/the-option-element/option-label.html': true,
+		'html/semantics/forms/the-option-element/option-selected.html': true,
+		'html/semantics/forms/the-option-element/option-index.html': true,
+		'html/semantics/forms/the-option-element/option-text-label.html': true,
 		'html/semantics/forms/textfieldselection/textfieldselection-setSelectionRange.html': [
 			/^input /,
 			'test of input.setSelectionRange',
