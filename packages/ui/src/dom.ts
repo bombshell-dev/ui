@@ -43,6 +43,7 @@ import { DOMStringMap } from './dom-string-map.ts';
 import { DOMTokenList } from './dom-token-list.ts';
 import { traverse } from './traverse.ts';
 import { NodeFilter, TreeWalker, type NodeFilterInput } from './traversal.ts';
+import { getBuiltInInternals } from './element-internals.ts';
 import { getUserAgentStates, hasUserAgentState } from './element-state.ts';
 
 export { NodeFilter, TreeWalker, type NodeFilterInput } from './traversal.ts';
@@ -1026,6 +1027,9 @@ export class Document extends mixin(Node, [ParentNode]) {
 			throw new TypeError('importNode requires a Node');
 		}
 		const copy = this.#copy(node);
+		if (node instanceof HTMLInputElement) {
+			cloneInput(node, copy as HTMLInputElement);
+		}
 		if (subtree) {
 			if (node instanceof HTMLTemplateElement) {
 				const { content } = copy as HTMLTemplateElement;
@@ -1212,6 +1216,10 @@ function attributeChanged(attr: Attr, value: string | null, oldValue: string | n
 		case 'multiple':
 		case 'size':
 			if (element instanceof HTMLSelectElement) resetSelect(element);
+			break;
+		case 'checked':
+		case 'type':
+			if (element instanceof HTMLInputElement) syncCheckedState(element);
 			break;
 	}
 }
@@ -1860,6 +1868,8 @@ export class HTMLParagraphElement extends HTMLElement {}
 export class HTMLAnchorElement extends mixin(HTMLElement, [Focusable]) {}
 
 export class HTMLButtonElement extends mixin(HTMLElement, [Disablable, Focusable]) {
+	/** The form owner, defined on the prototype below. */
+	declare readonly form: HTMLFormElement | null;
 	/** Reflects the `name` attribute, defined on the prototype below. */
 	declare name: string;
 	/** Reflects the `value` attribute, defined on the prototype below. */
@@ -1877,7 +1887,28 @@ function moveInputCaret(input: HTMLInputElement, ...args: [key: ArrowKey, extend
 	Reflect.get(input, Symbol.for('moveCaret')).call(input, ...args);
 }
 
+let resetInput: (input: HTMLInputElement) => void;
+let cloneInput: (input: HTMLInputElement, copy: HTMLInputElement) => void;
+
 export class HTMLInputElement extends mixin(HTMLElement, [Disablable, Focusable]) {
+	static {
+		// The reset algorithm: drop the dirty value and checkedness, so both follow their attributes.
+		resetInput = (input) => {
+			input.#value = null;
+			input.#checked = null;
+			const end = input.value.length;
+			input.#setSelectionRange(end, end, 'none', false);
+			syncCheckedState(input);
+			input.notify([input]);
+		};
+		// The cloning steps: the copy keeps the value, checkedness and their dirty flags.
+		cloneInput = (input, copy) => {
+			copy.#value = input.#value;
+			copy.#checked = input.#checked;
+			syncCheckedState(copy);
+		};
+	}
+
 	#value: string | null = null;
 	#selectionStart = 0;
 	#selectionEnd = 0;
@@ -1916,6 +1947,8 @@ export class HTMLInputElement extends mixin(HTMLElement, [Disablable, Focusable]
 
 	/** Checkedness once it is dirty; until then it follows the `checked` attribute. */
 	#checked: boolean | null = null;
+	/** The form owner, defined on the prototype below. */
+	declare readonly form: HTMLFormElement | null;
 	/** Reflects the `name` attribute, defined on the prototype below. */
 	declare name: string;
 
@@ -1943,10 +1976,12 @@ export class HTMLInputElement extends mixin(HTMLElement, [Disablable, Focusable]
 			for (const other of radioGroup(this)) {
 				if (other !== this && other.checked) {
 					other.#checked = false;
+					syncCheckedState(other);
 					this.notify([other]);
 				}
 			}
 		}
+		syncCheckedState(this);
 		if (this.#checked !== previous) {
 			this.notify([this]);
 		}
@@ -2257,6 +2292,8 @@ function adjacentGraphemeOffset(
 }
 
 export class HTMLSelectElement extends mixin(HTMLElement, [Disablable, Focusable]) {
+	/** The form owner, defined on the prototype below. */
+	declare readonly form: HTMLFormElement | null;
 	/** Reflects the `name` attribute, defined on the prototype below. */
 	declare name: string;
 	#options?: HTMLOptionsCollection;
@@ -2440,14 +2477,42 @@ function optionState(option: HTMLOptionElement): OptionState {
 	return state;
 }
 
+function writeSelectedness(option: HTMLOptionElement, value: boolean): void {
+	optionState(option).selectedness = value;
+	syncCheckedState(option);
+}
+
+/** Keep the user agent's `checked` state, which `:checked` matches, in step with checkedness or selectedness. */
+function syncCheckedState(element: HTMLInputElement | HTMLOptionElement): void {
+	const checked =
+		element instanceof HTMLOptionElement
+			? selectedness(element)
+			: (element.type === 'checkbox' || element.type === 'radio') && element.checked;
+	const { states } = getBuiltInInternals(element);
+	if (checked) {
+		states.add('checked');
+	} else {
+		states.delete('checked');
+	}
+}
+
+/** The select's reset algorithm: every option goes back to its `selected` attribute. */
+function resetSelectElement(select: HTMLSelectElement): void {
+	for (const option of listOfOptions(select)) {
+		optionState(option).dirty = false;
+		writeSelectedness(option, option.hasAttributeNS(null, 'selected'));
+	}
+	resetSelect(select);
+	select.ownerDocument.notify([select]);
+}
+
 function selectedness(option: HTMLOptionElement): boolean {
 	return optionState(option).selectedness;
 }
 
 /** Set an option's selectedness; in a single select, a selected option deselects the rest. */
 /**
- * The other radio buttons in `input`'s group: same name, in the same tree. Form owners are not
- * tracked yet, so a group spans forms.
+ * The radio buttons in `input`'s group: same name, same form owner, in the same tree.
  * https://html.spec.whatwg.org/multipage/input.html#radio-button-group
  */
 function radioGroup(input: HTMLInputElement): HTMLInputElement[] {
@@ -2463,16 +2528,17 @@ function radioGroup(input: HTMLInputElement): HTMLInputElement[] {
 		(other): other is HTMLInputElement =>
 			other instanceof HTMLInputElement &&
 			other.type === 'radio' &&
-			other.getAttributeNS(null, 'name') === name,
+			other.getAttributeNS(null, 'name') === name &&
+			other.form === input.form,
 	);
 }
 
 function setSelectedness(option: HTMLOptionElement, value: boolean): void {
-	optionState(option).selectedness = value;
+	writeSelectedness(option, value);
 	const select = owningSelect(option);
 	if (value && select && !select.multiple) {
 		for (const other of listOfOptions(select)) {
-			if (other !== option) optionState(other).selectedness = false;
+			if (other !== option) writeSelectedness(other, false);
 		}
 	}
 }
@@ -2508,9 +2574,9 @@ function resetSelect(select: HTMLSelectElement): void {
 	const displaySize = select.size || 1;
 	if (selected.length === 0 && displaySize === 1) {
 		const first = options.find((option) => !option.disabled);
-		if (first) optionState(first).selectedness = true;
+		if (first) writeSelectedness(first, true);
 	} else if (selected.length > 1) {
-		for (const option of selected.slice(0, -1)) optionState(option).selectedness = false;
+		for (const option of selected.slice(0, -1)) writeSelectedness(option, false);
 	}
 }
 
@@ -2540,11 +2606,15 @@ function optionsChanged(
 }
 
 export class HTMLTextAreaElement extends mixin(HTMLElement, [Disablable, Focusable]) {
+	/** The form owner, defined on the prototype below. */
+	declare readonly form: HTMLFormElement | null;
 	/** Reflects the `name` attribute, defined on the prototype below. */
 	declare name: string;
 }
 
 export class HTMLFieldSetElement extends mixin(HTMLElement, [Disablable]) {
+	/** The form owner, defined on the prototype below. */
+	declare readonly form: HTMLFormElement | null;
 	/** Reflects the `name` attribute, defined on the prototype below. */
 	declare name: string;
 }
@@ -2595,6 +2665,11 @@ export class HTMLOptionElement extends mixin(HTMLElement, [Disablable]) {
 		this.notify([select ?? this]);
 	}
 
+	/** The form owner of the option's select. */
+	get form(): HTMLFormElement | null {
+		return owningSelect(this)?.form ?? null;
+	}
+
 	get index(): number {
 		const select = owningSelect(this);
 		return select ? listOfOptions(select).indexOf(this) : 0;
@@ -2626,7 +2701,63 @@ export class HTMLSummaryElement extends HTMLElement {
 	}
 }
 
+export class HTMLFormElement extends HTMLElement {
+	/** Reflects the `name` attribute, defined on the prototype below. */
+	declare name: string;
+	#locked = false;
+
+	/**
+	 * Fires a cancelable `reset` event, then resets every control the form owns.
+	 * https://html.spec.whatwg.org/multipage/forms.html#concept-form-reset
+	 */
+	reset(): void {
+		if (this.#locked) {
+			return;
+		}
+		this.#locked = true;
+		try {
+			const event = new Event('reset', { bubbles: true, cancelable: true });
+			if (!dispatch(this, { event, isTrusted: true })) {
+				return;
+			}
+			for (const control of ownedControls(this)) {
+				if (control instanceof HTMLInputElement) {
+					resetInput(control);
+				} else if (control instanceof HTMLSelectElement) {
+					resetSelectElement(control);
+				}
+			}
+		} finally {
+			this.#locked = false;
+		}
+	}
+}
+
+/** The resettable controls whose form owner is `form`, in tree order. */
+function ownedControls(form: HTMLFormElement): (HTMLInputElement | HTMLSelectElement)[] {
+	const controls: (HTMLInputElement | HTMLSelectElement)[] = [];
+	const visit = (node: Node): void => {
+		for (const child of node.childNodes) {
+			if (
+				(child instanceof HTMLInputElement || child instanceof HTMLSelectElement) &&
+				child.form === form
+			) {
+				controls.push(child);
+			}
+			visit(child);
+		}
+	};
+	visit(form.getRootNode());
+	return controls;
+}
+
 export class HTMLLabelElement extends HTMLElement {
+	/** The form owner of the labeled control. */
+	get form(): HTMLFormElement | null {
+		const control = this.control as { form?: HTMLFormElement | null } | null;
+		return control?.form ?? null;
+	}
+
 	get control(): HTMLElement | null {
 		const id = this.getAttributeNodeNS(null, 'for');
 		if (id) {
@@ -2683,6 +2814,7 @@ const HTML_ELEMENTS = new Map<string, typeof HTMLElement>([
 	['template', HTMLTemplateElement],
 	['summary', HTMLSummaryElement],
 	['label', HTMLLabelElement],
+	['form', HTMLFormElement],
 	['span', HTMLSpanElement],
 	['div', HTMLDivElement],
 	['p', HTMLParagraphElement],
@@ -3050,5 +3182,13 @@ for (const control of [
 	HTMLTextAreaElement,
 ]) {
 	reflectString(control.prototype, 'name');
+	Object.defineProperty(control.prototype, 'form', {
+		configurable: true,
+		enumerable: true,
+		get(this: HTMLElement): HTMLFormElement | null {
+			return getBuiltInInternals(this).form;
+		},
+	});
 }
+reflectString(HTMLFormElement.prototype, 'name');
 reflectString(HTMLButtonElement.prototype, 'value');

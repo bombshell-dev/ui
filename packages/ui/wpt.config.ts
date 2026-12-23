@@ -373,31 +373,39 @@ const config: WPTConfig<Document> = {
 			'no options',
 			// Options nested in other select descendants remain unsupported.
 		],
-		'html/semantics/forms/the-select-element/selected-index.html': [
-			'get empty',
-			'get default',
-			'get disabled',
-			'get unselected',
-			'set empty (HTMLSelectElement)',
-			'set empty (HTMLOptionsCollection)',
-			'set (HTMLSelectElement)',
-			'set (HTMLOptionsCollection)',
-			'get display:none',
-			'reset to display:none',
-			'set selectedIndex=-1',
-			'removing a non-selected option with nothing selected asks for a reset',
-			// form.reset() remains unsupported.
+		'html/semantics/forms/form-control-infrastructure/form.html': [
+			/^(?:button|fieldset|input|select|textarea)\.form$/,
+			/^label(?:-form|-form-form2|-with-control|-for|-for-control-form-in-form|-for-control-form|-in-table)?\.form$/,
+			// object and output are not implemented, and the parser's form element pointer is not modelled.
 		],
+		'html/semantics/forms/form-control-infrastructure/form_attribute.html': [
+			/^\[(?:BUTTON|FIELDSET|INPUT|SELECT|TEXTAREA)\] /,
+			// object and output are not implemented, and nextElementSibling is missing.
+		],
+		'html/semantics/forms/form-control-infrastructure/association.window.js': true,
+		'html/semantics/forms/resetting-a-form/reset-event.html': true,
+		'html/semantics/forms/resetting-a-form/reset-form.html': [
+			/^Resetting <(?:input|select)> by calling the reset\(\) method$/,
+			// textarea values, output, and reset buttons remain unsupported.
+		],
+		'html/semantics/forms/the-form-element/form-attribute-form-owner.html': [
+			'The form attribute only matches null-namespace ID attributes',
+			// object and output are not implemented, and shadow roots are not supported.
+		],
+		'html/semantics/selectors/pseudo-classes/checked-after-clone.html': true,
+		'html/semantics/selectors/pseudo-classes/checked-002.html': true,
+		'html/semantics/forms/the-select-element/selected-index.html': true,
 		'html/semantics/forms/the-select-element/select-ask-for-reset.html': true,
 		'html/semantics/forms/the-select-element/select-selectedOptions.html': [
 			'.selectedOptions with no selected option',
 			'.selectedOptions with one selected option',
 			".selectedOptions using the 'multiple' attribute with no selected options",
 			".selectedOptions using the 'multiple' attribute with two selected options",
+			".selectedOptions without the 'multiple' attribute but more than one selected option should return the last one",
 			'.selectedOptions should return `HTMLCollection` instance',
 			'.selectedOptions should always return the same value - [SameObject]',
 			'.selectedOptions should return the same object after selection changes - [SameObject]',
-			// Option() and form.reset() remain unsupported.
+			// Option() remains unsupported.
 		],
 		'html/semantics/forms/the-select-element/select-named-getter.html': true,
 		'html/semantics/forms/the-select-element/select-remove.html': true,
