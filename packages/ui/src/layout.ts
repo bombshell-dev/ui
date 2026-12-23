@@ -3,6 +3,7 @@ import { close, open, text, type BorderSide, type Op, type RenderInfo } from '@b
 import { convert } from 'hueful';
 import { Element, Text, type Node } from './dom.ts';
 import { compile } from './css-select.ts';
+import { HTML_NS, SVG_NS } from './namespaces.ts';
 import { StyleDeclaration, type CursorValue, type StyleValues } from './style.ts';
 import { stylesheet } from './user-agent.css.ts';
 
@@ -18,6 +19,12 @@ const NO_DECORATION: Decoration = Object.freeze({});
 interface LayoutOptions {
 	changes?: ReadonlySet<Node>;
 	info?: RenderInfo;
+}
+
+/** A container being laid out: the children still to visit and the decoration their text inherits. */
+interface OpenContainer {
+	readonly children: Iterator<Node, undefined>;
+	readonly decoration: Decoration;
 }
 
 export class Layout {
@@ -51,21 +58,20 @@ export class Layout {
 		}
 
 		// Decorations propagate to the text of every descendant, so each open container carries its attributes.
-		const stack = [element.childNodes[Symbol.iterator]()];
-		const decorations = [textDecoration(style, NO_DECORATION)];
+		const decoration = textDecoration(style, NO_DECORATION);
+		const stack: OpenContainer[] = [{ children: element.childNodes.values(), decoration }];
 		try {
-			yield this.#open(element, style, decorations[0]!);
+			yield this.#open(element, style, decoration);
 			let content = '';
 			while (stack.length > 0) {
-				const next = stack[stack.length - 1]!.next();
-				const inherited = decorations[decorations.length - 1]!;
+				const { children, decoration: inherited } = stack.at(-1)!;
+				const next = children.next();
 				if (next.done) {
 					if (!isWhitespaceOnly(content)) {
 						yield text(content, { ...inherited });
 					}
 					content = '';
 					stack.pop();
-					decorations.pop();
 					yield close();
 					continue;
 				}
@@ -92,8 +98,7 @@ export class Layout {
 							yield childReplay;
 						} else {
 							const childDecoration = textDecoration(childStyle, inherited);
-							stack.push(child.childNodes[Symbol.iterator]());
-							decorations.push(childDecoration);
+							stack.push({ children: child.childNodes.values(), decoration: childDecoration });
 							yield this.#open(child, childStyle, childDecoration);
 						}
 					}
@@ -177,27 +182,24 @@ const UNRENDERED_HTML_ELEMENTS = new Set(['head', 'title']);
 
 function isRendered(element: Element): boolean {
 	// A terminal can't paint SVG, so its text (`<title>`, `<text>`) isn't laid out either.
-	if (element.namespaceURI === 'http://www.w3.org/2000/svg') {
+	if (element.namespaceURI === SVG_NS) {
 		return false;
 	}
-	return !(
-		element.namespaceURI === 'http://www.w3.org/1999/xhtml' &&
-		UNRENDERED_HTML_ELEMENTS.has(element.localName)
-	);
+	return !(element.namespaceURI === HTML_NS && UNRENDERED_HTML_ELEMENTS.has(element.localName));
 }
 
 /** Inline elements collect descendant text using the outer element's styles. */
 function collectInlineText(element: Element): string {
 	let content = '';
-	const stack = [element.childNodes[Symbol.iterator]()];
+	const stack = [element.childNodes.values()];
 	while (stack.length > 0) {
-		const next = stack[stack.length - 1]!.next();
+		const next = stack.at(-1)!.next();
 		if (next.done) {
 			stack.pop();
 		} else if (next.value instanceof Text) {
 			content += next.value.data;
 		} else if (next.value instanceof Element && isRendered(next.value)) {
-			stack.push(next.value.childNodes[Symbol.iterator]());
+			stack.push(next.value.childNodes.values());
 		}
 	}
 	return content;
@@ -221,53 +223,35 @@ function ttyContainerOptions(style: StyleValues): TTYContainerOptions {
 		layout.gap = style.gap.value;
 	}
 
-	const top = style.paddingTop.value;
-	const right = style.paddingRight.value;
-	const bottom = style.paddingBottom.value;
-	const left = style.paddingLeft.value;
 	const borderTop = style.borderTopWidth.value;
 	const borderRight = style.borderRightWidth.value;
 	const borderBottom = style.borderBottomWidth.value;
 	const borderLeft = style.borderLeftWidth.value;
 	const borderStyle = style.borderStyle.value;
 	if (borderStyle !== 'none' && (borderTop || borderRight || borderBottom || borderLeft)) {
-		props.border = {};
-		if (style.borderColor.value !== 'currentColor') {
-			props.border.color = style.borderColor.representation;
-		}
 		// tty draws a thin side itself, in the border's style where the line can take one.
 		const side = (width: number | 'thin'): BorderSide =>
 			width === 'thin' && borderStyle !== 'solid' ? { width, style: borderStyle } : width;
-		if (borderTop !== 0) {
-			props.border.top = side(borderTop);
-		}
-		if (borderRight !== 0) {
-			props.border.right = side(borderRight);
-		}
-		if (borderBottom !== 0) {
-			props.border.bottom = side(borderBottom);
-		}
-		if (borderLeft !== 0) {
-			props.border.left = side(borderLeft);
+		props.border = nonZeroSides<BorderSide>({
+			top: side(borderTop),
+			right: side(borderRight),
+			bottom: side(borderBottom),
+			left: side(borderLeft),
+		});
+		if (style.borderColor.value !== 'currentColor') {
+			props.border.color = style.borderColor.representation;
 		}
 	}
 
+	const top = style.paddingTop.value;
+	const right = style.paddingRight.value;
+	const bottom = style.paddingBottom.value;
+	const left = style.paddingLeft.value;
 	if (top || right || bottom || left) {
-		layout.padding = {};
-		if (top !== 0) {
-			layout.padding.top = top;
-		}
-		if (right !== 0) {
-			layout.padding.right = right;
-		}
-		if (bottom !== 0) {
-			layout.padding.bottom = bottom;
-		}
-		if (left !== 0) {
-			layout.padding.left = left;
-		}
+		layout.padding = nonZeroSides({ top, right, bottom, left });
 	}
-	const cursor = POINTER_SHAPES[style.cursor.value];
+
+	const cursor = pointerShape(style.cursor.value);
 	if (cursor !== undefined) {
 		props.cursor = cursor;
 	}
@@ -278,49 +262,38 @@ function ttyContainerOptions(style: StyleValues): TTYContainerOptions {
 	return props;
 }
 
+const SIDES = ['top', 'right', 'bottom', 'left'] as const;
+type Sides<T> = Record<(typeof SIDES)[number], T>;
+
+function nonZeroSides<T>(sides: Sides<T>): Partial<Sides<T>> {
+	const result: Partial<Sides<T>> = {};
+	for (const side of SIDES) {
+		if (sides[side] !== 0) {
+			result[side] = sides[side];
+		}
+	}
+	return result;
+}
+
 /**
- * TTY pointer shapes for each cursor keyword. `auto` sends nothing, so the
+ * The TTY pointer shape for a cursor keyword. `auto` sends nothing, so the
  * pointer shape of the nearest ancestor with one shows through; keywords TTY
  * lacks fall back to their closest shape.
  */
-const POINTER_SHAPES: Record<CursorValue, TTYPointerShape | undefined> = {
-	auto: undefined,
-	default: 'default',
-	none: 'none',
-	'context-menu': 'context-menu',
-	help: 'help',
-	pointer: 'pointer',
-	progress: 'progress',
-	wait: 'wait',
-	cell: 'cell',
-	crosshair: 'crosshair',
-	text: 'text',
-	'vertical-text': 'vertical-text',
-	alias: 'alias',
-	copy: 'copy',
-	move: 'move',
-	'no-drop': 'no-drop',
-	'not-allowed': 'not-allowed',
-	grab: 'grab',
-	grabbing: 'grabbing',
-	'e-resize': 'e-resize',
-	'n-resize': 'n-resize',
-	'ne-resize': 'ne-resize',
-	'nw-resize': 'nw-resize',
-	's-resize': 's-resize',
-	'se-resize': 'se-resize',
-	'sw-resize': 'sw-resize',
-	'w-resize': 'w-resize',
-	'ew-resize': 'ew-resize',
-	'ns-resize': 'ns-resize',
-	'nesw-resize': 'nesw-resize',
-	'nwse-resize': 'nwse-resize',
-	'col-resize': 'ew-resize',
-	'row-resize': 'ns-resize',
-	'all-scroll': 'move',
-	'zoom-in': 'zoom-in',
-	'zoom-out': 'zoom-out',
-};
+function pointerShape(cursor: CursorValue): TTYPointerShape | undefined {
+	switch (cursor) {
+		case 'auto':
+			return undefined;
+		case 'col-resize':
+			return 'ew-resize';
+		case 'row-resize':
+			return 'ns-resize';
+		case 'all-scroll':
+			return 'move';
+		default:
+			return cursor;
+	}
+}
 
 function ttyTextOptions(style: StyleValues, decoration: Decoration): TTYTextOptions {
 	const options: TTYTextOptions = { ...decoration };
@@ -438,7 +411,7 @@ const NO_STYLES: Readonly<Partial<StyleValues>> = Object.freeze({});
 /** The merged values of the user-agent rules that match an HTML element. */
 function userAgentStyles(element: Element): Readonly<Partial<StyleValues>> {
 	const rules = USER_AGENT_RULES.get(element.localName);
-	if (rules === undefined || element.namespaceURI !== 'http://www.w3.org/1999/xhtml') {
+	if (rules === undefined || element.namespaceURI !== HTML_NS) {
 		return NO_STYLES;
 	}
 	const values: Partial<StyleValues> = {};

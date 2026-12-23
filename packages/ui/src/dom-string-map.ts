@@ -9,22 +9,16 @@ export class DOMStringMap {
 	[name: string]: string | undefined;
 
 	constructor(element: Element) {
+		const attributeFor = (key: PropertyKey): Attr | undefined =>
+			typeof key === 'string' ? getNamedAttributes(element).get(key) : undefined;
 		const map: DOMStringMap = new Proxy(this, {
 			get(target, key, receiver) {
-				if (typeof key === 'string') {
-					const attribute = getNamedAttributes(element).get(key);
-					if (attribute) {
-						return attribute.value;
-					}
-				}
-				return Reflect.get(target, key, receiver);
+				const attribute = attributeFor(key);
+				return attribute ? attribute.value : Reflect.get(target, key, receiver);
 			},
 
 			has(target, key) {
-				return (
-					(typeof key === 'string' && getNamedAttributes(element).has(key)) ||
-					Reflect.has(target, key)
-				);
+				return attributeFor(key) !== undefined || Reflect.has(target, key);
 			},
 
 			set(target, key, value, receiver) {
@@ -36,12 +30,12 @@ export class DOMStringMap {
 			},
 
 			deleteProperty(target, key) {
-				if (typeof key === 'string') {
-					const attribute = getNamedAttributes(element).get(key);
-					if (attribute) element.removeAttributeNode(attribute);
-					return true;
+				if (typeof key === 'symbol') {
+					return Reflect.deleteProperty(target, key);
 				}
-				return Reflect.deleteProperty(target, key);
+				const attribute = attributeFor(key);
+				if (attribute) element.removeAttributeNode(attribute);
+				return true;
 			},
 
 			ownKeys(target) {
@@ -49,18 +43,10 @@ export class DOMStringMap {
 			},
 
 			getOwnPropertyDescriptor(target, key) {
-				if (typeof key === 'string') {
-					const attribute = getNamedAttributes(element).get(key);
-					if (attribute) {
-						return {
-							value: attribute.value,
-							writable: true,
-							enumerable: true,
-							configurable: true,
-						};
-					}
-				}
-				return Reflect.getOwnPropertyDescriptor(target, key);
+				const attribute = attributeFor(key);
+				return attribute
+					? { value: attribute.value, writable: true, enumerable: true, configurable: true }
+					: Reflect.getOwnPropertyDescriptor(target, key);
 			},
 
 			defineProperty(target, key, descriptor) {
@@ -94,10 +80,7 @@ Object.defineProperty(DOMStringMap.prototype, Symbol.toStringTag, {
 
 function getNamedAttributes(element: Element): Map<string, Attr> {
 	const named = new Map<string, Attr>();
-	const attributes = element.attributes;
-	for (let index = 0; index < attributes.length; index++) {
-		const attribute = attributes[index]!;
-
+	for (const attribute of element.attributes) {
 		if (!attribute.name.startsWith('data-')) {
 			continue;
 		}

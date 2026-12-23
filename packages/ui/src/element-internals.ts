@@ -1,9 +1,8 @@
 import type { Element, HTMLElement, HTMLFormElement, Node } from './dom.ts';
 import type { CustomStateSet } from './element-state.ts';
 import { getUserAgentStates } from './element-state.ts';
+import { HTML_NS } from './namespaces.ts';
 import { inclusiveDescendants } from './traverse.ts';
-
-const HTML_NS = 'http://www.w3.org/1999/xhtml';
 
 /**
  * What a form-associated element shares with its form, shaped like the web's

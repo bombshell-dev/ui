@@ -42,20 +42,26 @@ export function createNativeDispatch(
 		});
 		const performDefaultAction = dispatch(target, { event, isTrusted: true });
 
-		if (performDefaultAction && event.type === 'keydown' && event.key === 'Tab') {
-			const current = getActiveElement(document);
-			const next = current
-				? incrementFocus(current, event.shiftKey ? -1 : 1)
-				: getFocusOrder(document).at(event.shiftKey ? -1 : 0);
-
-			if (next) {
-				transitionActiveElement(document, next);
+		if (performDefaultAction && event.type === 'keydown') {
+			if (event.key === 'Tab') {
+				moveFocus(document, event.shiftKey);
+			} else {
+				applyFocusedEdit(document, event);
 			}
-		} else if (performDefaultAction && event.type === 'keydown') {
-			applyFocusedEdit(document, event);
 		}
 		return performDefaultAction;
 	};
+}
+
+/** Sequential focus navigation, starting from either end of the focus order when nothing has focus. */
+function moveFocus(document: Document, backward: boolean): void {
+	const current = getActiveElement(document);
+	const next = current
+		? incrementFocus(current, backward ? -1 : 1)
+		: getFocusOrder(document).at(backward ? -1 : 0);
+	if (next) {
+		transitionActiveElement(document, next);
+	}
 }
 
 export type NativeEvent = NativeKeyboardEvent | NativePointerEvent | NativeWheelEvent;

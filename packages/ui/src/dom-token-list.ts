@@ -1,12 +1,9 @@
 /* oxlint-disable bombshell-dev/exported-function-async -- DOM apis are synchronous. */
 /* oxlint-disable bombshell-dev/no-generic-error -- Web IDL requires TypeError for bad arguments. */
+import { isArrayIndex } from './array-index.ts';
 import type { Element } from './dom.ts';
 
 const owners = new WeakMap<object, { element: Element; attribute: string }>();
-
-function isArrayIndex(key: PropertyKey): key is string {
-	return typeof key === 'string' && /^(0|[1-9]\d*)$/.test(key) && Number(key) < 2 ** 32 - 1;
-}
 
 const ASCII_WHITESPACE = /[\t\n\f\r ]+/;
 
@@ -111,7 +108,7 @@ export class DOMTokenList {
 		validate(name);
 		const set = tokensOf(this);
 		if (set.includes(name)) {
-			if (force === undefined || !force) {
+			if (!force) {
 				update(
 					this,
 					set.filter((other) => other !== name),

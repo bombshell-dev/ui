@@ -186,7 +186,7 @@ export async function createUI(options: UIOptions): Promise<UI> {
 						// Probe again: its reply says which of the pushed flags the terminal honours.
 						enhanced = true;
 						enhancementProbe = ++probes;
-						await write(output, concat(keyboardEnhancements.apply, terminfo.probe));
+						await write(output, Buffer.concat([keyboardEnhancements.apply, terminfo.probe]));
 					}
 					continue;
 				}
@@ -272,7 +272,11 @@ export async function createUI(options: UIOptions): Promise<UI> {
 		window,
 		applyShims: (target) => applyShims(window, target),
 		main() {
-			return running ? running : lifetime.aborted ? Promise.resolve() : (running = run());
+			if (!running && lifetime.aborted) {
+				return Promise.resolve();
+			}
+			running ??= run();
+			return running;
 		},
 	};
 }
@@ -295,20 +299,16 @@ function dimension(value: number | undefined): number | undefined {
 	return Number.isInteger(value) && value! > 0 ? value : undefined;
 }
 
-function concat(...chunks: Uint8Array[]): Uint8Array {
-	return Buffer.concat(chunks);
-}
-
 function write(stream: Writable, bytes: Uint8Array): Promise<void> {
-	const result = Promise.withResolvers<void>();
-	stream.write(bytes, (err) => {
-		if (err) {
-			result.reject(err);
-		} else {
-			result.resolve();
-		}
+	return new Promise((resolve, reject) => {
+		stream.write(bytes, (error) => {
+			if (error) {
+				reject(error);
+			} else {
+				resolve();
+			}
+		});
 	});
-	return result.promise;
 }
 
 async function withSettings(stream: Writable, ...sequence: Setting[]): Promise<AsyncDisposable> {
