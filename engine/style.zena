@@ -1,0 +1,348 @@
+// Reads css's computed records in place for layout and paint. A record body (css's engine/cascade-record.zena) holds
+// the properties an element has; an absent non-inherited property takes its initial value, which the callers here
+// supply, and the inherited ones layout and paint read are resolved into records at init (css's cascadeResolve).
+import { getI32, getF64, setU8 } from '../../css/engine/mem.zena';
+import { regBase } from '../../css/engine/region.zena';
+import { R_CREC, IN_BASE } from '../../css/engine/layout.zena';
+import { recBody, recValue } from '../../css/engine/cascade-record.zena';
+import { recOf, cascadeResolve } from '../../css/engine/cascade.zena';
+import { atomLower, atomAddr, atomLen } from '../../css/engine/atoms.zena';
+import { ANSI_NAMES } from '../../css/engine/values-color.zena';
+import { strIndex, resolveColor, outPart, setCurrent, clearCurrent, evalLength } from '../../css/engine/values-color-compute.zena';
+import {
+  V_NUM, V_KEYWORD, V_COLOR, V_LIST, V_FUNC, V_MATH, V_MIX, V_LIGHT_DARK, V_CFN, V_CONTRAST, U_NONE, U_PERCENT, U_PX,
+} from '../../css/engine/values-core.zena';
+import { CS_SRGB, col, convert } from '../../css/engine/values-color-space.zena';
+import {
+  PID_COLOR, PID_FONT_WEIGHT, PID_FONT_STYLE, PID_WHITE_SPACE_COLLAPSE, PID_TEXT_WRAP_MODE, PID_TEXT_ALIGN_ALL, PID_CURSOR, PID_POINTER_EVENTS,
+} from '../../css/engine/values-data.zena';
+
+@intrinsic('f64.floor')
+declare function floor(x: f64): f64;
+
+@intrinsic('i32.trunc_sat_f64_s')
+declare function toInt(x: f64): i32;
+
+// The base of css's record region, read once per phase: nothing here pushes to a region at or below it.
+var base: i32 = 0;
+
+export function styleBegin(): void {
+  base = regBase(R_CREC);
+}
+
+// Node n's record, -1 for none (text nodes, unstyled elements).
+export function recordOf(n: i32): i32 {
+  return recOf(n);
+}
+
+// The address of property p's value in record r, -1 when absent.
+export function val(r: i32, p: i32): i32 {
+  if (r < 0) return -1;
+  let v = recValue(r, p);
+  if (v < 0) return -1;
+  return base + recBody(r) + v;
+}
+
+export function kindAt(a: i32): i32 {
+  return getI32(a) & 0xff;
+}
+
+// Whether the value at a is keyword atom w.
+export function isKw(a: i32, w: i32): boolean {
+  return a >= 0 && kindAt(a) == V_KEYWORD && getI32(a + 4) == w;
+}
+
+// The keyword atom at a, or -1.
+export function kwOf(a: i32): i32 {
+  if (a < 0 || kindAt(a) != V_KEYWORD) return -1;
+  return getI32(a + 4);
+}
+
+// A value's parts: a V_LIST's items (one part, itself, for anything else), and a V_FUNC's name atom and arguments (a
+// comma V_LIST). References inside a record are offsets from its body.
+export function partCount(a: i32): i32 {
+  if (a < 0) return 0;
+  if (kindAt(a) == V_LIST) return getI32(a + 4);
+  return 1;
+}
+
+export function part(r: i32, a: i32, i: i32): i32 {
+  if (a < 0) return -1;
+  if (kindAt(a) != V_LIST) {
+    if (i == 0) return a;
+    return -1;
+  }
+  if (i >= getI32(a + 4)) return -1;
+  let off = getI32(a + 8 + i * 4);
+  if (off < 0) return -1;
+  return base + recBody(r) + off;
+}
+
+export function isFunc(a: i32): boolean {
+  return a >= 0 && kindAt(a) == V_FUNC;
+}
+
+export function funcName(a: i32): i32 {
+  return getI32(a + 4);
+}
+
+export function funcArgs(r: i32, a: i32): i32 {
+  return base + recBody(r) + getI32(a + 8);
+}
+
+// Lengths resolve to cells (1px is one cell). AUTO marks auto and anything layout doesn't resolve (keywords, unresolved
+// math); a percentage of an unknown basis is AUTO too.
+export let AUTO: f64 = -1000000000.0;
+
+export function isAuto(x: f64): boolean {
+  return x == AUTO;
+}
+
+// The length at a, a value in record r, against percentage basis pb (AUTO for none), dflt when absent. Math functions
+// resolve through the css engine's used-value evaluator.
+export function len(r: i32, a: i32, pb: f64, dflt: f64): f64 {
+  if (a < 0) return dflt;
+  if (kindAt(a) == V_MATH) {
+    var basis = pb;
+    if (pb == AUTO) basis = 0.0 / 0.0;
+    let frame = base + recBody(r);
+    let v = evalLength(frame, a - frame, basis);
+    if (v != v) return AUTO;
+    return v;
+  }
+  if (kindAt(a) != V_NUM) return AUTO;
+  let unit = (getI32(a) >> 8) & 0xff;
+  let x = getF64(a + 8);
+  if (unit == U_PX || unit == U_NONE) return x;
+  if (unit == U_PERCENT) {
+    if (pb == AUTO) return AUTO;
+    return pb * x / 100.0;
+  }
+  return AUTO;
+}
+
+// The number at a, dflt when absent or not a number.
+export function num(a: i32, dflt: f64): f64 {
+  if (a < 0 || kindAt(a) != V_NUM) return dflt;
+  return getF64(a + 8);
+}
+
+// ---- Colors ----
+
+// A color word: 0xAARRGGBB for sRGB (0 for any fully transparent one), or a terminal-themed word with alpha 0 and a
+// nonzero tag: DEFAULT, the field's own terminal default; CANVAS and CANVASTEXT, the default background and foreground
+// by name, which paint resolves per field; PALETTE | n for `-ansi-*` palette entry n.
+export let DEFAULT: i32 = 0x00000001;
+export let CANVAS: i32 = 0x00000002;
+export let CANVASTEXT: i32 = 0x00000003;
+export let PALETTE: i32 = 0x00000100;
+
+function channel(x: f64): i32 {
+  var c = x;
+  if (c < 0.0) c = 0.0;
+  if (c > 1.0) c = 1.0;
+  return toInt(floor(c * 255.0 + 0.5));
+}
+
+// ---- Keywords ----
+
+// Keyword atoms, interned once at init: css pins only the keywords its own modules name.
+export var KW_AUTO: i32 = 0;
+export var KW_NONE: i32 = 0;
+export var KW_BLOCK: i32 = 0;
+export var KW_FLEX: i32 = 0;
+export var KW_INLINE: i32 = 0;
+export var KW_INLINE_BLOCK: i32 = 0;
+export var KW_INLINE_FLEX: i32 = 0;
+export var KW_CONTENTS: i32 = 0;
+export var KW_LIST_ITEM: i32 = 0;
+export var KW_ROW: i32 = 0;
+export var KW_ROW_REVERSE: i32 = 0;
+export var KW_COLUMN: i32 = 0;
+export var KW_COLUMN_REVERSE: i32 = 0;
+export var KW_CENTER: i32 = 0;
+export var KW_FLEX_START: i32 = 0;
+export var KW_FLEX_END: i32 = 0;
+export var KW_START: i32 = 0;
+export var KW_END: i32 = 0;
+export var KW_LEFT: i32 = 0;
+export var KW_RIGHT: i32 = 0;
+export var KW_SPACE_BETWEEN: i32 = 0;
+export var KW_SPACE_AROUND: i32 = 0;
+export var KW_SPACE_EVENLY: i32 = 0;
+export var KW_STRETCH: i32 = 0;
+export var KW_HIDDEN: i32 = 0;
+export var KW_CLIP: i32 = 0;
+export var KW_NORMAL: i32 = 0;
+export var KW_NOWRAP: i32 = 0;
+export var KW_PRESERVE: i32 = 0;
+export var KW_PRESERVE_BREAKS: i32 = 0;
+export var KW_BOLD: i32 = 0;
+export var KW_BOLDER: i32 = 0;
+export var KW_BORDER_BOX: i32 = 0;
+export var KW_UNDERLINE: i32 = 0;
+export var KW_LINE_THROUGH: i32 = 0;
+export var KW_ELLIPSIS: i32 = 0;
+export var KW_SOLID: i32 = 0;
+export var KW_ITALIC: i32 = 0;
+export var KW_CURRENTCOLOR: i32 = 0;
+export var KW_TRANSPARENT: i32 = 0;
+export var KW_CANVAS: i32 = 0;
+export var KW_CANVASTEXT: i32 = 0;
+export var KW_CONTENT: i32 = 0;
+export var KW_MAX_CONTENT: i32 = 0;
+export var KW_MIN_CONTENT: i32 = 0;
+export var KW_FIT_CONTENT: i32 = 0;
+export var KW_STATIC: i32 = 0;
+export var KW_RELATIVE: i32 = 0;
+export var KW_ABSOLUTE: i32 = 0;
+export var KW_FIXED: i32 = 0;
+export var KW_STICKY: i32 = 0;
+export var KW_TRANSLATE: i32 = 0;
+export var KW_TRANSLATEX: i32 = 0;
+export var KW_TRANSLATEY: i32 = 0;
+export var KW_TRANSLATE3D: i32 = 0;
+export var KW_MATRIX: i32 = 0;
+
+// Pointer shapes: the kitty names, which are the CSS cursor keywords, space-separated; index 0 is default.
+export let SHAPES: String = 'default none context-menu help pointer progress wait cell crosshair text vertical-text alias copy move no-drop not-allowed grab grabbing e-resize n-resize ne-resize nw-resize s-resize se-resize sw-resize w-resize ew-resize ns-resize nesw-resize nwse-resize zoom-in zoom-out';
+export var shapeAtom: FixedArray<i32> = new FixedArray<i32>(32, -1);
+export var shapeAt: FixedArray<i32> = new FixedArray<i32>(32, 0);
+export var shapeLen: FixedArray<i32> = new FixedArray<i32>(32, 0);
+export var shapeCount: i32 = 0;
+
+// Interns word's lowercase atom. Writes it to the input buffer's start, which nothing reads outside a parse.
+function kw(word: String): i32 {
+  var i = 0;
+  while (i < word.length) {
+    setU8(IN_BASE + i, word.getByteAt(i));
+    i = i + 1;
+  }
+  return atomLower(IN_BASE, word.length);
+}
+
+export function styleInit(): void {
+  KW_AUTO = kw('auto');
+  KW_NONE = kw('none');
+  KW_BLOCK = kw('block');
+  KW_FLEX = kw('flex');
+  KW_INLINE = kw('inline');
+  KW_INLINE_BLOCK = kw('inline-block');
+  KW_INLINE_FLEX = kw('inline-flex');
+  KW_CONTENTS = kw('contents');
+  KW_LIST_ITEM = kw('list-item');
+  KW_ROW = kw('row');
+  KW_ROW_REVERSE = kw('row-reverse');
+  KW_COLUMN = kw('column');
+  KW_COLUMN_REVERSE = kw('column-reverse');
+  KW_CENTER = kw('center');
+  KW_FLEX_START = kw('flex-start');
+  KW_FLEX_END = kw('flex-end');
+  KW_START = kw('start');
+  KW_END = kw('end');
+  KW_LEFT = kw('left');
+  KW_RIGHT = kw('right');
+  KW_SPACE_BETWEEN = kw('space-between');
+  KW_SPACE_AROUND = kw('space-around');
+  KW_SPACE_EVENLY = kw('space-evenly');
+  KW_STRETCH = kw('stretch');
+  KW_HIDDEN = kw('hidden');
+  KW_CLIP = kw('clip');
+  KW_NORMAL = kw('normal');
+  KW_NOWRAP = kw('nowrap');
+  KW_PRESERVE = kw('preserve');
+  KW_PRESERVE_BREAKS = kw('preserve-breaks');
+  KW_BOLD = kw('bold');
+  KW_BOLDER = kw('bolder');
+  KW_BORDER_BOX = kw('border-box');
+  KW_UNDERLINE = kw('underline');
+  KW_LINE_THROUGH = kw('line-through');
+  KW_ELLIPSIS = kw('ellipsis');
+  KW_SOLID = kw('solid');
+  KW_ITALIC = kw('italic');
+  KW_CURRENTCOLOR = kw('currentcolor');
+  KW_TRANSPARENT = kw('transparent');
+  KW_CANVAS = kw('canvas');
+  KW_CANVASTEXT = kw('canvastext');
+  KW_CONTENT = kw('content');
+  KW_MAX_CONTENT = kw('max-content');
+  KW_MIN_CONTENT = kw('min-content');
+  KW_FIT_CONTENT = kw('fit-content');
+  KW_STATIC = kw('static');
+  KW_RELATIVE = kw('relative');
+  KW_ABSOLUTE = kw('absolute');
+  KW_FIXED = kw('fixed');
+  KW_STICKY = kw('sticky');
+  KW_TRANSLATE = kw('translate');
+  KW_TRANSLATEX = kw('translatex');
+  KW_TRANSLATEY = kw('translatey');
+  KW_TRANSLATE3D = kw('translate3d');
+  KW_MATRIX = kw('matrix');
+  var i = 0;
+  shapeCount = 0;
+  while (i < SHAPES.length) {
+    var j = i;
+    while (j < SHAPES.length && SHAPES.getByteAt(j) != 32) {
+      setU8(IN_BASE + j - i, SHAPES.getByteAt(j));
+      j = j + 1;
+    }
+    shapeAtom[shapeCount] = atomLower(IN_BASE, j - i);
+    shapeAt[shapeCount] = i;
+    shapeLen[shapeCount] = j - i;
+    shapeCount = shapeCount + 1;
+    i = j + 1;
+  }
+  // Every inherited property lands in records, so layout and paint never walk ancestors.
+  cascadeResolve(PID_COLOR, 1);
+  cascadeResolve(PID_FONT_WEIGHT, 1);
+  cascadeResolve(PID_FONT_STYLE, 1);
+  cascadeResolve(PID_WHITE_SPACE_COLLAPSE, 1);
+  cascadeResolve(PID_TEXT_WRAP_MODE, 1);
+  cascadeResolve(PID_TEXT_ALIGN_ALL, 1);
+  cascadeResolve(PID_CURSOR, 1);
+  cascadeResolve(PID_POINTER_EVENTS, 1);
+}
+
+// The color word of the color at a; current for currentcolor; DEFAULT when absent or unmapped.
+export function colorAt(a: i32, current: i32): i32 {
+  if (a < 0) return DEFAULT;
+  let k = kindAt(a);
+  if (k == V_COLOR) {
+    let c = convert(col((getI32(a) >> 8) & 0xff, getF64(a + 8), getF64(a + 16), getF64(a + 24), getF64(a + 32), 0),
+      CS_SRGB);
+    let al = channel(c.alpha);
+    if (al == 0) return 0;
+    return (al << 24) | (channel(c.c0) << 16) | (channel(c.c1) << 8) | channel(c.c2);
+  }
+  if (k == V_KEYWORD) {
+    let w = getI32(a + 4);
+    if (w == KW_CURRENTCOLOR) return current;
+    if (w == KW_TRANSPARENT) return 0;
+    if (w == KW_CANVAS) return CANVAS;
+    if (w == KW_CANVASTEXT) return CANVASTEXT;
+    let n = strIndex(ANSI_NAMES, atomAddr(w), atomLen(w));
+    if (n >= 0) return PALETTE | n;
+  }
+  return DEFAULT;
+}
+
+// Property p's color in record r. Computed records keep color-mix(), relative colors, light-dark() and contrast-color()
+// as functions; those resolve here as the CSSOM does, with currentcolor as current when that is an sRGB color.
+export function colorOf(r: i32, p: i32, current: i32): i32 {
+  let a = val(r, p);
+  let c = colorAt(a, current);
+  if (a < 0 || c != DEFAULT) return c;
+  let k = kindAt(a);
+  if (k != V_MIX && k != V_LIGHT_DARK && k != V_CFN && k != V_CONTRAST) return c;
+  if (current != 0 && (current >>> 24) == 0) {
+    clearCurrent();
+  } else {
+    setCurrent(CS_SRGB, (((current >> 16) & 255) as f64) / 255.0, (((current >> 8) & 255) as f64) / 255.0,
+      ((current & 255) as f64) / 255.0, (((current >> 24) & 255) as f64) / 255.0, 0);
+  }
+  if (!resolveColor(R_CREC, recBody(r), recValue(r, p))) return DEFAULT;
+  let v = convert(col(outPart(4) as i32, outPart(0), outPart(1), outPart(2), outPart(3), outPart(5) as i32), CS_SRGB);
+  let al = channel(v.alpha);
+  if (al == 0) return 0;
+  return (al << 24) | (channel(v.c0) << 16) | (channel(v.c1) << 8) | channel(v.c2);
+}

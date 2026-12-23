@@ -1,0 +1,121 @@
+// Applies the op log @bomb.sh/html's tree construction just wrote (html's docs/op-log.md) to @bomb.sh/css's tree
+// store, inside the module. html's ids are creation order from 1; the store hands out freed ids first, so a table maps
+// one to the other.
+import { getI32 } from '../../html/engine/mem.zena';
+import { regBase, regLen, R_OUT } from '../../html/engine/token.zena';
+import {
+  OP_ELEMENT, OP_TEXT, OP_COMMENT, OP_DOCTYPE, OP_PI, OP_CONTENT, OP_INSERT, OP_REMOVE, OP_MOVE_CHILDREN,
+  OP_APPEND_TEXT, OP_ADD_ATTRS, OP_QUIRKS,
+} from '../../html/engine/oplog.zena';
+import {
+  setQuirks, createElement, createText, createComment, createPI, createDoctype, templateContents, insertAt, remove,
+  moveChildren, appendData, addAttribute,
+} from '../../css/engine/source.zena';
+
+var ids: FixedArray<i32> = new FixedArray<i32>(1024, -1);
+
+function setId(html: i32, store: i32): void {
+  if (html >= ids.length) {
+    var n = ids.length * 2;
+    while (n <= html) n = n * 2;
+    let grown = new FixedArray<i32>(n, -1);
+    var k = 0;
+    while (k < ids.length) {
+      grown[k] = ids[k];
+      k = k + 1;
+    }
+    ids = grown;
+  }
+  ids[html] = store;
+}
+
+function idOf(html: i32): i32 {
+  if (html < 0) return -1;
+  return ids[html];
+}
+
+function attach(id: i32, parent: i32): void {
+  if (parent >= 0) insertAt(id, idOf(parent), -1);
+}
+
+// Adds n five-word attribute records at p to element el.
+function attrs(el: i32, p: i32, n: i32): void {
+  var a = p;
+  var k = 0;
+  while (k < n) {
+    addAttribute(el, getI32(a), getI32(a + 4), getI32(a + 8), getI32(a + 12), getI32(a + 16));
+    a = a + 20;
+    k = k + 1;
+  }
+}
+
+// Replays the whole log into the store, whose root is node 0 as html's is.
+export function replayLog(): void {
+  ids[0] = 0;
+  var next = 1;
+  let base = regBase(R_OUT);
+  let end = base + regLen(R_OUT);
+  var p = base;
+  while (p < end) {
+    let w = getI32(p);
+    let code = w & 255;
+    if (code == OP_ELEMENT) {
+      let n = getI32(p + 20);
+      let el = createElement(w >> 8, getI32(p + 8), getI32(p + 12), getI32(p + 16));
+      setId(next, el);
+      next = next + 1;
+      attrs(el, p + 24, n);
+      attach(el, getI32(p + 4));
+      p = p + 24 + n * 20;
+    } else if (code == OP_TEXT) {
+      let t = createText(getI32(p + 8), getI32(p + 12));
+      setId(next, t);
+      next = next + 1;
+      attach(t, getI32(p + 4));
+      p = p + 16;
+    } else if (code == OP_COMMENT) {
+      let c = createComment(getI32(p + 8), getI32(p + 12));
+      setId(next, c);
+      next = next + 1;
+      attach(c, getI32(p + 4));
+      p = p + 16;
+    } else if (code == OP_DOCTYPE) {
+      let d = createDoctype(getI32(p + 8), getI32(p + 12), getI32(p + 16), getI32(p + 20), getI32(p + 24), getI32(p + 28));
+      setId(next, d);
+      next = next + 1;
+      attach(d, getI32(p + 4));
+      p = p + 32;
+    } else if (code == OP_PI) {
+      let x = createPI(getI32(p + 8), getI32(p + 12), getI32(p + 16), getI32(p + 20));
+      setId(next, x);
+      next = next + 1;
+      attach(x, getI32(p + 4));
+      p = p + 24;
+    } else if (code == OP_CONTENT) {
+      setId(next, templateContents(idOf(getI32(p + 4))));
+      next = next + 1;
+      p = p + 8;
+    } else if (code == OP_INSERT) {
+      insertAt(idOf(getI32(p + 8)), idOf(getI32(p + 4)), idOf(getI32(p + 12)));
+      p = p + 16;
+    } else if (code == OP_REMOVE) {
+      remove(idOf(getI32(p + 4)));
+      p = p + 8;
+    } else if (code == OP_MOVE_CHILDREN) {
+      moveChildren(idOf(getI32(p + 4)), idOf(getI32(p + 8)));
+      p = p + 12;
+    } else if (code == OP_APPEND_TEXT) {
+      appendData(idOf(getI32(p + 4)), getI32(p + 8), getI32(p + 12));
+      p = p + 16;
+    } else if (code == OP_ADD_ATTRS) {
+      let n = getI32(p + 12);
+      attrs(idOf(getI32(p + 4)), p + 16, n);
+      p = p + 16 + n * 20;
+    } else if (code == OP_QUIRKS) {
+      setQuirks(getI32(p + 4));
+      p = p + 8;
+    } else {
+      p = end;
+    }
+  }
+}

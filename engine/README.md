@@ -1,0 +1,60 @@
+# Unified engine spike
+
+One WebAssembly module that parses HTML, runs the CSS cascade, and lays out, paints and diffs terminal frames. It links the Zena sources of `@bomb.sh/html` and `@bomb.sh/css` with a new layout and paint layer in this directory. This is a throwaway spike.
+
+## Set up
+
+The build and tests expect three checkouts side by side:
+
+```
+spike/
+  css/    bombshell-dev/css
+  html/   bombshell-dev/html, branch spike/zena-engine
+  ui/     bombshell-dev/ui
+```
+
+css and ui come in two matching pairs:
+
+| css and ui branch | css it builds on |
+| --- | --- |
+| `spike/zena-engine` | every CSS feature, from before css was trimmed |
+| `spike/zena-engine-trimmed` | css `main` at 0.2.0 |
+
+Run `pnpm install` in `css/` and `ui/`, and put Zena v0.0.2-preview.2 on `PATH` (`css/scripts/zena.sh` downloads it).
+
+```sh
+ui/engine/build.sh                                  # from spike/
+cd css && node ../ui/engine/test/flex.ts            # and the other files in test/
+node ui/engine/demo.ts                              # from spike/, in a terminal
+TTY=<checkout> ui/tty-shim/run.sh                   # tty's own tests on this engine
+```
+
+`TTY` is a checkout of tty's `nmoo/spike/display-block` branch. After changing css's exports, run `node ui/engine/gen-abi.mjs`.
+
+## Map
+
+- `main.zena`: exports and the frame lifecycle (style, build, layout, paint).
+- `style.zena`, `layout.zena`, `damage.zena`, `render.zena`: computed values to boxes, layout, damage tracking, and cells to terminal bytes.
+- `replay.zena`: copies the HTML parser's output into css's tree store.
+- `gen-abi.mjs`: re-exports css's ABI, so css's TypeScript host runs on this engine unchanged.
+- `../tty-shim/`: tty's `createTerm()` on this engine.
+
+## Results
+
+Brotli -11, measured 2026-12-23:
+
+| Engine | Bytes |
+| --- | --- |
+| Published css 0.2.0 + tty 0.14.2 + html 0.3.0 | 164,191 |
+| `spike/zena-engine` | 170,543 |
+| `spike/zena-engine-trimmed` at Zena `-O s` | 130,931 |
+| `spike/zena-engine-trimmed` at Zena `-O 1` | 125,764 |
+| The same without animations | 113,759 |
+| The same without the HTML parser | 106,911 |
+| The same without either | 95,007 |
+
+The last three were stubbed in source and only built, not tested.
+
+126 of the 138 tty tests pass. Of the rest, 9 need tty's own `border.bg`, 2 differ because CSS breaks at zero-width spaces, and 1 checks Clay's clip depth limit.
+
+Not implemented: input parsing, terminal detection, grid, kitty graphics, hyperlinks, underline styles and thin borders.

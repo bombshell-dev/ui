@@ -1,0 +1,140 @@
+// Port of tty's src/wcwidth.c (Unicode 17.0) and src/utf8.c. Tables are the C tables verbatim, as hex text in string
+// literals (8 hex digits per u32 entry), read in place by index: no startup initializer, no data segments.
+import { getU8 } from '../../../css/engine/mem.zena';
+
+// bmp_filter[16]: 1 bit per 128-codepoint BMP block; a 0-bit means no special codepoints in that block.
+let BMP_FILTER: String = 'fffffa400bf7c047ee40f8c3ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffbf33ffffffffffffffffff0000ffff00000000f07c0000';
+// special_small_ranges[490]: start << 11 | extra codepoints << 1 | wide bit, sorted by start.
+let SMALL: String = '001800de0024180c002c8858002df800002e0802002e2002002e3800003080140030e00000325828003380000036b00c0036f80a00373802003750060038880000398034003d3014003f5810003fe8000040b0060040d81000412804004148080042c8040044b8100046502e0047183e0049d0000049e000004a080e004a6800004a880c004b1002004c0800004de000004e0806004e6800004f1002004ff000005008020051e00000520802005238020052580400528800005380020053a800005408020055e000005608080056380200566800005710020057d00a005808000059e0000059f800005a0806005a6800005aa802005b1002005c1000005e0000005e680000600000006020000061e0000061f00400623004006250060062a80200631002006408000065e0000065f800006630000066600200671002006800020069d802006a0806006a6800006b1002006c0800006e5000006e9004006eb000007188000071a00c0072380e007588000075a0100076400c0078c0020079a8000079b8000079c800007b881a007c0008007c3002007c6814007cc846007e3000008168060081900a0081c8020081e8020082c0020082f004008388060084100000842802008468000084e800008800bd008af802009ae80400b8900400b9900200ba900200bb900200bda00200bdb80c00be300000be481400bee80000c0580800c4280200c5480000c9000400c9380200c9900000c9c80400d0b80200d0d80000d2b00000d2c00c00d3000000d3100000d3280e00d3981200d3f80000d5805a00d7001600d8000600d9a00000d9b00800d9e00000da100000db581000dc000200dd100600dd400200dd580400df300000df400200df680000df780400e1600e00e1b00200e6800400e6a01800e7100c00e7680000e7a00000e7c00200ee007e01005808010150080103001e010680400118d00301194803011f4807011f8001011f9801012fe8030130a0030131800f013240170133f8010134500b0134980101350801013550030135e80301362003013670010136a00101375001013790030137a8010137d0010137e801013828010138500301394001013a6001013a7001013a9805013ab801013ca805013d8001013df8010158d803015a8001015aa80101677804016bf800016f003e017400330174d8b1017801ab017f80730181500601817021018208ab0184c8020184d8c90188285501898865018b2000018b2853018c80ab018f785f0191004f0524806d053378060533a0120534f00205378002054010000540300005405800054128020541600005462002054700220547f8000549300e054a3814054b0039054c0004054d9800054db006054de002054f28000551480a055188020551a80205521800055260000553e00005558000055590040555b8020555f00205560800055760020557b000055f2800055f4000055f680007c803ff07d8f00007f0001e07f0801307f1001e07f1804507f2a02507f3400707f7f80007f808bf07fd000007ff000d07ff8010080fe80008170000081bb0080850080408502802085060060851c0040851f8000857280208692006086b4808087558020877d00a087a3014087c1006088008000881c01c08838000088398020883f804088598060885c8020886100008880004088938080889680e088b9800088c0002088db010088e4806088e7800089178040891a0000891b0020891f000089208000896f8000897180e089800020899d802089a0000089b300c089b8008089dd80a089e7000089e8000089e9000089f080208a1c00e08a2100408a2300008a2f00008a5980a08a5d00008a5f80208a6100208ad900608ade00208adf80208aee00208b1980e08b1e80008b1f80208b5580008b5680008b5800a08b5b80008b8e80008b8f80008b9100608b9380808c1781008c1c80208c9d80208c9f00008ca180008cea00608ced00208cf000008d0081208d1980a08d1d80608d2380008d2880a08d2c80408d4501808d4c00208db000008db100408db300008e1800c08e1c00a08e1f80008e4902a08e5500c08e5900208e5a80208e9880a08e9d00008e9e00208e9f80c08ea380008ec800208eca80008ecb80008f7980208f8000208f9b00808fa000008fa100008fad00009a2000009a2381c0b08f0160b0968040b5780080b59800c0b7a78000b7c78060b7f00070b7f20000b7f800d0c67f83f0c6c00e50d7f80070d7fa80d0d7fe8030d8002450d8990010d8a80050d8aa8010d8b20070d8b83170de4e8020de500060e78005a0e79802c0e8b38040e8b981e0e8c280c0e8d50060e9210040e9800ad0e9b002d0ed0006c0ed1d8620ed3a8000ed420000ed4d8080ed5081c0f00000c0f0040200f00d80c0f0118020f0130080f0478000f09800c0f1570000f1760060f2760060f2f70020f3718000f3730000f3770020f37a8000f46800c0f4a200c0f8020010f8678010f8c70010f8c88130f9000050f9080570f9200110f9280030f93000b0f9800410f9968110f99b88b0f9bf02b0f9d00550f9e78090f9f00210f9fa0010f9fc08d0fa200010fa211750fa7f87d0faa58070faa802f0fabd0010faca8030fad20010fafd8a90fb4008b0fb660010fb680050fb6a8070fb6e0070fb758030fb7a0110fbf00170fbf80010fc8605d0fc9e0130fca39710fd380190fd400150fd470710fd640010fd6681f0fd6f8170fd77813';
+// special_large_{starts,counts,widths}[6]: ranges whose span exceeds 1023 codepoints.
+let LARGE_STARTS: String = '000032500000ac00000170000002000000030000000e0000';
+let LARGE_COUNTS: String = '723c2ba31cd5fffdfffd0fff';
+let LARGE_WIDTHS: String = '020202020200';
+
+let SMALL_COUNT: i32 = 490;
+let LARGE_COUNT: i32 = 6;
+let BOX_DRAWING_END: i32 = 0x25fc;
+
+// utf8_length[256], run-length: 0x00-0xbf 1, 0xc0-0xdf 2, 0xe0-0xef 3, 0xf0-0xf7 4, 0xf8-0xfb 5, 0xfc-0xfd 6, 0xfe-0xff 1.
+export function utf8Len(b0: i32): i32 {
+  let b = b0 & 0xff;
+  if (b < 0xc0) return 1;
+  if (b < 0xe0) return 2;
+  if (b < 0xf0) return 3;
+  if (b < 0xf8) return 4;
+  if (b < 0xfc) return 5;
+  if (b < 0xfe) return 6;
+  return 1;
+}
+
+function utf8Mask(len: i32): i32 {
+  if (len == 1) return 0x7f;
+  if (len == 2) return 0x1f;
+  if (len == 3) return 0x0f;
+  if (len == 4) return 0x07;
+  if (len == 5) return 0x03;
+  return 0x01;
+}
+
+// utf8_decode's byte count: the sequence length, or -(bytes read) when the sequence is cut short by end or a NUL byte,
+// and 0 for a NUL lead (the C returns those the same way).
+export function utf8Size(p: i32, end: i32): i32 {
+  if (p >= end) return 0;
+  let b0 = getU8(p);
+  if (b0 == 0) return 0;
+  let len = utf8Len(b0);
+  var i = 1;
+  while (i < len && p + i < end && getU8(p + i) != 0) i = i + 1;
+  if (i != len) return 0 - i;
+  return len;
+}
+
+// The code point at p, as utf8_decode computes it. A truncated or NUL-interrupted sequence gives U+FFFD, which is what
+// every caller in clayterm.c substitutes when utf8_decode returns <= 0 (consuming one byte; see utf8Next).
+export function utf8Decode(p: i32, end: i32): i32 {
+  let n = utf8Size(p, end);
+  if (n <= 0) return 0xfffd;
+  var r = getU8(p) & utf8Mask(n);
+  var i = 1;
+  while (i < n) {
+    r = (r << 6) | (getU8(p + i) & 0x3f);
+    i = i + 1;
+  }
+  return r;
+}
+
+// Bytes a caller advances by: the sequence length, or 1 on error (clayterm.c's "if (n <= 0) n = 1").
+export function utf8Next(p: i32, end: i32): i32 {
+  let n = utf8Size(p, end);
+  if (n <= 0) return 1;
+  return n;
+}
+
+function hexVal(c: i32): i32 {
+  if (c >= 97) return c - 87;
+  return c - 48;
+}
+
+function hexAt(s: String, i: i32, digits: i32): i32 {
+  var r = 0;
+  var k = 0;
+  let base = i * digits;
+  while (k < digits) {
+    r = (r << 4) | hexVal(s.getByteAt(base + k));
+    k = k + 1;
+  }
+  return r;
+}
+
+// codepoint_in_special: box fast lane, large table, BMP coarse filter, packed small-range binary search.
+function inSpecial(cp: i32): i32 {
+  if (cp >= 0x2500 && cp <= BOX_DRAWING_END) return 1;
+  var left = 0;
+  var right = LARGE_COUNT - 1;
+  while (left <= right) {
+    let mid = (left + right) >> 1;
+    let start = hexAt(LARGE_STARTS, mid, 8);
+    if (cp < start) {
+      right = mid - 1;
+    } else if (cp > start + hexAt(LARGE_COUNTS, mid, 4)) {
+      left = mid + 1;
+    } else {
+      return hexAt(LARGE_WIDTHS, mid, 2);
+    }
+  }
+  if (cp <= 0xffff) {
+    let block = cp >> 7;
+    let word = hexAt(BMP_FILTER, block >> 5, 8);
+    if ((word & (1 << (block & 31))) == 0) return 1;
+  }
+  left = 0;
+  right = SMALL_COUNT - 1;
+  while (left <= right) {
+    let mid = (left + right) >> 1;
+    let entry = hexAt(SMALL, mid, 8);
+    let start = entry >> 11;
+    if (cp < start) {
+      right = mid - 1;
+    } else if (cp > start + ((entry >> 1) & 0x3ff)) {
+      left = mid + 1;
+    } else {
+      if ((entry & 1) != 0) return 2;
+      return 0;
+    }
+  }
+  return 1;
+}
+
+// wcwidth: 0, 1 or 2; -1 for C0/C1 controls (except NUL, 0), surrogates and noncharacters, exactly as the C.
+// cp is a non-negative i32 (callers pass decoded code points, which are below 2^31).
+export function cpWidth(cp: i32): i32 {
+  if (cp >= 0x20 && cp <= 0x7e) return 1;
+  if (cp >= 0xa0 && cp <= 0xff) return 1;
+  if (cp < 0x20 || (cp > 0x7e && cp < 0xa0)) {
+    if (cp == 0) return 0;
+    return -1;
+  }
+  if ((cp >> 11) == 0x1b) return -1;
+  if ((cp & 0xfffe) == 0xfffe || (cp >= 0xfdd0 && cp <= 0xfdef)) return -1;
+  return inSpecial(cp);
+}

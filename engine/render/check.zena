@@ -1,0 +1,14 @@
+import { cpWidth } from './width.zena';
+import { map256, map16 } from './palette.zena';
+
+export function width(cp: i32): i32 {
+  return cpWidth(cp);
+}
+
+export function m256(rgb: i32): i32 {
+  return map256(rgb);
+}
+
+export function m16(rgb: i32): i32 {
+  return map16(rgb);
+}

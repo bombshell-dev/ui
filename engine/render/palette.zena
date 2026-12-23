@@ -1,0 +1,113 @@
+// Port of tty's clayterm.c color downmapping: map_16 (nearest nominal 16-color entry) and map_256 (exact cube match,
+// grayscale ramp, nearest cube step), color-encoding-spec §7. rgb is r << 16 | g << 8 | b.
+
+// NOMINAL_PALETTE[16], 6 hex digits each.
+let NOMINAL: String = '000000ff000000ff00ffff000000ffff00ff00ffffc0c0c0808080ff555555ff55ffff555555ffff55ff55ffffffffff';
+
+function hexVal(c: i32): i32 {
+  if (c >= 97) return c - 87;
+  return c - 48;
+}
+
+function nominal(i: i32): i32 {
+  var r = 0;
+  var k = 0;
+  while (k < 6) {
+    r = (r << 4) | hexVal(NOMINAL.getByteAt(i * 6 + k));
+    k = k + 1;
+  }
+  return r;
+}
+
+function cubeStep(i: i32): i32 {
+  if (i == 0) return 0;
+  if (i == 1) return 95;
+  if (i == 2) return 135;
+  if (i == 3) return 175;
+  if (i == 4) return 215;
+  return 255;
+}
+
+function abs(v: i32): i32 {
+  if (v < 0) return 0 - v;
+  return v;
+}
+
+export function map16(rgb: i32): i32 {
+  let r = (rgb >> 16) & 0xff;
+  let g = (rgb >> 8) & 0xff;
+  let b = rgb & 0xff;
+  var best = 0;
+  var bestDist = -1;
+  var i = 0;
+  while (i < 16) {
+    let c = nominal(i);
+    let dr = r - ((c >> 16) & 0xff);
+    let dg = g - ((c >> 8) & 0xff);
+    let db = b - (c & 0xff);
+    let dist = dr * dr + dg * dg + db * db;
+    if (bestDist < 0 || dist < bestDist) {
+      bestDist = dist;
+      best = i;
+    }
+    i = i + 1;
+  }
+  return best;
+}
+
+function cubeExact(v: i32): i32 {
+  var i = 0;
+  while (i < 6) {
+    if (cubeStep(i) == v) return i;
+    i = i + 1;
+  }
+  return -1;
+}
+
+function cubeNearest(v: i32): i32 {
+  var best = 0;
+  var bestDist = -1;
+  var i = 0;
+  while (i < 6) {
+    let d = abs(v - cubeStep(i));
+    if (bestDist < 0 || d < bestDist) {
+      bestDist = d;
+      best = i;
+    }
+    i = i + 1;
+  }
+  return best;
+}
+
+export function map256(rgb: i32): i32 {
+  let r = (rgb >> 16) & 0xff;
+  let g = (rgb >> 8) & 0xff;
+  let b = rgb & 0xff;
+
+  let cr = cubeExact(r);
+  let cg = cubeExact(g);
+  let cb = cubeExact(b);
+  if (cr >= 0 && cg >= 0 && cb >= 0) return 16 + 36 * cr + 6 * cg + cb;
+
+  if (r == g && g == b) {
+    var best = 16;
+    var bestDist = r;
+    var d = 255 - r;
+    if (d < bestDist) {
+      best = 231;
+      bestDist = d;
+    }
+    var i = 0;
+    while (i < 24) {
+      d = abs(r - (8 + 10 * i));
+      if (d < bestDist) {
+        best = 232 + i;
+        bestDist = d;
+      }
+      i = i + 1;
+    }
+    return best;
+  }
+
+  return 16 + 36 * cubeNearest(r) + 6 * cubeNearest(g) + cubeNearest(b);
+}

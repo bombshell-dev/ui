@@ -1,0 +1,1192 @@
+// Paint and Diff. Paint fills the back cell buffer from the box tree: backgrounds, solid borders as box-drawing lines,
+// and text fragments with their color, weight, style and decoration, clipped by overflow and faded by opacity. Diff
+// compares the back buffer with the front one (what the terminal shows) and writes the ANSI bytes that bring the
+// terminal up to date into R_TTY, then swaps. The renderer does no IO: the host writes the bytes.
+import { setU8, getU8 } from '../../css/engine/mem.zena';
+import { parentOf } from '../../css/engine/source.zena';
+import { regBase, regClear, regPush, regTruncate } from '../../css/engine/region.zena';
+import { R_TTY } from '../../css/engine/layout.zena';
+import {
+  PID_BACKGROUND_COLOR, PID_COLOR, PID_BORDER_TOP_COLOR, PID_BORDER_RIGHT_COLOR, PID_BORDER_BOTTOM_COLOR,
+  PID_BORDER_LEFT_COLOR, PID_FONT_WEIGHT, PID_FONT_STYLE, PID_TEXT_DECORATION_LINE, PID_OPACITY,
+  PID_BORDER_TOP_LEFT_RADIUS, PID_BORDER_TOP_RIGHT_RADIUS, PID_BORDER_BOTTOM_LEFT_RADIUS, PID_BORDER_BOTTOM_RIGHT_RADIUS,
+} from '../../css/engine/values-data.zena';
+import { SHAPES, shapeAtom, shapeAt, shapeLen, shapeCount } from './style.zena';
+import { PID_CURSOR } from '../../css/engine/values-data.zena';
+import { KW_NONE } from './style.zena';
+import { PID_POINTER_EVENTS } from '../../css/engine/values-data.zena';
+import { recordOf, val, kwOf, num, len, colorOf, DEFAULT, CANVAS, CANVASTEXT, PALETTE, KW_BOLD, KW_BOLDER, KW_ITALIC, KW_UNDERLINE, KW_LINE_THROUGH } from './style.zena';
+import {
+  boxCount, bKind, bRec, bFirst, bNext, bFlags, bX, bY, bW, bH, bBT, bBR, bBB, bBL, bFA, bFB, fA, fB, fX, fY, cpV,
+  cpW, cpNode, bIX0, bIY0, bIX1, bIY1, BK_INLINE, BF_CLIP, BF_ELLIPSIS, BF_POS, BF_OUT, BF_FIXED, bParent, bNode,
+  bScFirst, bScNext, bZ, bCB, caretCell, caretX, caretY,
+} from './layout.zena';
+import { damageIsAll, damageCount, dx0, dy0, dx1, dy1 } from './damage.zena';
+import { map256, map16 } from './render/palette.zena';
+
+@intrinsic('f64.floor')
+declare function floor(x: f64): f64;
+
+@intrinsic('f64.ceil')
+declare function ceil(x: f64): f64;
+
+@intrinsic('i32.trunc_sat_f64_s')
+declare function toInt(x: f64): i32;
+
+// Cell attributes.
+let A_BOLD: i32 = 1;
+let A_ITALIC: i32 = 2;
+let A_UNDERLINE: i32 = 4;
+let A_STRIKE: i32 = 8;
+// Reverse video: the glyph shows the bg word and the rest of the cell the fg word, so a sliver can show the terminal's
+// default background as its glyph.
+let A_REVERSE: i32 = 16;
+// The cell right of a wide character: the terminal draws it with the character.
+let A_WIDE_TAIL: i32 = 256;
+// A right edge's sliver (fill left, paper right) and a bottom edge's (fill above, paper below): the next box's left or
+// top edge in the same cell fills the paper side instead of overwriting the sliver.
+let A_EDGE_R: i32 = 512;
+let A_EDGE_B: i32 = 1024;
+// A subcell edge: its glyph is a block of a background color, not text.
+let A_SLIVER: i32 = 2048;
+
+// The value a front cell holds before the terminal has been drawn, so every cell differs.
+let UNKNOWN: i32 = -2;
+
+var width: i32 = 0;
+var height: i32 = 0;
+var ch: FixedArray<i32> = new FixedArray<i32>(0, 0);
+var fg: FixedArray<i32> = new FixedArray<i32>(0, 0);
+var bg: FixedArray<i32> = new FixedArray<i32>(0, 0);
+var at: FixedArray<i32> = new FixedArray<i32>(0, 0);
+var fch: FixedArray<i32> = new FixedArray<i32>(0, 0);
+var ffg: FixedArray<i32> = new FixedArray<i32>(0, 0);
+var fbg: FixedArray<i32> = new FixedArray<i32>(0, 0);
+var fat: FixedArray<i32> = new FixedArray<i32>(0, 0);
+// Combining marks (wcwidth 0) on each cell's glyph, after it in the bytes: up to MAX_MARKS per cell, like tty's cell
+// (renderer-spec §12); excess marks are dropped from the end. mkN is the count, mk[i * MAX_MARKS + k] the marks; the
+// front buffer keeps its own so a changed mark redraws the cell.
+let MAX_MARKS: i32 = 8;
+var mkN: FixedArray<i32> = new FixedArray<i32>(0, 0);
+var mk: FixedArray<i32> = new FixedArray<i32>(0, 0);
+var fmkN: FixedArray<i32> = new FixedArray<i32>(0, 0);
+var fmk: FixedArray<i32> = new FixedArray<i32>(0, 0);
+// Whether this frame dropped a mark past MAX_MARKS.
+var marksDropped: boolean = false;
+// The element that last painted each cell (-1: none), for hit testing.
+var own: FixedArray<i32> = new FixedArray<i32>(0, -1);
+var curOwner: i32 = -1;
+// Whether the element painting now takes hits: pointer-events isn't none.
+var hitOn: boolean = true;
+
+// Color tiers: 0 truecolor, 1 the 256-color palette, 2 the 16 ANSI colors.
+var tier: i32 = 0;
+// The terminal's default foreground and background as the theme reported them (OSC 10/11), -1 until it has.
+var themeFg: i32 = -1;
+var themeBg: i32 = -1;
+
+export function setTier(t: i32): void {
+  tier = t;
+  invalidate();
+}
+
+export function setTheme(which: i32, rgb: i32): void {
+  var v = -1;
+  if (rgb >= 0) v = rgb & 0xffffff;
+  if (which == 0) themeFg = v;
+  else themeBg = v;
+}
+
+// Sizes both buffers to w × h and forgets what the terminal shows.
+export function resizeCells(w: i32, h: i32): void {
+  width = w;
+  height = h;
+  let n = w * h;
+  ch = new FixedArray<i32>(n, 32);
+  fg = new FixedArray<i32>(n, DEFAULT);
+  bg = new FixedArray<i32>(n, DEFAULT);
+  at = new FixedArray<i32>(n, 0);
+  fch = new FixedArray<i32>(n, UNKNOWN);
+  ffg = new FixedArray<i32>(n, UNKNOWN);
+  fbg = new FixedArray<i32>(n, UNKNOWN);
+  fat = new FixedArray<i32>(n, UNKNOWN);
+  own = new FixedArray<i32>(n, -1);
+  mkN = new FixedArray<i32>(n, 0);
+  mk = new FixedArray<i32>(n * MAX_MARKS, 0);
+  fmkN = new FixedArray<i32>(n, -1);
+  fmk = new FixedArray<i32>(n * MAX_MARKS, 0);
+}
+
+// Synchronized output (DEC mode 2026): wraps a frame's cell bytes so the terminal shows them at once.
+var syncOn: boolean = false;
+
+export function setSync(on: boolean): void {
+  syncOn = on;
+}
+
+// The window title (renderer-spec §7.12): the requested one, cleaned and capped, and the one the terminal shows.
+// Length 0 is no title.
+var titleWant: FixedArray<i32> = new FixedArray<i32>(4096, 0);
+var titleWantLen: i32 = 0;
+var titleShown: FixedArray<i32> = new FixedArray<i32>(4096, 0);
+var titleShownLen: i32 = 0;
+
+// Takes the len UTF-8 bytes at addr as the title (len < 0: none), dropping C0, DEL and C1 controls and cutting at the
+// last whole code point within 4096 bytes. Returns whether the title changed.
+export function setTitle(addr: i32, len: i32): boolean {
+  var n = 0;
+  var i = 0;
+  while (i < len && n < 4096) {
+    let b = getU8(addr + i);
+    if (b == 0xc2 && i + 1 < len && getU8(addr + i + 1) >= 0x80 && getU8(addr + i + 1) <= 0x9f) {
+      i = i + 2;
+    } else {
+      if (b >= 0x20 && b != 0x7f) {
+        titleWant[n] = b;
+        n = n + 1;
+      }
+      i = i + 1;
+    }
+  }
+  if (i < len) {
+    while (n > 0 && (titleWant[n] & 0xc0) == 0x80) n = n - 1;
+  }
+  titleWantLen = n;
+  if (titleWantLen != titleShownLen) return true;
+  var k = 0;
+  while (k < n) {
+    if (titleWant[k] != titleShown[k]) return true;
+    k = k + 1;
+  }
+  return false;
+}
+
+// The pointer's cell (-1: no pointer), whether the terminal takes pointer shapes (OSC 22), and the shape it shows.
+var pointerX: i32 = -1;
+var pointerY: i32 = -1;
+var shapesOn: boolean = false;
+var shownShape: i32 = 0;
+
+export function setPointer(x: i32, y: i32): void {
+  pointerX = x;
+  pointerY = y;
+}
+
+export function setPointerShapes(on: boolean): void {
+  shapesOn = on;
+}
+
+// The shape under the pointer: the cursor of the element painted topmost there (cursor inherits, so its record holds
+// it), default with no pointer, or for auto and anything else.
+export function pointerShape(): i32 {
+  if (pointerX < 0) return 0;
+  let n = hitAt(pointerX, pointerY);
+  if (n < 0) return 0;
+  let k = kwOf(val(recordOf(n), PID_CURSOR));
+  if (k < 0) return 0;
+  var i = 0;
+  while (i < shapeCount) {
+    if (shapeAtom[i] == k) return i;
+    i = i + 1;
+  }
+  return 0;
+}
+
+// The element painted topmost at cell (x, y), -1 for none.
+export function hitAt(x: i32, y: i32): i32 {
+  if (x < 0 || y < 0 || x >= width || y >= height) return -1;
+  return own[y * width + x];
+}
+
+// The next diff redraws every cell.
+export function invalidate(): void {
+  var i = 0;
+  while (i < fch.length) {
+    fch[i] = UNKNOWN;
+    fmkN[i] = -1;
+    i = i + 1;
+  }
+}
+
+// ---- Paint ----
+
+// The clip rectangle, in cells: [cx0, cx1) × [cy0, cy1).
+var cx0: i32 = 0;
+var cy0: i32 = 0;
+var cx1: i32 = 0;
+var cy1: i32 = 0;
+// The damage rectangle being painted.
+var drx0: i32 = 0;
+var dry0: i32 = 0;
+var drx1: i32 = 0;
+var dry1: i32 = 0;
+// The right edge of the overflow clip alone, without the damage rectangle: where an ellipsis goes.
+var ex1: i32 = 0;
+
+// The first cell whose center lies at or past edge x (renderer-spec §7.11): a box [a, b) covers cells cell(a) up to
+// cell(b), taking a center on its top or left edge but not on its bottom or right one.
+function cell(x: f64): i32 {
+  return toInt(ceil(x - 0.5));
+}
+
+function lo(x: f64): i32 {
+  return toInt(floor(x));
+}
+
+function hi(x: f64): i32 {
+  return toInt(ceil(x));
+}
+
+function clampAlpha(a: f64): i32 {
+  if (a <= 0.0) return 0;
+  if (a >= 1.0) return 255;
+  return toInt(floor(a * 255.0 + 0.5));
+}
+
+// Color word c with its alpha scaled by opacity o.
+// isFg: c is in a foreground field, so a default is the default foreground.
+function fade(c: i32, o: f64, isFg: boolean): i32 {
+  if (o >= 1.0) return c;
+  // A terminal-themed color scales as the RGB the theme reported; without one, the nearer endpoint: itself or nothing.
+  if (themed(c)) {
+    let k = known(c, isFg);
+    if (k >= 0) {
+      let ka = clampAlpha(o);
+      if (ka == 0) return 0;
+      return (ka << 24) | k;
+    }
+    if (o < 0.5) return 0;
+    return c;
+  }
+  let a = (c >> 24) & 255;
+  let na = clampAlpha((a as f64) * o / 255.0);
+  if (na == 0) return 0;
+  return (na << 24) | (c & 0xffffff);
+}
+
+// A terminal-themed word: the field's default or a palette entry, opaque, with no RGB the renderer knows.
+function themed(c: i32): boolean {
+  return c != 0 && ((c >> 24) & 255) == 0;
+}
+
+// c in a background field: Canvas is the field's default; CanvasText the reported foreground, else the default.
+function asBg(c: i32): i32 {
+  if (c == CANVAS) return DEFAULT;
+  if (c == CANVASTEXT) {
+    if (themeFg >= 0) return (255 << 24) | themeFg;
+    return DEFAULT;
+  }
+  return c;
+}
+
+// c in a foreground field: CanvasText is the field's default; Canvas the reported background, else the default.
+function asFg(c: i32): i32 {
+  if (c == CANVASTEXT) return DEFAULT;
+  if (c == CANVAS) {
+    if (themeBg >= 0) return (255 << 24) | themeBg;
+    return DEFAULT;
+  }
+  return c;
+}
+
+// The RGB of cell color d, -1 when unknown: a palette entry, or a default (foreground if isFg) the theme hasn't reported.
+function known(d: i32, isFg: boolean): i32 {
+  if (d == DEFAULT) {
+    if (isFg) return themeFg;
+    return themeBg;
+  }
+  if (themed(d)) return -1;
+  return d & 0xffffff;
+}
+
+// src composited source-over onto dst (renderer-spec §7.13). Over an unknown destination the nearer endpoint wins,
+// except a glyph, which takes src at any alpha.
+function blend(src: i32, dst: i32, dstFg: boolean, glyph: boolean): i32 {
+  if (themed(src)) return src;
+  let a = (src >> 24) & 255;
+  if (a == 255) return src;
+  if (a == 0) return dst;
+  let d = known(dst, dstFg);
+  if (d < 0) {
+    if (glyph || a >= 128) return src | (255 << 24);
+    return dst;
+  }
+  let r = mix((src >> 16) & 255, (d >> 16) & 255, a);
+  let g = mix((src >> 8) & 255, (d >> 8) & 255, a);
+  let b = mix(src & 255, d & 255, a);
+  return (255 << 24) | (r << 16) | (g << 8) | b;
+}
+
+// A background color over a cell's background.
+function over(src: i32, dst: i32): i32 {
+  return blend(src, dst, false, false);
+}
+
+// The color a sliver or text glyph shows: reverse video swaps the words.
+function glyphOf(i: i32): i32 {
+  if ((at[i] & A_REVERSE) != 0) return bg[i];
+  return fg[i];
+}
+
+function paperOf(i: i32): i32 {
+  if ((at[i] & A_REVERSE) != 0) return fg[i];
+  return bg[i];
+}
+
+// Cell i as block c of background color g on background color p. A glyph can't be drawn in the default background
+// without its RGB, so that case swaps to reverse video.
+function sliver(i: i32, c: i32, g: i32, p: i32, flags: i32): void {
+  if (g == p) {
+    ch[i] = 32;
+    mkN[i] = 0;
+    fg[i] = DEFAULT;
+    bg[i] = p;
+    at[i] = 0;
+  } else if (g != DEFAULT) {
+    ch[i] = c;
+    mkN[i] = 0;
+    fg[i] = g;
+    bg[i] = p;
+    at[i] = A_SLIVER | flags;
+  } else {
+    ch[i] = c;
+    mkN[i] = 0;
+    fg[i] = p;
+    bg[i] = DEFAULT;
+    at[i] = A_SLIVER | A_REVERSE | flags;
+  }
+}
+
+function mix(s: i32, d: i32, a: i32): i32 {
+  return toInt(floor(((s * a + d * (255 - a)) as f64) / 255.0 + 0.5));
+}
+
+function fill(x0: i32, y0: i32, x1: i32, y1: i32, color: i32): void {
+  if (color == 0) return;
+  let opaque = themed(color) || ((color >> 24) & 255) == 255;
+  var ya = y0;
+  if (ya < cy0) ya = cy0;
+  var yb = y1;
+  if (yb > cy1) yb = cy1;
+  var xa = x0;
+  if (xa < cx0) xa = cx0;
+  var xb = x1;
+  if (xb > cx1) xb = cx1;
+  var y = ya;
+  while (y < yb) {
+    var i = y * width + xa;
+    let e = y * width + xb;
+    while (i < e) {
+      if (opaque) {
+        bg[i] = color;
+        ch[i] = 32;
+        mkN[i] = 0;
+        at[i] = 0;
+        fg[i] = DEFAULT;
+      } else if ((at[i] & A_SLIVER) != 0) {
+        sliver(i, ch[i], over(color, glyphOf(i)), over(color, paperOf(i)), at[i] & (A_EDGE_R | A_EDGE_B));
+      } else {
+        // A translucent background tints the glyph beneath it.
+        bg[i] = over(color, bg[i]);
+        if (ch[i] != 32 || (at[i] & (A_UNDERLINE | A_STRIKE)) != 0) fg[i] = blend(color, fg[i], true, false);
+      }
+      i = i + 1;
+    }
+    y = y + 1;
+  }
+}
+
+// A background at fractional cell edges: whole cells inside, eighth blocks along each edge, corners left as they are.
+function fillSmooth(l: f64, t: f64, r: f64, b: f64, color: i32): void {
+  if (color == 0) return;
+  var x0 = hi(l);
+  var x1 = lo(r);
+  var lf = (x0 as f64) - l;
+  var rf = r - (x1 as f64);
+  if (x1 < x0) {
+    x0 = cell(l);
+    x1 = cell(r);
+    lf = 0.0;
+    rf = 0.0;
+  }
+  var y0 = hi(t);
+  var y1 = lo(b);
+  var tf = (y0 as f64) - t;
+  var bf = b - (y1 as f64);
+  if (y1 < y0) {
+    y0 = cell(t);
+    y1 = cell(b);
+    tf = 0.0;
+    bf = 0.0;
+  }
+  fill(x0, y0, x1, y1, color);
+  var x = x0;
+  while (x < x1) {
+    if (tf > 0.0) edge(x, y0 - 1, 2, tf, color);
+    if (bf > 0.0) edge(x, y1, 3, bf, color);
+    x = x + 1;
+  }
+  var y = y0;
+  while (y < y1) {
+    if (lf > 0.0) edge(x0 - 1, y, 0, lf, color);
+    if (rf > 0.0) edge(x1, y, 1, rf, color);
+    y = y + 1;
+  }
+}
+
+// One edge cell, covered cov of the way in from side 0 left, 1 right, 2 top or 3 bottom.
+function edge(x: i32, y: i32, side: i32, cov: f64, color: i32): void {
+  if (x < cx0 || x >= cx1 || y < cy0 || y >= cy1) return;
+  let n = toInt(floor(cov * 8.0 + 0.5));
+  if (n <= 0) return;
+  let i = y * width + x;
+  let paper = paperOf(i);
+  let f = over(color, paper);
+  if (n >= 8) {
+    ch[i] = 32;
+    mkN[i] = 0;
+    fg[i] = DEFAULT;
+    bg[i] = f;
+    at[i] = 0;
+    return;
+  }
+  if (side == 1) {
+    sliver(i, 0x2590 - n, f, paper, A_EDGE_R);
+  } else if (side == 0) {
+    if ((at[i] & A_EDGE_R) != 0 && ch[i] == 0x2590 - (8 - n)) sliver(i, ch[i], glyphOf(i), f, 0);
+    else sliver(i, 0x2590 - (8 - n), paper, f, 0);
+  } else if (side == 3) {
+    sliver(i, 0x2580 + (8 - n), paper, f, A_EDGE_B);
+  } else {
+    if ((at[i] & A_EDGE_B) != 0 && ch[i] == 0x2580 + n) sliver(i, ch[i], over(color, glyphOf(i)), paper, 0);
+    else sliver(i, 0x2580 + n, f, paper, 0);
+  }
+}
+
+function put(x: i32, y: i32, c: i32, color: i32, attrs: i32): void {
+  if (x < cx0 || x >= cx1 || y < cy0 || y >= cy1) return;
+  let i = y * width + x;
+  if (color == 0) return;
+  let p = paperOf(i);
+  ch[i] = c;
+  mkN[i] = 0;
+  bg[i] = p;
+  fg[i] = blend(color, p, false, true);
+  at[i] = attrs;
+  if (hitOn) own[i] = curOwner;
+}
+
+// Hit testing ignores color and opacity: box b's element takes every cell whose center its border box covers, within
+// the clip, above what painted before it.
+function claim(x0: i32, y0: i32, x1: i32, y1: i32): void {
+  if (!hitOn) return;
+  var ya = y0;
+  if (ya < cy0) ya = cy0;
+  var yb = y1;
+  if (yb > cy1) yb = cy1;
+  var xa = x0;
+  if (xa < cx0) xa = cx0;
+  var xb = x1;
+  if (xb > cx1) xb = cx1;
+  var y = ya;
+  while (y < yb) {
+    var i = y * width + xa;
+    let e = y * width + xb;
+    while (i < e) {
+      own[i] = curOwner;
+      i = i + 1;
+    }
+    y = y + 1;
+  }
+}
+
+// A corner's glyph: the arc when its radius is more than zero. A cell can't draw a larger curve, so any radius rounds.
+function corner(r: i32, p: i32, square: i32, round: i32): i32 {
+  let v = val(r, p);
+  if (v < 0) return square;
+  if (len(r, v, 0.0, 0.0) > 0.0) return round;
+  return square;
+}
+
+// A border color as record r holds it: absent is its initial value, currentcolor.
+function borderColor(r: i32, p: i32, current: i32): i32 {
+  if (val(r, p) < 0) return current;
+  return colorOf(r, p, current);
+}
+
+function borders(b: i32, x0: i32, y0: i32, x1: i32, y1: i32, current: i32, o: f64): void {
+  let r = bRec[b];
+  let t = bBT[b] > 0.0;
+  let rt = bBR[b] > 0.0;
+  let bt = bBB[b] > 0.0;
+  let l = bBL[b] > 0.0;
+  if (!t && !rt && !bt && !l) return;
+  let ct = fade(asFg(borderColor(r, PID_BORDER_TOP_COLOR, current)), o, true);
+  let cr = fade(asFg(borderColor(r, PID_BORDER_RIGHT_COLOR, current)), o, true);
+  let cb = fade(asFg(borderColor(r, PID_BORDER_BOTTOM_COLOR, current)), o, true);
+  let cl = fade(asFg(borderColor(r, PID_BORDER_LEFT_COLOR, current)), o, true);
+  var x = x0;
+  while (x < x1) {
+    if (t) put(x, y0, 0x2500, ct, 0);
+    if (bt) put(x, y1 - 1, 0x2500, cb, 0);
+    x = x + 1;
+  }
+  var y = y0;
+  while (y < y1) {
+    if (l) put(x0, y, 0x2502, cl, 0);
+    if (rt) put(x1 - 1, y, 0x2502, cr, 0);
+    y = y + 1;
+  }
+  if (t && l) put(x0, y0, corner(r, PID_BORDER_TOP_LEFT_RADIUS, 0x250c, 0x256d), ct, 0);
+  if (t && rt) put(x1 - 1, y0, corner(r, PID_BORDER_TOP_RIGHT_RADIUS, 0x2510, 0x256e), ct, 0);
+  if (bt && l) put(x0, y1 - 1, corner(r, PID_BORDER_BOTTOM_LEFT_RADIUS, 0x2514, 0x2570), cb, 0);
+  if (bt && rt) put(x1 - 1, y1 - 1, corner(r, PID_BORDER_BOTTOM_RIGHT_RADIUS, 0x2518, 0x256f), cb, 0);
+}
+
+function attrsOf(rec: i32): i32 {
+  var a = 0;
+  let wv = val(rec, PID_FONT_WEIGHT);
+  let wk = kwOf(wv);
+  if (wk == KW_BOLD || wk == KW_BOLDER || num(wv, 400.0) >= 600.0) a = a | A_BOLD;
+  if (kwOf(val(rec, PID_FONT_STYLE)) == KW_ITALIC) a = a | A_ITALIC;
+  let d = kwOf(val(rec, PID_TEXT_DECORATION_LINE));
+  if (d == KW_UNDERLINE) a = a | A_UNDERLINE;
+  if (d == KW_LINE_THROUGH) a = a | A_STRIKE;
+  return a;
+}
+
+// The backgrounds behind a code point: those of the inline elements it sits in, from its own up to (not including)
+// the run's container, painted outermost first.
+var inkBg: FixedArray<i32> = new FixedArray<i32>(16, 0);
+var inkBgN: i32 = 0;
+
+function inlineBgs(node: i32, stop: i32, o: f64): void {
+  inkBgN = 0;
+  var p = node;
+  while (p >= 0 && p != stop && inkBgN < 16) {
+    let rec = recordOf(p);
+    var c = colorOf(rec, PID_BACKGROUND_COLOR, colorOf(rec, PID_COLOR, CANVASTEXT));
+    if (c == DEFAULT) c = 0;
+    if (c != 0) {
+      inkBg[inkBgN] = fade(asBg(c), o, false);
+      inkBgN = inkBgN + 1;
+    }
+    p = parentOf(p);
+  }
+}
+
+function attachMark(i: i32, cp: i32): void {
+  if (mkN[i] >= MAX_MARKS) {
+    marksDropped = true;
+    return;
+  }
+  mk[i * MAX_MARKS + mkN[i]] = cp;
+  mkN[i] = mkN[i] + 1;
+}
+
+function marksDiffer(i: i32): boolean {
+  if (mkN[i] != fmkN[i]) return true;
+  var k = 0;
+  while (k < mkN[i]) {
+    if (mk[i * MAX_MARKS + k] != fmk[i * MAX_MARKS + k]) return true;
+    k = k + 1;
+  }
+  return false;
+}
+
+// Whether this frame dropped combining marks past a cell's limit; frame() clears it.
+export function marksExceeded(): boolean {
+  return marksDropped;
+}
+
+export function clearMarksExceeded(): void {
+  marksDropped = false;
+}
+
+export function marksAt(x: i32, y: i32): i32 {
+  if (x < 0 || y < 0 || x >= width || y >= height) return 0;
+  return mkN[y * width + x];
+}
+
+export function markAt(x: i32, y: i32, k: i32): i32 {
+  if (k < 0 || k >= marksAt(x, y)) return 0;
+  return mk[(y * width + x) * MAX_MARKS + k];
+}
+
+function paintRun(b: i32, o: f64): void {
+  let ellipsis = (bFlags[b] & BF_ELLIPSIS) != 0;
+  let stop = bNode[bParent[b]];
+  var f = bFA[b];
+  while (f < bFB[b]) {
+    var x = cell(fX[f]);
+    let y = cell(fY[f]);
+    var i = fA[f];
+    let e = fB[f];
+    var lastNode = -2;
+    var color = DEFAULT;
+    var attrs = 0;
+    // The cell the last base glyph landed in: a zero-width code point after it joins that cell (-1: clipped away).
+    var base = -1;
+    while (i < e) {
+      let w = cpW[i];
+      if (ellipsis && x + w > ex1 && x < ex1 + w) {
+        // The line overflows the clip: an ellipsis takes the last visible cell.
+        put(ex1 - 1, y, 0x2026, color, attrs);
+        break;
+      }
+      let node = cpNode[i];
+      if (node != lastNode) {
+        curOwner = node;
+        let rec = recordOf(node);
+        hitOn = kwOf(val(rec, PID_POINTER_EVENTS)) != KW_NONE;
+        color = fade(asFg(colorOf(rec, PID_COLOR, CANVASTEXT)), o, true);
+        attrs = attrsOf(rec);
+        lastNode = node;
+        inlineBgs(node, stop, o);
+      }
+      if (w == 0 && base >= 0) attachMark(base, cpV[i]);
+      if (w > 0) {
+        if (x >= cx0 && x < cx1 && y >= cy0 && y < cy1) base = y * width + x;
+        else base = -1;
+        var k = inkBgN - 1;
+        while (k >= 0) {
+          fill(x, y, x + w, y + 1, inkBg[k]);
+          k = k - 1;
+        }
+        put(x, y, cpV[i], color, attrs);
+        if (w == 2) put(x + 1, y, 32, color, attrs | A_WIDE_TAIL);
+      }
+      x = x + w;
+      i = i + 1;
+    }
+    f = f + 1;
+  }
+}
+
+function paintBox(b: i32, o: f64): void {
+  if (bKind[b] == BK_INLINE) {
+    paintRun(b, o);
+    return;
+  }
+  let r = bRec[b];
+  var op = o;
+  if (r >= 0) op = o * num(val(r, PID_OPACITY), 1.0);
+  let x0 = cell(bX[b]);
+  let y0 = cell(bY[b]);
+  let x1 = cell(bX[b] + bW[b]);
+  let y1 = cell(bY[b] + bH[b]);
+  curOwner = bNode[b];
+  hitOn = r < 0 || kwOf(val(r, PID_POINTER_EVENTS)) != KW_NONE;
+  claim(x0, y0, x1, y1);
+  if (r >= 0) {
+    let cur = colorOf(r, PID_COLOR, CANVASTEXT);
+    var bgc = colorOf(r, PID_BACKGROUND_COLOR, cur);
+    if (bgc == DEFAULT) bgc = 0;
+    fillSmooth(bX[b], bY[b], bX[b] + bW[b], bY[b] + bH[b], fade(asBg(bgc), op, false));
+    borders(b, x0, y0, x1, y1, cur, op);
+  }
+  let sx0 = cx0;
+  let sy0 = cy0;
+  let sx1 = cx1;
+  let sy1 = cy1;
+  let se1 = ex1;
+  if ((bFlags[b] & BF_CLIP) != 0) {
+    let px0 = cell(bX[b] + bBL[b]);
+    let py0 = cell(bY[b] + bBT[b]);
+    let px1 = cell(bX[b] + bW[b] - bBR[b]);
+    let py1 = cell(bY[b] + bH[b] - bBB[b]);
+    if (px0 > cx0) cx0 = px0;
+    if (py0 > cy0) cy0 = py0;
+    if (px1 < cx1) cx1 = px1;
+    if (py1 < cy1) cy1 = py1;
+    if (px1 < ex1) ex1 = px1;
+  }
+  let sc = b == 0 || (bFlags[b] & BF_POS) != 0;
+  if (sc) paintLayer(b, true);
+  if (cx0 < cx1 && cy0 < cy1) {
+    var c = bFirst[b];
+    while (c >= 0) {
+      if ((bFlags[c] & BF_POS) == 0 && hi(bIX1[c]) > cx0 && lo(bIX0[c]) < cx1 && hi(bIY1[c]) > cy0 && lo(bIY0[c]) < cy1) {
+        paintBox(c, op);
+      }
+      c = bNext[c];
+    }
+  }
+  cx0 = sx0;
+  cy0 = sy0;
+  cx1 = sx1;
+  cy1 = sy1;
+  ex1 = se1;
+  if (sc) paintLayer(b, false);
+}
+
+// The positioned boxes of stacking context s: those below its in-flow content (negative z-index) or above it.
+function paintLayer(s: i32, below: boolean): void {
+  var p = bScFirst[s];
+  while (p >= 0) {
+    if ((bZ[p] < 0) == below) paintPositioned(p);
+    p = bScNext[p];
+  }
+}
+
+// Paints positioned box p in its own clip: the damage rectangle within every clipping box from its containing block
+// up (from its parent for one in flow; none for a fixed box or one in the viewport), faded by its ancestors' opacity.
+function paintPositioned(p: i32): void {
+  let sx0 = cx0;
+  let sy0 = cy0;
+  let sx1 = cx1;
+  let sy1 = cy1;
+  let se1 = ex1;
+  cx0 = drx0;
+  cy0 = dry0;
+  cx1 = drx1;
+  cy1 = dry1;
+  ex1 = width;
+  let f = bFlags[p];
+  var q = bParent[p];
+  if ((f & BF_OUT) != 0) q = bCB[p];
+  while (q > 0) {
+    if ((bFlags[q] & BF_CLIP) != 0) {
+      let px0 = cell(bX[q] + bBL[q]);
+      let py0 = cell(bY[q] + bBT[q]);
+      let px1 = cell(bX[q] + bW[q] - bBR[q]);
+      let py1 = cell(bY[q] + bH[q] - bBB[q]);
+      if (px0 > cx0) cx0 = px0;
+      if (py0 > cy0) cy0 = py0;
+      if (px1 < cx1) cx1 = px1;
+      if (py1 < cy1) cy1 = py1;
+      if (px1 < ex1) ex1 = px1;
+    }
+    q = bParent[q];
+  }
+  if (cx0 < cx1 && cy0 < cy1 && hi(bIX1[p]) > cx0 && lo(bIX0[p]) < cx1 && hi(bIY1[p]) > cy0 && lo(bIY0[p]) < cy1) {
+    var o = 1.0;
+    var a = bParent[p];
+    while (a > 0) {
+      if (bRec[a] >= 0) o = o * num(val(bRec[a], PID_OPACITY), 1.0);
+      a = bParent[a];
+    }
+    paintBox(p, o);
+  }
+  cx0 = sx0;
+  cy0 = sy0;
+  cx1 = sx1;
+  cy1 = sy1;
+  ex1 = se1;
+}
+
+// Repaints the damaged cells: each rectangle is cleared and the tree painted into it, skipping boxes whose ink misses.
+export function paint(): void {
+  if (damageIsAll()) {
+    paintRect(0, 0, width, height);
+    return;
+  }
+  var i = 0;
+  while (i < damageCount()) {
+    paintRect(dx0[i], dy0[i], dx1[i], dy1[i]);
+    i = i + 1;
+  }
+}
+
+function paintRect(rx0: i32, ry0: i32, rx1: i32, ry1: i32): void {
+  var x0 = rx0;
+  var y0 = ry0;
+  var x1 = rx1;
+  var y1 = ry1;
+  if (x0 < 0) x0 = 0;
+  if (y0 < 0) y0 = 0;
+  if (x1 > width) x1 = width;
+  if (y1 > height) y1 = height;
+  if (x0 >= x1 || y0 >= y1) return;
+  var y = y0;
+  while (y < y1) {
+    var i = y * width + x0;
+    let e = y * width + x1;
+    while (i < e) {
+      ch[i] = 32;
+      mkN[i] = 0;
+      fg[i] = DEFAULT;
+      bg[i] = DEFAULT;
+      at[i] = 0;
+      own[i] = -1;
+      i = i + 1;
+    }
+    y = y + 1;
+  }
+  drx0 = x0;
+  dry0 = y0;
+  drx1 = x1;
+  dry1 = y1;
+  cx0 = x0;
+  cy0 = y0;
+  cx1 = x1;
+  cy1 = y1;
+  ex1 = width;
+  if (boxCount > 0) paintBox(0, 1.0);
+}
+
+// ---- Diff ----
+
+var out: i32 = 0;
+var outStart: i32 = 0;
+// Bytes before the frame in R_TTY: the room kept for a sync prefix that wasn't needed.
+var outSkip: i32 = 0;
+
+function byte(b: i32): void {
+  setU8(out, b);
+  out = out + 1;
+}
+
+// n (at least 0) in decimal. Zena's / on integers gives a float, so the digits come by subtraction.
+function decimal(n: i32): void {
+  var p = 1;
+  while (p < 1000000000 && p * 10 <= n) p = p * 10;
+  var m = n;
+  while (p > 0) {
+    var d = 0;
+    while (m >= p) {
+      m = m - p;
+      d = d + 1;
+    }
+    byte(48 + d);
+    if (p == 1) {
+      p = 0;
+    } else {
+      var q = 1;
+      while (q * 10 < p) q = q * 10;
+      p = q;
+    }
+  }
+}
+
+function utf8(c: i32): void {
+  if (c < 0x80) byte(c);
+  else if (c < 0x800) {
+    byte(0xc0 | (c >> 6));
+    byte(0x80 | (c & 63));
+  } else if (c < 0x10000) {
+    byte(0xe0 | (c >> 12));
+    byte(0x80 | ((c >> 6) & 63));
+    byte(0x80 | (c & 63));
+  } else {
+    byte(0xf0 | (c >> 18));
+    byte(0x80 | ((c >> 12) & 63));
+    byte(0x80 | ((c >> 6) & 63));
+    byte(0x80 | (c & 63));
+  }
+}
+
+// The SGR parameters for color c as foreground (base 30) or background (base 40), after a ';'.
+function sgrColor(c: i32, isFg: boolean): void {
+  var base = 40;
+  if (isFg) base = 30;
+  byte(59);
+  if (themed(c)) {
+    let n = c - PALETTE;
+    if (n < 0 || n > 15) decimal(base + 9);
+    else if (n < 8) decimal(base + n);
+    else decimal(base + 60 + n - 8);
+    return;
+  }
+  let rgb = c & 0xffffff;
+  if (tier == 0) {
+    decimal(base + 8);
+    byte(59);
+    byte(50);
+    byte(59);
+    decimal((rgb >> 16) & 255);
+    byte(59);
+    decimal((rgb >> 8) & 255);
+    byte(59);
+    decimal(rgb & 255);
+  } else if (tier == 1) {
+    decimal(base + 8);
+    byte(59);
+    byte(53);
+    byte(59);
+    decimal(map256(rgb));
+  } else {
+    let n = map16(rgb);
+    if (n < 8) decimal(base + n);
+    else decimal(base + 60 + n - 8);
+  }
+}
+
+// Writes the bytes that make the terminal show the damaged cells of the back buffer into R_TTY, and copies them to
+// the front buffer. Returns the length.
+var curX: i32 = -1;
+var curY: i32 = -1;
+var sFg: i32 = 0;
+var sBg: i32 = 0;
+var sAt: i32 = 0;
+
+// The terminal row (1-based) the grid's top row is drawn at, for a frame that sits below other output.
+var rowOrigin: i32 = 1;
+
+// Moves the grid to start at terminal row `row`. What the terminal showed at the old rows isn't where the grid is now,
+// so it returns true and the caller has the next diff redraw every cell.
+export function setRow(row: i32): boolean {
+  if (row == rowOrigin) return false;
+  rowOrigin = row;
+  invalidate();
+  return true;
+}
+
+// Whether the last frame left the hardware cursor showing at the caret, and where.
+var caretShown: boolean = false;
+var caretSX: i32 = -1;
+var caretSY: i32 = -1;
+
+// The cursor bytes after the cells: a CUP to the caret's cell and DECTCEM show, or a hide when the caret went away.
+function caretBytes(): void {
+  if (caretCell()) {
+    if (caretShown && caretSX == caretX && caretSY == caretY && out == outStart + 8) return;
+    byte(27);
+    byte(91);
+    decimal(caretY + rowOrigin);
+    byte(59);
+    decimal(caretX + 1);
+    byte(72);
+    if (!caretShown) {
+      byte(27);
+      byte(91);
+      byte(63);
+      byte(50);
+      byte(53);
+      byte(104);
+    }
+    caretShown = true;
+    caretSX = caretX;
+    caretSY = caretY;
+  } else if (caretShown) {
+    byte(27);
+    byte(91);
+    byte(63);
+    byte(50);
+    byte(53);
+    byte(108);
+    caretShown = false;
+  }
+}
+
+// The caret's cell for the host, packed y * 65536 + x; -1 for none.
+export function caretAt(): i32 {
+  if (!caretCell()) return -1;
+  return caretY * 65536 + caretX;
+}
+
+export function diff(): i32 {
+  regClear(R_TTY);
+  outStart = regPush(R_TTY, width * height * 48 + 4200);
+  out = outStart + 8;
+  curX = -1;
+  curY = -1;
+  sFg = UNKNOWN;
+  sBg = UNKNOWN;
+  sAt = UNKNOWN;
+  if (damageIsAll()) {
+    diffRect(0, 0, width, height);
+  } else {
+    var r = 0;
+    while (r < damageCount()) {
+      diffRect(dx0[r], dy0[r], dx1[r], dy1[r]);
+      r = r + 1;
+    }
+  }
+  if (sAt != UNKNOWN) {
+    byte(27);
+    byte(91);
+    byte(48);
+    byte(109);
+  }
+  caretBytes();
+  outSkip = 8;
+  if (syncOn && out > outStart + 8) {
+    // CSI ? 2026 h … CSI ? 2026 l
+    outSkip = 0;
+    let s0 = out;
+    out = outStart;
+    syncMode(104);
+    out = s0;
+    syncMode(108);
+  }
+  if (shapesOn) {
+    let s = pointerShape();
+    if (s != shownShape) {
+      // ESC ] 22 ; shape ESC \
+      byte(27);
+      byte(93);
+      byte(50);
+      byte(50);
+      byte(59);
+      var i = shapeAt[s];
+      while (i < shapeAt[s] + shapeLen[s]) {
+        byte(SHAPES.getByteAt(i));
+        i = i + 1;
+      }
+      byte(27);
+      byte(92);
+      shownShape = s;
+    }
+  }
+  if (titleWantLen != titleShownLen || !sameTitle()) {
+    if (titleWantLen == 0) {
+      csiTitle(51);
+    } else {
+      if (titleShownLen == 0) csiTitle(50);
+      // ESC ] 2 ; title ESC \
+      byte(27);
+      byte(93);
+      byte(50);
+      byte(59);
+      var k = 0;
+      while (k < titleWantLen) {
+        byte(titleWant[k]);
+        titleShown[k] = titleWant[k];
+        k = k + 1;
+      }
+      byte(27);
+      byte(92);
+    }
+    titleShownLen = titleWantLen;
+  }
+  let n = out - outStart;
+  regTruncate(R_TTY, n);
+  return n - outSkip;
+}
+
+
+function syncMode(final: i32): void {
+  byte(27);
+  byte(91);
+  byte(63);
+  byte(50);
+  byte(48);
+  byte(50);
+  byte(54);
+  byte(final);
+}
+
+// CSI 2 2|3 ; 2 t: push (50) or pop (51) the title stack.
+function csiTitle(d: i32): void {
+  byte(27);
+  byte(91);
+  byte(50);
+  byte(d);
+  byte(59);
+  byte(50);
+  byte(116);
+}
+
+function sameTitle(): boolean {
+  var k = 0;
+  while (k < titleWantLen) {
+    if (titleWant[k] != titleShown[k]) return false;
+    k = k + 1;
+  }
+  return true;
+}
+
+function diffRect(rx0: i32, ry0: i32, rx1: i32, ry1: i32): void {
+  var x0 = rx0;
+  var y0 = ry0;
+  var x1 = rx1;
+  var y1 = ry1;
+  if (x0 < 0) x0 = 0;
+  if (y0 < 0) y0 = 0;
+  if (x1 > width) x1 = width;
+  if (y1 > height) y1 = height;
+  var y = y0;
+  while (y < y1) {
+    var x = x0;
+    while (x < x1) {
+      let i = y * width + x;
+      if ((at[i] & A_WIDE_TAIL) == 0 &&
+        (ch[i] != fch[i] || fg[i] != ffg[i] || bg[i] != fbg[i] || at[i] != fat[i] || marksDiffer(i))) {
+        if (curX != x || curY != y) {
+          byte(27);
+          byte(91);
+          decimal(y + rowOrigin);
+          byte(59);
+          decimal(x + 1);
+          byte(72);
+        }
+        let a = at[i] & 255;
+        if (a != sAt || fg[i] != sFg || bg[i] != sBg) {
+          byte(27);
+          byte(91);
+          byte(48);
+          if ((a & A_BOLD) != 0) {
+            byte(59);
+            byte(49);
+          }
+          if ((a & A_ITALIC) != 0) {
+            byte(59);
+            byte(51);
+          }
+          if ((a & A_UNDERLINE) != 0) {
+            byte(59);
+            byte(52);
+          }
+          if ((a & A_STRIKE) != 0) {
+            byte(59);
+            byte(57);
+          }
+          if ((a & A_REVERSE) != 0) {
+            byte(59);
+            byte(55);
+          }
+          sgrColor(fg[i], true);
+          sgrColor(bg[i], false);
+          byte(109);
+          sAt = a;
+          sFg = fg[i];
+          sBg = bg[i];
+        }
+        utf8(ch[i]);
+        var m = 0;
+        while (m < mkN[i]) {
+          utf8(mk[i * MAX_MARKS + m]);
+          m = m + 1;
+        }
+        curX = x + 1;
+        curY = y;
+        if (x + 1 < width && (at[i + 1] & A_WIDE_TAIL) != 0) curX = x + 2;
+      }
+      fch[i] = ch[i];
+      ffg[i] = fg[i];
+      fbg[i] = bg[i];
+      fat[i] = at[i];
+      fmkN[i] = mkN[i];
+      var mc = 0;
+      while (mc < mkN[i]) {
+        fmk[i * MAX_MARKS + mc] = mk[i * MAX_MARKS + mc];
+        mc = mc + 1;
+      }
+      x = x + 1;
+    }
+    y = y + 1;
+  }
+}
+
+export function outAddr(): i32 {
+  return regBase(R_TTY) + outSkip;
+}
+
+// The back buffer as text, one line per row: for tests that compare ASCII pictures of the grid.
+export function cellAt(x: i32, y: i32): i32 {
+  if (x < 0 || y < 0 || x >= width || y >= height) return 0;
+  return ch[y * width + x];
+}
+
+export function fgAt(x: i32, y: i32): i32 {
+  return fg[y * width + x];
+}
+
+export function bgAt(x: i32, y: i32): i32 {
+  return bg[y * width + x];
+}
+
+export function attrAt(x: i32, y: i32): i32 {
+  return at[y * width + x];
+}

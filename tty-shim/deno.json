@@ -1,0 +1,10 @@
+{
+  "imports": {
+    "@std/testing": "jsr:@std/testing@1",
+    "@std/expect": "jsr:@std/expect@1",
+    "@sinclair/typebox": "npm:@sinclair/typebox@^0.34",
+    "effection": "npm:effection@^4.0.2",
+    "@std/encoding": "jsr:@std/encoding@1",
+    "hueful": "npm:hueful@^0.8.1"
+  }
+}
