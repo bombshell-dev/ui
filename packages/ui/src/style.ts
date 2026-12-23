@@ -50,7 +50,7 @@ export type ColorValue =
 	| `#${string}`
 	| `${'rgb' | 'rgba' | 'hsl' | 'hsla' | 'hwb' | 'lab' | 'lch' | 'oklab' | 'oklch' | 'device-cmyk'}(${string})`;
 
-export type DisplayValue = 'inline' | 'flex';
+export type DisplayValue = 'inline' | 'block' | 'flex';
 
 export type FlexDirectionValue = 'row' | 'column';
 
@@ -1029,7 +1029,7 @@ const schema = {
 
 const propertySchemas = {
 	color: schema.color,
-	display: schema.enum('inline', 'flex'),
+	display: schema.enum('inline', 'block', 'flex'),
 	flexDirection: schema.enum('row', 'column'),
 	gap: schema.length,
 	paddingTop: schema.length,

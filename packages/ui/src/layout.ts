@@ -78,8 +78,12 @@ export class Layout {
 			placeholder: subtle(color),
 		});
 		// Decorations propagate to the text of every descendant, so each open container carries its own.
-		const stack = [
+		const stack: Frame[] = [
 			{
+				element,
+				block: style.display.value === 'block',
+				line: false,
+				lines: 0,
 				nodes: control ? NO_CHILDREN : element.childNodes[Symbol.iterator](),
 				accent,
 				color,
@@ -101,9 +105,11 @@ export class Layout {
 				const next = parent.nodes.next();
 				if (next.done) {
 					if (!isWhitespaceOnly(content)) {
+						yield* this.#lineBox(parent, true);
 						yield text(content, { ...parent.decoration });
 					}
 					content = '';
+					yield* this.#lineBox(parent, false);
 					stack.pop();
 					yield close();
 					continue;
@@ -113,10 +119,12 @@ export class Layout {
 					content += child.data;
 				} else if (child instanceof Element && isRendered(child)) {
 					if (!isWhitespaceOnly(content)) {
+						yield* this.#lineBox(parent, true);
 						yield text(content, { ...parent.decoration });
 					}
 					content = '';
 					const childStyle = this.#style(child, options);
+					yield* this.#lineBox(parent, isInlineLevel(child, childStyle));
 					if (childStyle.display.value === 'inline') {
 						const inlineContent = collectInlineText(child);
 						if (inlineContent !== '') {
@@ -140,6 +148,10 @@ export class Layout {
 								placeholder: subtle(childColor),
 							});
 							stack.push({
+								element: child,
+								block: childStyle.display.value === 'block',
+								line: false,
+								lines: 0,
 								nodes: childControl ? NO_CHILDREN : child.childNodes[Symbol.iterator](),
 								accent: childAccent,
 								color: childColor,
@@ -162,6 +174,25 @@ export class Layout {
 				stack.pop();
 				yield close();
 			}
+		}
+	}
+
+	/**
+	 * Opens or closes the anonymous line box a block box wraps each run of inline-level content
+	 * in, so text and inline boxes flow along a row instead of stacking.
+	 * https://drafts.csswg.org/css2/#anonymous-block-level
+	 */
+	*#lineBox(frame: Frame, inline: boolean): IterableIterator<Op> {
+		if (!frame.block || frame.line === inline) {
+			return;
+		}
+		frame.line = inline;
+		if (inline) {
+			yield open(`${this.#stableIds.get(frame.element)} line ${frame.lines++}`, {
+				layout: { direction: 'ltr', width: grow() },
+			});
+		} else {
+			yield close();
 		}
 	}
 
@@ -406,9 +437,34 @@ function boxEdges(style: StyleValues): [number, number] {
 }
 
 // Elements the UA stylesheet hides with `display: none` that can hold text.
-const UNRENDERED_HTML_ELEMENTS = new Set(['head', 'title']);
+const UNRENDERED_HTML_ELEMENTS = new Set(['head', 'title', 'noscript']);
 
 const NO_CHILDREN: Iterator<Node> = [][Symbol.iterator]();
+
+interface Frame {
+	element: Element;
+	/** Whether the element is a block box, which wraps runs of inline content in line boxes. */
+	block: boolean;
+	/** Whether a line box is open. */
+	line: boolean;
+	/** Line boxes opened so far, for their ids. */
+	lines: number;
+	nodes: Iterator<Node>;
+	accent: string;
+	color: string;
+	decoration: Decoration;
+}
+
+/** Form controls and images are inline-level boxes (inline-block) that sit in a line with text. */
+const INLINE_BLOCK_ELEMENTS = new Set(['input', 'button', 'select', 'textarea', 'img']);
+
+function isInlineLevel(element: Element, style: StyleValues): boolean {
+	return (
+		style.display.value === 'inline' ||
+		(element.namespaceURI === 'http://www.w3.org/1999/xhtml' &&
+			INLINE_BLOCK_ELEMENTS.has(element.localName))
+	);
+}
 
 function isRendered(element: Element): boolean {
 	// A terminal can't paint SVG, so its text (`<title>`, `<text>`) isn't laid out either.
@@ -468,11 +524,15 @@ function ttyContainerOptions(style: StyleValues): TTYContainerOptions {
 		props.bg = ttyColor(style.backgroundColor);
 	}
 	const layout: NonNullable<typeof props.layout> = {};
-	if (style.flexDirection.value === 'column') {
+	// A block box stacks its children, like a column flex box; its inline content sits in
+	// anonymous line boxes the layout opens (see #lineBox).
+	if (style.flexDirection.value === 'column' || style.display.value === 'block') {
 		layout.direction = 'ttb';
 	}
 	const gap =
-		style.flexDirection.value === 'column' ? rows(style.gap.value) : columns(style.gap.value);
+		style.flexDirection.value === 'column' || style.display.value === 'block'
+			? rows(style.gap.value)
+			: columns(style.gap.value);
 	if (gap !== 0) {
 		layout.gap = gap;
 	}
