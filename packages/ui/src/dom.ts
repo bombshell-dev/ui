@@ -22,6 +22,7 @@ import { getSelection, type Selection } from './selection.ts';
 import { serialize, serializeOuter } from './serialize.ts';
 import { parseFragment } from './parse.ts';
 import { queueMutationRecord, withoutMutationRecords } from './mutation-observer.ts';
+import { getModifierState } from './modifiers.ts';
 import { createMixin, mixin, type Constructor } from './mixin.ts';
 import { parseTabIndex } from './parse-tab-index.ts';
 import {
@@ -1634,18 +1635,7 @@ export class KeyboardEvent extends Event {
 	}
 
 	getModifierState(key: string): boolean {
-		switch (key) {
-			case 'Alt':
-				return this.altKey;
-			case 'Control':
-				return this.ctrlKey;
-			case 'Meta':
-				return this.metaKey;
-			case 'Shift':
-				return this.shiftKey;
-			default:
-				return false;
-		}
+		return getModifierState(this, key);
 	}
 }
 
@@ -1749,11 +1739,7 @@ export class HTMLElement extends Element {
 	}
 
 	set inert(value: boolean) {
-		if (value) {
-			this.setAttributeNS(null, 'inert', '');
-		} else {
-			this.removeAttributeNS(null, 'inert');
-		}
+		setBooleanAttribute(this, { name: 'inert', value });
 	}
 
 	focus(): void {
@@ -1805,11 +1791,7 @@ export const Disablable = createMixin<Disablable, Constructor<HTMLElement>>(
 			}
 
 			set disabled(value: boolean) {
-				if (value) {
-					this.setAttributeNS(null, 'disabled', '');
-				} else {
-					this.removeAttributeNS(null, 'disabled');
-				}
+				setBooleanAttribute(this, { name: 'disabled', value });
 			}
 		},
 );
@@ -1847,16 +1829,12 @@ export class HTMLButtonElement extends mixin(HTMLElement, [Disablable, Focusable
 	declare value: string;
 }
 
-function insertText(
+/** Edits an input the way typing does, without exposing the operations to script. */
+let insertText: (
 	input: HTMLInputElement,
 	...args: [text: string, range: { start: number; end: number }]
-): void {
-	Reflect.get(input, Symbol.for('insertText')).call(input, ...args);
-}
-
-function moveInputCaret(input: HTMLInputElement, ...args: [key: ArrowKey, extend?: boolean]): void {
-	Reflect.get(input, Symbol.for('moveCaret')).call(input, ...args);
-}
+) => void;
+let moveInputCaret: (input: HTMLInputElement, ...args: [key: ArrowKey, extend: boolean]) => void;
 
 let resetInput: (input: HTMLInputElement) => void;
 let cloneInput: (input: HTMLInputElement, copy: HTMLInputElement) => void;
@@ -1899,6 +1877,11 @@ export class HTMLInputElement extends mixin(HTMLElement, [Disablable, Focusable]
 	#selectionEnd = 0;
 	#selectionDirection: SelectionDirection = 'none';
 	#selectionChangeQueued = false;
+
+	static {
+		insertText = (input, ...args) => input.#insertText(...args);
+		moveInputCaret = (input, ...args) => input.#moveCaret(...args);
+	}
 
 	get type(): string {
 		const type = asciiLowercase(this.getAttributeNS(null, 'type') ?? 'text');
@@ -2105,17 +2088,14 @@ export class HTMLInputElement extends mixin(HTMLElement, [Disablable, Focusable]
 		}
 	}
 
-	[Symbol.for('insertText')](
-		text: string,
-		{ start, end } = { start: this.selectionStart!, end: this.selectionEnd! },
-	): void {
+	#insertText(text: string, { start, end }: { start: number; end: number }): void {
 		const value = this.value;
 		this.#value = this.#sanitizeValue(value.slice(0, start) + text + value.slice(end));
 		this.#setSelectionRange(start + text.length, start + text.length, 'none', false);
 		this.notify([this]);
 	}
 
-	[Symbol.for('moveCaret')](key: ArrowKey, extend = false): void {
+	#moveCaret(key: ArrowKey, extend: boolean): void {
 		const start = this.selectionStart!;
 		const end = this.selectionEnd!;
 		const direction = this.selectionDirection!;
@@ -2199,8 +2179,17 @@ export class HTMLInputElement extends mixin(HTMLElement, [Disablable, Focusable]
 	}
 }
 
+function isChordOrComposition(event: KeyboardEvent): boolean {
+	return event.ctrlKey || event.metaKey || event.altKey || event.isComposing;
+}
+
+/** Whether typing can change `input`: it takes focus, isn't read-only and holds selectable text. */
+function isEditableInput(input: HTMLInputElement): boolean {
+	return isFocusable(input) && !input.readOnly && input.selectionStart !== null;
+}
+
 export function editText(document: Document, event: KeyboardEvent): void {
-	if (event.ctrlKey || event.metaKey || event.altKey || event.isComposing) {
+	if (isChordOrComposition(event)) {
 		return;
 	}
 	const inputType =
@@ -2216,12 +2205,7 @@ export function editText(document: Document, event: KeyboardEvent): void {
 		return;
 	}
 	const target = getActiveElement(document);
-	if (
-		!(target instanceof HTMLInputElement) ||
-		!isFocusable(target) ||
-		target.readOnly ||
-		target.selectionStart === null
-	) {
+	if (!(target instanceof HTMLInputElement) || !isEditableInput(target)) {
 		return;
 	}
 	const init = {
@@ -2238,10 +2222,11 @@ export function editText(document: Document, event: KeyboardEvent): void {
 	) {
 		return;
 	}
-	if (!isFocusable(target) || target.readOnly || target.selectionStart === null) {
+	// The listeners may have changed the input.
+	if (!isEditableInput(target)) {
 		return;
 	}
-	let start = target.selectionStart;
+	let start = target.selectionStart!;
 	let end = target.selectionEnd!;
 	if (inputType !== 'insertText' && start === end) {
 		if (inputType === 'deleteContentBackward') {
@@ -2258,7 +2243,7 @@ export function editText(document: Document, event: KeyboardEvent): void {
 }
 
 export function moveCaret(document: Document, event: KeyboardEvent): void {
-	if (event.ctrlKey || event.metaKey || event.altKey || event.isComposing) {
+	if (isChordOrComposition(event)) {
 		return;
 	}
 	const target = getActiveElement(document);

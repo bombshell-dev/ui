@@ -1,6 +1,7 @@
 /* oxlint-disable bombshell-dev/no-generic-error -- Web IDL requires TypeError for invalid arguments. */
 
 import type { EventOptions } from './dom.ts';
+import { getModifierState } from './modifiers.ts';
 import { Window } from './window.ts';
 
 export interface UIEventInit extends EventOptions {
@@ -100,18 +101,7 @@ export class MouseEvent extends UIEvent {
 	}
 
 	getModifierState(key: string): boolean {
-		switch (key) {
-			case 'Alt':
-				return this.altKey;
-			case 'Control':
-				return this.ctrlKey;
-			case 'Meta':
-				return this.metaKey;
-			case 'Shift':
-				return this.shiftKey;
-			default:
-				return false;
-		}
+		return getModifierState(this, key);
 	}
 }
 
