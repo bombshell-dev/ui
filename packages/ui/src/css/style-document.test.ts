@@ -8,7 +8,7 @@ import {
 	setInputModality,
 	type Text,
 } from '../dom.ts';
-import { getUserAgentStates } from './element-state.ts';
+import { getUserAgentStates } from '../dom/element-state.ts';
 
 const names = (elements: Iterable<Element>): string[] =>
 	[...elements].map((element) => element.localName);

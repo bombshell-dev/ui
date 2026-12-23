@@ -1,7 +1,7 @@
 import { ChildNode, type Document, Node } from '../dom.ts';
 import { mixin } from './mixins/mixin.ts';
 import { queueMutationRecord } from './mutation-observer.ts';
-import { dataChanged } from './selectors.ts';
+import { dataChanged } from '../css/style-document.ts';
 
 export abstract class CharacterData extends mixin(Node, [ChildNode]) {
 	declare readonly ownerDocument: Document;

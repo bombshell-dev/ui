@@ -10,7 +10,7 @@ import {
 } from '../dom.ts';
 import { registerSteps } from '../dom/steps.ts';
 import { getUserAgentStates, hasUserAgentState } from '../dom/element-state.ts';
-import { stateChanged } from '../dom/selectors.ts';
+import { stateChanged } from '../css/style-document.ts';
 import { dispatch } from '../events/event-target.ts';
 import { isEditable, isFocusable } from './focusable.ts';
 

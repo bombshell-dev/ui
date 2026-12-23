@@ -1,6 +1,6 @@
 /* oxlint-disable bombshell-dev/no-generic-error -- Web IDL requires TypeError for invalid arguments. */
 
-import { querySelector, querySelectorAll } from '../selectors.ts';
+import { querySelector, querySelectorAll } from '../../css/style-document.ts';
 import { Element, type Node, nodeDocument } from '../../dom.ts';
 import { convertNodesIntoNode, replaceAll } from '../insertion.ts';
 import { HTMLCollection } from '../html-collection.ts';

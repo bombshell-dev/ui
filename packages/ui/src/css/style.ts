@@ -50,7 +50,7 @@ export type DisplayValue = 'inline' | 'flex';
 export type FlexDirectionValue = 'row' | 'column';
 
 export type LengthValue = `${number}px`;
-export type BorderWidthValue = '0px' | '1px' | 'thin';
+export type BorderWidthValue = '0px' | '1px' | 'thin' | 'medium' | 'thick';
 export type BorderStyleValue = 'solid' | 'double' | 'dotted' | 'dashed' | 'none';
 /** The `text-decoration-line` keywords, in the order their values serialize. */
 const TEXT_DECORATION_LINES = ['underline', 'overline', 'line-through', 'blink'] as const;
@@ -72,7 +72,7 @@ export interface TextDecorationLines {
 export type TextDecorationStyleValue = 'solid' | 'double' | 'dotted' | 'dashed' | 'wavy';
 
 /** The CSS `cursor` keywords. */
-const CURSOR_KEYWORDS = [
+export const CURSOR_KEYWORDS = [
 	'auto',
 	'default',
 	'none',
@@ -123,10 +123,10 @@ export interface StyleValues {
 	paddingBottom: StyleValue<number, LengthValue>;
 	paddingLeft: StyleValue<number, LengthValue>;
 	borderStyle: StyleValue<BorderStyleValue>;
-	borderTopWidth: StyleValue<number | 'thin', BorderWidthValue>;
-	borderRightWidth: StyleValue<number | 'thin', BorderWidthValue>;
-	borderBottomWidth: StyleValue<number | 'thin', BorderWidthValue>;
-	borderLeftWidth: StyleValue<number | 'thin', BorderWidthValue>;
+	borderTopWidth: StyleValue<number | BorderWidthKeyword, BorderWidthValue>;
+	borderRightWidth: StyleValue<number | BorderWidthKeyword, BorderWidthValue>;
+	borderBottomWidth: StyleValue<number | BorderWidthKeyword, BorderWidthValue>;
+	borderLeftWidth: StyleValue<number | BorderWidthKeyword, BorderWidthValue>;
 	borderColor: StyleValue<ColorComputedValue, ColorValue>;
 	cursor: StyleValue<CursorValue>;
 	textDecorationLine: StyleValue<TextDecorationLines, TextDecorationLineValue>;
@@ -535,10 +535,12 @@ function parseLength(representation: string): number | null {
 	return /^\d+px$/.test(representation) && Number.isSafeInteger(value) ? value : null;
 }
 
-/** A border width in cells, or `thin`: a line under a cell wide, which tty draws itself. */
-function parseBorderWidth(representation: string): number | 'thin' | null {
-	if (representation === 'thin') {
-		return 'thin';
+type BorderWidthKeyword = 'thin' | 'medium' | 'thick';
+
+/** A border width in px, or a keyword. A 1px or `thin` side draws as a line inside the edge cells; wider sides take whole cells. */
+function parseBorderWidth(representation: string): number | BorderWidthKeyword | null {
+	if (representation === 'thin' || representation === 'medium' || representation === 'thick') {
+		return representation;
 	}
 	const value = parseLength(representation);
 	return value !== null && value <= 1 ? value : null;

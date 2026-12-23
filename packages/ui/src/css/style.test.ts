@@ -382,7 +382,7 @@ describe('inline style declarations', () => {
 		] as const) {
 			style[property] = '1px';
 
-			for (const value of ['2px', '-1px', '0.5px', '1ch', 'thick', 1]) {
+			for (const value of ['2px', '-1px', '0.5px', '1ch', 'thicker', 1]) {
 				Reflect.set(style, property, value);
 				expect(style[property], `${property} after ${String(value)}`).toBe('1px');
 			}
