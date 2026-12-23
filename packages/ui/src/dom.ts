@@ -42,7 +42,10 @@ import {
 import { DOMStringMap } from './dom-string-map.ts';
 import { DOMTokenList } from './dom-token-list.ts';
 import { traverse } from './traverse.ts';
+import { NodeFilter, TreeWalker, type NodeFilterInput } from './traversal.ts';
 import { getUserAgentStates, hasUserAgentState } from './element-state.ts';
+
+export { NodeFilter, TreeWalker, type NodeFilterInput } from './traversal.ts';
 
 const HTML_NS = 'http://www.w3.org/1999/xhtml';
 const SVG_NS = 'http://www.w3.org/2000/svg';
@@ -786,6 +789,18 @@ export class Document extends mixin(Node, [ParentNode]) {
 
 	get defaultView(): Window | null {
 		return null;
+	}
+
+	/** https://dom.spec.whatwg.org/#dom-document-createtreewalker */
+	createTreeWalker(
+		root: Node,
+		whatToShow: number = NodeFilter.SHOW_ALL,
+		filter: NodeFilterInput = null,
+	): TreeWalker {
+		if (!(root instanceof Node)) {
+			throw new TypeError('createTreeWalker requires a node');
+		}
+		return new TreeWalker(root, whatToShow, filter ?? null);
 	}
 
 	/** @clack/ui documents have no browsing context, so they have no location. */

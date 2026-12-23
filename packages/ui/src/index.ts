@@ -8,6 +8,7 @@ export {
 export { fps, asap, type FrameClock } from './frame-clock.ts';
 export { DOMTokenList } from './dom-token-list.ts';
 export { DOMParser } from './dom-parser.ts';
+export { NodeFilter, TreeWalker, type NodeFilterInput } from './traversal.ts';
 export {
 	type NativeEventDispatch,
 	type NativeEvent,
