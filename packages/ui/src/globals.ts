@@ -12,7 +12,7 @@ import { CustomElementRegistry } from './custom-elements.ts';
 import { Window } from './window.ts';
 
 /** Mixins dom.ts exports for its own classes; a window has no interface objects for them. */
-const mixins = new Set(['ChildNode', 'Disablable', 'Focusable', 'ParentNode']);
+const mixins = new Set(['ChildNode', 'Disablable', 'Focusable', 'FormControl', 'ParentNode']);
 
 /**
  * The interface objects a window exposes, keyed by their global name: every interface dom.ts

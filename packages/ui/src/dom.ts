@@ -1798,6 +1798,29 @@ export const Disablable = createMixin<Disablable, Constructor<HTMLElement>>(
 		},
 );
 
+export interface FormControl extends HTMLElement {
+	readonly form: HTMLFormElement | null;
+	name: string;
+}
+
+/** The elements that have a form owner of their own and are submitted by name. */
+export const FormControl = createMixin<FormControl, Constructor<HTMLElement>>(
+	(Base) =>
+		class extends Base implements FormControl {
+			get form(): HTMLFormElement | null {
+				return getBuiltInInternals(this).form;
+			}
+
+			get name(): string {
+				return this.getAttributeNS(null, 'name') ?? '';
+			}
+
+			set name(value: string) {
+				this.setAttributeNS(null, 'name', `${value}`);
+			}
+		},
+);
+
 export class HTMLHtmlElement extends HTMLElement {}
 
 export class HTMLHeadElement extends HTMLElement {}
@@ -1822,13 +1845,14 @@ export class HTMLParagraphElement extends HTMLElement {}
 
 export class HTMLAnchorElement extends mixin(HTMLElement, [Focusable]) {}
 
-export class HTMLButtonElement extends mixin(HTMLElement, [Disablable, Focusable]) {
-	/** The form owner, defined on the prototype below. */
-	declare readonly form: HTMLFormElement | null;
-	/** Reflects the `name` attribute, defined on the prototype below. */
-	declare name: string;
-	/** Reflects the `value` attribute, defined on the prototype below. */
-	declare value: string;
+export class HTMLButtonElement extends mixin(HTMLElement, [Disablable, Focusable, FormControl]) {
+	get value(): string {
+		return this.getAttributeNS(null, 'value') ?? '';
+	}
+
+	set value(value: string) {
+		this.setAttributeNS(null, 'value', `${value}`);
+	}
 }
 
 /** Edits an input the way typing does, without exposing the operations to script. */
@@ -1843,7 +1867,7 @@ let cloneInput: (input: HTMLInputElement, copy: HTMLInputElement) => void;
 let checkedAttributeChanged: (input: HTMLInputElement) => void;
 let radioGroupChanged: (input: HTMLInputElement) => void;
 
-export class HTMLInputElement extends mixin(HTMLElement, [Disablable, Focusable]) {
+export class HTMLInputElement extends mixin(HTMLElement, [Disablable, Focusable, FormControl]) {
 	static {
 		// The reset algorithm: drop the dirty value and checkedness, so both follow their attributes.
 		resetInput = (input) => {
@@ -1918,10 +1942,6 @@ export class HTMLInputElement extends mixin(HTMLElement, [Disablable, Focusable]
 	#checkedness = false;
 	/** Once checkedness is dirty, the `checked` attribute no longer changes it. */
 	#dirtyCheckedness = false;
-	/** The form owner, defined on the prototype below. */
-	declare readonly form: HTMLFormElement | null;
-	/** Reflects the `name` attribute, defined on the prototype below. */
-	declare name: string;
 
 	get defaultChecked(): boolean {
 		return this.hasAttributeNS(null, 'checked');
@@ -2278,11 +2298,7 @@ function adjacentGraphemeOffset(
 	return segment ? segment.index + segment.segment.length : value.length;
 }
 
-export class HTMLSelectElement extends mixin(HTMLElement, [Disablable, Focusable]) {
-	/** The form owner, defined on the prototype below. */
-	declare readonly form: HTMLFormElement | null;
-	/** Reflects the `name` attribute, defined on the prototype below. */
-	declare name: string;
+export class HTMLSelectElement extends mixin(HTMLElement, [Disablable, Focusable, FormControl]) {
 	#options?: HTMLOptionsCollection;
 	#selectedOptions?: HTMLCollection;
 
@@ -2646,19 +2662,9 @@ function optionsChanged(
 	}
 }
 
-export class HTMLTextAreaElement extends mixin(HTMLElement, [Disablable, Focusable]) {
-	/** The form owner, defined on the prototype below. */
-	declare readonly form: HTMLFormElement | null;
-	/** Reflects the `name` attribute, defined on the prototype below. */
-	declare name: string;
-}
+export class HTMLTextAreaElement extends mixin(HTMLElement, [Disablable, Focusable, FormControl]) {}
 
-export class HTMLFieldSetElement extends mixin(HTMLElement, [Disablable]) {
-	/** The form owner, defined on the prototype below. */
-	declare readonly form: HTMLFormElement | null;
-	/** Reflects the `name` attribute, defined on the prototype below. */
-	declare name: string;
-}
+export class HTMLFieldSetElement extends mixin(HTMLElement, [Disablable, FormControl]) {}
 
 export class HTMLOptionElement extends mixin(HTMLElement, [Disablable]) {
 	get value(): string {
@@ -2743,8 +2749,14 @@ export class HTMLSummaryElement extends HTMLElement {
 }
 
 export class HTMLFormElement extends HTMLElement {
-	/** Reflects the `name` attribute, defined on the prototype below. */
-	declare name: string;
+	get name(): string {
+		return this.getAttributeNS(null, 'name') ?? '';
+	}
+
+	set name(value: string) {
+		this.setAttributeNS(null, 'name', `${value}`);
+	}
+
 	#locked = false;
 
 	/**
@@ -2785,8 +2797,8 @@ function ownedControls(form: HTMLFormElement): (HTMLInputElement | HTMLSelectEle
 export class HTMLLabelElement extends HTMLElement {
 	/** The form owner of the labeled control. */
 	get form(): HTMLFormElement | null {
-		const control = this.control as { form?: HTMLFormElement | null } | null;
-		return control?.form ?? null;
+		const { control } = this;
+		return control instanceof FormControl ? control.form : null;
 	}
 
 	get control(): HTMLElement | null {
@@ -3182,37 +3194,3 @@ const inputTypes = new Set([
 	'reset',
 	'button',
 ]);
-
-// Form controls reflect `name`, and buttons `value`, as accessors on their prototypes.
-/** Reflect a content attribute as a string IDL attribute. */
-function reflectString(prototype: object, name: string): void {
-	Object.defineProperty(prototype, name, {
-		configurable: true,
-		enumerable: true,
-		get(this: Element): string {
-			return this.getAttributeNS(null, name) ?? '';
-		},
-		set(this: Element, value: string) {
-			this.setAttributeNS(null, name, `${value}`);
-		},
-	});
-}
-
-for (const control of [
-	HTMLButtonElement,
-	HTMLFieldSetElement,
-	HTMLInputElement,
-	HTMLSelectElement,
-	HTMLTextAreaElement,
-]) {
-	reflectString(control.prototype, 'name');
-	Object.defineProperty(control.prototype, 'form', {
-		configurable: true,
-		enumerable: true,
-		get(this: HTMLElement): HTMLFormElement | null {
-			return getBuiltInInternals(this).form;
-		},
-	});
-}
-reflectString(HTMLFormElement.prototype, 'name');
-reflectString(HTMLButtonElement.prototype, 'value');
