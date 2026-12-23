@@ -161,6 +161,7 @@ const propertyNames = {
 	'text-decoration-color': 'textDecorationColor',
 } as const satisfies Record<string, keyof StyleValues>;
 
+// oxlint-disable-next-line typescript/no-unsafe-declaration-merging -- an interface below types its accessors.
 export class StyleDeclaration {
 	#values: Partial<StyleValues> = {};
 	#important = new Set<keyof StyleValues>();
@@ -252,260 +253,21 @@ export class StyleDeclaration {
 		return previous;
 	}
 
-	set color(value: ColorValue | '') {
-		this.#setProperty('color', value);
-	}
-
-	get color(): ColorValue | '' {
-		return this.#getProperty('color');
-	}
-
-	set display(value: DisplayValue | '') {
-		this.#setProperty('display', value);
-	}
-
-	get display(): DisplayValue | '' {
-		return this.#getProperty('display');
-	}
-
-	set flexDirection(value: FlexDirectionValue | '') {
-		this.#setProperty('flexDirection', value);
-	}
-
-	get flexDirection(): FlexDirectionValue | '' {
-		return this.#getProperty('flexDirection');
-	}
-
-	set 'flex-direction'(value: FlexDirectionValue | '') {
-		this.flexDirection = value;
-	}
-
-	get 'flex-direction'(): FlexDirectionValue | '' {
-		return this.flexDirection;
-	}
-
-	set gap(value: LengthValue | '') {
-		this.#setProperty('gap', value);
-	}
-
-	get gap(): LengthValue | '' {
-		return this.#getProperty('gap');
-	}
-
-	set paddingTop(value: LengthValue | '') {
-		this.#setProperty('paddingTop', value);
-	}
-
-	get paddingTop(): LengthValue | '' {
-		return this.#getProperty('paddingTop');
-	}
-
-	set 'padding-top'(value: LengthValue | '') {
-		this.paddingTop = value;
-	}
-
-	get 'padding-top'(): LengthValue | '' {
-		return this.paddingTop;
-	}
-
-	set paddingRight(value: LengthValue | '') {
-		this.#setProperty('paddingRight', value);
-	}
-
-	get paddingRight(): LengthValue | '' {
-		return this.#getProperty('paddingRight');
-	}
-
-	set 'padding-right'(value: LengthValue | '') {
-		this.paddingRight = value;
-	}
-
-	get 'padding-right'(): LengthValue | '' {
-		return this.paddingRight;
-	}
-
-	set paddingBottom(value: LengthValue | '') {
-		this.#setProperty('paddingBottom', value);
-	}
-
-	get paddingBottom(): LengthValue | '' {
-		return this.#getProperty('paddingBottom');
-	}
-
-	set 'padding-bottom'(value: LengthValue | '') {
-		this.paddingBottom = value;
-	}
-
-	get 'padding-bottom'(): LengthValue | '' {
-		return this.paddingBottom;
-	}
-
-	set paddingLeft(value: LengthValue | '') {
-		this.#setProperty('paddingLeft', value);
-	}
-
-	get paddingLeft(): LengthValue | '' {
-		return this.#getProperty('paddingLeft');
-	}
-
-	set 'padding-left'(value: LengthValue | '') {
-		this.paddingLeft = value;
-	}
-
-	get 'padding-left'(): LengthValue | '' {
-		return this.paddingLeft;
-	}
-
-	set borderTopWidth(value: BorderWidthValue | '') {
-		this.#setProperty('borderTopWidth', value);
-	}
-
-	get borderTopWidth(): BorderWidthValue | '' {
-		return this.#getProperty('borderTopWidth');
-	}
-
-	set 'border-top-width'(value: BorderWidthValue | '') {
-		this.borderTopWidth = value;
-	}
-
-	get 'border-top-width'(): BorderWidthValue | '' {
-		return this.borderTopWidth;
-	}
-
-	set borderRightWidth(value: BorderWidthValue | '') {
-		this.#setProperty('borderRightWidth', value);
-	}
-
-	get borderRightWidth(): BorderWidthValue | '' {
-		return this.#getProperty('borderRightWidth');
-	}
-
-	set 'border-right-width'(value: BorderWidthValue | '') {
-		this.borderRightWidth = value;
-	}
-
-	get 'border-right-width'(): BorderWidthValue | '' {
-		return this.borderRightWidth;
-	}
-
-	set borderBottomWidth(value: BorderWidthValue | '') {
-		this.#setProperty('borderBottomWidth', value);
-	}
-
-	get borderBottomWidth(): BorderWidthValue | '' {
-		return this.#getProperty('borderBottomWidth');
-	}
-
-	set 'border-bottom-width'(value: BorderWidthValue | '') {
-		this.borderBottomWidth = value;
-	}
-
-	get 'border-bottom-width'(): BorderWidthValue | '' {
-		return this.borderBottomWidth;
-	}
-
-	set borderLeftWidth(value: BorderWidthValue | '') {
-		this.#setProperty('borderLeftWidth', value);
-	}
-
-	get borderLeftWidth(): BorderWidthValue | '' {
-		return this.#getProperty('borderLeftWidth');
-	}
-
-	set 'border-left-width'(value: BorderWidthValue | '') {
-		this.borderLeftWidth = value;
-	}
-
-	get 'border-left-width'(): BorderWidthValue | '' {
-		return this.borderLeftWidth;
-	}
-
-	set borderStyle(value: BorderStyleValue | '') {
-		this.#setProperty('borderStyle', value);
-	}
-
-	get borderStyle(): BorderStyleValue | '' {
-		return this.#getProperty('borderStyle');
-	}
-
-	set 'border-style'(value: BorderStyleValue | '') {
-		this.borderStyle = value;
-	}
-
-	get 'border-style'(): BorderStyleValue | '' {
-		return this.borderStyle;
-	}
-
-	set borderColor(value: ColorValue | '') {
-		this.#setProperty('borderColor', value);
-	}
-
-	get borderColor(): ColorValue | '' {
-		return this.#getProperty('borderColor');
-	}
-
-	set 'border-color'(value: ColorValue | '') {
-		this.borderColor = value;
-	}
-
-	get 'border-color'(): ColorValue | '' {
-		return this.borderColor;
-	}
-
-	set cursor(value: CursorValue | '') {
-		this.#setProperty('cursor', value);
-	}
-
-	get cursor(): CursorValue | '' {
-		return this.#getProperty('cursor');
-	}
-
-	set textDecorationLine(value: TextDecorationLineValue | '') {
-		this.#setProperty('textDecorationLine', value);
-	}
-
-	get textDecorationLine(): TextDecorationLineValue | '' {
-		return this.#getProperty('textDecorationLine');
-	}
-
-	set 'text-decoration-line'(value: TextDecorationLineValue | '') {
-		this.textDecorationLine = value;
-	}
-
-	get 'text-decoration-line'(): TextDecorationLineValue | '' {
-		return this.textDecorationLine;
-	}
-
-	set textDecorationStyle(value: TextDecorationStyleValue | '') {
-		this.#setProperty('textDecorationStyle', value);
-	}
-
-	get textDecorationStyle(): TextDecorationStyleValue | '' {
-		return this.#getProperty('textDecorationStyle');
-	}
-
-	set 'text-decoration-style'(value: TextDecorationStyleValue | '') {
-		this.textDecorationStyle = value;
-	}
-
-	get 'text-decoration-style'(): TextDecorationStyleValue | '' {
-		return this.textDecorationStyle;
-	}
-
-	set textDecorationColor(value: ColorValue | '') {
-		this.#setProperty('textDecorationColor', value);
-	}
-
-	get textDecorationColor(): ColorValue | '' {
-		return this.#getProperty('textDecorationColor');
-	}
-
-	set 'text-decoration-color'(value: ColorValue | '') {
-		this.textDecorationColor = value;
-	}
-
-	get 'text-decoration-color'(): ColorValue | '' {
-		return this.textDecorationColor;
+	static {
+		for (const [dashed, key] of Object.entries(propertyNames)) {
+			// Web IDL gives each name its own getter and setter functions.
+			for (const name of [key, dashed]) {
+				Object.defineProperty(StyleDeclaration.prototype, name, {
+					get(this: StyleDeclaration) {
+						return this.#getProperty(key);
+					},
+					set(this: StyleDeclaration, value: unknown) {
+						this.#setProperty(key, value);
+					},
+					configurable: true,
+				});
+			}
+		}
 	}
 
 	/** The `text-decoration` shorthand: a line, style, and color in any order, each optional. */
@@ -618,6 +380,17 @@ export class StyleDeclaration {
 		return this.#values[property]?.representation ?? '';
 	}
 }
+
+type StyleProperties = {
+	-readonly [Key in keyof StyleValues]: StyleValues[Key]['representation'] | '';
+} & {
+	-readonly [Name in keyof typeof propertyNames]:
+		| StyleValues[(typeof propertyNames)[Name]]['representation']
+		| '';
+};
+
+// Every property is an accessor under both of its names; this interface types them.
+export interface StyleDeclaration extends StyleProperties {}
 
 const dashedNames = Object.fromEntries(
 	Object.entries(propertyNames).map(([dashed, key]) => [key, dashed]),
