@@ -8,6 +8,19 @@ const CAPTURING_PHASE = 1;
 const AT_TARGET = 2;
 const BUBBLING_PHASE = 3;
 
+function assertListener(listener: ListenerCallback | null): void {
+	if (listener != null && typeof listener !== 'function' && typeof listener !== 'object') {
+		throw new TypeError('Event listener must be a function or an object');
+	}
+}
+
+/** Listener options given as a Web IDL dictionary, or undefined for the boolean `capture` form. */
+function asDictionary<T extends EventListenerOptions>(options: T | boolean): T | undefined {
+	return options !== null && (typeof options === 'object' || typeof options === 'function')
+		? options
+		: undefined;
+}
+
 export function addEventListener(
 	target: EventTarget,
 	{
@@ -21,13 +34,8 @@ export function addEventListener(
 	},
 ): void {
 	type = `${type}`;
-	if (listener != null && typeof listener !== 'function' && typeof listener !== 'object') {
-		throw new TypeError('Event listener must be a function or an object');
-	}
-	const dictionary =
-		options !== null && (typeof options === 'object' || typeof options === 'function')
-			? options
-			: undefined;
+	assertListener(listener);
+	const dictionary = asDictionary(options);
 	const capture = dictionary ? Boolean(dictionary.capture) : Boolean(options);
 	const once = Boolean(dictionary?.once);
 	const passive = Boolean(dictionary?.passive);
@@ -86,13 +94,9 @@ export function removeEventListener(
 	},
 ): void {
 	type = `${type}`;
-	if (listener != null && typeof listener !== 'function' && typeof listener !== 'object') {
-		throw new TypeError('Event listener must be a function or an object');
-	}
-	const capture =
-		options !== null && (typeof options === 'object' || typeof options === 'function')
-			? Boolean(options.capture)
-			: Boolean(options);
+	assertListener(listener);
+	const dictionary = asDictionary(options);
+	const capture = dictionary ? Boolean(dictionary.capture) : Boolean(options);
 	if (listener == null) {
 		return;
 	}
@@ -231,70 +235,43 @@ function stateFor(event: Event): DispatchState {
 		immediatelyStopped: false,
 		passive: false,
 	};
-	for (const name of [
-		'target',
-		'currentTarget',
-		'eventPhase',
-		'isTrusted',
-		'defaultPrevented',
-	] as const) {
-		Object.defineProperty(event, name, {
-			configurable: true,
-			get: () => state[name],
-		});
-	}
+	const preventDefault = (): void => {
+		if (event.cancelable && !state.passive) {
+			state.defaultPrevented = true;
+		}
+	};
 	Object.defineProperties(event, {
-		srcElement: {
-			configurable: true,
-			get: () => state.target,
-		},
-		composedPath: {
-			configurable: true,
-			writable: true,
-			value: () => [...state.path],
-		},
-		cancelBubble: {
-			configurable: true,
-			get: () => state.stopped,
-			set: (value: boolean) => {
+		target: accessor(() => state.target),
+		currentTarget: accessor(() => state.currentTarget),
+		eventPhase: accessor(() => state.eventPhase),
+		isTrusted: accessor(() => state.isTrusted),
+		defaultPrevented: accessor(() => state.defaultPrevented),
+		srcElement: accessor(() => state.target),
+		cancelBubble: accessor(
+			() => state.stopped,
+			(value) => {
 				if (value) {
 					state.stopped = true;
 				}
 			},
-		},
-		stopPropagation: {
-			configurable: true,
-			writable: true,
-			value: () => {
-				state.stopped = true;
-			},
-		},
-		stopImmediatePropagation: {
-			configurable: true,
-			writable: true,
-			value: () => {
-				state.stopped = true;
-				state.immediatelyStopped = true;
-			},
-		},
-		preventDefault: {
-			configurable: true,
-			writable: true,
-			value: () => {
-				if (event.cancelable && !state.passive) {
-					state.defaultPrevented = true;
+		),
+		returnValue: accessor(
+			() => !event.defaultPrevented,
+			(value) => {
+				if (!value) {
+					preventDefault();
 				}
 			},
-		},
-		returnValue: {
-			configurable: true,
-			get: () => !event.defaultPrevented,
-			set: (value: boolean) => {
-				if (!value && event.cancelable && !state.passive) {
-					state.defaultPrevented = true;
-				}
-			},
-		},
+		),
+		composedPath: method(() => [...state.path]),
+		stopPropagation: method(() => {
+			state.stopped = true;
+		}),
+		stopImmediatePropagation: method(() => {
+			state.stopped = true;
+			state.immediatelyStopped = true;
+		}),
+		preventDefault: method(preventDefault),
 		initEvent: {
 			configurable: true,
 			writable: true,
@@ -318,6 +295,14 @@ function stateFor(event: Event): DispatchState {
 	});
 	eventStates.set(event, state);
 	return state;
+}
+
+function accessor<T>(get: () => T, set?: (value: T) => void): PropertyDescriptor {
+	return { configurable: true, get, set };
+}
+
+function method(value: () => unknown): PropertyDescriptor {
+	return { configurable: true, writable: true, value };
 }
 
 function removeRegistration(
