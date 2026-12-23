@@ -58,6 +58,11 @@ export class NamedNodeMap {
 		return this.#attributes.length;
 	}
 
+	*[Symbol.iterator](): IterableIterator<Attr> {
+		// Live, as browsers iterate it: attributes added or removed mid-loop are seen.
+		yield* this.#attributes;
+	}
+
 	item(index: number): Attr | null {
 		return this.#attributes[index] ?? null;
 	}
