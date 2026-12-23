@@ -1,4 +1,11 @@
-import { HTMLElement, HTMLInputElement, HTMLSelectElement, resetInput } from '../dom.ts';
+import {
+	HTMLElement,
+	HTMLInputElement,
+	HTMLSelectElement,
+	HTMLTextAreaElement,
+	resetInput,
+	resetTextArea,
+} from '../dom.ts';
 import { dispatch } from '../events/event-target.ts';
 import { resetSelect } from './selectedness.ts';
 import { inclusiveDescendants } from '../dom/traverse.ts';
@@ -33,6 +40,8 @@ export class HTMLFormElement extends HTMLElement {
 					resetInput(control);
 				} else if (control instanceof HTMLSelectElement) {
 					resetSelect(control);
+				} else {
+					resetTextArea(control);
 				}
 			}
 		} finally {
@@ -42,9 +51,14 @@ export class HTMLFormElement extends HTMLElement {
 }
 
 /** The resettable controls whose form owner is `form`, in tree order. */
-function ownedControls(form: HTMLFormElement): (HTMLInputElement | HTMLSelectElement)[] {
+type ResettableControl = HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement;
+
+function ownedControls(form: HTMLFormElement): ResettableControl[] {
 	return [...inclusiveDescendants(form.getRootNode())].filter(
 		(node) =>
-			(node instanceof HTMLInputElement || node instanceof HTMLSelectElement) && node.form === form,
-	) as (HTMLInputElement | HTMLSelectElement)[];
+			(node instanceof HTMLInputElement ||
+				node instanceof HTMLSelectElement ||
+				node instanceof HTMLTextAreaElement) &&
+			node.form === form,
+	) as ResettableControl[];
 }
