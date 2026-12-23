@@ -1,7 +1,6 @@
 /* oxlint-disable bombshell-dev/max-params -- Style setters take a property, value, and priority. */
 /* oxlint-disable bombshell-dev/no-generic-error -- Web IDL requires TypeError for missing arguments. */
 import { parse, type names, type ParseResult } from 'hueful';
-import type { StandardSchemaV1 } from '@standard-schema/spec';
 import { asciiLowercase } from './ascii.ts';
 
 /**
@@ -140,12 +139,33 @@ export interface StyleValue<T, R extends string = T extends string ? T : never> 
 	representation: R;
 }
 
+/** Each supported property's CSS name, and the camel-cased name of its accessor. */
+const propertyNames = {
+	color: 'color',
+	display: 'display',
+	'flex-direction': 'flexDirection',
+	gap: 'gap',
+	'padding-top': 'paddingTop',
+	'padding-right': 'paddingRight',
+	'padding-bottom': 'paddingBottom',
+	'padding-left': 'paddingLeft',
+	'border-style': 'borderStyle',
+	'border-top-width': 'borderTopWidth',
+	'border-right-width': 'borderRightWidth',
+	'border-bottom-width': 'borderBottomWidth',
+	'border-left-width': 'borderLeftWidth',
+	'border-color': 'borderColor',
+	cursor: 'cursor',
+	'text-decoration-line': 'textDecorationLine',
+	'text-decoration-style': 'textDecorationStyle',
+	'text-decoration-color': 'textDecorationColor',
+} as const satisfies Record<string, keyof StyleValues>;
+
 export class StyleDeclaration {
-	#values: Partial<StyleValues>;
+	#values: Partial<StyleValues> = {};
 	#important = new Set<keyof StyleValues>();
 	#changed: () => void;
 	constructor(changed: () => void = () => {}) {
-		this.#values = {};
 		this.#changed = changed;
 	}
 
@@ -187,14 +207,11 @@ export class StyleDeclaration {
 	}
 
 	set cssText(text: string) {
-		const source = `${text}`;
+		const declarations = `${text}`.split(';');
 		this.#values = {};
 		this.#important.clear();
-		for (let start = 0; start < source.length;) {
-			const semicolon = source.indexOf(';', start);
-			const end = semicolon === -1 ? source.length : semicolon;
-			this.#declare(source.slice(start, end));
-			start = end + 1;
+		for (const declaration of declarations) {
+			this.#declare(declaration);
 		}
 		this.#changed();
 	}
@@ -526,20 +543,13 @@ export class StyleDeclaration {
 	 * and reports whether it changed anything. An empty value clears them; an invalid one changes nothing.
 	 */
 	#storeTextDecoration(value: string, important: boolean): boolean {
-		if (value.trim() === '') {
-			let changed = false;
-			for (const key of TEXT_DECORATION) {
-				changed = this.#store(key, '', important) || changed;
-			}
-			return changed;
-		}
-		const parsed = parseTextDecoration(value);
-		if (parsed === undefined) {
+		const longhands = value.trim() === '' ? NO_TEXT_DECORATION : parseTextDecoration(value);
+		if (longhands === undefined) {
 			return false;
 		}
 		let changed = false;
 		for (const key of TEXT_DECORATION) {
-			changed = this.#store(key, parsed[key], important) || changed;
+			changed = this.#store(key, longhands[key], important) || changed;
 		}
 		return changed;
 	}
@@ -582,22 +592,20 @@ export class StyleDeclaration {
 			return true;
 		}
 		let representation = value.trim() as StyleValues[K]['representation'];
-		const result = propertySchemas[key]['~standard'].validate(
-			representation,
-		) as StandardSchemaV1.Result<StyleValues[K]['value']>;
+		const parsed = propertyParsers[key](representation);
 
 		// ignore styles that can't be validated and converted;
-		if (result.issues) {
+		if (parsed === null) {
 			return false; //todo: issue warning.
 		}
 		if (key === 'textDecorationLine') {
 			// Line keywords serialize in a fixed order, whatever order they were written in.
 			representation = serializeTextDecorationLines(
-				result.value as TextDecorationLines,
+				parsed as TextDecorationLines,
 			) as StyleValues[K]['representation'];
 		}
 
-		this.#values[key] = { value: result.value, representation } as StyleValues[K];
+		this.#values[key] = { value: parsed, representation } as StyleValues[K];
 		if (important) {
 			this.#important.add(key);
 		} else {
@@ -610,27 +618,6 @@ export class StyleDeclaration {
 		return this.#values[property]?.representation ?? '';
 	}
 }
-
-const propertyNames = {
-	color: 'color',
-	display: 'display',
-	'flex-direction': 'flexDirection',
-	gap: 'gap',
-	'padding-top': 'paddingTop',
-	'padding-right': 'paddingRight',
-	'padding-bottom': 'paddingBottom',
-	'padding-left': 'paddingLeft',
-	'border-style': 'borderStyle',
-	'border-top-width': 'borderTopWidth',
-	'border-right-width': 'borderRightWidth',
-	'border-bottom-width': 'borderBottomWidth',
-	'border-left-width': 'borderLeftWidth',
-	'border-color': 'borderColor',
-	cursor: 'cursor',
-	'text-decoration-line': 'textDecorationLine',
-	'text-decoration-style': 'textDecorationStyle',
-	'text-decoration-color': 'textDecorationColor',
-} as const satisfies Record<string, keyof StyleValues>;
 
 const dashedNames = Object.fromEntries(
 	Object.entries(propertyNames).map(([dashed, key]) => [key, dashed]),
@@ -649,6 +636,15 @@ const TEXT_DECORATION = [
 	'textDecorationStyle',
 	'textDecorationColor',
 ] as const;
+
+type TextDecorationLonghands = Record<(typeof TEXT_DECORATION)[number], string>;
+
+/** Empty values, which clear the longhands. */
+const NO_TEXT_DECORATION: TextDecorationLonghands = {
+	textDecorationLine: '',
+	textDecorationStyle: '',
+	textDecorationColor: '',
+};
 
 const TEXT_DECORATION_STYLES = ['solid', 'double', 'dotted', 'dashed', 'wavy'] as const;
 
@@ -721,9 +717,7 @@ function tokens(value: string): string[] {
 }
 
 /** The longhand values a `text-decoration` value sets, with initial values for the parts it omits. */
-function parseTextDecoration(
-	value: string,
-): Record<(typeof TEXT_DECORATION)[number], string> | undefined {
+function parseTextDecoration(value: string): TextDecorationLonghands | undefined {
 	let line: string[] | undefined;
 	let lineEnded = false;
 	let style: string | undefined;
@@ -743,11 +737,7 @@ function parseTextDecoration(
 			(TEXT_DECORATION_STYLES as readonly string[]).includes(token)
 		) {
 			style = token;
-		} else if (
-			color === undefined &&
-			!(schema.textDecorationColor['~standard'].validate(token) as StandardSchemaV1.Result<unknown>)
-				.issues
-		) {
+		} else if (color === undefined && parseTextDecorationColor(token) !== null) {
 			color = token;
 		} else if (thickness === undefined && isTextDecorationThickness(token)) {
 			// Accepted for compatibility and ignored.
@@ -767,13 +757,13 @@ function parseTextDecoration(
 	};
 }
 
-function parseLength(representation: LengthValue): number | null {
+function parseLength(representation: string): number | null {
 	const value = Number(representation.slice(0, -2));
 	return /^\d+px$/.test(representation) && Number.isSafeInteger(value) ? value : null;
 }
 
 /** A border width in cells, or `thin`: a line under a cell wide, which tty draws itself. */
-function parseBorderWidth(representation: BorderWidthValue): number | 'thin' | null {
+function parseBorderWidth(representation: string): number | 'thin' | null {
 	if (representation === 'thin') {
 		return 'thin';
 	}
@@ -781,138 +771,45 @@ function parseBorderWidth(representation: BorderWidthValue): number | 'thin' | n
 	return value !== null && value <= 1 ? value : null;
 }
 
-const schema = {
-	enum<const T extends string>(...values: T[]) {
-		return {
-			'~standard': {
-				version: 1,
-				vendor: '@clack/ui',
-				validate(input: unknown): StandardSchemaV1.Result<T> {
-					const value = values.find((candidate) => candidate === input);
-					return value === undefined
-						? { issues: [{ message: `Expected one of: ${values.join(', ')}` }] }
-						: { value };
-				},
-			},
-		} satisfies StandardSchemaV1<T>;
-	},
-	length: {
-		'~standard': {
-			version: 1,
-			vendor: '@clack/ui',
-			validate(input: unknown): StandardSchemaV1.Result<number> {
-				const value = typeof input === 'string' ? parseLength(input as LengthValue) : null;
-				return value === null
-					? { issues: [{ message: 'Expected a nonnegative whole-cell px length' }] }
-					: { value };
-			},
-		},
-	} satisfies StandardSchemaV1<LengthValue, number>,
-	borderWidth: {
-		'~standard': {
-			version: 1,
-			vendor: '@clack/ui',
-			validate(input: unknown): StandardSchemaV1.Result<number | 'thin'> {
-				const value =
-					typeof input === 'string' ? parseBorderWidth(input as BorderWidthValue) : null;
-				return value === null
-					? { issues: [{ message: 'Expected a border width of 0px, 1px, or thin' }] }
-					: { value };
-			},
-		},
-	} satisfies StandardSchemaV1<BorderWidthValue, number | 'thin'>,
-	borderColor: {
-		'~standard': {
-			version: 1,
-			vendor: '@clack/ui',
-			validate(input: unknown): StandardSchemaV1.Result<ColorComputedValue> {
-				if (input === 'currentColor') {
-					return { value: input };
-				}
-				return schema.color['~standard'].validate(input);
-			},
-		},
-	} satisfies StandardSchemaV1<ColorValue, ColorComputedValue>,
+function parseColor(representation: string): ColorComputedValue | null {
+	if (representation === 'currentColor') {
+		return representation;
+	}
+	const keyword = asciiLowercase(representation);
+	return systemColors.has(keyword) ? (keyword as SystemColorValue) : parse(representation);
+}
 
-	color: {
-		'~standard': {
-			version: 1,
-			vendor: '@clack/ui',
-			validate(input: unknown): StandardSchemaV1.Result<ColorComputedValue> {
-				if (typeof input !== 'string') {
-					return { issues: [{ message: 'Expected a CSS color string' }] };
-				}
-				const representation = input.trim();
-				if (representation === 'currentColor') {
-					return { value: representation };
-				}
-				const keyword = asciiLowercase(representation);
-				if (systemColors.has(keyword)) {
-					return { value: keyword as SystemColorValue };
-				}
-				const value = parse(representation);
-				return value === null ? { issues: [{ message: 'Invalid CSS color' }] } : { value };
-			},
-		},
-	} satisfies StandardSchemaV1<ColorValue, ColorComputedValue>,
+/** A color, where `currentcolor` matches in any case, as color keywords do. */
+function parseTextDecorationColor(representation: string): ColorComputedValue | null {
+	return asciiLowercase(representation) === 'currentcolor'
+		? 'currentColor'
+		: parseColor(representation);
+}
 
-	textDecorationLine: {
-		'~standard': {
-			version: 1,
-			vendor: '@clack/ui',
-			validate(input: unknown): StandardSchemaV1.Result<TextDecorationLines> {
-				const value = typeof input === 'string' ? parseTextDecorationLines(tokens(input)) : null;
-				return value === null
-					? {
-							issues: [
-								{
-									message:
-										'Expected none, or underline, overline, line-through, and blink at most once each',
-								},
-							],
-						}
-					: { value };
-			},
-		},
-	} satisfies StandardSchemaV1<TextDecorationLineValue, TextDecorationLines>,
+function oneOf<const T extends string>(...values: T[]): (representation: string) => T | null {
+	return (representation) => values.find((value) => value === representation) ?? null;
+}
 
-	/** A color, where `currentcolor` matches in any case, as color keywords do. */
-	textDecorationColor: {
-		'~standard': {
-			version: 1,
-			vendor: '@clack/ui',
-			validate(input: unknown): StandardSchemaV1.Result<ColorComputedValue> {
-				if (typeof input === 'string' && asciiLowercase(input.trim()) === 'currentcolor') {
-					return { value: 'currentColor' };
-				}
-				return schema.color['~standard'].validate(input);
-			},
-		},
-	} satisfies StandardSchemaV1<ColorValue, ColorComputedValue>,
-};
-
-const propertySchemas = {
-	color: schema.color,
-	display: schema.enum('inline', 'flex'),
-	flexDirection: schema.enum('row', 'column'),
-	gap: schema.length,
-	paddingTop: schema.length,
-	paddingRight: schema.length,
-	paddingBottom: schema.length,
-	paddingLeft: schema.length,
-	borderStyle: schema.enum('solid', 'double', 'dotted', 'dashed', 'none'),
-	borderTopWidth: schema.borderWidth,
-	borderRightWidth: schema.borderWidth,
-	borderBottomWidth: schema.borderWidth,
-	borderLeftWidth: schema.borderWidth,
-	borderColor: schema.borderColor,
-	cursor: schema.enum(...CURSOR_KEYWORDS),
-	textDecorationLine: schema.textDecorationLine,
-	textDecorationStyle: schema.enum(...TEXT_DECORATION_STYLES),
-	textDecorationColor: schema.textDecorationColor,
+/** Each property's parser, which returns `null` for a value the property doesn't accept. */
+const propertyParsers = {
+	color: parseColor,
+	display: oneOf('inline', 'flex'),
+	flexDirection: oneOf('row', 'column'),
+	gap: parseLength,
+	paddingTop: parseLength,
+	paddingRight: parseLength,
+	paddingBottom: parseLength,
+	paddingLeft: parseLength,
+	borderStyle: oneOf('solid', 'double', 'dotted', 'dashed', 'none'),
+	borderTopWidth: parseBorderWidth,
+	borderRightWidth: parseBorderWidth,
+	borderBottomWidth: parseBorderWidth,
+	borderLeftWidth: parseBorderWidth,
+	borderColor: parseColor,
+	cursor: oneOf(...CURSOR_KEYWORDS),
+	textDecorationLine: (representation) => parseTextDecorationLines(tokens(representation)),
+	textDecorationStyle: oneOf(...TEXT_DECORATION_STYLES),
+	textDecorationColor: parseTextDecorationColor,
 } satisfies {
-	[K in keyof StyleValues]: StandardSchemaV1<
-		StyleValues[K]['representation'],
-		StyleValues[K]['value']
-	>;
+	[K in keyof StyleValues]: (representation: string) => StyleValues[K]['value'] | null;
 };
