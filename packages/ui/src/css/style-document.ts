@@ -1,6 +1,14 @@
 /* oxlint-disable bombshell-dev/exported-function-async -- DOM apis are synchronous. */
 
-import { SelectorError, State, StyleDocument, type Environment } from '@bomb.sh/css';
+import {
+	type ComputedStyle,
+	type ComputedStyleOptions,
+	Dirty,
+	SelectorError,
+	State,
+	StyleDocument,
+	type Environment,
+} from '@bomb.sh/css';
 import {
 	attributesOf,
 	type CharacterData,
@@ -14,10 +22,11 @@ import {
 	type Node,
 	ProcessingInstruction,
 } from '../dom.ts';
-import { hasUserAgentState } from './element-state.ts';
-import { inclusiveDescendants } from './traverse.ts';
-import { HTML_NS } from './namespaces.ts';
-import { registerSteps } from './steps.ts';
+import { hasUserAgentState } from '../dom/element-state.ts';
+import { inclusiveDescendants } from '../dom/traverse.ts';
+import { HTML_NS } from '../dom/namespaces.ts';
+import { registerSteps } from '../dom/steps.ts';
+import { stylesheet } from './user-agent.css.ts';
 
 /** Where a node sits in a document's copy: the copy, and the node's id in its store. */
 interface Entry {
@@ -36,9 +45,9 @@ const released = new FinalizationRegistry<{ mirror: WeakRef<Mirror>; id: number 
 );
 
 /**
- * A document's copy of its tree in `@bomb.sh/css`, which answers its selectors. It is made the first time a
- * selector runs against the document, then every change to the tree, its attributes, text, and element state
- * is written to it as it happens.
+ * A document's copy of its tree in `@bomb.sh/css`, which answers its selectors and computes its styles. It is
+ * made the first time a selector runs or a style is read, then every change to the tree, its attributes, inline
+ * styles, text, and element state is written to it as it happens.
  *
  * A tree is copied whole, from its root, the first time one of its nodes is queried. After that, a node inserted
  * under a copied parent is copied with it, so every child of a copied node is copied too.
@@ -52,6 +61,7 @@ class Mirror {
 
 	constructor(document: Document) {
 		this.style.tree.setXml(!(document instanceof HTMLDocument));
+		this.style.addStyleSheet(stylesheet, { origin: 'user-agent' });
 		this.#remember(document, 0);
 		this.#append([0, document], focusPathOf(document));
 	}
@@ -139,9 +149,13 @@ class Mirror {
 		if (node instanceof Element) {
 			const attributes = [];
 			for (const attribute of attributesOf(node)) {
-				if (attribute.namespaceURI === null) {
+				if (attribute.namespaceURI === null && attribute.localName !== 'style') {
 					attributes.push({ ...ATTRIBUTE, localName: attribute.localName, value: attribute.value });
 				}
+			}
+			const inline = inlineStyleOf(node);
+			if (inline !== null) {
+				attributes.push({ ...ATTRIBUTE, localName: 'style', value: inline });
 			}
 			id = tree.createElement(node.localName, node.namespaceURI, attributes);
 			tree.setState(id, stateOf(node, focusPath.has(node)));
@@ -271,6 +285,7 @@ registerSteps({
 		if (entry === undefined) {
 			return;
 		}
+		// The attribute's own text, so css reads declarations `element.style` drops and selectors see it as written.
 		if (value === null) {
 			entry.mirror.style.tree.removeAttribute(entry.id, { localName: name, namespace: null });
 		} else {
@@ -283,6 +298,47 @@ registerSteps({
 export function dataChanged(node: CharacterData): void {
 	const entry = entries.get(node);
 	entry?.mirror.style.tree.setData(entry.id, node.data);
+}
+
+/** The inline style css reads: `element.style`'s declarations, or the attribute's text when it holds none ui keeps. */
+function inlineStyleOf(element: Element): string | null {
+	const declarations = element.style.cssText;
+	return declarations === '' ? element.getAttribute('style') : declarations;
+}
+
+/** Writes an element's inline style to its copy, as the `style` attribute css reads. */
+export function inlineStyleChanged(element: Element): void {
+	const entry = entries.get(element);
+	if (entry === undefined) {
+		return;
+	}
+	const value = inlineStyleOf(element);
+	if (value === null) {
+		entry.mirror.style.tree.removeAttribute(entry.id, { localName: 'style', namespace: null });
+	} else {
+		entry.mirror.style.tree.setAttribute(entry.id, { ...ATTRIBUTE, localName: 'style', value });
+	}
+}
+
+/** `element`'s computed style, as `getComputedStyle` would give it. */
+export function computedStyle(element: Element, options?: ComputedStyleOptions): ComputedStyle {
+	const copy = mirrorOf(element);
+	return copy.style.computedStyle(copy.idOf(element), options);
+}
+
+/**
+ * Brings every computed style in `document` up to date. Returns the elements whose style changed, with their
+ * ancestors, and clears their mark.
+ */
+export function updateStyles(document: Document): Set<Element> {
+	const copy = mirrorOf(document);
+	const ids = copy.style.update();
+	// Descendants first: an ancestor's mark clears only after theirs.
+	for (const id of ids.toReversed()) {
+		copy.style.tree.clearDirty(id, Dirty.Build);
+	}
+	copy.style.tree.clearDirty(0, Dirty.Build);
+	return new Set(ids.map((id) => copy.nodeOf(id)));
 }
 
 /** Writes an element's user agent states to its copy. */

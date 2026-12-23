@@ -7,7 +7,7 @@ import { inheritNodeEventTarget, type EventOptions } from '../dom.ts';
 import { hasEventListeners, type ListenerCallback } from '../events/event-target.ts';
 import { defineEventHandlers } from '../events/event-handlers.ts';
 import { HTML_NS } from '../dom/namespaces.ts';
-import { setStyleEnvironment } from '../dom/selectors.ts';
+import { setStyleEnvironment } from '../css/style-document.ts';
 import type { Window } from './window.ts';
 
 export type ColorScheme = Environment['colorScheme'];

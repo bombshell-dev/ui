@@ -1,5 +1,5 @@
 import type { Element } from '../dom.ts';
-import { stateChanged } from './selectors.ts';
+import { stateChanged } from '../css/style-document.ts';
 
 /**
  * A set of state names on one element, matched by pseudo-classes. It has the

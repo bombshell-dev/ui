@@ -1,16 +1,15 @@
 /* oxlint-disable bombshell-dev/max-params -- Layout helpers pass the element and rendering context explicitly. */
+import { type ComputedStyle, type CssValue, serializeValue } from '@bomb.sh/css';
 import { close, open, text, type BorderSide, type Op, type RenderInfo } from '@bomb.sh/tty';
-import { convert, parse } from 'hueful';
 import { Element, Text, type Node } from '../dom.ts';
-import { matches } from '../dom/selectors.ts';
 import { HTML_NS, SVG_NS } from '../dom/namespaces.ts';
+import { computedStyle, updateStyles } from './style-document.ts';
 import {
-	StyleDeclaration,
-	type ColorComputedValue,
+	CURSOR_KEYWORDS,
+	type BorderStyleValue,
 	type CursorValue,
-	type StyleValues,
+	type TextDecorationStyleValue,
 } from './style.ts';
-import { stylesheet } from './user-agent.css.ts';
 
 type TTYContainerOptions = NonNullable<Parameters<typeof open>[1]>;
 type TTYTextOptions = NonNullable<Parameters<typeof text>[1]>;
@@ -26,6 +25,28 @@ interface LayoutOptions {
 	info?: RenderInfo;
 }
 
+/** What the terminal needs from an element's computed style. */
+interface BoxStyle {
+	readonly display: 'inline' | 'flex' | 'none';
+	readonly direction: 'row' | 'column';
+	readonly gap: number;
+	readonly padding: Sides<number>;
+	readonly borderStyle: BorderStyleValue;
+	readonly border: Sides<number | 'thin'>;
+	/** A color as CSS text, or `currentcolor`. */
+	readonly borderColor: string;
+	/** The element's own color; tty inherits the rest. */
+	readonly color: string | undefined;
+	/** The background color; a fully transparent one, such as the initial value, paints nothing and is left out. */
+	readonly background: string | undefined;
+	readonly cursor: CursorValue;
+	readonly underline: boolean;
+	readonly lineThrough: boolean;
+	readonly textDecorationStyle: TextDecorationStyleValue;
+	readonly textDecorationColor: string;
+	readonly textDecorationTransparent: boolean;
+}
+
 /** A container being laid out: the children still to visit and the decoration their text inherits. */
 interface OpenContainer {
 	readonly children: Iterator<Node, undefined>;
@@ -35,7 +56,7 @@ interface OpenContainer {
 export class Layout {
 	#lastIdNumber = 0;
 	#stableIds = new WeakMap<Element, string>();
-	#styles = new WeakMap<Element, StyleValues>();
+	#styles = new WeakMap<Element, BoxStyle>();
 	/** The decoration each container was opened with, from its own and its ancestors' styles. */
 	#decorations = new WeakMap<Element, Decoration>();
 	#root: Element;
@@ -44,11 +65,19 @@ export class Layout {
 		this.#root = root;
 	}
 
-	/** Serialize the root to TTY Ops, replaying subtrees absent from changes. */
-	*layout(options: LayoutOptions = {}): IterableIterator<Op> {
+	/** Serialize the root to TTY Ops, replaying subtrees absent from changes and unchanged in style. */
+	*layout({ changes: notified, info }: LayoutOptions = {}): IterableIterator<Op> {
 		const element = this.#root;
-		const style = computeStyle(element);
-		if (style.display.value === 'inline') {
+		const restyled = updateStyles(element.ownerDocument);
+		const options: LayoutOptions = {
+			info,
+			changes: notified && new Set([...notified, ...restyled]),
+		};
+		const style = boxStyle(element);
+		if (style.display === 'none') {
+			return;
+		}
+		if (style.display === 'inline') {
 			const content = collectInlineText(element);
 			if (content !== '') {
 				yield text(content, ttyTextOptions(style, textDecoration(style, NO_DECORATION)));
@@ -84,12 +113,15 @@ export class Layout {
 				if (child instanceof Text) {
 					content += child.data;
 				} else if (child instanceof Element && isRendered(child)) {
+					const childStyle = this.#style(child, options);
+					if (childStyle.display === 'none') {
+						continue;
+					}
 					if (!isWhitespaceOnly(content)) {
 						yield text(content, { ...inherited });
 					}
 					content = '';
-					const childStyle = this.#style(child, options);
-					if (childStyle.display.value === 'inline') {
+					if (childStyle.display === 'inline') {
 						const inlineContent = collectInlineText(child);
 						if (inlineContent !== '') {
 							yield text(
@@ -116,7 +148,6 @@ export class Layout {
 			}
 		}
 	}
-
 	/**
 	 * The topmost rendered box at cell (`x`, `y`) in the frame `info` describes. Inline
 	 * elements are laid out as text inside their box, so a point over one resolves to that box.
@@ -165,12 +196,12 @@ export class Layout {
 	}
 
 	/** Unchanged elements keep the style they were last opened with. */
-	#style(element: Element, { changes }: LayoutOptions): StyleValues {
+	#style(element: Element, { changes }: LayoutOptions): BoxStyle {
 		const cached = changes?.has(element) ? undefined : this.#styles.get(element);
-		return cached ?? computeStyle(element);
+		return cached ?? boxStyle(element);
 	}
 
-	#open(element: Element, style: StyleValues, decoration: Decoration): Op {
+	#open(element: Element, style: BoxStyle, decoration: Decoration): Op {
 		let stableId = this.#stableIds.get(element);
 		if (!stableId) {
 			stableId = `${element.nodeName}: ${this.#lastIdNumber++}`;
@@ -183,7 +214,7 @@ export class Layout {
 }
 
 // Elements the UA stylesheet hides with `display: none` that can hold text.
-const UNRENDERED_HTML_ELEMENTS = new Set(['head', 'title']);
+const UNRENDERED_HTML_ELEMENTS = new Set(['head', 'title', 'script', 'style', 'template']);
 
 function isRendered(element: Element): boolean {
 	// A terminal can't paint SVG, so its text (`<title>`, `<text>`) isn't laid out either.
@@ -211,55 +242,47 @@ function collectInlineText(element: Element): string {
 }
 
 /**
- * Map a layout container element's styles to TTY options. The mapping is
- * sparse so that even though we have a completely known computed style,
- * we only send through to WASM enough information to render.
+ * Map a layout container element's styles to TTY options. The mapping is sparse so that even though we have a
+ * completely known computed style, we only send through to WASM enough information to render.
  */
-function ttyContainerOptions(style: StyleValues): TTYContainerOptions {
+function ttyContainerOptions(style: BoxStyle): TTYContainerOptions {
 	const props: TTYContainerOptions = {};
-	if (style.color.value !== 'currentColor') {
-		props.color = style.color.representation;
+	if (style.color !== undefined) {
+		props.color = style.color;
 	}
-	if (hasBackground(style)) {
-		props.bg = style.backgroundColor.representation;
+	if (style.background !== undefined) {
+		props.bg = style.background;
 	}
 	const layout: NonNullable<typeof props.layout> = {};
-	if (style.flexDirection.value === 'column') {
+	if (style.direction === 'column') {
 		layout.direction = 'ttb';
 	}
-	if (style.gap.value !== 0) {
-		layout.gap = style.gap.value;
+	if (style.gap !== 0) {
+		layout.gap = style.gap;
 	}
 
-	const borderTop = style.borderTopWidth.value;
-	const borderRight = style.borderRightWidth.value;
-	const borderBottom = style.borderBottomWidth.value;
-	const borderLeft = style.borderLeftWidth.value;
-	const borderStyle = style.borderStyle.value;
-	if (borderStyle !== 'none' && (borderTop || borderRight || borderBottom || borderLeft)) {
+	const { border, borderStyle } = style;
+	if (borderStyle !== 'none' && (border.top || border.right || border.bottom || border.left)) {
 		// tty draws a thin side itself, in the border's style where the line can take one.
 		const side = (width: number | 'thin'): BorderSide =>
 			width === 'thin' && borderStyle !== 'solid' ? { width, style: borderStyle } : width;
 		props.border = nonZeroSides<BorderSide>({
-			top: side(borderTop),
-			right: side(borderRight),
-			bottom: side(borderBottom),
-			left: side(borderLeft),
+			top: side(border.top),
+			right: side(border.right),
+			bottom: side(border.bottom),
+			left: side(border.left),
 		});
-		if (style.borderColor.value !== 'currentColor') {
-			props.border.color = style.borderColor.representation;
+		if (style.borderColor !== 'currentcolor') {
+			props.border.color = style.borderColor;
 		}
 	}
 
-	const top = style.paddingTop.value;
-	const right = style.paddingRight.value;
-	const bottom = style.paddingBottom.value;
-	const left = style.paddingLeft.value;
+	const { top, right, bottom, left } = style.padding;
 	if (top || right || bottom || left) {
-		layout.padding = nonZeroSides({ top, right, bottom, left });
+		layout.padding = nonZeroSides(style.padding);
 	}
 
-	const cursor = pointerShape(style.cursor.value);
+	const cursor = pointerShape(style.cursor);
 	if (cursor !== undefined) {
 		props.cursor = cursor;
 	}
@@ -303,20 +326,15 @@ function pointerShape(cursor: CursorValue): TTYPointerShape | undefined {
 	}
 }
 
-function ttyTextOptions(style: StyleValues, decoration: Decoration): TTYTextOptions {
+function ttyTextOptions(style: BoxStyle, decoration: Decoration): TTYTextOptions {
 	const options: TTYTextOptions = { ...decoration };
-	if (style.color.value !== 'currentColor') {
-		options.color = style.color.representation;
+	if (style.color !== undefined) {
+		options.color = style.color;
 	}
-	if (hasBackground(style)) {
-		options.bg = style.backgroundColor.representation;
+	if (style.background !== undefined) {
+		options.bg = style.background;
 	}
 	return options;
-}
-
-/** A fully transparent color, such as the initial value, paints nothing, so it isn't sent. */
-function hasBackground(style: StyleValues): boolean {
-	return !isTransparent(style.backgroundColor.value);
 }
 
 /** The text attribute bit for strikethrough. */
@@ -325,24 +343,22 @@ const ATTR_STRIKE = 0x40;
 /**
  * The lines for an element's text. An element's own underline replaces the one its ancestors
  * propagate, since a terminal cell holds one underline; a line-through adds to theirs. `none`
- * cannot remove a propagated line. A `currentColor` underline follows the text's color; a
+ * cannot remove a propagated line. A `currentcolor` underline follows the text's color; a
  * terminal draws a line-through in the text's color only, so the style and color are the
  * underline's alone.
  */
-function textDecoration(style: StyleValues, inherited: Decoration): Decoration {
-	const lines = style.textDecorationLine.value;
-	if (!lines.underline && !lines.lineThrough) {
+function textDecoration(style: BoxStyle, inherited: Decoration): Decoration {
+	if (!style.underline && !style.lineThrough) {
 		return inherited;
 	}
 	const decoration: { -readonly [K in keyof Decoration]: Decoration[K] } = {};
-	const color = style.textDecorationColor;
 	// A transparent underline draws nothing (tty hides it too), but CSS still draws the
 	// ancestors' underlines beneath it. A text carries one underline, so the nearest
 	// visible one wins.
-	if (lines.underline && !isTransparent(color.value)) {
-		decoration.underline = style.textDecorationStyle.value;
-		if (color.value !== 'currentColor') {
-			decoration.underlineColor = color.representation;
+	if (style.underline && !style.textDecorationTransparent) {
+		decoration.underline = style.textDecorationStyle;
+		if (style.textDecorationColor !== 'currentcolor') {
+			decoration.underlineColor = style.textDecorationColor;
 		}
 	} else if (inherited.underline !== undefined) {
 		decoration.underline = inherited.underline;
@@ -350,18 +366,10 @@ function textDecoration(style: StyleValues, inherited: Decoration): Decoration {
 			decoration.underlineColor = inherited.underlineColor;
 		}
 	}
-	if (lines.lineThrough || inherited.attrs !== undefined) {
+	if (style.lineThrough || inherited.attrs !== undefined) {
 		decoration.attrs = ATTR_STRIKE;
 	}
 	return decoration;
-}
-
-function isTransparent(color: ColorComputedValue): boolean {
-	// System colors are opaque palette entries.
-	if (typeof color === 'string') {
-		return false;
-	}
-	return convert(color.space, 'rgb', color.value as never)[3] === 0;
 }
 
 function sameDecoration(a: Decoration, b: Decoration): boolean {
@@ -370,79 +378,106 @@ function sameDecoration(a: Decoration, b: Decoration): boolean {
 	);
 }
 
-function computeStyle(element: Element): StyleValues {
-	return { ...DEFAULTS, ...userAgentStyles(element), ...element.style.values };
-}
+/** CSS px in one terminal cell, across and down. */
+const CELL = { width: 8, height: 16 } as const;
 
-const TRANSPARENT = parse('transparent')!;
-
-/** Defaults are shared, so they must never be mutated. */
-const DEFAULTS = Object.freeze<StyleValues>({
-	color: { value: 'currentColor', representation: 'currentColor' },
-	display: { value: 'flex', representation: 'flex' },
-	flexDirection: { value: 'row', representation: 'row' },
-	gap: { value: 0, representation: '0px' },
-	paddingTop: { value: 0, representation: '0px' },
-	paddingRight: { value: 0, representation: '0px' },
-	paddingBottom: { value: 0, representation: '0px' },
-	paddingLeft: { value: 0, representation: '0px' },
-	borderStyle: { value: 'none', representation: 'none' },
-	borderTopWidth: { value: 1, representation: '1px' },
-	borderRightWidth: { value: 1, representation: '1px' },
-	borderBottomWidth: { value: 1, representation: '1px' },
-	borderLeftWidth: { value: 1, representation: '1px' },
-	borderColor: { value: 'currentColor', representation: 'currentColor' },
-	backgroundColor: { value: TRANSPARENT, representation: 'transparent' },
-	cursor: { value: 'auto', representation: 'auto' },
-	textDecorationLine: {
-		value: Object.freeze({ underline: false, overline: false, lineThrough: false, blink: false }),
-		representation: 'none',
-	},
-	textDecorationStyle: { value: 'solid', representation: 'solid' },
-	textDecorationColor: { value: 'currentColor', representation: 'currentColor' },
-});
-
-interface UserAgentRule {
-	matches: (element: Element) => boolean;
-	values: Readonly<Partial<StyleValues>>;
-}
-
-/** User-agent rules grouped by the tag name their selector starts with, so an element only checks its own. */
-const USER_AGENT_RULES = new Map<string, UserAgentRule[]>();
-
-for (const [selector, cssText] of Object.entries(stylesheet)) {
-	const tag = /^[a-z][a-z0-9-]*/.exec(selector)?.[0];
-	if (tag === undefined) {
-		throw new DOMException(
-			`User-agent selector must start with a tag name: ${selector}`,
-			'SyntaxError',
-		);
+/**
+ * A border width in cells. A `thin` (1px) border draws as a line inside the box's edge cells, an underline for a
+ * bottom border. Anything wider takes at least one whole cell, so `medium` and `thick` draw box lines.
+ */
+function borderCells(px: number, cell: number): number | 'thin' {
+	if (!(px > 0)) {
+		return 0;
 	}
-	const declaration = new StyleDeclaration();
-	declaration.cssText = cssText;
-	const rules = USER_AGENT_RULES.get(tag) ?? [];
-	rules.push({
-		matches: selector === tag ? () => true : (element) => matches(element, selector),
-		values: declaration.values,
-	});
-	USER_AGENT_RULES.set(tag, rules);
+	return px <= 1 ? 'thin' : Math.max(1, Math.round(px / cell));
 }
 
-const NO_STYLES: Readonly<Partial<StyleValues>> = Object.freeze({});
-
-/** The merged values of the user-agent rules that match an HTML element. */
-function userAgentStyles(element: Element): Readonly<Partial<StyleValues>> {
-	const rules = USER_AGENT_RULES.get(element.localName);
-	if (rules === undefined || element.namespaceURI !== HTML_NS) {
-		return NO_STYLES;
+/** A length's used value in px; a plain px value is read without a trip into the engine. */
+function lengthPx(style: ComputedStyle, property: string): number {
+	const value = style.get(property);
+	if (value?.type === 'number' && value.unit === 'px') {
+		return Math.max(0, value.value);
 	}
-	const values: Partial<StyleValues> = {};
-	for (const rule of rules) {
-		if (rule.matches(element)) {
-			Object.assign(values, rule.values);
+	return style.usedLength(property);
+}
+
+/** A length in cells. Until tty takes CSS px, ui keeps one cell per px. */
+function lengthCells(style: ComputedStyle, property: string): number {
+	const px = lengthPx(style, property);
+	return Number.isFinite(px) ? Math.round(px) : 0;
+}
+
+/** Whether a computed color paints nothing. System colors are opaque palette entries. */
+function isTransparent(color: CssValue | undefined): boolean {
+	return color === undefined || (color.type === 'color' && color.alpha === 0);
+}
+
+function keyword(value: CssValue | undefined): string | undefined {
+	return value?.type === 'keyword' ? value.value : undefined;
+}
+
+const BORDER_STYLES = new Set<string>(['solid', 'double', 'dotted', 'dashed']);
+
+/** The first drawn side's style, since tty draws every side in one. Other drawn styles draw solid. */
+function borderStyleOf(style: ComputedStyle): BorderStyleValue {
+	for (const side of SIDES) {
+		const value = keyword(style.get(`border-${side}-style`));
+		if (value !== undefined && value !== 'none' && value !== 'hidden') {
+			return BORDER_STYLES.has(value) ? (value as BorderStyleValue) : 'solid';
 		}
 	}
-	return values;
+	return 'none';
+}
+
+function displayOf(style: ComputedStyle): BoxStyle['display'] {
+	const display = keyword(style.get('display'));
+	if (display === 'none') {
+		return 'none';
+	}
+	return display === 'inline' ? 'inline' : 'flex';
+}
+
+const CURSORS: ReadonlySet<string> = new Set<string>(CURSOR_KEYWORDS);
+
+function boxStyle(element: Element): BoxStyle {
+	// tty inherits color and cursor itself, so only the element's own values are read.
+	const style = computedStyle(element, { inherit: false });
+	const direction = keyword(style.get('flex-direction'))?.startsWith('column') ? 'column' : 'row';
+	const lines = style.get('text-decoration-line');
+	const lineKeywords =
+		lines?.type === 'list' ? lines.items.map((item) => keyword(item)) : [keyword(lines)];
+	const decorationColor = style.get('text-decoration-color');
+	const cursor = keyword(style.get('cursor')) ?? 'auto';
+	const color = style.get('color');
+	const background = style.get('background-color');
+	const decorationStyle = keyword(style.get('text-decoration-style')) ?? 'solid';
+	return {
+		display: displayOf(style),
+		direction,
+		gap: lengthCells(style, direction === 'column' ? 'row-gap' : 'column-gap'),
+		padding: {
+			top: lengthCells(style, 'padding-top'),
+			right: lengthCells(style, 'padding-right'),
+			bottom: lengthCells(style, 'padding-bottom'),
+			left: lengthCells(style, 'padding-left'),
+		},
+		borderStyle: borderStyleOf(style),
+		border: {
+			top: borderCells(lengthPx(style, 'border-top-width'), CELL.height),
+			right: borderCells(lengthPx(style, 'border-right-width'), CELL.width),
+			bottom: borderCells(lengthPx(style, 'border-bottom-width'), CELL.height),
+			left: borderCells(lengthPx(style, 'border-left-width'), CELL.width),
+		},
+		borderColor: style.getPropertyValue('border-top-color'),
+		color: color === undefined ? undefined : serializeValue(color),
+		background: isTransparent(background) ? undefined : style.getPropertyValue('background-color'),
+		cursor: (CURSORS.has(cursor) ? cursor : 'auto') as CursorValue,
+		underline: lineKeywords.includes('underline'),
+		lineThrough: lineKeywords.includes('line-through'),
+		textDecorationStyle: decorationStyle as TextDecorationStyleValue,
+		textDecorationColor: style.getPropertyValue('text-decoration-color'),
+		textDecorationTransparent: isTransparent(decorationColor),
+	};
 }
 
 /**

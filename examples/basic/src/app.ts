@@ -11,10 +11,6 @@ export function createApp(document: Document): Element {
 	panel.style.color = 'white';
 	panel.style.borderStyle = 'solid';
 	panel.style.borderColor = 'blue';
-	panel.style.borderTopWidth = '1px';
-	panel.style.borderRightWidth = '1px';
-	panel.style.borderBottomWidth = '1px';
-	panel.style.borderLeftWidth = '1px';
 	panel.appendChild(span('@clack/ui', 'cyan'));
 
 	const details = document.createElement('div');

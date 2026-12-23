@@ -99,6 +99,8 @@ describe('matchMedia', () => {
 
 	it('compiles each query once per environment', () => {
 		const window = setup();
+		// The document's own style copy adds its built-in sheet once, before any query.
+		window.document.querySelector('*');
 		const compile = vi.spyOn(StyleDocument.prototype, 'addStyleSheet');
 		try {
 			for (let index = 0; index < 3; index++) {
