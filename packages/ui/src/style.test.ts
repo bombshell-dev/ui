@@ -27,7 +27,10 @@ describe('inline style declarations', () => {
 			['borderLeftWidth', 'border-left-width', '0px', '1px'],
 			['borderStyle', 'border-style', 'none', 'solid'],
 			['borderColor', 'border-color', 'red', 'blue'],
+			['backgroundColor', 'background-color', 'red', '-ansi-bright-black'],
+			['accentColor', 'accent-color', 'auto', 'AccentColor'],
 			['cursor', 'cursor', 'pointer', 'text'],
+			['fontWeight', 'font-weight', 'bold', '300'],
 			['textDecorationLine', 'text-decoration-line', 'underline', 'none'],
 			['textDecorationStyle', 'text-decoration-style', 'wavy', 'dotted'],
 			['textDecorationColor', 'text-decoration-color', 'red', 'blue'],
@@ -44,6 +47,19 @@ describe('inline style declarations', () => {
 			expect(style[dashed], dashed).toBe(first);
 			style.setProperty(dashed, '');
 			expect(style[camel], camel).toBe('');
+		}
+	});
+
+	it('accepts font-weight keywords and numbers from 1 to 1000', () => {
+		const style = new StyleDeclaration();
+		for (const value of ['normal', 'bold', '1', '650', '1000']) {
+			style.fontWeight = value as never;
+			expect(style.fontWeight).toBe(value);
+		}
+		for (const value of ['0', '1001', 'bolder', 'heavy', '-5']) {
+			style.fontWeight = 'bold';
+			style.fontWeight = value as never;
+			expect(style.fontWeight, value).toBe('bold');
 		}
 	});
 

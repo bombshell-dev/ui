@@ -2679,6 +2679,42 @@ export class HTMLTextAreaElement extends mixin(HTMLElement, [Disablable, Focusab
 	declare readonly form: HTMLFormElement | null;
 	/** Reflects the `name` attribute, defined on the prototype below. */
 	declare name: string;
+	/** The raw value once the dirty value flag is set; until then the child text content is. */
+	#value: string | null = null;
+
+	get type(): string {
+		return 'textarea';
+	}
+
+	get defaultValue(): string {
+		return childTextContent(this);
+	}
+
+	set defaultValue(value: string) {
+		this.textContent = `${value}`;
+	}
+
+	// https://html.spec.whatwg.org/multipage/form-elements.html#dom-textarea-value
+	get value(): string {
+		return normalizeNewlines(this.#value ?? this.defaultValue);
+	}
+
+	set value(value: string) {
+		const previous = this.value;
+		this.#value = value === null ? '' : `${value}`;
+		if (this.value !== previous) {
+			this.notify([this]);
+		}
+	}
+
+	get textLength(): number {
+		return this.value.length;
+	}
+}
+
+/** https://infra.spec.whatwg.org/#normalize-newlines */
+function normalizeNewlines(value: string): string {
+	return value.replace(/\r\n?/g, '\n');
 }
 
 export class HTMLFieldSetElement extends mixin(HTMLElement, [Disablable]) {
@@ -2922,13 +2958,47 @@ function setActiveElement(document: Document, element: Element | null): void {
 	const current = activeElements.get(document);
 	if (current) {
 		getUserAgentStates(current).delete('focus');
+		getUserAgentStates(current).delete('focus-visible');
 	}
 	if (element === null) {
 		activeElements.delete(document);
 	} else {
 		activeElements.set(document, element);
 		getUserAgentStates(element).add('focus');
+		if (!pointerModality.has(document) || acceptsTextInput(element)) {
+			getUserAgentStates(element).add('focus-visible');
+		}
 	}
+}
+
+/** Documents whose last user interaction was with a pointer rather than the keyboard. */
+const pointerModality = new WeakSet<Document>();
+
+/**
+ * Record how the user last interacted with `document`, which decides whether focus is indicated.
+ * Keyboard interaction also indicates the focus already in place.
+ * https://html.spec.whatwg.org/multipage/interaction.html#tracking-the-focus-indication
+ * https://drafts.csswg.org/selectors-4/#the-focus-visible-pseudo
+ */
+export function setInputModality(document: Document, modality: 'keyboard' | 'pointer'): void {
+	if (modality === 'pointer') {
+		pointerModality.add(document);
+		return;
+	}
+	pointerModality.delete(document);
+	const current = activeElements.get(document);
+	if (current) {
+		getUserAgentStates(current).add('focus-visible');
+	}
+}
+
+/** Whether `element` takes typed text, so focus is indicated however it was focused. */
+function acceptsTextInput(element: Element): boolean {
+	return (
+		(element instanceof HTMLInputElement && element.selectionStart !== null) ||
+		element instanceof HTMLTextAreaElement ||
+		(element instanceof HTMLElement && isEditable(element))
+	);
 }
 
 /** Clear `hover` along the hovered chain inside `node`, which is a single path. */
@@ -3160,7 +3230,7 @@ function childTextContent(node: Element): string {
 }
 
 /** https://infra.spec.whatwg.org/#strip-and-collapse-ascii-whitespace */
-function stripAndCollapseAsciiWhitespace(value: string): string {
+export function stripAndCollapseAsciiWhitespace(value: string): string {
 	return value.replace(/[\t\n\f\r ]+/g, ' ').replace(/^ | $/g, '');
 }
 

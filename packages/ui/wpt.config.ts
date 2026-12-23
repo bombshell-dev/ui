@@ -356,6 +356,8 @@ const config: WPTConfig<Document> = {
 			'Parsed input type attribute is reflected in both property and attribute',
 			// Checkedness remains unsupported.
 		],
+		'html/semantics/forms/the-textarea-element/value-defaultValue-textContent.html': true,
+		'html/semantics/forms/the-textarea-element/textarea-textLength.html': true,
 		'html/semantics/forms/the-input-element/text.html': [
 			/^Value returns the current value for (text|search)$/,
 			/^Setting value changes the current value for (text|search)$/,

@@ -115,6 +115,8 @@ export async function createUI(options: UIOptions): Promise<UI> {
 	let enhancementProbe: number | undefined = undefined;
 	let enhanced = false;
 	let declined = false;
+	// The renderer sets the terminal's pointer shape from the cursor of the box under the pointer.
+	let pointerAt: { x: number; y: number; down: boolean } | undefined = undefined;
 
 	let running: Promise<void> | undefined = undefined;
 	const exit = Promise.withResolvers<void>();
@@ -142,7 +144,7 @@ export async function createUI(options: UIOptions): Promise<UI> {
 				}
 				for await (const changes of render) {
 					const ops = [...layout.layout({ changes, info })];
-					const result = term.render(ops, { title: document.title });
+					const result = term.render(ops, { title: document.title, pointer: pointerAt });
 					info = result.info;
 					await write(output, result.output);
 				}
@@ -209,8 +211,16 @@ export async function createUI(options: UIOptions): Promise<UI> {
 					if (!mouse) {
 						continue;
 					}
+					const moved = pointerAt?.x !== event.x || pointerAt?.y !== event.y;
+					const down =
+						event.type === 'mousedown' || (event.type !== 'mouseup' && pointerAt?.down === true);
+					pointerAt = { x: event.x, y: event.y, down };
 					for (const native of translatePointer(event)) {
 						dispatch(native);
+					}
+					// A new cell can need a new shape even when the DOM did not change.
+					if (moved && term.capabilities.pointerShape) {
+						render.request();
 					}
 					continue;
 				}

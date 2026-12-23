@@ -7,6 +7,7 @@ import {
 	editText,
 	moveCaret,
 	KeyboardEvent,
+	setInputModality,
 	transitionActiveElement,
 	type Document,
 	type KeyboardEventInit,
@@ -33,6 +34,9 @@ export function createNativeDispatch(
 		const target = document.activeElement;
 		if (!target) {
 			return true;
+		}
+		if (nativeEvent.type === 'keydown' && !MODIFIER_KEYS.has(nativeEvent.key)) {
+			setInputModality(document, 'keyboard');
 		}
 		const event = new KeyboardEvent(nativeEvent.type, {
 			...nativeEvent,
@@ -67,6 +71,9 @@ export function createNativeDispatch(
 		return performDefaultAction;
 	};
 }
+
+/** Keys that only modify others, which don't count as interacting with the keyboard. */
+const MODIFIER_KEYS: ReadonlySet<string> = new Set(['Shift', 'Control', 'Alt', 'Meta']);
 
 export type NativeEvent = NativeKeyboardEvent | NativePointerEvent | NativeWheelEvent;
 

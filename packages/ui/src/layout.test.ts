@@ -1,9 +1,18 @@
-import { close, createTerm, open, pack, text, type Op } from '@bomb.sh/tty';
+import { close, createTerm, fixed, open, pack, text, type Op } from '@bomb.sh/tty';
 import { assert, describe, expect, it, vi } from 'vitest';
-import { createHTMLDocument, type HTMLTemplateElement } from './dom.ts';
+import {
+	createHTMLDocument,
+	type Element,
+	type HTMLButtonElement,
+	type HTMLInputElement,
+	type HTMLTemplateElement,
+	type HTMLTextAreaElement,
+} from './dom.ts';
+import { getUserAgentStates } from './element-state.ts';
 import { asap } from './frame-clock.ts';
 import { Layout } from './layout.ts';
 import { RenderApi } from './render.ts';
+import type { ColorValue } from './style.ts';
 
 describe('Layout', () => {
 	it('drops whitespace-only text between boxes, as a flex container does', () => {
@@ -482,6 +491,28 @@ describe('sparse layout options', () => {
 		]);
 	});
 
+	it('paints background-color on containers and inline text and omits transparent', () => {
+		const document = createHTMLDocument(() => {});
+		const body = document.body!;
+		const span = document.createElement('span');
+		span.appendChild(document.createTextNode('inline'));
+		body.appendChild(span);
+		const layout = new Layout(body);
+		const id = rootId([...layout.layout()]);
+
+		body.style.backgroundColor = '-ansi-bright-black';
+		span.style.backgroundColor = 'blue';
+		expect([...layout.layout()]).toEqual([
+			open(id, { bg: '-ansi-bright-black' }),
+			text('inline', { bg: 'blue' }),
+			close(),
+		]);
+
+		body.style.backgroundColor = 'Transparent' as ColorValue;
+		span.style.backgroundColor = '';
+		expect([...layout.layout()]).toEqual([open(id), text('inline'), close()]);
+	});
+
 	it('applies the user-agent span rule only in the HTML namespace', () => {
 		const document = createHTMLDocument(() => {});
 		const body = document.body!;
@@ -533,7 +564,388 @@ describe('cursor', () => {
 			'<a href="/">link</a><a>anchor</a><button>go</button><input type="CHECKBOX"><input type="text"><select disabled></select>';
 		const ops = [...new Layout(body).layout()];
 		const cursors = ops.flatMap((op) => ('id' in op && op !== ops[0] ? [op.cursor] : []));
-		expect(cursors).toEqual(['pointer', undefined, 'pointer', 'pointer', undefined, 'not-allowed']);
+		expect(cursors).toEqual(['pointer', undefined, 'pointer', 'pointer', 'text', 'not-allowed']);
+	});
+
+	it('paints text fields as a padded, filled row sized by the size attribute, clipping the value', () => {
+		const document = createHTMLDocument(() => {});
+		const body = document.body!;
+		body.innerHTML =
+			'<input><input size="4" value="hello"><input type="password" value="pass" size="0">';
+		const ops = [...new Layout(body).layout()];
+		const ids = ops.slice(1).flatMap((op) => ('id' in op ? [op.id] : []));
+		const field = (width: number): Parameters<typeof open>[1] => ({
+			bg: 'rgb(255 255 255 / 0.08)',
+			cursor: 'text',
+			layout: { width: fixed(width + 2), height: fixed(1), padding: { left: 1, right: 1 } },
+			clip: { horizontal: true, vertical: true },
+		});
+		expect(ops.slice(1)).toEqual([
+			open(ids[0]!, field(20)),
+			close(),
+			open(ids[1]!, field(4)),
+			text('hello', { wrap: 2 }),
+			close(),
+			open(ids[2]!, field(20)),
+			text('••••', { wrap: 2 }),
+			close(),
+			close(),
+		]);
+	});
+
+	it('adds padding and borders to a text field’s default size and skips hidden inputs', () => {
+		const document = createHTMLDocument(() => {});
+		const body = document.body!;
+		body.innerHTML =
+			'<input type="hidden" value="secret"><input size="4" style="padding-left: 1ch; border-style: solid">';
+		const ops = [...new Layout(body).layout()];
+		const field = ops[1];
+		assert(field && 'id' in field);
+		expect(ops).toHaveLength(4);
+		expect(field.layout).toMatchObject({ width: fixed(8), height: fixed(3) });
+	});
+
+	it('adds no height for a thin bottom border, which tty draws as an underline', () => {
+		const document = createHTMLDocument(() => {});
+		const body = document.body!;
+		body.innerHTML =
+			'<input size="4" style="border-style: solid; border-top-width: 0px; border-right-width: thin; border-left-width: 0px; border-bottom-width: thin">';
+		const field = [...new Layout(body).layout()][1];
+		assert(field && 'id' in field);
+		expect(field.layout).toMatchObject({ width: fixed(7), height: fixed(1) });
+		expect(field).toMatchObject({ border: { right: 'thin', bottom: 'thin' } });
+	});
+
+	it('repaints a text field when its value changes', () => {
+		const document = createHTMLDocument(() => {});
+		const body = document.body!;
+		body.innerHTML = '<input>';
+		const input = body.firstChild as HTMLInputElement;
+		const layout = new Layout(body);
+		expect([...layout.layout()].filter((op) => 'content' in op)).toEqual([]);
+		input.value = 'typed';
+		expect([...layout.layout()].filter((op) => 'content' in op)).toEqual([
+			text('typed', { wrap: 2 }),
+		]);
+	});
+
+	it('paints text areas as a cols by rows box that wraps its text, with a resize handle', () => {
+		const document = createHTMLDocument(() => {});
+		const body = document.body!;
+		body.innerHTML = '<textarea>hello</textarea><textarea cols="8" rows="0"></textarea>';
+		const ops = [...new Layout(body).layout()];
+		const ids = ops.slice(1).flatMap((op) => ('id' in op ? [op.id] : []));
+		const box = (width: number): Parameters<typeof open>[1] => ({
+			bg: 'rgb(255 255 255 / 0.08)',
+			cursor: 'text',
+			layout: { width: fixed(width + 2), height: fixed(2), padding: { left: 1, right: 1 } },
+			clip: { vertical: true },
+		});
+		const handle = (id: string): Op[] => [
+			open(`${id} corner`, {
+				floating: {
+					attachTo: 'parent',
+					attachPoints: { element: 'right-bottom', parent: 'right-bottom' },
+				},
+			}),
+			text('◢'),
+			close(),
+		];
+		expect(ops.slice(1)).toEqual([
+			open(ids[0]!, box(20)),
+			text('hello'),
+			...handle(ids[0]!),
+			close(),
+			open(ids[2]!, box(8)),
+			...handle(ids[2]!),
+			close(),
+			close(),
+		]);
+	});
+
+	it('paints a text area’s value once it is set', () => {
+		const document = createHTMLDocument(() => {});
+		const body = document.body!;
+		body.innerHTML = '<textarea>default</textarea>';
+		const textarea = body.firstChild as HTMLTextAreaElement;
+		const layout = new Layout(body);
+		textarea.value = 'edited\r\nvalue';
+		expect([...layout.layout()].filter((op) => 'content' in op)).toEqual([
+			text('edited\nvalue'),
+			text('◢'),
+		]);
+	});
+
+	it('paints a subtle placeholder in empty text fields and text areas', () => {
+		const document = createHTMLDocument(() => {});
+		const body = document.body!;
+		body.innerHTML =
+			'<input placeholder="type\nhere"><textarea placeholder="line\r\nbreak"></textarea>';
+		const input = body.firstChild as HTMLInputElement;
+		const layout = new Layout(body);
+		const content = (): Op[] => [...layout.layout()].filter((op) => 'content' in op);
+		expect(content()).toEqual([
+			text('typehere', { wrap: 2, color: '-ansi-bright-black' }),
+			text('line\nbreak', { color: '-ansi-bright-black' }),
+			text('◢'),
+		]);
+		input.value = 'typed';
+		expect(content()[0]).toEqual(text('typed', { wrap: 2 }));
+	});
+
+	it('places the caret in a focused text field at the selection’s focus end', () => {
+		const document = createHTMLDocument(() => {});
+		const body = document.body!;
+		body.innerHTML = '<input value="a😀bc"><input placeholder="hint"><input>';
+		const [field, hinted, empty] = body.children as unknown as HTMLInputElement[];
+		const layout = new Layout(body);
+		const content = (): Op[] => [...layout.layout()].filter((op) => 'content' in op);
+		expect(content()).toEqual([
+			text('a😀bc', { wrap: 2 }),
+			text('hint', { wrap: 2, color: '-ansi-bright-black' }),
+		]);
+
+		field!.focus();
+		field!.setSelectionRange(1, 3);
+		expect(content()[0]).toEqual(text('a😀bc', { wrap: 2, caret: 2 }));
+		field!.setSelectionRange(1, 3, 'backward');
+		expect(content()[0]).toEqual(text('a😀bc', { wrap: 2, caret: 1 }));
+
+		hinted!.focus();
+		expect(content()).toEqual([
+			text('a😀bc', { wrap: 2 }),
+			text('hint', { wrap: 2, color: '-ansi-bright-black', caret: 0 }),
+		]);
+		empty!.focus();
+		expect(content()).toEqual([
+			text('a😀bc', { wrap: 2 }),
+			text('hint', { wrap: 2, color: '-ansi-bright-black' }),
+			text('', { caret: 0 }),
+		]);
+	});
+
+	it('brightens filled controls on hover and focus', () => {
+		const document = createHTMLDocument(() => {});
+		const body = document.body!;
+		body.innerHTML = '<input><input type="checkbox">';
+		const [field, checkbox] = body.children as unknown as HTMLInputElement[];
+		const layout = new Layout(body);
+		const changes = new Set([body, field!, checkbox!]);
+		const opened = (): Op[] => [...layout.layout({ changes })].filter((op) => 'id' in op).slice(1);
+
+		getUserAgentStates(field!).add('hover');
+		getUserAgentStates(checkbox!).add('hover');
+		expect(opened()[0]).toMatchObject({ bg: 'rgb(255 255 255 / 0.16)' });
+		expect(opened()[0]).not.toHaveProperty('color');
+		expect(opened()[1]).not.toHaveProperty('bg');
+
+		field!.focus();
+		expect(opened()[0]).toMatchObject({ bg: 'rgb(255 255 255 / 0.2)' });
+	});
+
+	it('maps AccentColor and AccentColorText to the palette', () => {
+		const document = createHTMLDocument(() => {});
+		const body = document.body!;
+		body.style.backgroundColor = 'AccentColor' as ColorValue;
+		body.style.color = 'accentcolortext' as ColorValue;
+		const ops = [...new Layout(body).layout()];
+		expect(ops[0]).toMatchObject({ bg: '-ansi-cyan', color: '-ansi-black' });
+	});
+
+	it('lays out again subtrees whose inherited accent-color changed', async () => {
+		const document = createHTMLDocument(() => {});
+		const body = document.body!;
+		body.innerHTML = '<div><div>a</div></div><div>b</div>';
+		const outer = body.firstChild as typeof body;
+		const layout = new Layout(body);
+		const term = await createTerm({ width: 20, height: 4 });
+		let { info } = term.render([...layout.layout()]);
+		const kinds = (changes: Set<typeof body>): string[] =>
+			[...layout.layout({ changes, info })].map((op) =>
+				'id' in op ? 'open' : 'offset' in op ? 'replay' : 'content' in op ? 'text' : 'close',
+			);
+
+		outer.style.accentColor = 'red';
+		// The inner div is unchanged but inherits a new accent, so it lays out again.
+		expect(kinds(new Set([body, outer]))).toEqual([
+			'open',
+			'open',
+			'open',
+			'text',
+			'close',
+			'close',
+			'replay',
+			'close',
+		]);
+		({ info } = term.render([...layout.layout()]));
+		expect(kinds(new Set([body]))).toEqual(['open', 'replay', 'replay', 'close']);
+	});
+
+	it('paints checkboxes as a one-cell mark in the accent color when checked', () => {
+		const document = createHTMLDocument(() => {});
+		const body = document.body!;
+		body.innerHTML = '<input type="checkbox"><input type="CHECKBOX" checked>';
+		const [unchecked, checked] = body.children as unknown as HTMLInputElement[];
+		const layout = new Layout(body);
+		const ops = [...layout.layout()];
+		const ids = ops.slice(1).flatMap((op) => ('id' in op ? [op.id] : []));
+		const mark = {
+			cursor: 'pointer',
+			layout: { width: fixed(1), height: fixed(1) },
+			clip: { horizontal: true, vertical: true },
+		} as const;
+		expect(ops.slice(1)).toEqual([
+			open(ids[0]!, mark),
+			text('□'),
+			close(),
+			open(ids[1]!, mark),
+			text('■', { color: '-ansi-cyan' }),
+			close(),
+			close(),
+		]);
+
+		unchecked!.toggleAttribute('checked', true);
+		checked!.toggleAttribute('checked', false);
+		body.style.accentColor = '-ansi-magenta';
+		expect([...layout.layout()].filter((op) => 'content' in op)).toEqual([
+			text('■', { color: '-ansi-magenta' }),
+			text('□'),
+		]);
+
+		// A color set on the checkbox itself wins over the accent.
+		unchecked!.style.color = 'rgb(255 255 255 / 0.5)';
+		const marks = [...layout.layout({ changes: new Set([body, unchecked!]) })];
+		expect(marks.find((op) => 'content' in op)).toEqual(text('■'));
+		expect(marks.find((op) => 'id' in op && op.id === ids[0])).toMatchObject({
+			color: 'rgb(255 255 255 / 0.5)',
+		});
+	});
+
+	it('paints radio buttons as a one-cell mark in the accent color when checked', () => {
+		const document = createHTMLDocument(() => {});
+		const body = document.body!;
+		body.innerHTML = '<input type="radio"><input type="RADIO" checked>';
+		const [unchecked, checked] = body.children as unknown as HTMLInputElement[];
+		const layout = new Layout(body);
+		const ops = [...layout.layout()];
+		const ids = ops.slice(1).flatMap((op) => ('id' in op ? [op.id] : []));
+		const mark = {
+			cursor: 'pointer',
+			layout: { width: fixed(1), height: fixed(1) },
+			clip: { horizontal: true, vertical: true },
+		} as const;
+		expect(ops.slice(1)).toEqual([
+			open(ids[0]!, mark),
+			text('○'),
+			close(),
+			open(ids[1]!, mark),
+			text('●', { color: '-ansi-cyan' }),
+			close(),
+			close(),
+		]);
+
+		unchecked!.toggleAttribute('checked', true);
+		checked!.toggleAttribute('checked', false);
+		body.style.accentColor = '-ansi-magenta';
+		expect([...layout.layout()].filter((op) => 'content' in op)).toEqual([
+			text('●', { color: '-ansi-magenta' }),
+			text('○'),
+		]);
+	});
+
+	it('paints a drop-down as its selected option and an arrow, as wide as its widest option', () => {
+		const document = createHTMLDocument(() => {});
+		const body = document.body!;
+		body.innerHTML =
+			'<select><option disabled>no</option><option> two\n words </option><optgroup><option label="widest one">x</option></optgroup></select>';
+		const select = body.firstChild as Element;
+		const layout = new Layout(body);
+		const ops = [...layout.layout()];
+		const id = ops.slice(1).find((op) => 'id' in op);
+		assert(id && 'id' in id);
+		expect(ops.slice(1)).toEqual([
+			open(id.id, {
+				bg: 'rgb(255 255 255 / 0.08)',
+				cursor: 'pointer',
+				layout: { width: fixed(14), height: fixed(1), padding: { left: 1, right: 1 } },
+				clip: { horizontal: true, vertical: true },
+			}),
+			text('two words  ▾', { wrap: 2 }),
+			close(),
+			close(),
+		]);
+
+		select.querySelector('[label]')!.setAttribute('selected', '');
+		expect([...layout.layout()].filter((op) => 'content' in op)).toEqual([
+			text('widest one ▾', { wrap: 2 }),
+		]);
+	});
+
+	it('leaves list boxes to lay out their options', () => {
+		const document = createHTMLDocument(() => {});
+		const body = document.body!;
+		body.innerHTML =
+			'<select multiple><option>a</option></select><select size="2"><option>b</option></select>';
+		const ops = [...new Layout(body).layout()];
+		expect(ops.filter((op) => 'content' in op)).toEqual([text('a'), text('b')]);
+		expect(ops.some((op) => 'layout' in op && op.layout?.width)).toBe(false);
+	});
+
+	it('paints buttons as a row filled with the accent with a cell of padding on each side', () => {
+		const document = createHTMLDocument(() => {});
+		const body = document.body!;
+		body.innerHTML = '<button>go</button>';
+		const ops = [...new Layout(body).layout()];
+		const button = ops[1];
+		assert(button && 'id' in button);
+		expect(ops.slice(1)).toEqual([
+			open(button.id, {
+				bg: '-ansi-cyan',
+				color: '-ansi-black',
+				cursor: 'pointer',
+				layout: { padding: { left: 1, right: 1 } },
+			}),
+			text('go'),
+			close(),
+			close(),
+		]);
+	});
+
+	it('brightens buttons on hover and turns them white while focused', () => {
+		const document = createHTMLDocument(() => {});
+		const body = document.body!;
+		body.innerHTML = '<button>go</button>';
+		const button = body.firstElementChild as HTMLButtonElement;
+		const layout = new Layout(body);
+		const changes = new Set([body, button]);
+		const opened = (): Op[] => [...layout.layout({ changes })].filter((op) => 'id' in op).slice(1);
+
+		getUserAgentStates(button).add('hover');
+		expect(opened()[0]).toMatchObject({ bg: '-ansi-bright-cyan', color: '-ansi-black' });
+
+		button.focus();
+		expect(opened()[0]).toMatchObject({ bg: '-ansi-white', color: '-ansi-black' });
+	});
+
+	it('gives text fields a text cursor', () => {
+		const document = createHTMLDocument(() => {});
+		const body = document.body!;
+		body.innerHTML =
+			'<input><input type="Search"><input type="bogus"><textarea></textarea><input type="range"><input type="text" disabled><textarea disabled></textarea>';
+		const ops = [...new Layout(body).layout()];
+		// Only the fields' own boxes: painted fields can open boxes of their own inside.
+		const cursors = ops.flatMap((op) =>
+			'id' in op && /^(?:INPUT|TEXTAREA): \d+$/.test(op.id) ? [op.cursor] : [],
+		);
+		expect(cursors).toEqual([
+			'text',
+			'text',
+			'text',
+			'text',
+			undefined,
+			'not-allowed',
+			'not-allowed',
+		]);
 	});
 
 	it('lets inline styles override the user-agent cursor and follows disabled changes', () => {
@@ -628,6 +1040,38 @@ describe('text-decoration', () => {
 		expect(ops).toContainEqual(text('anchor'));
 	});
 
+	it('paints a placeholder at half the opacity of the field’s color', () => {
+		const document = createHTMLDocument(() => {});
+		const body = document.body!;
+		body.innerHTML =
+			'<div style="color: white"><input placeholder="hint"><textarea placeholder="note" style="color: #ff0000"></textarea></div>';
+		const content = [...new Layout(body).layout()].filter((op) => 'content' in op);
+		expect(content).toEqual([
+			text('hint', { wrap: 2, color: 'rgb(255 255 255 / 0.5)' }),
+			text('note', { color: 'rgb(255 0 0 / 0.5)' }),
+			text('◢'),
+		]);
+	});
+
+	it('underlines a text control’s own text with its own decoration only', () => {
+		const document = createHTMLDocument(() => {});
+		const body = document.body!;
+		body.innerHTML =
+			'<input value="hi" style="text-decoration: underline wavy white"><textarea placeholder="hint" style="text-decoration: underline"></textarea><div style="text-decoration: underline"><input value="plain"></div>';
+		const content = [...new Layout(body).layout()].filter((op) => 'content' in op);
+		expect(content).toEqual([
+			text('hi', { wrap: 2, underline: 'wavy', underlineColor: 'white' }),
+			text('hint', { color: '-ansi-bright-black', underline: 'solid' }),
+			text('◢'),
+			text('plain', { wrap: 2 }),
+		]);
+
+		body.innerHTML = '<input placeholder="hint" style="text-decoration: line-through">';
+		expect([...new Layout(body).layout()].filter((op) => 'content' in op)).toEqual([
+			text('hint', { wrap: 2, color: '-ansi-bright-black', attrs: 0x40 }),
+		]);
+	});
+
 	it('strikes through text and adds a line-through to a propagated underline', () => {
 		const document = createHTMLDocument(() => {});
 		const body = document.body!;
@@ -641,6 +1085,19 @@ describe('text-decoration', () => {
 		);
 		expect(ops).toContainEqual(text('d', { attrs: 0x40 }));
 		expect(ops).toContainEqual(text('e', { underline: 'solid', attrs: 0x40 }));
+	});
+
+	it('draws bold text from font-weight 600 up, inherited and overridable', () => {
+		const document = createHTMLDocument(() => {});
+		const body = document.body!;
+		body.innerHTML =
+			'<span style="font-weight: bold">a</span><div style="font-weight: 600">b<span style="text-decoration: line-through">c</span><span style="font-weight: normal">d</span></div><span style="font-weight: 599">e</span>';
+		const ops = [...new Layout(body).layout()];
+		expect(ops).toContainEqual(text('a', { attrs: 0x01 }));
+		expect(ops).toContainEqual(text('b', { attrs: 0x01 }));
+		expect(ops).toContainEqual(text('c', { attrs: 0x41 }));
+		expect(ops).toContainEqual(text('d', {}));
+		expect(ops).toContainEqual(text('e', {}));
 	});
 
 	it('keeps a link nested in an inline element in the same text flow', () => {
@@ -744,3 +1201,23 @@ function packed(ops: Op[]): Uint8Array {
 	const buffer = new ArrayBuffer(4096);
 	return new Uint8Array(buffer, 0, pack(ops, buffer, 0) * 4);
 }
+
+describe('root element', () => {
+	it('fills the viewport, so every cell has a box under it', async () => {
+		const term = await createTerm({ width: 40, height: 12 });
+		const document = createHTMLDocument(() => {});
+		const div = document.createElement('div');
+		div.append('hello');
+		document.body!.append(div);
+		const layout = new Layout(document.documentElement!);
+		const ops = [...layout.layout()];
+		const { info, events } = term.render(ops, { pointer: { x: 30, y: 10, down: false } });
+
+		const root = ops[0];
+		assert(root && 'id' in root);
+		expect(info.get(root.id)?.bounds).toEqual({ x: 0, y: 0, width: 40, height: 12 });
+		expect(events).toContainEqual({ type: 'pointerenter', id: root.id });
+		expect(layout.elementFromPoint(30, 10, info)).toBe(document.documentElement);
+		expect(layout.elementFromPoint(2, 0, info)).toBe(div);
+	});
+});

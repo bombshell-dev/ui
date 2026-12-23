@@ -8,10 +8,14 @@ import { asciiLowercase } from './ascii.ts';
  * The terminal's own colors, which follow its theme: `canvas` and `canvastext` name its
  * default background and foreground, and `-ansi-*` its 16-color palette. They pass
  * through to `@bomb.sh/tty` as keywords, so the terminal resolves them, not Hueful.
+ * `accentcolor` and `accentcolortext` name the user agent's accent and the text drawn on
+ * it, which layout maps to palette colors.
  */
 const SYSTEM_COLOR_KEYWORDS = [
 	'canvas',
 	'canvastext',
+	'accentcolor',
+	'accentcolortext',
 	'-ansi-black',
 	'-ansi-red',
 	'-ansi-green',
@@ -144,6 +148,9 @@ const CURSOR_KEYWORDS = [
 
 export type CursorValue = (typeof CURSOR_KEYWORDS)[number];
 
+/** `normal`, `bold`, or a number from 1 to 1000. Relative weights are not supported. */
+export type FontWeightValue = 'normal' | 'bold' | `${number}`;
+
 export interface StyleValues {
 	color: StyleValue<ColorComputedValue, ColorValue>;
 	display: StyleValue<DisplayValue>;
@@ -159,7 +166,10 @@ export interface StyleValues {
 	borderBottomWidth: StyleValue<number | 'thin', BorderWidthValue>;
 	borderLeftWidth: StyleValue<number | 'thin', BorderWidthValue>;
 	borderColor: StyleValue<ColorComputedValue, ColorValue>;
+	backgroundColor: StyleValue<ColorComputedValue, ColorValue>;
+	accentColor: StyleValue<ColorComputedValue | 'auto', ColorValue | 'auto'>;
 	cursor: StyleValue<CursorValue>;
+	fontWeight: StyleValue<number, FontWeightValue>;
 	textDecorationLine: StyleValue<TextDecorationLines, TextDecorationLineValue>;
 	textDecorationStyle: StyleValue<TextDecorationStyleValue>;
 	textDecorationColor: StyleValue<ColorComputedValue, ColorValue>;
@@ -465,6 +475,54 @@ export class StyleDeclaration {
 		return this.borderColor;
 	}
 
+	set backgroundColor(value: ColorValue | '') {
+		this.#setProperty('backgroundColor', value);
+	}
+
+	get backgroundColor(): ColorValue | '' {
+		return this.#getProperty('backgroundColor');
+	}
+
+	set 'background-color'(value: ColorValue | '') {
+		this.backgroundColor = value;
+	}
+
+	get 'background-color'(): ColorValue | '' {
+		return this.backgroundColor;
+	}
+
+	set accentColor(value: ColorValue | 'auto' | '') {
+		this.#setProperty('accentColor', value);
+	}
+
+	get accentColor(): ColorValue | 'auto' | '' {
+		return this.#getProperty('accentColor');
+	}
+
+	set 'accent-color'(value: ColorValue | 'auto' | '') {
+		this.accentColor = value;
+	}
+
+	get 'accent-color'(): ColorValue | 'auto' | '' {
+		return this.accentColor;
+	}
+
+	set fontWeight(value: FontWeightValue | '') {
+		this.#setProperty('fontWeight', value);
+	}
+
+	get fontWeight(): FontWeightValue | '' {
+		return this.#getProperty('fontWeight');
+	}
+
+	set 'font-weight'(value: FontWeightValue | '') {
+		this.fontWeight = value;
+	}
+
+	get 'font-weight'(): FontWeightValue | '' {
+		return this.fontWeight;
+	}
+
 	set cursor(value: CursorValue | '') {
 		this.#setProperty('cursor', value);
 	}
@@ -656,7 +714,10 @@ const propertyNames = {
 	'border-bottom-width': 'borderBottomWidth',
 	'border-left-width': 'borderLeftWidth',
 	'border-color': 'borderColor',
+	'background-color': 'backgroundColor',
+	'accent-color': 'accentColor',
 	cursor: 'cursor',
+	'font-weight': 'fontWeight',
 	'text-decoration-line': 'textDecorationLine',
 	'text-decoration-style': 'textDecorationStyle',
 	'text-decoration-color': 'textDecorationColor',
@@ -817,6 +878,27 @@ function parseBorderWidth(representation: string): number | 'thin' | null {
 }
 
 const schema = {
+	// https://drafts.csswg.org/css-fonts-4/#font-weight-prop
+	fontWeight: {
+		'~standard': {
+			version: 1,
+			vendor: '@clack/ui',
+			validate(input: unknown): StandardSchemaV1.Result<number> {
+				const keyword = typeof input === 'string' ? asciiLowercase(input.trim()) : '';
+				const value =
+					keyword === 'normal'
+						? 400
+						: keyword === 'bold'
+							? 700
+							: /^\d+(?:\.\d+)?$/.test(keyword)
+								? Number(keyword)
+								: Number.NaN;
+				return value >= 1 && value <= 1000
+					? { value }
+					: { issues: [{ message: 'Expected normal, bold, or a number from 1 to 1000' }] };
+			},
+		},
+	} satisfies StandardSchemaV1<FontWeightValue, number>,
 	enum<const T extends string>(...values: T[]) {
 		return {
 			'~standard': {
@@ -874,6 +956,19 @@ const schema = {
 			},
 		},
 	} satisfies StandardSchemaV1<ColorValue, ColorComputedValue>,
+
+	accentColor: {
+		'~standard': {
+			version: 1,
+			vendor: '@clack/ui',
+			validate(input: unknown): StandardSchemaV1.Result<ColorComputedValue | 'auto'> {
+				if (typeof input === 'string' && asciiLowercase(input.trim()) === 'auto') {
+					return { value: 'auto' };
+				}
+				return schema.color['~standard'].validate(input);
+			},
+		},
+	} satisfies StandardSchemaV1<ColorValue | 'auto', ColorComputedValue | 'auto'>,
 
 	color: {
 		'~standard': {
@@ -947,7 +1042,10 @@ const propertySchemas = {
 	borderBottomWidth: schema.borderWidth,
 	borderLeftWidth: schema.borderWidth,
 	borderColor: schema.borderColor,
+	backgroundColor: schema.color,
+	accentColor: schema.accentColor,
 	cursor: schema.enum(...CURSOR_KEYWORDS),
+	fontWeight: schema.fontWeight,
 	textDecorationLine: schema.textDecorationLine,
 	textDecorationStyle: schema.enum(...TEXT_DECORATION_STYLES),
 	textDecorationColor: schema.textDecorationColor,

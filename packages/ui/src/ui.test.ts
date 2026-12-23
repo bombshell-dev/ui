@@ -27,6 +27,33 @@ describe('UI', () => {
 		await expect.poll(() => terminal.screen).toHaveText('againstablenew');
 	});
 
+	it('gives the document a window whose animation frames paint what they change', async () => {
+		await using ui = await createTestUI({ cols: 20, rows: 2 });
+		const { document, terminal } = ui;
+		const window = document.defaultView!;
+		expect(window.document).toBe(document);
+		const text = document.createTextNode('');
+		document.body!.appendChild(text);
+
+		let frames = 0;
+		let previous = -Infinity;
+		const tick = (timestamp: number): void => {
+			expect(timestamp).toBeGreaterThanOrEqual(previous);
+			previous = timestamp;
+			text.data = `frame ${++frames}`;
+			if (frames < 3) {
+				window.requestAnimationFrame(tick);
+			}
+		};
+		window.requestAnimationFrame(tick);
+		await expect.poll(() => terminal.screen.getLines()[0]).toBe('frame 3');
+
+		const cancelled = window.requestAnimationFrame(() => (text.data = 'cancelled'));
+		window.cancelAnimationFrame(cancelled);
+		text.data = 'kept';
+		await expect.poll(() => terminal.screen.getLines()[0]).toBe('kept');
+	});
+
 	it('reflects document.title in the terminal title without painting it', async () => {
 		await using ui = await createTestUI({ cols: 20, rows: 2 });
 		const { document, terminal } = ui;
