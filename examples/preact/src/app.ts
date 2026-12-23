@@ -170,20 +170,20 @@ export function App({ tasks: initialTasks = [] }: AppProps) {
 		{
 			ref: app,
 			style: {
-				gap: '3px',
+				gap: '3ch',
 				color: 'white',
-				paddingTop: '1px',
-				paddingBottom: '1px',
-				paddingLeft: '2px',
-				paddingRight: '2px',
+				paddingTop: '1lh',
+				paddingBottom: '1lh',
+				paddingLeft: '2ch',
+				paddingRight: '2ch',
 			},
 		},
 		h(
 			'div',
-			{ class: 'app', style: { flexDirection: 'column', gap: '1px' } },
+			{ class: 'app', style: { flexDirection: 'column', gap: '1lh' } },
 			h(
 				'div',
-				{ style: { gap: '1px' } },
+				{ style: { gap: '1ch' } },
 				h('span', { style: { color: 'cyan' } }, 'tasks'),
 				h('span', { style: { color: SUBTLE } }, `· ${remaining} left`),
 			),
@@ -272,7 +272,7 @@ export function App({ tasks: initialTasks = [] }: AppProps) {
 									key: task.id,
 									class: task.done ? 'task done' : 'task',
 									...hoverable(`task-${task.id}`),
-									style: { gap: '1px', cursor: 'pointer' },
+									style: { gap: '1ch', cursor: 'pointer' },
 									// Clicking a checkbox does not toggle it yet, so the whole row does.
 									onClick: () => toggle(task.id),
 								},
@@ -304,7 +304,7 @@ export function App({ tasks: initialTasks = [] }: AppProps) {
 			{ class: 'events', style: { flexDirection: 'column' } },
 			h(
 				'div',
-				{ class: 'pointer', style: { gap: '1px' } },
+				{ class: 'pointer', style: { gap: '1ch' } },
 				h('span', { style: { color: SUBTLE } }, 'pointer'),
 				coordinate(pointer?.[0]),
 				coordinate(pointer?.[1]),
@@ -342,13 +342,24 @@ function coordinate(value: number | undefined): ComponentChildren {
 	return h('span', { style: { display: 'flex', backgroundColor: READOUT_FILL } }, padded(value));
 }
 
-/** The readout's coordinate fill: the app's white over the terminal's background. */
-const READOUT_FILL: ColorValue = 'rgb(255 255 255 / 0.12)';
+/** The gray level of the dark terminal background the app's mixes assume. */
+const DARK_BACKGROUND = 30;
+
+/** The readout's coordinate fill: the app's white at 0.12 over the terminal's background. */
+const READOUT_FILL: ColorValue = whiteOver(0.12);
 
 /** The app's white, fading out with CSS `ease-in` over the log's lifetime. */
 function faded(age: number): ColorValue {
-	const alpha = 1 - easeIn(Math.min(1, Math.max(0, age / LOG_LIFETIME)));
-	return `rgb(255 255 255 / ${alpha.toFixed(2)})`;
+	return whiteOver(1 - easeIn(Math.min(1, Math.max(0, age / LOG_LIFETIME))));
+}
+
+/**
+ * White at `opacity` over a dark terminal background, mixed opaque: released tty drops alpha from
+ * colors, so the app blends against an assumed background until tty composites.
+ */
+function whiteOver(opacity: number): ColorValue {
+	const level = Math.round(DARK_BACKGROUND + (255 - DARK_BACKGROUND) * opacity);
+	return `rgb(${level} ${level} ${level})`;
 }
 
 /**
@@ -401,7 +412,7 @@ const ICON_ADD = '\uf067';
 const LABEL_WIDTH = 5;
 
 /** The column controls start on: the label plus the one-cell gap after it. */
-const KEYLINE = `${LABEL_WIDTH + 1}px` as const;
+const KEYLINE = `${LABEL_WIDTH + 1}ch` as const;
 
 /** A row with a label in the left gutter and its controls on the keyline. */
 function field(
@@ -411,7 +422,7 @@ function field(
 ): ComponentChildren {
 	return h(
 		'div',
-		{ style: { gap: '1px' } },
+		{ style: { gap: '1ch' } },
 		// A flex box rather than inline text, so the label is a pointer target of its own.
 		h(
 			'span',
@@ -440,12 +451,11 @@ function labelStyle(
 	};
 }
 
-/** Subtle text: the app's white at half opacity, which tty blends over what is behind it. */
-const SUBTLE: ColorValue = 'rgb(255 255 255 / 0.5)';
+/** Subtle text: the app's white at half opacity. */
+const SUBTLE: ColorValue = whiteOver(0.5);
 
 /**
- * The resting rule under fields and tabs. Terminals draw underline colors opaque, so this is a
- * solid gray rather than SUBTLE.
+ * The resting rule under fields and tabs, a little darker than SUBTLE text.
  */
 const SUBTLE_RULE: ColorValue = 'gray';
 

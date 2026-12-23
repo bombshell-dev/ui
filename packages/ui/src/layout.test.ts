@@ -575,7 +575,7 @@ describe('cursor', () => {
 		const ops = [...new Layout(body).layout()];
 		const ids = ops.slice(1).flatMap((op) => ('id' in op ? [op.id] : []));
 		const field = (width: number): Parameters<typeof open>[1] => ({
-			bg: 'rgb(255 255 255 / 0.08)',
+			bg: 'rgb(48 48 48)',
 			cursor: 'text',
 			layout: { width: fixed(width + 2), height: fixed(1), padding: { left: 1, right: 1 } },
 			clip: { horizontal: true, vertical: true },
@@ -636,7 +636,7 @@ describe('cursor', () => {
 		const ops = [...new Layout(body).layout()];
 		const ids = ops.slice(1).flatMap((op) => ('id' in op ? [op.id] : []));
 		const box = (width: number): Parameters<typeof open>[1] => ({
-			bg: 'rgb(255 255 255 / 0.08)',
+			bg: 'rgb(48 48 48)',
 			cursor: 'text',
 			layout: { width: fixed(width + 2), height: fixed(2), padding: { left: 1, right: 1 } },
 			clip: { vertical: true },
@@ -735,12 +735,12 @@ describe('cursor', () => {
 
 		getUserAgentStates(field!).add('hover');
 		getUserAgentStates(checkbox!).add('hover');
-		expect(opened()[0]).toMatchObject({ bg: 'rgb(255 255 255 / 0.16)' });
+		expect(opened()[0]).toMatchObject({ bg: 'rgb(66 66 66)' });
 		expect(opened()[0]).not.toHaveProperty('color');
 		expect(opened()[1]).not.toHaveProperty('bg');
 
 		field!.focus();
-		expect(opened()[0]).toMatchObject({ bg: 'rgb(255 255 255 / 0.2)' });
+		expect(opened()[0]).toMatchObject({ bg: 'rgb(75 75 75)' });
 	});
 
 	it('maps AccentColor and AccentColorText to the palette', () => {
@@ -865,7 +865,7 @@ describe('cursor', () => {
 		assert(id && 'id' in id);
 		expect(ops.slice(1)).toEqual([
 			open(id.id, {
-				bg: 'rgb(255 255 255 / 0.08)',
+				bg: 'rgb(48 48 48)',
 				cursor: 'pointer',
 				layout: { width: fixed(14), height: fixed(1), padding: { left: 1, right: 1 } },
 				clip: { horizontal: true, vertical: true },
@@ -1040,15 +1040,15 @@ describe('text-decoration', () => {
 		expect(ops).toContainEqual(text('anchor'));
 	});
 
-	it('paints a placeholder at half the opacity of the field’s color', () => {
+	it('paints a placeholder halfway between the field’s color and the background', () => {
 		const document = createHTMLDocument(() => {});
 		const body = document.body!;
 		body.innerHTML =
 			'<div style="color: white"><input placeholder="hint"><textarea placeholder="note" style="color: #ff0000"></textarea></div>';
 		const content = [...new Layout(body).layout()].filter((op) => 'content' in op);
 		expect(content).toEqual([
-			text('hint', { wrap: 2, color: 'rgb(255 255 255 / 0.5)' }),
-			text('note', { color: 'rgb(255 0 0 / 0.5)' }),
+			text('hint', { wrap: 2, color: 'rgb(143 143 143)' }),
+			text('note', { color: 'rgb(143 15 15)' }),
 			text('◢'),
 		]);
 	});

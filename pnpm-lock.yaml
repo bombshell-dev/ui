@@ -193,8 +193,11 @@ settings:
   autoInstallPeers: true
   excludeLinksFromLockfile: false
 
-overrides:
-  '@bomb.sh/tty': file:vendor/bomb.sh-tty-0.14.0-alpha.4.tgz
+catalogs:
+  default:
+    '@bomb.sh/tty':
+      specifier: ^0.14.1
+      version: 0.14.2
 
 importers:
 
@@ -291,8 +294,8 @@ importers:
         specifier: ^0.2.0
         version: 0.2.0
       '@bomb.sh/tty':
-        specifier: file:../../vendor/bomb.sh-tty-0.14.0-alpha.4.tgz
-        version: file:vendor/bomb.sh-tty-0.14.0-alpha.4.tgz
+        specifier: 'catalog:'
+        version: 0.14.2
       '@standard-schema/spec':
         specifier: ^1.1.0
         version: 1.1.0
@@ -482,9 +485,8 @@ packages:
     resolution: {integrity: sha512-iaWws8S5kMuS6zImKXPSguUoQYA5M8XlK4ObVJI5jvubNeSlCI6feGPwex9GHyO+eIsi6izv/swO1ceO2MWEvw==}
     hasBin: true
 
-  '@bomb.sh/tty@file:vendor/bomb.sh-tty-0.14.0-alpha.4.tgz':
-    resolution: {integrity: sha512-tYLHEO/2akrQ7RU0ZfRPupezUxmaqLeGM3kM566RF9xehkFI+cyWQSRSuQuYY4pSiqJlAP7iAF93Ox8xGNtsSg==, tarball: file:vendor/bomb.sh-tty-0.14.0-alpha.4.tgz}
-    version: 0.14.0-alpha.4
+  '@bomb.sh/tty@0.14.2':
+    resolution: {integrity: sha512-+dUwMPiML/P0XrzQWr8ZSmq9DvhBiSQdebfdK6mtlH5v6XExgi0aO75Ls5pEJb19YopQyIC26K5k4yU4CB+OAg==}
     engines: {node: '>= 22'}
 
   '@changesets/apply-release-plan@8.1.1':
@@ -3261,7 +3263,7 @@ snapshots:
       - vite-plus
       - vue-tsc
 
-  '@bomb.sh/tty@file:vendor/bomb.sh-tty-0.14.0-alpha.4.tgz':
+  '@bomb.sh/tty@0.14.2':
     dependencies:
       hueful: 0.8.1
 

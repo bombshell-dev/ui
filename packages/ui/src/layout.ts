@@ -353,12 +353,13 @@ function hasTextControl(element: Element): boolean {
 
 const TEXT_CONTROLS = 'input, textarea';
 
-/** How opaque subtle text, such as a placeholder, is against its own color. */
-const SUBTLE_ALPHA = 0.5;
+/** How much of its own color subtle text, such as a placeholder, keeps. */
+const SUBTLE_WEIGHT = 0.5;
 
 /**
- * Subtle text in `color` at reduced opacity, which tty blends over the cell behind it. Only an
- * sRGB-convertible color can carry alpha; terminal palette and default colors return undefined.
+ * Subtle text: `color` mixed halfway into a dark terminal background. Released tty drops alpha
+ * from text colors, so the mix happens here, against an assumed background, until tty composites.
+ * Only an sRGB-convertible color mixes; terminal palette and default colors return undefined.
  */
 function subtle(color: string): string | undefined {
 	const parsed = parse(color);
@@ -366,8 +367,13 @@ function subtle(color: string): string | undefined {
 		return undefined;
 	}
 	const [r, g, b] = convert(parsed.space, 'rgb', parsed.value as never);
-	return `rgb(${Math.round(r)} ${Math.round(g)} ${Math.round(b)} / ${SUBTLE_ALPHA})`;
+	const mix = (channel: number): number =>
+		Math.round(DARK_BACKGROUND + (channel - DARK_BACKGROUND) * SUBTLE_WEIGHT);
+	return `rgb(${mix(r)} ${mix(g)} ${mix(b)})`;
 }
+
+/** The gray level of the dark terminal background opaque mixes assume. */
+const DARK_BACKGROUND = 30;
 
 /** The accent an element inherits from its ancestors outside the layout root. */
 function inheritedAccent(element: Element): string {
