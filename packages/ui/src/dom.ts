@@ -47,6 +47,7 @@ import { inclusiveDescendants, traverse } from './traverse.ts';
 import { NodeFilter, TreeWalker, type NodeFilterInput } from './traversal.ts';
 import { getBuiltInInternals } from './element-internals.ts';
 import { getUserAgentStates, hasUserAgentState } from './element-state.ts';
+import { domSteps, registerSteps } from './dom/steps.ts';
 import type { Direction, SelectionOffsets, TextUpdate } from './input/editor.ts';
 
 export { NodeFilter, TreeWalker, type NodeFilterInput } from './traversal.ts';
@@ -376,15 +377,9 @@ export abstract class Node implements EventTarget {
 			nextSibling,
 		});
 
-		// Removing the focused subtree clears focus without dispatching focus events.
-		const document = nodeDocument(this);
-		const activeElement = document ? getActiveElement(document) : null;
-		if (document && activeElement && node.contains(activeElement)) {
-			setActiveElement(document, null);
+		for (const removed of domSteps.removed) {
+			removed(node, this);
 		}
-		// A removed subtree is no longer under the pointer.
-		clearHover(node);
-		optionsChanged(this, { child: node, inserted: false });
 
 		this.notify([this]);
 		return node;
@@ -501,8 +496,9 @@ export abstract class Node implements EventTarget {
 		});
 		// Mark the new parent even if the child was already dirty while detached.
 		this.notify([this, node]);
-		optionsChanged(this, { child: node, inserted: true });
-		radiosInserted(node);
+		for (const inserted of domSteps.inserted) {
+			inserted(node);
+		}
 
 		return node;
 	}
@@ -725,6 +721,10 @@ let attributesOf: (element: Element) => NamedNodeMap;
 /** Documents only the fragment parser builds in. Their nodes have never been laid out. */
 const parserDocuments = new WeakSet<Document>();
 
+function isParserDocument(document: Document): boolean {
+	return parserDocuments.has(document);
+}
+
 /**
  * @internal
  * Creates a document for the fragment parser to build in. It notifies nobody, and nodes adopted out of it need no
@@ -733,27 +733,7 @@ const parserDocuments = new WeakSet<Document>();
 export function createParserDocument(): HTMLDocument {
 	const document = new HTMLDocument(() => {});
 	parserDocuments.add(document);
-	// Parsed templates keep their contents in the parser document too, so the parse adopts nothing.
-	templateContentsOwners.set(document, document);
 	return document;
-}
-
-/** Each document's template contents owner. A contents owner is its own, so nested templates share it. */
-const templateContentsOwners = new WeakMap<Document, Document>();
-
-/**
- * The [document](https://html.spec.whatwg.org/multipage/scripting.html#appropriate-template-contents-owner-document)
- * that holds the contents of `document`'s templates. Nobody renders it, so edits to template contents notify nobody.
- */
-function templateContentsOwner(document: Document): Document {
-	let owner = templateContentsOwners.get(document);
-	if (!owner) {
-		owner =
-			document instanceof HTMLDocument ? new HTMLDocument(() => {}) : new XMLDocument(() => {});
-		templateContentsOwners.set(document, owner);
-		templateContentsOwners.set(owner, owner);
-	}
-	return owner;
 }
 
 /** The DOM keeps `ownerDocument` readonly to script; adoption is the one place that changes it. */
@@ -996,16 +976,11 @@ export class Document extends mixin(Node, [ParentNode]) {
 			throw new TypeError('importNode requires a Node');
 		}
 		const copy = this.#copy(node);
-		if (node instanceof HTMLInputElement) {
-			cloneInput(node, copy as HTMLInputElement);
+		const options = { copy, subtree };
+		for (const cloned of domSteps.cloned) {
+			cloned(node, options);
 		}
 		if (subtree) {
-			if (node instanceof HTMLTemplateElement) {
-				const { content } = copy as HTMLTemplateElement;
-				for (const child of node.content.childNodes) {
-					content.appendChild(content.ownerDocument.importNode(child, true));
-				}
-			}
 			for (const child of node.childNodes) {
 				copy.appendChild(this.importNode(child, true));
 			}
@@ -1074,14 +1049,14 @@ export class Document extends mixin(Node, [ParentNode]) {
 					(attribute as NodeDocument).ownerDocument = this;
 				}
 			}
-			if (current instanceof HTMLTemplateElement) {
-				templateContentsOwner(this).adoptNode(current.content);
+			for (const adopted of domSteps.adopted) {
+				adopted(current, this);
 			}
 			for (const child of current.childNodes) {
 				moved.push(child);
 			}
 		}
-		if (!parserDocuments.has(previous)) {
+		if (!isParserDocument(previous)) {
 			this.notify(moved);
 		}
 		return node;
@@ -1160,40 +1135,16 @@ function attributeChanged(attr: Attr, value: string | null, oldValue: string | n
 	if (attr.namespaceURI !== null) {
 		return;
 	}
-	// A boolean attribute that was already present keeps its meaning when its value changes.
-	const toggled = (value === null) !== (oldValue === null);
-	switch (attr.localName) {
-		case 'inert':
-			if (value !== null && element instanceof HTMLElement) {
-				const document = element.ownerDocument;
-				const activeElement = getActiveElement(document);
-				if (activeElement && element.contains(activeElement)) {
-					transitionActiveElement(document, null);
-				}
-			}
-			break;
-		case 'style':
-			element.style.cssText = value ?? '';
-			break;
-		case 'selected':
-			if (toggled && element instanceof HTMLOptionElement && !optionState(element).dirty) {
-				setSelectedness(element, value !== null);
-				const select = owningSelect(element);
-				if (select) updateSelectedness(select);
-			}
-			break;
-		case 'multiple':
-		case 'size':
-			if (element instanceof HTMLSelectElement) updateSelectedness(element);
-			break;
-		case 'checked':
-			if (toggled && element instanceof HTMLInputElement) checkedAttributeChanged(element);
-			break;
-		case 'type':
-		case 'name':
-		case 'form':
-			if (element instanceof HTMLInputElement) radioGroupChanged(element);
-			break;
+	if (attr.localName === 'style') {
+		element.style.cssText = value ?? '';
+	}
+	const change = {
+		name: attr.localName,
+		value,
+		toggled: (value === null) !== (oldValue === null),
+	};
+	for (const attributeChanged of domSteps.attributeChanged) {
+		attributeChanged(element, change);
 	}
 }
 
@@ -1892,7 +1843,7 @@ export class HTMLInputElement extends mixin(HTMLElement, [Disablable, Focusable,
 			copy.#value = input.#value;
 			copy.#checkedness = input.#checkedness;
 			copy.#dirtyCheckedness = input.#dirtyCheckedness;
-			syncCheckedState(copy);
+			copy.#syncChecked();
 		};
 		// Until checkedness is dirty, the `checked` attribute sets it.
 		checkedAttributeChanged = (input) => {
@@ -1902,7 +1853,7 @@ export class HTMLInputElement extends mixin(HTMLElement, [Disablable, Focusable,
 		};
 		// A checked radio button whose group changed unchecks the rest of its new group.
 		radioGroupChanged = (input) => {
-			syncCheckedState(input);
+			input.#syncChecked();
 			input.#uncheckGroup();
 		};
 		inputSelection = (input, towards = 'forward') => {
@@ -1995,11 +1946,20 @@ export class HTMLInputElement extends mixin(HTMLElement, [Disablable, Focusable,
 	#setCheckedness(value: boolean): void {
 		const previous = this.#checkedness;
 		this.#checkedness = value;
-		syncCheckedState(this);
+		this.#syncChecked();
 		this.#uncheckGroup();
 		if (value !== previous) {
 			this.notify([this]);
 		}
+	}
+
+	#syncChecked(): void {
+		const { type } = this;
+		const checked = this.#checkedness && (type === 'checkbox' || type === 'radio');
+		if (checked && type === 'radio') {
+			markRadioTree(this);
+		}
+		syncCheckedState(this, checked);
 	}
 
 	/**
@@ -2013,7 +1973,7 @@ export class HTMLInputElement extends mixin(HTMLElement, [Disablable, Focusable,
 		for (const other of radioGroup(this)) {
 			if (other !== this && other.#checkedness) {
 				other.#checkedness = false;
-				syncCheckedState(other);
+				other.#syncChecked();
 				this.notify([other]);
 			}
 		}
@@ -2349,6 +2309,16 @@ export class HTMLOptionsCollection extends HTMLCollection {
 	}
 }
 
+/** Keep the user agent's `checked` state, which `:checked` matches, in step with checkedness or selectedness. */
+function syncCheckedState(element: HTMLElement, checked: boolean): void {
+	const { states } = getBuiltInInternals(element);
+	if (checked) {
+		states.add('checked');
+	} else {
+		states.delete('checked');
+	}
+}
+
 interface OptionState {
 	selectedness: boolean;
 	/** Once selectedness is dirty, the `selected` attribute no longer changes it. */
@@ -2359,7 +2329,7 @@ let optionState: (option: HTMLOptionElement) => OptionState;
 
 function writeSelectedness(option: HTMLOptionElement, value: boolean): void {
 	optionState(option).selectedness = value;
-	syncCheckedState(option);
+	syncCheckedState(option, value);
 	if (value) {
 		const select = owningSelect(option);
 		if (select) selectedOptionHints.set(select, option);
@@ -2373,23 +2343,6 @@ const selectedOptionHints = new WeakMap<HTMLSelectElement, HTMLOptionElement>();
 function hasSelectedOptionHint(select: HTMLSelectElement): boolean {
 	const option = selectedOptionHints.get(select);
 	return option !== undefined && selectedness(option) && owningSelect(option) === select;
-}
-
-/** Keep the user agent's `checked` state, which `:checked` matches, in step with checkedness or selectedness. */
-function syncCheckedState(element: HTMLInputElement | HTMLOptionElement): void {
-	const checked =
-		element instanceof HTMLOptionElement
-			? selectedness(element)
-			: (element.type === 'checkbox' || element.type === 'radio') && element.checked;
-	if (checked && element instanceof HTMLInputElement && element.type === 'radio') {
-		markRadioTree(element);
-	}
-	const { states } = getBuiltInInternals(element);
-	if (checked) {
-		states.add('checked');
-	} else {
-		states.delete('checked');
-	}
 }
 
 /** The select's reset algorithm: every option goes back to its `selected` attribute. */
@@ -2453,6 +2406,30 @@ function radiosInserted(node: Node): void {
 		}
 	}
 }
+
+registerSteps({
+	attributeChanged(element, { name, toggled }) {
+		if (!(element instanceof HTMLInputElement)) {
+			return;
+		}
+		switch (name) {
+			case 'checked':
+				if (toggled) checkedAttributeChanged(element);
+				break;
+			case 'type':
+			case 'name':
+			case 'form':
+				radioGroupChanged(element);
+				break;
+		}
+	},
+	inserted: radiosInserted,
+	cloned(node, { copy }) {
+		if (node instanceof HTMLInputElement) {
+			cloneInput(node, copy as HTMLInputElement);
+		}
+	},
+});
 
 /** Set an option's selectedness; in a single select, a selected option deselects the rest. */
 function setSelectedness(option: HTMLOptionElement, value: boolean): void {
@@ -2534,6 +2511,30 @@ function optionsChanged(
 	}
 }
 
+registerSteps({
+	attributeChanged(element, { name, value, toggled }) {
+		switch (name) {
+			case 'selected':
+				if (toggled && element instanceof HTMLOptionElement && !optionState(element).dirty) {
+					setSelectedness(element, value !== null);
+					const select = owningSelect(element);
+					if (select) updateSelectedness(select);
+				}
+				break;
+			case 'multiple':
+			case 'size':
+				if (element instanceof HTMLSelectElement) updateSelectedness(element);
+				break;
+		}
+	},
+	inserted(node) {
+		optionsChanged(node.parentNode!, { child: node, inserted: true });
+	},
+	removed(node, parent) {
+		optionsChanged(parent, { child: node, inserted: false });
+	},
+});
+
 export class HTMLTextAreaElement extends mixin(HTMLElement, [Disablable, Focusable, FormControl]) {}
 
 export class HTMLFieldSetElement extends mixin(HTMLElement, [Disablable, FormControl]) {}
@@ -2607,6 +2608,28 @@ export class HTMLIFrameElement extends mixin(HTMLElement, [Focusable]) {}
 
 export class HTMLDetailsElement extends HTMLElement {}
 
+/** Each document's template contents owner. A contents owner is its own, so nested templates share it. */
+const templateContentsOwners = new WeakMap<Document, Document>();
+
+/**
+ * The [document](https://html.spec.whatwg.org/multipage/scripting.html#appropriate-template-contents-owner-document)
+ * that holds the contents of `document`'s templates. Nobody renders it, so edits to template contents notify nobody.
+ */
+function templateContentsOwner(document: Document): Document {
+	// Parsed templates keep their contents in the parser document too, so the parse adopts nothing.
+	if (isParserDocument(document)) {
+		return document;
+	}
+	let owner = templateContentsOwners.get(document);
+	if (!owner) {
+		owner =
+			document instanceof HTMLDocument ? new HTMLDocument(() => {}) : new XMLDocument(() => {});
+		templateContentsOwners.set(document, owner);
+		templateContentsOwners.set(owner, owner);
+	}
+	return owner;
+}
+
 export class HTMLTemplateElement extends HTMLElement {
 	readonly #content = templateContentsOwner(this.ownerDocument).createDocumentFragment();
 
@@ -2615,6 +2638,23 @@ export class HTMLTemplateElement extends HTMLElement {
 		return this.#content;
 	}
 }
+
+registerSteps({
+	cloned(node, { copy, subtree }) {
+		if (!subtree || !(node instanceof HTMLTemplateElement)) {
+			return;
+		}
+		const { content } = copy as HTMLTemplateElement;
+		for (const child of node.content.childNodes) {
+			content.appendChild(content.ownerDocument.importNode(child, true));
+		}
+	},
+	adopted(node, document) {
+		if (node instanceof HTMLTemplateElement) {
+			templateContentsOwner(document).adoptNode(node.content);
+		}
+	},
+});
 
 export class HTMLSummaryElement extends HTMLElement {
 	override get tabIndex(): number {
@@ -2791,6 +2831,29 @@ function clearHover(node: Node): void {
 		hovered = [...hovered.children].find((child) => hasUserAgentState(child, 'hover')) ?? null;
 	}
 }
+
+registerSteps({
+	attributeChanged(element, { name, value }) {
+		if (name !== 'inert' || value === null || !(element instanceof HTMLElement)) {
+			return;
+		}
+		const document = element.ownerDocument;
+		const activeElement = getActiveElement(document);
+		if (activeElement && element.contains(activeElement)) {
+			transitionActiveElement(document, null);
+		}
+	},
+	// Removing the focused subtree clears focus without dispatching focus events.
+	removed(node, parent) {
+		const document = nodeDocument(parent);
+		const activeElement = document ? getActiveElement(document) : null;
+		if (document && activeElement && node.contains(activeElement)) {
+			setActiveElement(document, null);
+		}
+		// A removed subtree is no longer under the pointer.
+		clearHover(node);
+	},
+});
 
 export function getActiveElement(document: Document): Element | null {
 	return activeElements.get(document) ?? null;
