@@ -2468,19 +2468,11 @@ export class HTMLOptionsCollection extends HTMLCollection {
 
 interface OptionState {
 	selectedness: boolean;
+	/** Once selectedness is dirty, the `selected` attribute no longer changes it. */
 	dirty: boolean;
 }
 
-const optionStates = new WeakMap<HTMLOptionElement, OptionState>();
-
-function optionState(option: HTMLOptionElement): OptionState {
-	let state = optionStates.get(option);
-	if (!state) {
-		state = { selectedness: option.hasAttributeNS(null, 'selected'), dirty: false };
-		optionStates.set(option, state);
-	}
-	return state;
-}
+let optionState: (option: HTMLOptionElement) => OptionState;
 
 function writeSelectedness(option: HTMLOptionElement, value: boolean): void {
 	optionState(option).selectedness = value;
@@ -2667,6 +2659,12 @@ export class HTMLTextAreaElement extends mixin(HTMLElement, [Disablable, Focusab
 export class HTMLFieldSetElement extends mixin(HTMLElement, [Disablable, FormControl]) {}
 
 export class HTMLOptionElement extends mixin(HTMLElement, [Disablable]) {
+	static {
+		optionState = (option) => option.#state;
+	}
+
+	readonly #state: OptionState = { selectedness: false, dirty: false };
+
 	get value(): string {
 		return this.getAttributeNS(null, 'value') ?? this.text;
 	}
