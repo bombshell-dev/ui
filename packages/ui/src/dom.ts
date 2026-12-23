@@ -1194,6 +1194,8 @@ function attributeChanged(attr: Attr, value: string | null, oldValue: string | n
 	if (attr.namespaceURI !== null) {
 		return;
 	}
+	// A boolean attribute that was already present keeps its meaning when its value changes.
+	const toggled = (value === null) !== (oldValue === null);
 	switch (attr.localName) {
 		case 'inert':
 			if (value !== null && element instanceof HTMLElement) {
@@ -1208,7 +1210,7 @@ function attributeChanged(attr: Attr, value: string | null, oldValue: string | n
 			element.style.cssText = value ?? '';
 			break;
 		case 'selected':
-			if (element instanceof HTMLOptionElement && !optionState(element).dirty) {
+			if (toggled && element instanceof HTMLOptionElement && !optionState(element).dirty) {
 				setSelectedness(element, value !== null);
 				const select = owningSelect(element);
 				if (select) resetSelect(select);
@@ -1219,7 +1221,7 @@ function attributeChanged(attr: Attr, value: string | null, oldValue: string | n
 			if (element instanceof HTMLSelectElement) resetSelect(element);
 			break;
 		case 'checked':
-			if (element instanceof HTMLInputElement) checkedAttributeChanged(element);
+			if (toggled && element instanceof HTMLInputElement) checkedAttributeChanged(element);
 			break;
 		case 'type':
 		case 'name':
