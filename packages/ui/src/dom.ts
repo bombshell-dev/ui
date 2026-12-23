@@ -1176,12 +1176,12 @@ function attributeChanged(attr: Attr, value: string | null, oldValue: string | n
 			if (element instanceof HTMLOptionElement && !optionState(element).dirty) {
 				setSelectedness(element, value !== null);
 				const select = owningSelect(element);
-				if (select) resetSelect(select);
+				if (select) updateSelectedness(select);
 			}
 			break;
 		case 'multiple':
 		case 'size':
-			if (element instanceof HTMLSelectElement) resetSelect(element);
+			if (element instanceof HTMLSelectElement) updateSelectedness(element);
 			break;
 		case 'checked':
 			if (element instanceof HTMLInputElement) checkedAttributeChanged(element);
@@ -2370,15 +2370,7 @@ export class HTMLSelectElement extends mixin(HTMLElement, [Disablable, Focusable
 	}
 
 	set selectedIndex(value: number) {
-		const index = value | 0;
-		for (const [i, option] of listOfOptions(this).entries()) {
-			setSelectedness(option, false);
-			if (i === index) {
-				setSelectedness(option, true);
-				optionState(option).dirty = true;
-			}
-		}
-		this.notify([this]);
+		this.#selectOnly(listOfOptions(this)[value | 0]);
 	}
 
 	get value(): string {
@@ -2387,14 +2379,16 @@ export class HTMLSelectElement extends mixin(HTMLElement, [Disablable, Focusable
 
 	set value(value: string) {
 		const target = `${value}`;
-		let found = false;
+		this.#selectOnly(listOfOptions(this).find((option) => option.value === target));
+	}
+
+	#selectOnly(target: HTMLOptionElement | undefined): void {
 		for (const option of listOfOptions(this)) {
 			setSelectedness(option, false);
-			if (!found && option.value === target) {
-				found = true;
-				setSelectedness(option, true);
-				optionState(option).dirty = true;
-			}
+		}
+		if (target) {
+			setSelectedness(target, true);
+			optionState(target).dirty = true;
 		}
 		this.notify([this]);
 	}
@@ -2510,12 +2504,12 @@ function syncCheckedState(element: HTMLInputElement | HTMLOptionElement): void {
 }
 
 /** The select's reset algorithm: every option goes back to its `selected` attribute. */
-function resetSelectElement(select: HTMLSelectElement): void {
+function resetSelect(select: HTMLSelectElement): void {
 	for (const option of listOfOptions(select)) {
 		optionState(option).dirty = false;
 		writeSelectedness(option, option.hasAttributeNS(null, 'selected'));
 	}
-	resetSelect(select);
+	updateSelectedness(select);
 	select.ownerDocument.notify([select]);
 }
 
@@ -2597,7 +2591,11 @@ function listOfOptions(select: HTMLSelectElement): HTMLOptionElement[] {
 }
 
 function owningSelect(option: HTMLOptionElement): HTMLSelectElement | null {
-	const parent = option.parentNode;
+	return selectListing(option.parentNode);
+}
+
+/** The select whose list of options includes the option children of `parent`. */
+function selectListing(parent: Node | null): HTMLSelectElement | null {
 	if (parent instanceof HTMLSelectElement) return parent;
 	if (parent instanceof HTMLOptGroupElement && parent.parentNode instanceof HTMLSelectElement) {
 		return parent.parentNode;
@@ -2606,7 +2604,7 @@ function owningSelect(option: HTMLOptionElement): HTMLSelectElement | null {
 }
 
 /** The selectedness setting algorithm, which a select runs when asked for a reset. */
-function resetSelect(select: HTMLSelectElement): void {
+function updateSelectedness(select: HTMLSelectElement): void {
 	if (select.multiple) return;
 	const options = listOfOptions(select);
 	const selected = options.filter((option) => selectedness(option));
@@ -2624,12 +2622,7 @@ function optionsChanged(
 	parent: Node,
 	{ child, inserted }: { child: Node; inserted: boolean },
 ): void {
-	const select =
-		parent instanceof HTMLSelectElement
-			? parent
-			: parent instanceof HTMLOptGroupElement && parent.parentNode instanceof HTMLSelectElement
-				? parent.parentNode
-				: null;
+	const select = selectListing(parent);
 	if (!select || !(child instanceof HTMLOptionElement || child instanceof HTMLOptGroupElement)) {
 		return;
 	}
@@ -2640,17 +2633,15 @@ function optionsChanged(
 		child instanceof HTMLOptionElement
 			? [child]
 			: child.childNodes.filter((node) => node instanceof HTMLOptionElement);
-	const last = inserted
-		? options.findLast((option) => selectedness(option as HTMLOptionElement))
-		: undefined;
+	const last = inserted ? options.findLast((option) => selectedness(option)) : undefined;
 	if (last) {
-		setSelectedness(last as HTMLOptionElement, true);
+		setSelectedness(last, true);
 		return;
 	}
 	// When unselected options come or go, the selectedness setting algorithm only acts on a
 	// drop-down that has no selected option left.
 	if ((select.size || 1) === 1 && !hasSelectedOptionHint(select)) {
-		resetSelect(select);
+		updateSelectedness(select);
 	}
 }
 
@@ -2675,7 +2666,7 @@ export class HTMLOptionElement extends mixin(HTMLElement, [Disablable]) {
 
 	/** The text content with ASCII whitespace stripped and collapsed. */
 	get text(): string {
-		return (this.textContent ?? '').replace(/[\t\n\f\r ]+/g, ' ').replace(/^ | $/g, '');
+		return stripAndCollapseAsciiWhitespace(this.textContent ?? '');
 	}
 
 	set text(value: string) {
@@ -2706,7 +2697,7 @@ export class HTMLOptionElement extends mixin(HTMLElement, [Disablable]) {
 		setSelectedness(this, !!value);
 		optionState(this).dirty = true;
 		const select = owningSelect(this);
-		if (select) resetSelect(select);
+		if (select) updateSelectedness(select);
 		this.notify([select ?? this]);
 	}
 
@@ -2775,7 +2766,7 @@ export class HTMLFormElement extends HTMLElement {
 				if (control instanceof HTMLInputElement) {
 					resetInput(control);
 				} else if (control instanceof HTMLSelectElement) {
-					resetSelectElement(control);
+					resetSelect(control);
 				}
 			}
 		} finally {
