@@ -516,11 +516,13 @@ function nodeDocument(node: Node): Document | null {
 }
 
 function assertNotAncestor(node: Node, parent: Node): void {
-	if (node.contains(parent)) {
-		throw new DOMException(
-			'cannot add an ancestor Node to its descendant',
-			'HierarchyRequestError',
-		);
+	for (let current: Node | null = parent; current; current = current.parentNode) {
+		if (current === node) {
+			throw new DOMException(
+				'cannot add an ancestor Node to its descendant',
+				'HierarchyRequestError',
+			);
+		}
 	}
 }
 

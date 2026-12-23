@@ -223,34 +223,34 @@ function ttyContainerOptions(style: StyleValues): TTYContainerOptions {
 		layout.gap = style.gap.value;
 	}
 
+	const borderTop = style.borderTopWidth.value;
+	const borderRight = style.borderRightWidth.value;
+	const borderBottom = style.borderBottomWidth.value;
+	const borderLeft = style.borderLeftWidth.value;
 	const borderStyle = style.borderStyle.value;
-	if (borderStyle !== 'none') {
+	if (borderStyle !== 'none' && (borderTop || borderRight || borderBottom || borderLeft)) {
 		// tty draws a thin side itself, in the border's style where the line can take one.
 		const side = (width: number | 'thin'): BorderSide =>
 			width === 'thin' && borderStyle !== 'solid' ? { width, style: borderStyle } : width;
-		const border = nonZeroSides<BorderSide>({
-			top: side(style.borderTopWidth.value),
-			right: side(style.borderRightWidth.value),
-			bottom: side(style.borderBottomWidth.value),
-			left: side(style.borderLeftWidth.value),
+		props.border = nonZeroSides<BorderSide>({
+			top: side(borderTop),
+			right: side(borderRight),
+			bottom: side(borderBottom),
+			left: side(borderLeft),
 		});
-		if (border) {
-			props.border = border;
-			if (style.borderColor.value !== 'currentColor') {
-				props.border.color = style.borderColor.representation;
-			}
+		if (style.borderColor.value !== 'currentColor') {
+			props.border.color = style.borderColor.representation;
 		}
 	}
 
-	const padding = nonZeroSides({
-		top: style.paddingTop.value,
-		right: style.paddingRight.value,
-		bottom: style.paddingBottom.value,
-		left: style.paddingLeft.value,
-	});
-	if (padding) {
-		layout.padding = padding;
+	const top = style.paddingTop.value;
+	const right = style.paddingRight.value;
+	const bottom = style.paddingBottom.value;
+	const left = style.paddingLeft.value;
+	if (top || right || bottom || left) {
+		layout.padding = nonZeroSides({ top, right, bottom, left });
 	}
+
 	const cursor = pointerShape(style.cursor.value);
 	if (cursor !== undefined) {
 		props.cursor = cursor;
@@ -265,12 +265,10 @@ function ttyContainerOptions(style: StyleValues): TTYContainerOptions {
 const SIDES = ['top', 'right', 'bottom', 'left'] as const;
 type Sides<T> = Record<(typeof SIDES)[number], T>;
 
-/** The sides that aren't zero, or undefined when every side is. */
-function nonZeroSides<T>(sides: Sides<T>): Partial<Sides<T>> | undefined {
-	let result: Partial<Sides<T>> | undefined;
+function nonZeroSides<T>(sides: Sides<T>): Partial<Sides<T>> {
+	const result: Partial<Sides<T>> = {};
 	for (const side of SIDES) {
 		if (sides[side] !== 0) {
-			result ??= {};
 			result[side] = sides[side];
 		}
 	}
