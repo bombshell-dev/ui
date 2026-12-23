@@ -41,7 +41,7 @@ import {
 } from './validation.ts';
 import { DOMStringMap } from './dom-string-map.ts';
 import { DOMTokenList } from './dom-token-list.ts';
-import { traverse } from './traverse.ts';
+import { inclusiveDescendants, traverse } from './traverse.ts';
 import { NodeFilter, TreeWalker, type NodeFilterInput } from './traversal.ts';
 import { getBuiltInInternals } from './element-internals.ts';
 import { getUserAgentStates, hasUserAgentState } from './element-state.ts';
@@ -1763,6 +1763,18 @@ export class HTMLDocument extends Document {
 	}
 }
 
+/** Reflects a boolean attribute, which is true when present: https://html.spec.whatwg.org/#reflecting-content-attributes-in-idl-attributes */
+function setBooleanAttribute(
+	element: Element,
+	{ name, value }: { name: string; value: boolean },
+): void {
+	if (value) {
+		element.setAttributeNS(null, name, '');
+	} else {
+		element.removeAttributeNS(null, name);
+	}
+}
+
 // oxlint-disable-next-line typescript/no-unsafe-declaration-merging -- an interface below types its on* accessors.
 export class HTMLElement extends Element {
 	#dataset = new DOMStringMap(this);
@@ -2003,7 +2015,7 @@ export class HTMLInputElement extends mixin(HTMLElement, [Disablable, Focusable]
 	}
 
 	set defaultChecked(value: boolean) {
-		this.toggleAttribute('checked', Boolean(value));
+		setBooleanAttribute(this, { name: 'checked', value });
 	}
 
 	/**
@@ -2052,7 +2064,7 @@ export class HTMLInputElement extends mixin(HTMLElement, [Disablable, Focusable]
 	}
 
 	set readOnly(value: boolean) {
-		this.toggleAttribute('readonly', Boolean(value));
+		setBooleanAttribute(this, { name: 'readonly', value });
 	}
 
 	get selectionStart(): number | null {
@@ -2232,7 +2244,7 @@ export class HTMLSelectElement extends mixin(HTMLElement, [Disablable, Focusable
 	}
 
 	set multiple(value: boolean) {
-		this.toggleAttribute('multiple', !!value);
+		setBooleanAttribute(this, { name: 'multiple', value });
 	}
 
 	get size(): number {
@@ -2291,7 +2303,7 @@ export class HTMLSelectElement extends mixin(HTMLElement, [Disablable, Focusable
 	}
 
 	set selectedIndex(value: number) {
-		const index = Number(value);
+		const index = value | 0;
 		for (const [i, option] of listOfOptions(this).entries()) {
 			setSelectedness(option, false);
 			if (i === index) {
@@ -2340,6 +2352,8 @@ export class HTMLOptionsCollection extends HTMLCollection {
 			for (const option of options.slice(length)) option.remove();
 			return;
 		}
+		// The spec's limit, so a mistaken length can't exhaust memory.
+		if (length > 100_000) return;
 		const document = this.#select.ownerDocument;
 		const fragment = document.createDocumentFragment();
 		for (let i = options.length; i < length; i++)
@@ -2425,6 +2439,9 @@ function syncCheckedState(element: HTMLInputElement | HTMLOptionElement): void {
 		element instanceof HTMLOptionElement
 			? selectedness(element)
 			: (element.type === 'checkbox' || element.type === 'radio') && element.checked;
+	if (checked && element instanceof HTMLInputElement && element.type === 'radio') {
+		markRadioTree(element);
+	}
 	const { states } = getBuiltInInternals(element);
 	if (checked) {
 		states.add('checked');
@@ -2469,14 +2486,28 @@ function radioGroup(input: HTMLInputElement): HTMLInputElement[] {
 	);
 }
 
+/** Nodes that have held a checked radio button, so that inserting any other tree skips the search for one. */
+const radioTrees = new WeakSet<Node>();
+
+/** Marks `node` and its ancestors. A marked node's ancestors are already marked. */
+function markRadioTree(node: Node): void {
+	for (let current: Node | null = node; current; current = current.parentNode) {
+		if (radioTrees.has(current)) {
+			return;
+		}
+		radioTrees.add(current);
+	}
+}
+
 /** Run after `node` is inserted: each checked radio button in it unchecks the rest of its group, in tree order. */
 function radiosInserted(node: Node): void {
-	if (node instanceof HTMLInputElement) {
-		radioGroupChanged(node);
+	if (!radioTrees.has(node)) {
+		return;
 	}
-	if (node instanceof Element || node instanceof DocumentFragment) {
-		for (const child of node.childNodes) {
-			radiosInserted(child);
+	markRadioTree(node.parentNode!);
+	for (const descendant of inclusiveDescendants(node)) {
+		if (descendant instanceof HTMLInputElement) {
+			radioGroupChanged(descendant);
 		}
 	}
 }
@@ -2522,7 +2553,7 @@ function resetSelect(select: HTMLSelectElement): void {
 	const selected = options.filter((option) => selectedness(option));
 	const displaySize = select.size || 1;
 	if (selected.length === 0 && displaySize === 1) {
-		const first = options.find((option) => !option.disabled);
+		const first = options.find((option) => !isActuallyDisabled(option));
 		if (first) writeSelectedness(first, true);
 	} else if (selected.length > 1) {
 		for (const option of selected.slice(0, -1)) writeSelectedness(option, false);
@@ -2609,7 +2640,7 @@ export class HTMLOptionElement extends mixin(HTMLElement, [Disablable]) {
 	}
 
 	set defaultSelected(value: boolean) {
-		this.toggleAttribute('selected', !!value);
+		setBooleanAttribute(this, { name: 'selected', value });
 	}
 
 	get selected(): boolean {
@@ -2694,20 +2725,10 @@ export class HTMLFormElement extends HTMLElement {
 
 /** The resettable controls whose form owner is `form`, in tree order. */
 function ownedControls(form: HTMLFormElement): (HTMLInputElement | HTMLSelectElement)[] {
-	const controls: (HTMLInputElement | HTMLSelectElement)[] = [];
-	const visit = (node: Node): void => {
-		for (const child of node.childNodes) {
-			if (
-				(child instanceof HTMLInputElement || child instanceof HTMLSelectElement) &&
-				child.form === form
-			) {
-				controls.push(child);
-			}
-			visit(child);
-		}
-	};
-	visit(form.getRootNode());
-	return controls;
+	return [...inclusiveDescendants(form.getRootNode())].filter(
+		(node) =>
+			(node instanceof HTMLInputElement || node instanceof HTMLSelectElement) && node.form === form,
+	) as (HTMLInputElement | HTMLSelectElement)[];
 }
 
 export class HTMLLabelElement extends HTMLElement {
@@ -2944,10 +2965,14 @@ function isEditable(element: HTMLElement | null): boolean {
 	return false;
 }
 
-/** Whether a form control is disabled, itself or by a fieldset. */
+/** Whether a form control is disabled, itself or by a fieldset or optgroup. */
 export function isActuallyDisabled(element: HTMLElement): boolean {
-	if (element instanceof HTMLOptionElement || element instanceof HTMLOptGroupElement) {
+	if (element instanceof HTMLOptGroupElement) {
 		return element.disabled;
+	}
+	if (element instanceof HTMLOptionElement) {
+		const parent = element.parentNode;
+		return element.disabled || (parent instanceof HTMLOptGroupElement && parent.disabled);
 	}
 	if (
 		element instanceof HTMLButtonElement ||
