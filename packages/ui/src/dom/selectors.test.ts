@@ -1,0 +1,107 @@
+import { describe, expect, it } from 'vitest';
+import {
+	createHTMLDocument,
+	type Element,
+	type HTMLDocument,
+	type HTMLElement,
+	type HTMLInputElement,
+	type Text,
+} from '../dom.ts';
+import { getUserAgentStates } from './element-state.ts';
+
+const names = (elements: Iterable<Element>): string[] =>
+	[...elements].map((element) => element.localName);
+
+const setup = (): { document: HTMLDocument; main: Element; button: Element } => {
+	const document = createHTMLDocument(() => {});
+	document.body!.innerHTML = '<main><p class="a">one</p><p>two</p></main><button>go</button>';
+	// The first query copies the tree. Every later change is written through.
+	expect(document.querySelectorAll('p')).toHaveLength(2);
+	return {
+		document,
+		main: document.querySelector('main')!,
+		button: document.querySelector('button')!,
+	};
+};
+
+describe('selectors', () => {
+	it('follow tree changes after the first query', () => {
+		const { document, main } = setup();
+		const added = document.createElement('p');
+		main.append(added);
+		expect(document.querySelectorAll('main > p')).toEqual([...main.children]);
+		main.firstElementChild!.remove();
+		expect(document.querySelector('p')!.textContent).toBe('two');
+		main.insertBefore(added, main.firstChild);
+		expect(document.querySelector('p:first-child')).toBe(added);
+	});
+
+	it('follow attribute and text changes', () => {
+		const { document, main } = setup();
+		const [first, second] = main.children;
+		second!.setAttribute('class', 'a');
+		first!.removeAttribute('class');
+		expect(document.querySelectorAll('.a')).toEqual([second]);
+		second!.getAttributeNode('class')!.value = 'b';
+		expect(document.querySelector('.b')).toBe(second);
+		(first!.firstChild as Text).data = '';
+		expect(first!.matches(':empty')).toBe(true);
+	});
+
+	it('follow hover and focus', () => {
+		const { document, main, button } = setup();
+		getUserAgentStates(main).add('hover');
+		expect(names(document.querySelectorAll(':hover'))).toEqual(['main']);
+		(button as HTMLElement).focus();
+		expect(button.matches(':focus')).toBe(true);
+		expect(button.matches(':focus-visible')).toBe(true);
+		expect(names(document.querySelectorAll(':focus-within'))).toEqual(['html', 'body', 'button']);
+		(button as HTMLElement).blur();
+		expect(names(document.querySelectorAll(':focus-within'))).toEqual([]);
+	});
+
+	it('follow checkedness rather than the checked attribute', () => {
+		const { document } = setup();
+		document.body!.innerHTML =
+			'<input type="checkbox" checked><select><option>a</option><option>b</option></select>';
+		const input = document.querySelector('input') as HTMLInputElement;
+		expect(input.matches(':checked')).toBe(true);
+		input.checked = false;
+		expect(input.matches(':checked')).toBe(false);
+		expect(input.hasAttribute('checked')).toBe(true);
+		expect(names(document.querySelectorAll('option:checked'))).toEqual(['option']);
+		expect(document.querySelector('option:checked')!.textContent).toBe('a');
+	});
+
+	it('match detached trees and fragments', () => {
+		const { document } = setup();
+		const section = document.createElement('section');
+		section.innerHTML = '<i></i>';
+		expect(section.querySelector(':scope > i')).toBe(section.firstChild);
+		const fragment = document.createDocumentFragment();
+		fragment.append(document.createElement('b'));
+		expect(fragment.querySelectorAll('b')).toEqual([fragment.firstChild]);
+	});
+
+	it('follow nodes adopted into another document', () => {
+		const { document, main } = setup();
+		const other = createHTMLDocument(() => {});
+		expect(other.querySelector('main')).toBeNull();
+		other.body!.append(main);
+		expect(document.querySelector('main')).toBeNull();
+		expect(other.querySelector('main > p.a')).toBe(main.firstElementChild);
+		document.body!.append(main);
+		expect(other.querySelector('main')).toBeNull();
+		expect(document.querySelector('main > p.a')).toBe(main.firstElementChild);
+	});
+
+	it('throws a SyntaxError for an invalid selector', () => {
+		const { document } = setup();
+		expect(() => document.querySelector('p[')).toThrow(
+			expect.objectContaining({ name: 'SyntaxError' }),
+		);
+		expect(() => document.body!.matches('')).toThrow(
+			expect.objectContaining({ name: 'SyntaxError' }),
+		);
+	});
+});

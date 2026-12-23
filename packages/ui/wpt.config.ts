@@ -1271,7 +1271,8 @@ const config: WPTConfig<Document> = {
 			/^(?!(?:\.x:has\(\.d \.e\) matches expected elements|\.y:has\(\.g \.h\) matches expected elements)$)/,
 			// Two descendant-combinator :has() arguments still fail.
 		],
-		'css/selectors/i18n/lang-pseudo-class-disconnected.html': true,
+		// @bomb.sh/css 0.2.0 doesn't ship :lang(), so lang-pseudo-class-disconnected.html and
+		// selectors-4/lang-singleton-subtag-matching.html are left out until it does.
 		'css/selectors/is-where-basic.html': [
 			/^(?!(?::is\(\) matches expected elements)$)/,
 			// The :is() matching case still fails.
@@ -1289,10 +1290,6 @@ const config: WPTConfig<Document> = {
 		'css/selectors/query/query-is.html': true,
 		'css/selectors/query/query-where.html': true,
 		'css/selectors/selector-after-font-family.html': true,
-		'css/selectors/selectors-4/lang-singleton-subtag-matching.html': [
-			/^(?!(?::lang\(fr\) does not match lang="fr-ninechars" \(subtag exceeds 8-char limit\))$)/,
-			// The subtag length limit is not enforced.
-		],
 		'dom/collections/HTMLCollection-as-prototype.html': true,
 		'dom/collections/HTMLCollection-delete.html': [
 			/^(?!(?:Strict name)$)/,

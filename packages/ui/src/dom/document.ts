@@ -1,7 +1,7 @@
 /* oxlint-disable bombshell-dev/no-generic-error -- Web IDL requires TypeError for invalid arguments. */
 
 import { asciiLowercase, stripAndCollapseAsciiWhitespace } from './ascii.ts';
-import { findElement, findElements } from './css-select.ts';
+import { findElement, findElements } from './traverse.ts';
 import {
 	Attr,
 	attributesOf,

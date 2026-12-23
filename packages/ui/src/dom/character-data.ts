@@ -1,6 +1,7 @@
 import { ChildNode, type Document, Node } from '../dom.ts';
 import { mixin } from './mixins/mixin.ts';
 import { queueMutationRecord } from './mutation-observer.ts';
+import { dataChanged } from './selectors.ts';
 
 export abstract class CharacterData extends mixin(Node, [ChildNode]) {
 	declare readonly ownerDocument: Document;
@@ -21,6 +22,7 @@ export abstract class CharacterData extends mixin(Node, [ChildNode]) {
 			const oldValue = this.#data;
 			this.#data = normal;
 			queueMutationRecord({ type: 'characterData', target: this, oldValue });
+			dataChanged(this);
 			this.notify([this]);
 		}
 	}

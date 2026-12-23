@@ -2,7 +2,7 @@
 import { close, open, text, type BorderSide, type Op, type RenderInfo } from '@bomb.sh/tty';
 import { convert } from 'hueful';
 import { Element, Text, type Node } from '../dom.ts';
-import { compile } from '../dom/css-select.ts';
+import { matches } from '../dom/selectors.ts';
 import { HTML_NS, SVG_NS } from '../dom/namespaces.ts';
 import { StyleDeclaration, type CursorValue, type StyleValues } from './style.ts';
 import { stylesheet } from './user-agent.css.ts';
@@ -384,7 +384,7 @@ const DEFAULTS = Object.freeze<StyleValues>({
 });
 
 interface UserAgentRule {
-	matches: (node: Node) => boolean;
+	matches: (element: Element) => boolean;
 	values: Readonly<Partial<StyleValues>>;
 }
 
@@ -402,7 +402,10 @@ for (const [selector, cssText] of Object.entries(stylesheet)) {
 	const declaration = new StyleDeclaration();
 	declaration.cssText = cssText;
 	const rules = USER_AGENT_RULES.get(tag) ?? [];
-	rules.push({ matches: compile(selector), values: declaration.values });
+	rules.push({
+		matches: selector === tag ? () => true : (element) => matches(element, selector),
+		values: declaration.values,
+	});
 	USER_AGENT_RULES.set(tag, rules);
 }
 

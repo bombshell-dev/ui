@@ -1,7 +1,7 @@
 /* oxlint-disable bombshell-dev/no-generic-error -- Web IDL requires TypeError for invalid arguments. */
 
 import { asciiUppercase } from './ascii.ts';
-import { compile } from './css-select.ts';
+import { matches } from './selectors.ts';
 import { DOMTokenList } from './attributes/dom-token-list.ts';
 import {
 	Attr,
@@ -93,7 +93,7 @@ export class Element extends mixin(Node, [ParentNode, ChildNode]) {
 		if (arguments.length === 0) {
 			throw new TypeError('matches requires a selector');
 		}
-		return compile(`${selector}`, this)(this);
+		return matches(this, `${selector}`);
 	}
 
 	override get textContent(): string {

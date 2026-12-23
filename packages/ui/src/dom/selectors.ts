@@ -1,0 +1,302 @@
+/* oxlint-disable bombshell-dev/exported-function-async -- DOM apis are synchronous. */
+
+import { SelectorError, State, StyleDocument } from '@bomb.sh/css';
+import {
+	attributesOf,
+	type CharacterData,
+	Comment,
+	Document,
+	DocumentFragment,
+	DocumentType,
+	Element,
+	getActiveElement,
+	HTMLDocument,
+	type Node,
+	ProcessingInstruction,
+} from '../dom.ts';
+import { hasUserAgentState } from './element-state.ts';
+import { inclusiveDescendants } from './traverse.ts';
+import { HTML_NS } from './namespaces.ts';
+import { registerSteps } from './steps.ts';
+
+/** Where a node sits in a document's copy: the copy, and the node's id in its store. */
+interface Entry {
+	mirror: Mirror;
+	id: number;
+}
+
+/** Every copied node's entry. A node is in at most one copy, its document's. */
+const entries = new WeakMap<Node, Entry>();
+
+/** Releases the store ids of a detached subtree once the page drops its root. */
+const released = new FinalizationRegistry<{ mirror: WeakRef<Mirror>; id: number }>(
+	({ mirror, id }) => {
+		mirror.deref()?.release(id);
+	},
+);
+
+/**
+ * A document's copy of its tree in `@bomb.sh/css`, which answers its selectors. It is made the first time a
+ * selector runs against the document, then every change to the tree, its attributes, text, and element state
+ * is written to it as it happens.
+ *
+ * A tree is copied whole, from its root, the first time one of its nodes is queried. After that, a node inserted
+ * under a copied parent is copied with it, so every child of a copied node is copied too.
+ */
+class Mirror {
+	readonly style = new StyleDocument();
+	/** Each store id's node. Weak, so a node the page drops can be collected and its id released. */
+	readonly #nodes: WeakRef<Node>[] = [];
+	/** Fragments have no store node of their own, so each one is a template's contents. Their hosts, by fragment id. */
+	readonly #fragmentHosts = new Map<number, number>();
+
+	constructor(document: Document) {
+		this.style.tree.setXml(!(document instanceof HTMLDocument));
+		this.#remember(document, 0);
+		this.#append([0, document], focusPathOf(document));
+	}
+
+	/** The store id of `node`, copying its whole tree first if it has none. */
+	idOf(node: Node): number {
+		const root = node.getRootNode();
+		if (!entries.has(root)) {
+			this.#copy(root);
+		}
+		// A child of a text or comment node has no place in the store, so it is copied on its own.
+		return entries.get(node)?.id ?? this.#copy(node);
+	}
+
+	nodeOf(id: number): Element {
+		return this.#nodes[id]!.deref() as Element;
+	}
+
+	inserted(node: Node, parentId: number): void {
+		const anchor = node.nextSibling;
+		const id = entries.get(node)?.id ?? this.#copy(node);
+		released.unregister(node);
+		this.style.tree.insert(parentId, id, anchor ? entries.get(anchor)!.id : null);
+	}
+
+	removed(node: Node, id: number): void {
+		this.style.tree.remove(id);
+		released.register(node, { mirror: new WeakRef(this), id }, node);
+	}
+
+	/** Releases `node`'s subtree, which was removed and now belongs to another document. */
+	forget(node: Node, id: number): void {
+		released.unregister(node);
+		this.release(id);
+		for (const descendant of inclusiveDescendants(node)) {
+			entries.delete(descendant);
+		}
+	}
+
+	release(id: number): void {
+		this.style.tree.release(this.#fragmentHosts.get(id) ?? id);
+		this.#fragmentHosts.delete(id);
+	}
+
+	/** Copies `node` and its subtree into the store, detached. Iterative, since trees can be deeper than the stack. */
+	#copy(node: Node): number {
+		const focusPath = focusPathOf(node);
+		const id = this.#create(node, focusPath);
+		if (node.parentNode === null) {
+			released.register(node, { mirror: new WeakRef(this), id }, node);
+		}
+		this.#append([id, node], focusPath);
+		return id;
+	}
+
+	/** Copies the children of `parent`, whose store id is `id`, and their subtrees. */
+	#append([id, parent]: [number, Node], focusPath: ReadonlySet<Node>): void {
+		const pending: [number, Node][] = [[id, parent]];
+		for (let next = pending.pop(); next; next = pending.pop()) {
+			const [parentId, current] = next;
+			if (!holdsChildren(current)) {
+				continue;
+			}
+			for (const child of current.childNodes) {
+				// A child copied while detached is in place now, so its root no longer releases it.
+				released.unregister(child);
+				let childId = entries.get(child)?.id;
+				if (childId === undefined) {
+					childId = this.#create(child, focusPath);
+					pending.push([childId, child]);
+				}
+				this.style.tree.insert(parentId, childId, null);
+			}
+		}
+	}
+
+	/** Creates `node` in the store, without its children. */
+	#create(node: Node, focusPath: ReadonlySet<Node>): number {
+		const tree = this.style.tree;
+		let id: number;
+		if (node instanceof Element) {
+			const attributes = [];
+			for (const attribute of attributesOf(node)) {
+				if (attribute.namespaceURI === null) {
+					attributes.push({ ...ATTRIBUTE, localName: attribute.localName, value: attribute.value });
+				}
+			}
+			id = tree.createElement(node.localName, node.namespaceURI, attributes);
+			tree.setState(id, stateOf(node, focusPath.has(node)));
+		} else if (node instanceof DocumentFragment) {
+			const host = tree.createElement('template', HTML_NS, []);
+			id = tree.templateContents(host);
+			this.#fragmentHosts.set(id, host);
+		} else if (node instanceof DocumentType) {
+			id = tree.createDoctype(node.name, node.publicId, node.systemId);
+		} else if (node instanceof ProcessingInstruction) {
+			id = tree.createProcessingInstruction(node.target, node.data);
+		} else if (node instanceof Comment) {
+			id = tree.createComment(node.data);
+		} else {
+			id = tree.createText((node as CharacterData).data);
+		}
+		this.#remember(node, id);
+		return id;
+	}
+
+	#remember(node: Node, id: number): void {
+		entries.set(node, { mirror: this, id });
+		this.#nodes[id] = new WeakRef(node);
+	}
+}
+
+/** css reads only attributes without a namespace, as css-select did. */
+const ATTRIBUTE = { namespace: null, prefix: null } as const;
+
+/** The focused element of `node`'s document and its ancestors, which match :focus-within. */
+function focusPathOf(node: Node): Set<Node> {
+	const document = node instanceof Document ? node : node.ownerDocument!;
+	const path = new Set<Node>();
+	for (
+		let current: Node | null = getActiveElement(document);
+		current;
+		current = current.parentNode
+	) {
+		path.add(current);
+	}
+	return path;
+}
+
+/** Only these node types have children in the store. */
+function holdsChildren(node: Node): boolean {
+	return node instanceof Element || node instanceof Document || node instanceof DocumentFragment;
+}
+
+/** Checkedness and selectedness come from the user agent's `checked` state, not the `checked` or `selected` attribute. */
+function hasCheckedness(element: Element): boolean {
+	return (
+		element.namespaceURI === HTML_NS &&
+		(element.localName === 'input' || element.localName === 'option')
+	);
+}
+
+function stateOf(element: Element, focusWithin: boolean): number {
+	let state = 0;
+	if (hasUserAgentState(element, 'hover')) {
+		state |= State.Hover;
+	}
+	// Focused elements always indicate focus in the terminal.
+	if (hasUserAgentState(element, 'focus')) {
+		state |= State.Focus | State.FocusVisible;
+	}
+	if (focusWithin) {
+		state |= State.FocusWithin;
+	}
+	if (hasCheckedness(element)) {
+		state |= State.CheckedSet;
+		if (hasUserAgentState(element, 'checked')) {
+			state |= State.Checked;
+		}
+	}
+	return state;
+}
+
+const mirrors = new WeakMap<Document, Mirror>();
+
+function mirrorOf(node: Node): Mirror {
+	const document = node instanceof Document ? node : node.ownerDocument!;
+	let copy = mirrors.get(document);
+	if (!copy) {
+		copy = new Mirror(document);
+		mirrors.set(document, copy);
+	}
+	return copy;
+}
+
+registerSteps({
+	inserted(node) {
+		const parent = entries.get(node.parentNode!);
+		if (parent && holdsChildren(node.parentNode!)) {
+			parent.mirror.inserted(node, parent.id);
+		}
+	},
+	removed(node) {
+		const entry = entries.get(node);
+		entry?.mirror.removed(node, entry.id);
+	},
+	// The node was removed from its old document first, so its old copy only has to let it go.
+	adopted(node, document) {
+		const entry = entries.get(node);
+		if (entry && mirrors.get(document) !== entry.mirror) {
+			entry.mirror.forget(node, entry.id);
+		}
+	},
+	attributeChanged(element, { name, value }) {
+		const entry = entries.get(element);
+		if (entry === undefined) {
+			return;
+		}
+		if (value === null) {
+			entry.mirror.style.tree.removeAttribute(entry.id, { localName: name, namespace: null });
+		} else {
+			entry.mirror.style.tree.setAttribute(entry.id, { ...ATTRIBUTE, localName: name, value });
+		}
+	},
+});
+
+/** Writes a text, comment or processing instruction node's new data to its copy. */
+export function dataChanged(node: CharacterData): void {
+	const entry = entries.get(node);
+	entry?.mirror.style.tree.setData(entry.id, node.data);
+}
+
+/** Writes an element's user agent states to its copy. */
+export function stateChanged(element: Element): void {
+	const entry = entries.get(element);
+	if (entry) {
+		const active = getActiveElement(element.ownerDocument);
+		entry.mirror.style.tree.setState(entry.id, stateOf(element, element.contains(active)));
+	}
+}
+
+function select<T>(run: () => T): T {
+	try {
+		return run();
+	} catch (error) {
+		if (error instanceof SelectorError) {
+			throw new DOMException(error.message, 'SyntaxError');
+		}
+		throw error;
+	}
+}
+
+export function matches(element: Element, selector: string): boolean {
+	const copy = mirrorOf(element);
+	return select(() => copy.style.matches(copy.idOf(element), selector));
+}
+
+export function querySelector(root: Node, selector: string): Element | null {
+	const copy = mirrorOf(root);
+	const id = select(() => copy.style.querySelector(copy.idOf(root), selector));
+	return id === null ? null : copy.nodeOf(id);
+}
+
+export function querySelectorAll(root: Node, selector: string): Element[] {
+	const copy = mirrorOf(root);
+	const ids = select(() => copy.style.querySelectorAll(copy.idOf(root), selector));
+	return ids.map((id) => copy.nodeOf(id));
+}

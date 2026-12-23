@@ -8,6 +8,7 @@ import {
 } from '../dom.ts';
 import { registerSteps } from '../dom/steps.ts';
 import { getUserAgentStates, hasUserAgentState } from '../dom/element-state.ts';
+import { stateChanged } from '../dom/selectors.ts';
 import { dispatch } from '../events/event-target.ts';
 import { isFocusable } from './focusable.ts';
 
@@ -23,6 +24,12 @@ function setActiveElement(document: Document, element: Element | null): void {
 	} else {
 		activeElements.set(document, element);
 		getUserAgentStates(element).add('focus');
+	}
+	// :focus-within follows the focused element and its ancestors.
+	for (const changed of [current, element]) {
+		for (let node: Node | null = changed ?? null; node instanceof Element; node = node.parentNode) {
+			stateChanged(node);
+		}
 	}
 }
 

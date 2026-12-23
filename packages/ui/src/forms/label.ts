@@ -1,5 +1,5 @@
 import { asciiLowercase } from '../dom/ascii.ts';
-import { findElement } from '../dom/css-select.ts';
+import { findElement } from '../dom/traverse.ts';
 import { Element, FormControl, HTMLElement, type HTMLFormElement } from '../dom.ts';
 import { isFocusable } from '../focus/focusable.ts';
 
