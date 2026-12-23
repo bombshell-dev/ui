@@ -7,7 +7,7 @@ const HTML_NS = 'http://www.w3.org/1999/xhtml';
 type AttributeNamespace = Pick<Attr, 'namespaceURI' | 'prefix'>;
 type AttributeFactory = (localName: string, namespace: AttributeNamespace) => Attr;
 /** Called with `null` when the attribute is removed. */
-export type AttributeChanged = (attr: Attr, value: string | null) => void;
+export type AttributeChanged = (attr: Attr, value: string | null, oldValue: string | null) => void;
 
 /**
  * Marks the map as reachable from script, as Element.attributes hands it out. Only then does it keep its indexed and
@@ -58,6 +58,11 @@ export class NamedNodeMap {
 		return this.#attributes.length;
 	}
 
+	*[Symbol.iterator](): IterableIterator<Attr> {
+		// Live, as browsers iterate it: attributes added or removed mid-loop are seen.
+		yield* this.#attributes;
+	}
+
 	item(index: number): Attr | null {
 		return this.#attributes[index] ?? null;
 	}
@@ -95,7 +100,7 @@ export class NamedNodeMap {
 			this.#attributes.push(attr);
 		}
 		attr.ownerElement = this.#ownerElement;
-		this.#attributeChanged(attr, attr.value);
+		this.#attributeChanged(attr, attr.value, previous ? previous.value : null);
 		this.#changed();
 		return previous;
 	}
@@ -118,7 +123,7 @@ export class NamedNodeMap {
 			throw new DOMException('Attribute is not attached to this element', 'NotFoundError');
 		}
 		this.#attributes.splice(index, 1);
-		this.#attributeChanged(attr, null);
+		this.#attributeChanged(attr, null, attr.value);
 		attr.ownerElement = null;
 		this.#changed();
 		return attr;

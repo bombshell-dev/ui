@@ -13,6 +13,8 @@ import {
 } from '@bomb.sh/tty';
 import type { Readable, Writable } from 'node:stream';
 import { createHTMLDocument, type HTMLDocument } from './dom.ts';
+import { createWindow, type Window } from './window.ts';
+import { applyShims } from './globals.ts';
 import { RenderApi } from './render.ts';
 import { Layout } from './layout.ts';
 import { asap, type FrameClock } from './frame-clock.ts';
@@ -39,6 +41,25 @@ const releaseFlags: KittyKeyboardFlag[] = [
 
 export interface UI {
 	document: HTMLDocument;
+	/** The document's `defaultView`: its animation frames run in this UI's render loop. */
+	window: Window;
+	/**
+	 * Point `target`'s browser globals at this UI until disposed: `window`, `document`,
+	 * `requestAnimationFrame`, `cancelAnimationFrame`, `getSelection`, and the DOM interface objects.
+	 *
+	 * Frameworks such as React, Vue, Solid, and Svelte read these globals instead of the
+	 * container's document, often when they are first imported, so import them afterwards:
+	 *
+	 * ```ts
+	 * const ui = await createUI(options);
+	 * using _ = ui.applyShims(globalThis);
+	 * const { mount } = await import('./app.ts');
+	 * ```
+	 *
+	 * Shims can be disposed in any order: the newest one still applied wins, and disposing the last
+	 * restores whatever `target` held before. Modules that captured a global keep it.
+	 */
+	applyShims(target: object): Disposable;
 	main(): Promise<void>;
 }
 
@@ -72,6 +93,11 @@ export async function createUI(options: UIOptions): Promise<UI> {
 	const render = new RenderApi({ signal: lifetime, clock });
 
 	const document = createHTMLDocument((nodes) => render.request(nodes));
+	const window = createWindow({
+		document,
+		requestAnimationFrame: render.requestAnimationFrame.bind(render),
+		cancelAnimationFrame: render.cancelAnimationFrame.bind(render),
+	});
 	const layout = new Layout(document.documentElement!);
 	// Pointer input targets what is on screen: the boxes of the last rendered frame.
 	let info: RenderInfo | undefined = undefined;
@@ -243,6 +269,8 @@ export async function createUI(options: UIOptions): Promise<UI> {
 
 	return {
 		document,
+		window,
+		applyShims: (target) => applyShims(window, target),
 		main() {
 			return running ? running : lifetime.aborted ? Promise.resolve() : (running = run());
 		},
