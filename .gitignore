@@ -70,3 +70,5 @@ jspm_packages/
 # Stores VSCode versions used for testing VSCode extensions
 .vscode-test
 /.pnpm-store/
+spikes/real-apps/.apps
+spikes/real-apps/.bundles/
