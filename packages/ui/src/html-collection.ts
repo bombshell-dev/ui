@@ -9,52 +9,38 @@ export class HTMLCollection implements Iterable<Element> {
 
 	constructor(elements: () => Element[]) {
 		sources.set(this, elements);
+		// Indices come and go as the tree changes, so each trap looks its element up again.
+		const elementAt = (key: PropertyKey): Element | undefined =>
+			isArrayIndex(key) ? elements()[Number(key)] : undefined;
 		const collection = new Proxy(this, {
 			get(target, key, receiver) {
-				if (isArrayIndex(key)) {
-					return elements()[Number(key)] ?? Reflect.get(target, key, receiver);
-				}
-				if (typeof key === 'string' && !(key in target)) {
+				if (typeof key === 'string' && !isArrayIndex(key) && !(key in target)) {
 					return namedElement(elements(), key) ?? undefined;
 				}
-				return Reflect.get(target, key, receiver);
+				return elementAt(key) ?? Reflect.get(target, key, receiver);
 			},
 			has(target, key) {
-				if (isArrayIndex(key) && Number(key) < elements().length) {
-					return true;
-				}
-				return Reflect.has(target, key);
+				return elementAt(key) !== undefined || Reflect.has(target, key);
 			},
 			getOwnPropertyDescriptor(target, key) {
-				if (isArrayIndex(key)) {
-					const element = elements()[Number(key)];
-					if (element !== undefined) {
-						return { value: element, writable: false, enumerable: true, configurable: true };
-					}
-				}
-				return Reflect.getOwnPropertyDescriptor(target, key);
+				const element = elementAt(key);
+				return element
+					? { value: element, writable: false, enumerable: true, configurable: true }
+					: Reflect.getOwnPropertyDescriptor(target, key);
 			},
 			ownKeys(target) {
-				const indices = elements().map((_, index) => `${index}`);
-				return [...indices, ...Reflect.ownKeys(target)];
+				return [...Object.keys(elements()), ...Reflect.ownKeys(target)];
 			},
 			set(target, key, value, receiver) {
-				if (isArrayIndex(key) && Number(key) < elements().length) {
-					return false;
-				}
-				return Reflect.set(target, key, value, receiver);
+				return elementAt(key) === undefined && Reflect.set(target, key, value, receiver);
 			},
 			defineProperty(target, key, descriptor) {
-				if (isArrayIndex(key)) {
-					return false;
-				}
-				return Reflect.defineProperty(target, key, descriptor);
+				return !isArrayIndex(key) && Reflect.defineProperty(target, key, descriptor);
 			},
 			deleteProperty(target, key) {
-				if (isArrayIndex(key)) {
-					return Number(key) >= elements().length;
-				}
-				return Reflect.deleteProperty(target, key);
+				return isArrayIndex(key)
+					? elementAt(key) === undefined
+					: Reflect.deleteProperty(target, key);
 			},
 			preventExtensions() {
 				// Live indices must remain able to appear and disappear.
@@ -74,8 +60,7 @@ export class HTMLCollection implements Iterable<Element> {
 	}
 
 	namedItem(name: string): Element | null {
-		const key = `${name}`;
-		return namedElement(sources.get(this)!(), key);
+		return namedElement(sources.get(this)!(), `${name}`);
 	}
 
 	*[Symbol.iterator](): IterableIterator<Element> {
