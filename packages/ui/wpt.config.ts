@@ -33,20 +33,20 @@ import {
 	Text,
 	XMLDocument,
 } from './src/dom.ts';
-import { NamedNodeMap } from './src/named-node-map.ts';
-import { HTMLCollection } from './src/html-collection.ts';
-import { StyleDeclaration } from './src/style.ts';
-import { dispatch } from './src/events.ts';
-import { Window } from './src/window.ts';
-import { DOMStringMap } from './src/dom-string-map.ts';
-import { DOMTokenList } from './src/dom-token-list.ts';
-import { DOMParser } from './src/dom-parser.ts';
-import { createNativeDispatch } from './src/dispatch.ts';
-import { MouseEvent, PointerEvent, UIEvent, WheelEvent } from './src/ui-events.ts';
-import { RenderApi } from './src/render.ts';
-import { MutationObserver, MutationRecord } from './src/mutation-observer.ts';
-import { fps } from './src/frame-clock.ts';
-import { NodeFilter, TreeWalker } from './src/traversal.ts';
+import { NamedNodeMap } from './src/dom/attributes/named-node-map.ts';
+import { HTMLCollection } from './src/dom/html-collection.ts';
+import { StyleDeclaration } from './src/css/style.ts';
+import { dispatch } from './src/events/event-target.ts';
+import { Window } from './src/window/window.ts';
+import { DOMStringMap } from './src/dom/attributes/dom-string-map.ts';
+import { DOMTokenList } from './src/dom/attributes/dom-token-list.ts';
+import { DOMParser } from './src/parsing/dom-parser.ts';
+import { createNativeDispatch } from './src/events/native-dispatch.ts';
+import { MouseEvent, PointerEvent, UIEvent, WheelEvent } from './src/events/ui-events.ts';
+import { RenderApi } from './src/terminal/render.ts';
+import { MutationObserver, MutationRecord } from './src/dom/mutation-observer.ts';
+import { fps } from './src/terminal/frame-clock.ts';
+import { NodeFilter, TreeWalker } from './src/dom/traversal.ts';
 
 // Cases that load a document from a file need an iframe.
 const notLoadedFromFile = /^(?!.*(?:from a file|from file|loading a HTML file))/;

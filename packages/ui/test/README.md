@@ -17,15 +17,15 @@ from the workspace root to run all workspace tests.
 [Termless terminal](terminal.ts). It supplies application-facing input/output
 streams and exposes the document and terminal screen. Use `await using` to dispose
 the UI and terminal together, and `expect.poll` to wait for rendered output, as in
-[`ui.test.ts`](../src/ui.test.ts).
+[`ui.test.ts`](../src/terminal/ui.test.ts).
 
 [`createTestTerminal`](terminal.ts) can also be used independently. Its `type` and
 `press` helpers write to the application's input stream, and terminal responses
 return through that same stream. It is an async disposable resource.
 
 Rendering, scheduling, notifications, and lifecycle behavior belong in the UI
-tests. [`render.test.ts`](../src/render.test.ts) exercises render requests and
-cancellation; [`ui.lifecycle.test.ts`](../src/ui.lifecycle.test.ts) exercises
+tests. [`render.test.ts`](../src/terminal/render.test.ts) exercises render requests and
+cancellation; [`ui.lifecycle.test.ts`](../src/terminal/ui.lifecycle.test.ts) exercises
 terminal restoration, pending writes, and failure propagation.
 
 ## DOM conformance

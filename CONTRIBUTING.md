@@ -30,7 +30,7 @@ Run these from the repo root. You don't need to build before you run the tests.
 | ----------------------------------------------- | --------------------------------------------------- |
 | `pnpm test`                                     | Runs unit tests once, then builds and runs WPT      |
 | `pnpm test:unit`                                | Runs unit tests in watch mode                       |
-| `pnpm test:unit packages/ui/src/layout.test.ts`  | Watches one unit test file                          |
+| `pnpm test:unit packages/ui/src/css/layout.test.ts` | Watches one unit test file                          |
 | `pnpm test:unit:run`                            | Runs unit tests once, without watch mode            |
 | `pnpm test:wpt`                                 | Runs WPT watching for changes in interactive terminals |
 | `pnpm lint`                                     | Runs the linter                                     |
@@ -47,7 +47,7 @@ The benchmarks take a few minutes, so you only need them for changes that could 
 
 All the code lives in `packages/ui`.
 
-- `src` has the runtime. Start with `createUI` in `src/ui.ts`.
+- `src` has the runtime. Start with `createUI` in `src/terminal/ui.ts`. Each directory is a behavior, such as `forms`, `focus` or `css`, so put a new file with the behavior it changes. Only code that reads or writes the terminal goes in `terminal`.
 - Tests sit next to the code as `*.test.ts`.
 - `test` has the test helpers.
 - `bench` has the benchmarks, and its README explains what they measure.

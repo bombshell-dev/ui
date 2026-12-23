@@ -35,7 +35,7 @@
 	],
 	"scripts": {
 		"dev": "bsh dev",
-		"build": "bsh build --dts",
+		"build": "bsh build src/index.ts --bundle --dts",
 		"format": "bsh format",
 		"lint": "bsh lint",
 		"test:wpt": "pnpm -r --filter '{.}...' run .wpt",

@@ -1,14 +1,14 @@
-export { createUI } from './ui.ts';
+export { createUI } from './terminal/ui.ts';
 export {
 	MutationObserver,
 	MutationRecord,
 	type MutationCallback,
 	type MutationObserverInit,
-} from './mutation-observer.ts';
-export { fps, asap, type FrameClock } from './frame-clock.ts';
-export { DOMTokenList } from './dom-token-list.ts';
-export { DOMParser } from './dom-parser.ts';
-export { NodeFilter, TreeWalker, type NodeFilterInput } from './traversal.ts';
+} from './dom/mutation-observer.ts';
+export { fps, asap, type FrameClock } from './terminal/frame-clock.ts';
+export { DOMTokenList } from './dom/attributes/dom-token-list.ts';
+export { DOMParser } from './parsing/dom-parser.ts';
+export { NodeFilter, TreeWalker, type NodeFilterInput } from './dom/traversal.ts';
 export {
 	type NativeEventDispatch,
 	type NativeEvent,
@@ -16,7 +16,7 @@ export {
 	type NativePointerEvent,
 	type NativeWheelEvent,
 	type NativeEventModifiers,
-} from './dispatch.ts';
+} from './events/native-dispatch.ts';
 export {
 	UIEvent,
 	type UIEventInit,
@@ -27,7 +27,7 @@ export {
 	WheelEvent,
 	type WheelEventInit,
 	type EventModifierInit,
-} from './ui-events.ts';
+} from './events/ui-events.ts';
 export {
 	Document,
 	Element,
@@ -75,7 +75,7 @@ export type {
 	DisplayValue,
 	LengthValue,
 	BorderStyleValue,
-} from './style.ts';
-export { Window } from './window.ts';
-export { Selection } from './selection.ts';
-export { CustomElementRegistry } from './custom-elements.ts';
+} from './css/style.ts';
+export { Window } from './window/window.ts';
+export { Selection } from './window/selection.ts';
+export { CustomElementRegistry } from './window/custom-elements.ts';

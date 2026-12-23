@@ -1,5 +1,3 @@
-/* oxlint-disable bombshell-dev/exported-function-async -- DOM algorithms are synchronous. */
-
 import type { Document, Element, Node } from '../dom.ts';
 
 /** A change to an attribute that has no namespace. */
