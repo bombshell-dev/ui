@@ -215,6 +215,24 @@ describe('form control state', () => {
 			select.getAttribute('multiple'),
 		]).toEqual(['', '', '', '']);
 	});
+	it('keeps the picked control when a boolean attribute that is present is set again', () => {
+		const document = createHTMLDocument(() => {});
+		const div = document.createElement('div');
+		div.innerHTML =
+			'<input type=radio name=pick checked><input type=radio name=pick>' +
+			'<select><option selected>A</option><option>B</option></select>';
+		const [first, second, select] = div.childNodes as unknown as [
+			HTMLInputElement,
+			HTMLInputElement,
+			HTMLSelectElement,
+		];
+		second.checked = true;
+		first.defaultChecked = true;
+		expect([first.checked, second.checked]).toEqual([false, true]);
+		select.selectedIndex = 1;
+		(select.options[0] as HTMLOptionElement).defaultSelected = true;
+		expect(select.selectedIndex).toBe(1);
+	});
 	it('groups radios and resets forms in deeply nested trees', () => {
 		const document = createHTMLDocument(() => {});
 		const radio = () => {
