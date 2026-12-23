@@ -1,0 +1,402 @@
+/* oxlint-disable bombshell-dev/no-generic-error -- Web IDL requires TypeError for invalid arguments. */
+
+import { asciiLowercase } from '../dom/ascii.ts';
+import { Disablable, Focusable, FormControl, HTMLElement } from '../dom.ts';
+import { registerSteps } from '../dom/steps.ts';
+import { dispatch } from '../events/event-target.ts';
+import { syncCheckedState } from './checked-state.ts';
+import { markRadioTree, radioGroup, radiosInserted } from './radio-group.ts';
+import { setBooleanAttribute } from '../dom/attributes/reflect.ts';
+import type { Direction, SelectionOffsets, TextUpdate } from '../editing/editor.ts';
+import { mixin } from '../dom/mixins/mixin.ts';
+
+type SelectionDirection = 'none' | 'forward' | 'backward';
+type SelectionMode = 'select' | 'start' | 'end' | 'preserve';
+const textInputTypes = new Set(['text', 'search', 'tel', 'url', 'password']);
+
+const inputTypes = new Set([
+	...textInputTypes,
+	'hidden',
+	'email',
+	'date',
+	'month',
+	'week',
+	'time',
+	'datetime-local',
+	'number',
+	'range',
+	'color',
+	'checkbox',
+	'radio',
+	'file',
+	'submit',
+	'image',
+	'reset',
+	'button',
+]);
+
+/**
+ * The selection as anchor and focus. One without a direction is anchored on the side opposite
+ * `towards`, so extending it that way grows it.
+ */
+export let inputSelection: (input: HTMLInputElement, towards?: Direction) => SelectionOffsets;
+
+/** EditContext's `updateText()`: replace a range of the value from a native edit. */
+export let updateInputText: (input: HTMLInputElement, update: TextUpdate) => void;
+
+/**
+ * EditContext's `updateSelection()`: the order of anchor and focus gives the direction. A
+ * non-empty selection made this way fires `select`.
+ */
+export let updateInputSelection: (input: HTMLInputElement, selection: SelectionOffsets) => void;
+
+export let resetInput: (input: HTMLInputElement) => void;
+
+let cloneInput: (input: HTMLInputElement, copy: HTMLInputElement) => void;
+let checkedAttributeChanged: (input: HTMLInputElement) => void;
+
+export let radioGroupChanged: (input: HTMLInputElement) => void;
+
+export class HTMLInputElement extends mixin(HTMLElement, [Disablable, Focusable, FormControl]) {
+	static {
+		// The reset algorithm: drop the dirty value and checkedness, so both follow their attributes.
+		resetInput = (input) => {
+			input.#value = null;
+			input.#dirtyCheckedness = false;
+			const end = input.value.length;
+			input.#setSelectionRange(end, end, 'none', false);
+			input.#setCheckedness(input.defaultChecked);
+			input.notify([input]);
+		};
+		// The cloning steps: the copy keeps the value, checkedness and their dirty flags.
+		cloneInput = (input, copy) => {
+			copy.#value = input.#value;
+			copy.#checkedness = input.#checkedness;
+			copy.#dirtyCheckedness = input.#dirtyCheckedness;
+			copy.#syncChecked();
+		};
+		// Until checkedness is dirty, the `checked` attribute sets it.
+		checkedAttributeChanged = (input) => {
+			if (!input.#dirtyCheckedness) {
+				input.#setCheckedness(input.defaultChecked);
+			}
+		};
+		// A checked radio button whose group changed unchecks the rest of its new group.
+		radioGroupChanged = (input) => {
+			input.#syncChecked();
+			input.#uncheckGroup();
+		};
+		inputSelection = (input, towards = 'forward') => {
+			const start = input.selectionStart!;
+			const end = input.selectionEnd!;
+			const direction = input.#selectionDirection;
+			const backward = direction === 'backward' || (direction === 'none' && towards === 'backward');
+			return backward ? { anchor: end, focus: start } : { anchor: start, focus: end };
+		};
+		updateInputText = (input, { rangeStart, rangeEnd, text }) => {
+			const value = input.value;
+			input.#value = input.#sanitizeValue(
+				value.slice(0, rangeStart) + text + value.slice(rangeEnd),
+			);
+			input.notify([input]);
+		};
+		updateInputSelection = (input, { anchor, focus }) => {
+			const direction = focus < anchor ? 'backward' : focus > anchor ? 'forward' : 'none';
+			input.#setSelectionRange(
+				Math.min(anchor, focus),
+				Math.max(anchor, focus),
+				direction,
+				anchor !== focus,
+			);
+		};
+	}
+
+	#value: string | null = null;
+	#selectionStart = 0;
+	#selectionEnd = 0;
+	#selectionDirection: SelectionDirection = 'none';
+	#selectionChangeQueued = false;
+
+	get type(): string {
+		const type = asciiLowercase(this.getAttributeNS(null, 'type') ?? 'text');
+		return inputTypes.has(type) ? type : 'text';
+	}
+
+	set type(value: string) {
+		this.setAttributeNS(null, 'type', value);
+	}
+
+	get defaultValue(): string {
+		return this.getAttributeNS(null, 'value') ?? '';
+	}
+
+	set defaultValue(value: string) {
+		this.setAttributeNS(null, 'value', value);
+	}
+
+	get value(): string {
+		return this.#value ?? this.#sanitizeValue(this.defaultValue);
+	}
+
+	set value(value: string) {
+		const previous = this.value;
+		this.#value = this.#sanitizeValue(value === null ? '' : `${value}`);
+		if (this.#value !== previous) {
+			this.#setSelectionRange(this.#value.length, this.#value.length, 'none', false);
+			this.notify([this]);
+		}
+	}
+
+	#checkedness = false;
+	/** Once checkedness is dirty, the `checked` attribute no longer changes it. */
+	#dirtyCheckedness = false;
+
+	get defaultChecked(): boolean {
+		return this.hasAttributeNS(null, 'checked');
+	}
+
+	set defaultChecked(value: boolean) {
+		setBooleanAttribute(this, { name: 'checked', value });
+	}
+
+	/**
+	 * The input's checkedness. Setting it makes it dirty, so the `checked` attribute stops
+	 * changing it, and checking a radio button unchecks the others in its group.
+	 * https://html.spec.whatwg.org/multipage/input.html#dom-input-checked
+	 */
+	get checked(): boolean {
+		return this.#checkedness;
+	}
+
+	set checked(value: boolean) {
+		this.#dirtyCheckedness = true;
+		this.#setCheckedness(Boolean(value));
+	}
+
+	#setCheckedness(value: boolean): void {
+		const previous = this.#checkedness;
+		this.#checkedness = value;
+		this.#syncChecked();
+		this.#uncheckGroup();
+		if (value !== previous) {
+			this.notify([this]);
+		}
+	}
+
+	#syncChecked(): void {
+		const { type } = this;
+		const checked = this.#checkedness && (type === 'checkbox' || type === 'radio');
+		if (checked && type === 'radio') {
+			markRadioTree(this);
+		}
+		syncCheckedState(this, checked);
+	}
+
+	/**
+	 * A checked radio button unchecks the others in its group, without making them dirty.
+	 * https://html.spec.whatwg.org/multipage/input.html#radio-button-state-(type=radio)
+	 */
+	#uncheckGroup(): void {
+		if (!this.#checkedness || this.type !== 'radio') {
+			return;
+		}
+		for (const other of radioGroup(this)) {
+			if (other !== this && other.#checkedness) {
+				other.#checkedness = false;
+				other.#syncChecked();
+				this.notify([other]);
+			}
+		}
+	}
+
+	get readOnly(): boolean {
+		return this.hasAttributeNS(null, 'readonly');
+	}
+
+	set readOnly(value: boolean) {
+		setBooleanAttribute(this, { name: 'readonly', value });
+	}
+
+	get selectionStart(): number | null {
+		return textInputTypes.has(this.type) ? Math.min(this.#selectionStart, this.value.length) : null;
+	}
+
+	set selectionStart(value: number | null) {
+		const start = (value ?? 0) >>> 0;
+		this.setSelectionRange(
+			start,
+			Math.max(start, this.selectionEnd ?? 0),
+			this.#selectionDirection,
+		);
+	}
+
+	get selectionEnd(): number | null {
+		return textInputTypes.has(this.type) ? Math.min(this.#selectionEnd, this.value.length) : null;
+	}
+
+	set selectionEnd(value: number | null) {
+		this.setSelectionRange(this.selectionStart ?? 0, (value ?? 0) >>> 0, this.#selectionDirection);
+	}
+
+	get selectionDirection(): SelectionDirection | null {
+		return textInputTypes.has(this.type) ? this.#selectionDirection : null;
+	}
+
+	set selectionDirection(value: string | null) {
+		this.setSelectionRange(this.selectionStart ?? 0, this.selectionEnd ?? 0, `${value}`);
+	}
+
+	setSelectionRange(start: number, end: number, direction = 'none'): void {
+		if (arguments.length < 2) {
+			throw new TypeError('setSelectionRange requires a start and end');
+		}
+		start = start >>> 0;
+		end = end >>> 0;
+		direction = `${direction}`;
+		this.#requireTextSelection();
+		this.#setSelectionRange(start, end, direction);
+	}
+
+	select(): void {
+		if (textInputTypes.has(this.type)) {
+			this.#setSelectionRange(0, this.value.length);
+		}
+	}
+
+	setRangeText(replacement: string): void;
+	setRangeText(replacement: string, start: number, end: number, mode?: SelectionMode): void;
+	setRangeText(
+		replacement: string,
+		start?: number,
+		end?: number,
+		mode: SelectionMode = 'preserve',
+	): void {
+		if (arguments.length === 0 || arguments.length === 2) {
+			throw new TypeError(
+				'setRangeText requires replacement text and either both endpoints or neither',
+			);
+		}
+		replacement = `${replacement}`;
+		start = arguments.length === 1 ? (this.selectionStart ?? 0) : start! >>> 0;
+		end = arguments.length === 1 ? (this.selectionEnd ?? 0) : end! >>> 0;
+		mode = `${mode}` as SelectionMode;
+		if (!['select', 'start', 'end', 'preserve'].includes(mode)) {
+			throw new TypeError('Invalid selection mode');
+		}
+		this.#requireTextSelection();
+		const value = this.value;
+		this.#value = value;
+		if (start > end) {
+			throw new DOMException('The start must not be greater than the end', 'IndexSizeError');
+		}
+		start = Math.min(start, value.length);
+		end = Math.min(end, value.length);
+		let selectionStart = this.selectionStart!;
+		let selectionEnd = this.selectionEnd!;
+		this.#value = this.#sanitizeValue(value.slice(0, start) + replacement + value.slice(end));
+		const newEnd = start + replacement.length;
+		switch (mode) {
+			case 'select':
+				selectionStart = start;
+				selectionEnd = newEnd;
+				break;
+			case 'start':
+				selectionStart = selectionEnd = start;
+				break;
+			case 'end':
+				selectionStart = selectionEnd = newEnd;
+				break;
+			case 'preserve': {
+				const delta = replacement.length - (end - start);
+				if (selectionStart > end) {
+					selectionStart += delta;
+				} else if (selectionStart > start) {
+					selectionStart = start;
+				}
+				if (selectionEnd > end) {
+					selectionEnd += delta;
+				} else if (selectionEnd > start) {
+					selectionEnd = newEnd;
+				}
+				break;
+			}
+		}
+		this.#setSelectionRange(selectionStart, selectionEnd);
+		if (this.#value !== value) {
+			this.notify([this]);
+		}
+	}
+
+	#requireTextSelection(): void {
+		if (!textInputTypes.has(this.type)) {
+			throw new DOMException(
+				'This input type does not support text selection',
+				'InvalidStateError',
+			);
+		}
+	}
+
+	#sanitizeValue(value: string): string {
+		if (textInputTypes.has(this.type)) {
+			value = value.replace(/[\r\n]/g, '');
+		}
+		return this.type === 'url' ? value.replace(/^[\t\n\f\r ]+|[\t\n\f\r ]+$/g, '') : value;
+	}
+
+	#setSelectionRange(start: number, end: number, direction = 'none', fireSelect = true): void {
+		end = Math.min(end, this.value.length);
+		start = Math.min(start, end);
+		const normalizedDirection =
+			direction === 'forward' || direction === 'backward' ? direction : 'none';
+		if (
+			start === this.#selectionStart &&
+			end === this.#selectionEnd &&
+			normalizedDirection === this.#selectionDirection
+		) {
+			return;
+		}
+		this.#selectionStart = start;
+		this.#selectionEnd = end;
+		this.#selectionDirection = normalizedDirection;
+		this.notify([this]);
+		if (fireSelect) {
+			setTimeout(() => {
+				dispatch(this, { event: new Event('select', { bubbles: true }), isTrusted: true });
+			}, 0);
+		}
+		if (!this.#selectionChangeQueued) {
+			this.#selectionChangeQueued = true;
+			setTimeout(() => {
+				this.#selectionChangeQueued = false;
+				dispatch(this, {
+					event: new Event('selectionchange', { bubbles: true }),
+					isTrusted: true,
+				});
+			}, 0);
+		}
+	}
+}
+
+registerSteps({
+	attributeChanged(element, { name, toggled }) {
+		if (!(element instanceof HTMLInputElement)) {
+			return;
+		}
+		switch (name) {
+			case 'checked':
+				if (toggled) checkedAttributeChanged(element);
+				break;
+			case 'type':
+			case 'name':
+			case 'form':
+				radioGroupChanged(element);
+				break;
+		}
+	},
+	inserted: radiosInserted,
+	cloned(node, { copy }) {
+		if (node instanceof HTMLInputElement) {
+			cloneInput(node, copy as HTMLInputElement);
+		}
+	},
+});
