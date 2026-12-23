@@ -1,4 +1,6 @@
+import { isArrayIndex } from './array-index.ts';
 import type { Element } from './dom.ts';
+import { HTML_NS } from './namespaces.ts';
 
 const sources = new WeakMap<HTMLCollection, () => Element[]>();
 
@@ -83,10 +85,6 @@ export class HTMLCollection implements Iterable<Element> {
 	}
 }
 
-function isArrayIndex(key: PropertyKey): key is string {
-	return typeof key === 'string' && /^(0|[1-9]\d*)$/.test(key) && Number(key) < 2 ** 32 - 1;
-}
-
 function namedElement(elements: Element[], name: string): Element | null {
 	if (name === '') {
 		return null;
@@ -95,8 +93,7 @@ function namedElement(elements: Element[], name: string): Element | null {
 		elements.find(
 			(element) =>
 				element.id === name ||
-				(element.namespaceURI === 'http://www.w3.org/1999/xhtml' &&
-					element.getAttribute('name') === name),
+				(element.namespaceURI === HTML_NS && element.getAttribute('name') === name),
 		) ?? null
 	);
 }

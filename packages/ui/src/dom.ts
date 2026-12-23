@@ -39,6 +39,7 @@ import {
 	validateAttributeNamespace,
 	validateDocumentTypeName,
 } from './validation.ts';
+import { HTML_NS, SVG_NS, toNamespace } from './namespaces.ts';
 import { DOMStringMap } from './dom-string-map.ts';
 import { DOMTokenList } from './dom-token-list.ts';
 import { inclusiveDescendants, traverse } from './traverse.ts';
@@ -47,9 +48,6 @@ import { getBuiltInInternals } from './element-internals.ts';
 import { getUserAgentStates, hasUserAgentState } from './element-state.ts';
 
 export { NodeFilter, TreeWalker, type NodeFilterInput } from './traversal.ts';
-
-const HTML_NS = 'http://www.w3.org/1999/xhtml';
-const SVG_NS = 'http://www.w3.org/2000/svg';
 
 export { DOMTokenList } from './dom-token-list.ts';
 
@@ -699,7 +697,7 @@ export class DOMImplementation {
 		if (arguments.length < 2) {
 			throw new TypeError('createDocument requires a namespace and qualified name');
 		}
-		const namespaceURI = namespace == null ? null : `${namespace}` || null;
+		const namespaceURI = toNamespace(namespace);
 		const name = qualifiedName === null ? '' : `${qualifiedName}`;
 		if (doctype !== null && !(doctype instanceof DocumentType)) {
 			throw new TypeError('createDocument requires a DocumentType or null for its doctype');
@@ -960,7 +958,7 @@ export class Document extends mixin(Node, [ParentNode]) {
 		if (arguments.length < 2) {
 			throw new TypeError('createElementNS requires a namespace and qualified name');
 		}
-		const namespaceURI = namespace == null ? null : `${namespace}` || null;
+		const namespaceURI = toNamespace(namespace);
 		const name = `${qualifiedName}`;
 		const { prefix, localName } = validateElementNamespace(namespaceURI, name);
 		return createElementUnchecked(this, { localName, namespaceURI, prefix });
@@ -976,7 +974,7 @@ export class Document extends mixin(Node, [ParentNode]) {
 		if (arguments.length < 2) {
 			throw new TypeError('createAttributeNS requires a namespace and qualified name');
 		}
-		const namespaceURI = namespace == null ? null : `${namespace}` || null;
+		const namespaceURI = toNamespace(namespace);
 		const name = `${qualifiedName}`;
 		const { prefix, localName } = validateAttributeNamespace(namespaceURI, name);
 		return new Attr(this, localName, { namespaceURI, prefix });
@@ -1260,7 +1258,7 @@ export class Element extends mixin(Node, [ParentNode, ChildNode]) {
 		this.#htmlName = namespaceURI === HTML_NS ? asciiUppercase(this.#qualifiedName) : null;
 		this.#attributes = new NamedNodeMap({
 			ownerElement: this,
-			createAttribute: (name, namespace) => new Attr(this.ownerDocument, name, namespace),
+			createAttribute: (name, init) => new Attr(this.ownerDocument, name, init),
 			attributeChanged,
 		});
 	}
@@ -1416,7 +1414,7 @@ export class Attr extends Node {
 	readonly localName: string;
 	readonly namespaceURI: string | null;
 	readonly prefix: string | null;
-	ownerElement: Element | null;
+	ownerElement: Element | null = null;
 	readonly specified = true;
 
 	#value: string;
@@ -1427,15 +1425,13 @@ export class Attr extends Node {
 		{
 			namespaceURI = null,
 			prefix = null,
-			ownerElement = null,
 			value = '',
-		}: Partial<ElementNamespace> & { ownerElement?: Element | null; value?: string } = {},
+		}: Partial<ElementNamespace> & { value?: string } = {},
 	) {
 		super(owner);
 		this.localName = localName;
 		this.namespaceURI = namespaceURI;
 		this.prefix = prefix;
-		this.ownerElement = ownerElement;
 		this.#value = value;
 	}
 

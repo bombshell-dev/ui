@@ -3,6 +3,7 @@ import { close, open, text, type BorderSide, type Op, type RenderInfo } from '@b
 import { convert } from 'hueful';
 import { Element, Text, type Node } from './dom.ts';
 import { compile } from './css-select.ts';
+import { HTML_NS, SVG_NS } from './namespaces.ts';
 import { StyleDeclaration, type CursorValue, type StyleValues } from './style.ts';
 import { stylesheet } from './user-agent.css.ts';
 
@@ -177,13 +178,10 @@ const UNRENDERED_HTML_ELEMENTS = new Set(['head', 'title']);
 
 function isRendered(element: Element): boolean {
 	// A terminal can't paint SVG, so its text (`<title>`, `<text>`) isn't laid out either.
-	if (element.namespaceURI === 'http://www.w3.org/2000/svg') {
+	if (element.namespaceURI === SVG_NS) {
 		return false;
 	}
-	return !(
-		element.namespaceURI === 'http://www.w3.org/1999/xhtml' &&
-		UNRENDERED_HTML_ELEMENTS.has(element.localName)
-	);
+	return !(element.namespaceURI === HTML_NS && UNRENDERED_HTML_ELEMENTS.has(element.localName));
 }
 
 /** Inline elements collect descendant text using the outer element's styles. */
@@ -438,7 +436,7 @@ const NO_STYLES: Readonly<Partial<StyleValues>> = Object.freeze({});
 /** The merged values of the user-agent rules that match an HTML element. */
 function userAgentStyles(element: Element): Readonly<Partial<StyleValues>> {
 	const rules = USER_AGENT_RULES.get(element.localName);
-	if (rules === undefined || element.namespaceURI !== 'http://www.w3.org/1999/xhtml') {
+	if (rules === undefined || element.namespaceURI !== HTML_NS) {
 		return NO_STYLES;
 	}
 	const values: Partial<StyleValues> = {};

@@ -1,5 +1,4 @@
-const XML_NS = 'http://www.w3.org/XML/1998/namespace';
-const XMLNS_NS = 'http://www.w3.org/2000/xmlns/';
+import { XML_NS, XMLNS_NS } from './namespaces.ts';
 
 export function validateElementName(localName: string): void {
 	if (
