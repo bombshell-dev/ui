@@ -1,5 +1,5 @@
 import type { SyncTestTerminalOptions } from '@termless/test';
-import { createUI, type UI } from '../src/terminal/ui.ts';
+import { createUI, type UI, type UIOptions } from '../src/terminal/ui.ts';
 import { createTestTerminal, type TestTerminal } from './terminal.ts';
 
 export interface TestUI extends AsyncDisposable {
@@ -15,11 +15,13 @@ export interface TestUIOptions extends SyncTestTerminalOptions {
 	/** Pin the viewport rows instead of following the terminal. */
 	height?: number;
 	mouse?: boolean;
+	renderer?: UIOptions['renderer'];
+	layout?: UIOptions['layout'];
 }
 
 /** A running UI and its terminal, owned and disposed together. */
 export async function createTestUI(options: TestUIOptions = {}): Promise<TestUI> {
-	const { cols = 80, rows = 24, width, height, mouse, ...rest } = options;
+	const { cols = 80, rows = 24, width, height, mouse, renderer, layout, ...rest } = options;
 	const terminal = createTestTerminal({ ...rest, cols, rows });
 	const controller = new AbortController();
 
@@ -30,6 +32,8 @@ export async function createTestUI(options: TestUIOptions = {}): Promise<TestUI>
 			width,
 			height,
 			mouse,
+			renderer,
+			layout,
 			signal: controller.signal,
 		});
 		const running = ui.main();

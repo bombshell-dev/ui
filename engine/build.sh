@@ -16,3 +16,4 @@ node ui/engine/eval-start.mjs "$BIN" "$OUT/engine.exports.wasm" "$OUT/engine.sta
 for f in engine.zena.wasm engine.wasm; do
   printf '%s %s bytes, brotli -11 %s\n' "$f" "$(wc -c < "$OUT/$f" | tr -d ' ')" "$(brotli -q 11 -c "$OUT/$f" | wc -c | tr -d ' ')"
 done
+node ui/engine/host.mjs

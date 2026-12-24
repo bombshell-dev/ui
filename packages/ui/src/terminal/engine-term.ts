@@ -1,0 +1,151 @@
+/* oxlint-disable bombshell-dev/exported-function-async -- Rendering is synchronous. */
+import * as css from '@bomb.sh/css';
+import type { InputEvent, TerminalInfo } from '@bomb.sh/tty';
+import { mirrorOf } from '../dom/selectors.ts';
+import type { Document, Element } from '../dom.ts';
+import { stylesheet } from '../css/user-agent.css.ts';
+
+/** What the merged engine exports beside `@bomb.sh/css`'s own functions. */
+interface Engine {
+	readonly memory: { readonly buffer: ArrayBuffer };
+	inbuf(capacity: number): number;
+	outbuf(): number;
+	viewport(columns: number, rows: number): number;
+	cellSize(width: number, height: number): number;
+	frame(milliseconds: number): number;
+	animRunning(): number;
+	hit(x: number, y: number): number;
+	pointer(x: number, y: number): void;
+	theme(which: 0 | 1, rgb: number): number;
+	title(address: number, length: number): number;
+	colorTier(tier: number): number;
+	syncOutput(on: number): number;
+	pointerShapes(on: number): void;
+	styledUnderlines(on: number): number;
+}
+
+/**
+ * How a document is laid out. `flex` is ui's own model: every box is a flex row as wide as its content, and 1px is one
+ * cell. `css` is a browser's: elements have their usual display, and a cell is 8 by 16px.
+ */
+export type LayoutModel = 'flex' | 'css';
+
+const FLEX_MODEL = `
+	* { display: flex; align-items: flex-start; border-width: 1px; font-size: 1px; line-height: 1px }
+	html { width: fit-content; white-space: pre-wrap }
+	html, body { height: auto }
+	head, title, template, svg { display: none }
+	span { display: inline }
+	input, textarea, select, button { width: auto; height: auto; padding: 0; background-color: transparent; text-align: start }
+	button, input { color: inherit }
+	${Object.entries(stylesheet)
+		.map(([selector, declarations]) => `${selector} { ${declarations} }`)
+		.join('\n')}
+`;
+
+const TIERS = { truecolor: 0, '256': 1, '16': 2 } as const;
+const STATUS = ['', 'out of memory', 'input too large', 'unsupported', 'invalid selector'];
+
+export interface EngineTerm {
+	/** The bytes that bring the terminal up to date with the document. */
+	render(title: string | null): Uint8Array;
+	readonly animating: boolean;
+	/** Whether a frame has been rendered. */
+	readonly drawn: boolean;
+	resize(size: { width: number; height: number }): void;
+	update(events: readonly InputEvent[]): void;
+	elementFromPoint(x: number, y: number): Element | null;
+}
+
+export interface EngineTermOptions {
+	width: number;
+	height: number;
+	terminfo: TerminalInfo;
+	model: LayoutModel;
+}
+
+/** Draws `document` with the merged engine, or `undefined` when `@bomb.sh/css` is only the css engine. */
+export function createEngineTerm(
+	document: Document,
+	{ width, height, terminfo, model }: EngineTermOptions,
+): EngineTerm | undefined {
+	const engineOf = (css as { engineOf?(style: css.StyleDocument): Engine }).engineOf;
+	if (engineOf === undefined) {
+		return undefined;
+	}
+	const mirror = mirrorOf(document);
+	const engine = engineOf(mirror.style);
+	const cell = model === 'css' ? { width: 8, height: 16 } : { width: 1, height: 1 };
+	const start = performance.now();
+	engine.cellSize(cell.width, cell.height);
+	if (model === 'flex') {
+		mirror.style.addStyleSheet(FLEX_MODEL, { origin: 'user' });
+	}
+
+	const { capabilities } = terminfo;
+	engine.colorTier(capabilities.trueColor ? 0 : capabilities.colors >= 256 ? 1 : 2);
+	engine.syncOutput(Number(capabilities.syncOutput));
+	engine.styledUnderlines(Number(capabilities.styledUnderline));
+
+	const resize = (size: { width: number; height: number }): void => {
+		if (engine.viewport(size.width, size.height) < 0) {
+			throw new EngineError(`A ${size.width} by ${size.height} viewport is too large`);
+		}
+		mirror.style.setEnvironment({
+			width: size.width * cell.width,
+			height: size.height * cell.height,
+		});
+	};
+	resize({ width, height });
+	let drawn = false;
+
+	return {
+		resize,
+		get drawn() {
+			return drawn;
+		},
+		render(title) {
+			if (title === null) {
+				engine.title(0, -1);
+			} else {
+				const bytes = new TextEncoder().encode(title);
+				const address = engine.inbuf(bytes.length);
+				new Uint8Array(engine.memory.buffer, address, bytes.length).set(bytes);
+				engine.title(address, bytes.length);
+			}
+			const length = engine.frame(performance.now() - start);
+			if (length < 0) {
+				throw new EngineError(`Failed to render: ${STATUS[-length] ?? `status ${-length}`}`);
+			}
+			drawn = true;
+			return new Uint8Array(engine.memory.buffer, engine.outbuf(), length).slice();
+		},
+		get animating() {
+			return engine.animRunning() !== 0;
+		},
+		update(events) {
+			for (const event of events) {
+				if (event.type !== 'capability') continue;
+				const { key, value } = event as { key: string; value: unknown };
+				if (key === 'foreground-color') engine.theme(0, rgb(value));
+				else if (key === 'background-color') engine.theme(1, rgb(value));
+				else if (key === 'colordepth') engine.colorTier(TIERS[value as keyof typeof TIERS] ?? 1);
+				else if (key === 'sync-output') engine.syncOutput(Number(value));
+				else if (key === 'pointer-shape') engine.pointerShapes(Number(value));
+			}
+		},
+		elementFromPoint(x, y) {
+			const id = engine.hit(x, y);
+			return id > 0 ? mirror.nodeOf(id) : null;
+		},
+	};
+}
+
+class EngineError extends Error {
+	override name = 'EngineError';
+}
+
+function rgb(value: unknown): number {
+	const { r, g, b } = value as { r: number; g: number; b: number };
+	return (r << 16) | (g << 8) | b;
+}

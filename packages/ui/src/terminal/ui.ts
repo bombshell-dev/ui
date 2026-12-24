@@ -17,6 +17,7 @@ import { createWindow, type Window } from '../window/window.ts';
 import { applyShims } from '../window/globals.ts';
 import { RenderApi } from './render.ts';
 import { Layout } from '../css/layout.ts';
+import { createEngineTerm, type LayoutModel } from './engine-term.ts';
 import { asap, type FrameClock } from './frame-clock.ts';
 import { createNativeDispatch } from '../events/native-dispatch.ts';
 import {
@@ -79,10 +80,22 @@ export interface UIOptions {
 	 * terminal's own text selection without a modifier key.
 	 */
 	mouse?: boolean;
+	/** Defaults to the merged engine when it is there. */
+	renderer?: 'tty' | 'engine';
+	/** How the merged engine lays the document out. Defaults to `flex`. tty has only that model. */
+	layout?: LayoutModel;
 }
 
 export async function createUI(options: UIOptions): Promise<UI> {
-	const { input, output, signal, clock = asap(), mouse = true } = options;
+	const {
+		input,
+		output,
+		signal,
+		clock = asap(),
+		mouse = true,
+		renderer,
+		layout: model = 'flex',
+	} = options;
 	let { width, height } = viewport(options);
 
 	const terminfo = await detectTerminal({ signal });
@@ -98,11 +111,14 @@ export async function createUI(options: UIOptions): Promise<UI> {
 		requestAnimationFrame: render.requestAnimationFrame.bind(render),
 		cancelAnimationFrame: render.cancelAnimationFrame.bind(render),
 	});
+	const engine =
+		renderer === 'tty' ? undefined : createEngineTerm(document, { width, height, terminfo, model });
 	const layout = new Layout(document.documentElement!);
 	// Pointer input targets what is on screen: the boxes of the last rendered frame.
 	let info: RenderInfo | undefined = undefined;
 	const dispatch = createNativeDispatch(document, {
-		elementFromPoint: (x, y) => (info ? layout.elementFromPoint(x, y, info) : null),
+		elementFromPoint: (x, y) =>
+			engine ? engine.elementFromPoint(x, y) : info ? layout.elementFromPoint(x, y, info) : null,
 	});
 	const translatePointer = createPointerTranslator();
 	const translateKey = createKeyboardTranslator();
@@ -124,6 +140,7 @@ export async function createUI(options: UIOptions): Promise<UI> {
 		if (next.width === width && next.height === height) return;
 		({ width, height } = next);
 		term.update([{ type: 'resize', width, height }]);
+		engine?.resize({ width, height });
 		render.request();
 	}
 
@@ -141,6 +158,13 @@ export async function createUI(options: UIOptions): Promise<UI> {
 					await write(output, terminfo.probe);
 				}
 				for await (const changes of render) {
+					if (engine) {
+						await write(output, engine.render(document.title || null));
+						if (engine.animating) {
+							render.request();
+						}
+						continue;
+					}
 					const ops = [...layout.layout({ changes, info })];
 					const result = term.render(ops, { title: document.title });
 					info = result.info;
@@ -156,7 +180,12 @@ export async function createUI(options: UIOptions): Promise<UI> {
 		return {
 			async [Symbol.asyncDispose]() {
 				output.off('resize', onResize);
-				if (info) {
+				if (engine?.drawn) {
+					const reset = engine.render(null);
+					if (reset.length > 0) {
+						await write(output, reset);
+					}
+				} else if (info) {
 					// A frame without a title restores the terminal's own; replay keeps the cells.
 					const reset = term.render([...layout.layout({ changes: new Set(), info })]);
 					if (reset.output.length > 0) {
@@ -174,6 +203,7 @@ export async function createUI(options: UIOptions): Promise<UI> {
 		for await (const events of onTerminalEvents({ parser, readable: input, signal: lifetime })) {
 			// In-band size reports go through resize() so pinned dimensions hold.
 			term.update(events.filter((event) => event.type !== 'resize'));
+			engine?.update(events);
 			for (const event of events) {
 				if (event.type === 'resize') {
 					resize({ width: options.width ?? event.width, height: options.height ?? event.height });

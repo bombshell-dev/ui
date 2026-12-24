@@ -186,6 +186,22 @@ describe('UI lifecycle', () => {
 		}
 	});
 
+	test('main propagates a failure while a frame is rendered', async () => {
+		using io = setup();
+		const controller = new AbortController();
+		const ui = await createUI({ ...io, signal: controller.signal });
+		const failure = new TestRenderError();
+		Object.defineProperty(ui.document, 'title', {
+			get() {
+				throw failure;
+			},
+		});
+		const running = ui.main();
+		ui.document.body!.append('text');
+		await expect(running).rejects.toBe(failure);
+		expect(io.writes).toEqual([apply, probe, restore]);
+	});
+
 	test('main propagates a render failure after restoring terminal settings', async () => {
 		using io = setup();
 		const { writes } = io;

@@ -20,6 +20,8 @@ css and ui come in two matching pairs:
 | `spike/zena-engine` | every CSS feature, from before css was trimmed |
 | `spike/zena-engine-trimmed` | css `main` at 0.2.0 |
 
+`spike/zena-engine-ui` in ui is `spike/zena-engine-trimmed` with [ui#228](https://github.com/bombshell-dev/ui/pull/228) merged in, and `@clack/ui` drawing with the engine. It uses the same css branch.
+
 Run `pnpm install` in `css/` and `ui/`, and put Zena v0.0.2-preview.2 on `PATH` (`css/scripts/zena.sh` downloads it).
 
 ```sh
@@ -134,3 +136,37 @@ The same rows, as one flex container each, one grid, or one table (`test/bench-m
 127 of the 138 tests in tty's `nmoo/spike/display-block` branch pass. So do 58 of the 66 hyperlink and underline tests on its `main`: 4 have targets that tty takes or rejects as text and this engine as URLs, 3 need titles, which the engine sends but the shim doesn't, and 1 wants an underline color sent that the text already has. Of the rest, 9 need tty's own `border.bg`, 1 wants a run of wide characters kept whole where CSS breaks it, and 1 checks Clay's clip depth limit.
 
 Not implemented: images, counters and quotes in `content`, `::marker`, animated pseudo-elements, input parsing, terminal detection, kitty graphics, `scale`, `rotate` and `visibility: collapse` in tables. Nothing scrolls: `overflow: auto` cuts its content off, and `position: sticky` holds a box in the part that shows. The `gaps` lists in `test/chrome/*.cases.ts` name the box layout CSS that differs from Chrome, such as subgrid and splitting tables between columns.
+
+## In `@clack/ui`
+
+`createUI()` draws with the engine when `@bomb.sh/css` resolves to `engine/build/host/`, which `build.sh` writes: css's TypeScript with the engine as its wasm. Otherwise it draws with tty as before. `renderer: 'tty'` keeps tty in either case.
+
+```sh
+UI_ENGINE=1 node_modules/.bin/vitest run --project unit        # ui's tests on the engine
+node --import ./engine/register.mjs app.ts                     # an app on the engine, with Node 24 or later
+```
+
+The engine reads the tree that ui#228 already keeps in css for selectors, so there is no second copy of the document. `layout: 'flex'`, the default, is ui's own model written as a stylesheet: every box is a flex row as wide as its content, and 1px is one cell. `layout: 'css'` is a browser's model, with cells of 8 by 16px.
+
+All of ui's tests pass with tty. With the engine all but these six do:
+
+| Test | Why |
+| --- | --- |
+| Two that collect text from a nested element | ui gives nested inline text its outer element's color, and flows a `div` in a `span` as text. The engine does what CSS says. |
+| The box around inline text is the pointer's target | The engine hits the `span` itself. |
+| The basic example's colors | The engine sends no color for a space, where it can't be seen. |
+| Two where a render fails | They make tty fail, by overflowing its buffer or through a getter the engine never calls. `main propagates a failure while a frame is rendered` covers both renderers. |
+
+The tests in `layout.test.ts` check the ops ui sends tty, so they don't exercise the engine. Random pages drawn by both renderers and compared cell by cell look the same in 195 of 200 cases when they fit the screen. When they don't, only 3 in 10 do: CSS shrinks items in proportion to their size, down to their longest word, and Clay doesn't.
+
+Milliseconds for one update in ui, from change to written frame, at 1,000 components:
+
+| | tty | Engine |
+| --- | --- | --- |
+| A text changes, in a flat page | 0.99 | 0.36 |
+| A text changes, in a page of deeply nested rows | 0.75 | 1.73 |
+| The same with `layout: 'css'` | | 0.89 |
+
+When every box is as wide as its content, one text's width is part of every box around it, so there is little for incremental layout to skip.
+
+Not connected: `element.style` drops properties ui doesn't know, so grid and the rest are only reachable through the `style` attribute. Nor are scrolling or pointer shapes.

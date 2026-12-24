@@ -5,11 +5,16 @@ import { configDefaults, defineConfig } from 'vitest/config';
 const toolsRequire = createRequire(import.meta.resolve('@bomb.sh/tools/package.json'));
 const ansiSerializer = toolsRequire.resolve('vitest-ansi-serializer');
 
+/** `UI_ENGINE=1` draws with the merged engine in place of tty. */
+const alias = process.env.UI_ENGINE
+	? { '@bomb.sh/css': new URL('./engine/build/host/index.ts', import.meta.url).pathname }
+	: {};
+
 export default defineConfig({
 	test: {
 		exclude: [...configDefaults.exclude, 'dist/**'],
 		projects: [
-			{ test: { name: 'unit' } },
+			{ resolve: { alias }, test: { name: 'unit' } },
 			{
 				plugins: [codspeedPlugin()],
 				test: {

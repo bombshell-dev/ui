@@ -18,6 +18,7 @@ import { hasUserAgentState } from './element-state.ts';
 import { inclusiveDescendants } from './traverse.ts';
 import { HTML_NS } from './namespaces.ts';
 import { registerSteps } from './steps.ts';
+import { StyleDeclaration } from '../css/style.ts';
 
 /** Where a node sits in a document's copy: the copy, and the node's id in its store. */
 interface Entry {
@@ -43,7 +44,7 @@ const released = new FinalizationRegistry<{ mirror: WeakRef<Mirror>; id: number 
  * A tree is copied whole, from its root, the first time one of its nodes is queried. After that, a node inserted
  * under a copied parent is copied with it, so every child of a copied node is copied too.
  */
-class Mirror {
+export class Mirror {
 	readonly style = new StyleDocument();
 	/** Each store id's node. Weak, so a node the page drops can be collected and its id released. */
 	readonly #nodes: WeakRef<Node>[] = [];
@@ -139,9 +140,13 @@ class Mirror {
 		if (node instanceof Element) {
 			const attributes = [];
 			for (const attribute of attributesOf(node)) {
-				if (attribute.namespaceURI === null) {
+				if (attribute.namespaceURI === null && attribute.localName !== 'style') {
 					attributes.push({ ...ATTRIBUTE, localName: attribute.localName, value: attribute.value });
 				}
+			}
+			const style = styleText(node);
+			if (style !== null) {
+				attributes.push({ ...ATTRIBUTE, localName: 'style', value: style });
 			}
 			id = tree.createElement(node.localName, node.namespaceURI, attributes);
 			tree.setState(id, stateOf(node, focusPath.has(node)));
@@ -165,6 +170,37 @@ class Mirror {
 	#remember(node: Node, id: number): void {
 		entries.set(node, { mirror: this, id });
 		this.#nodes[id] = new WeakRef(node);
+	}
+}
+
+/**
+ * The inline style to draw `element` with. `element.style` doesn't write the attribute, and it drops what it can't
+ * parse, so the attribute's own text is used for as long as they agree.
+ */
+function styleText(element: Element): string | null {
+	const attribute = element.getAttribute('style');
+	const { cssText } = element.style;
+	if (attribute !== null) {
+		const parsed = new StyleDeclaration();
+		parsed.cssText = attribute;
+		if (parsed.cssText === cssText) {
+			return attribute;
+		}
+	}
+	return cssText === '' ? null : cssText;
+}
+
+/** Writes an element's inline style to its copy. */
+export function styleChanged(element: Element): void {
+	const entry = entries.get(element);
+	if (entry === undefined) {
+		return;
+	}
+	const value = styleText(element);
+	if (value === null) {
+		entry.mirror.style.tree.removeAttribute(entry.id, { localName: 'style', namespace: null });
+	} else {
+		entry.mirror.style.tree.setAttribute(entry.id, { ...ATTRIBUTE, localName: 'style', value });
 	}
 }
 
@@ -221,7 +257,7 @@ function stateOf(element: Element, focusWithin: boolean): number {
 
 const mirrors = new WeakMap<Document, Mirror>();
 
-function mirrorOf(node: Node): Mirror {
+export function mirrorOf(node: Node): Mirror {
 	const document = node instanceof Document ? node : node.ownerDocument!;
 	let copy = mirrors.get(document);
 	if (!copy) {

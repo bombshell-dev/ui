@@ -21,6 +21,7 @@ import { type ElementNamespace, HTML_NS, toQualifiedName } from './namespaces.ts
 import { parseFragment } from '../parsing/parse.ts';
 import { serialize, serializeOuter } from '../parsing/serialize.ts';
 import { StyleDeclaration } from '../css/style.ts';
+import { styleChanged } from './selectors.ts';
 
 /** Reads an element's attributes without exposing them the way `Element.attributes` does. */
 export let attributesOf: (element: Element) => NamedNodeMap;
@@ -48,7 +49,10 @@ export class Element extends mixin(Node, [ParentNode, ChildNode]) {
 		{ namespaceURI = HTML_NS, prefix = null }: Partial<ElementNamespace> = {},
 	) {
 		super(owner);
-		this.style = new StyleDeclaration(() => this.notify([this]));
+		this.style = new StyleDeclaration(() => {
+			styleChanged(this);
+			this.notify([this]);
+		});
 		this.localName = localName;
 		this.namespaceURI = namespaceURI;
 		this.prefix = prefix;
