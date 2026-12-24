@@ -2,6 +2,11 @@ main {
 	--subtle: rgb(255 255 255 / 0.5);
 	--rule: gray;
 	--surface: rgb(255 255 255 / 0.12);
+	/* What comes in starts fast and settles. What leaves starts gently, and fades without a last blink. */
+	--out-quad: cubic-bezier(0.5, 1, 0.89, 1);
+	--out-quart: cubic-bezier(0.25, 1, 0.5, 1);
+	--in-quad: cubic-bezier(0.11, 0, 0.5, 0);
+	--in-out-quad: cubic-bezier(0.45, 0, 0.55, 1);
 	display: flex;
 	gap: 3ch;
 	padding: 1lh 2ch;
@@ -30,7 +35,7 @@ h1 {
 	height: 1lh;
 	overflow: hidden;
 	transition:
-		opacity 160ms ease-out var(--gone),
+		opacity 240ms var(--out-quad) var(--gone),
 		height 0s var(--gone);
 
 	@starting-style {
@@ -52,7 +57,7 @@ h1 {
 	background-color: var(--subtle);
 }
 .summary .meter div {
-	transition: width 450ms ease-out;
+	transition: width 450ms var(--out-quart);
 }
 
 /* A label follows its controls, which come next to it. */
@@ -72,9 +77,9 @@ label:has(+ .controls :is(input, .tab):focus) {
 input,
 .tab {
 	transition:
-		background-color 150ms,
-		border-color 150ms,
-		color 150ms;
+		background-color 150ms var(--out-quad),
+		border-color 150ms var(--out-quad),
+		color 150ms var(--out-quad);
 }
 .controls {
 	display: flex;
@@ -128,8 +133,8 @@ ul {
 	overflow: hidden;
 	cursor: pointer;
 	transition:
-		opacity 160ms linear calc(var(--gone) + var(--delay)),
-		translate 160ms ease-out calc(var(--gone) + var(--delay)),
+		opacity 240ms var(--out-quad) calc(var(--gone) + var(--delay)),
+		translate 240ms var(--out-quart) calc(var(--gone) + var(--delay)),
 		height 0s var(--gone),
 		order 0s var(--gone);
 
@@ -148,8 +153,8 @@ ul {
 	opacity: 0;
 	translate: calc(var(--from) * -1) 0;
 	transition:
-		opacity 160ms linear var(--delay),
-		translate 160ms ease-in var(--delay),
+		opacity 160ms var(--in-out-quad) var(--delay),
+		translate 160ms var(--in-quad) var(--delay),
 		display var(--gone) allow-discrete,
 		order 0s var(--gone);
 }
@@ -157,7 +162,7 @@ ul {
 	font-weight: bold;
 }
 .task span {
-	transition: color 300ms;
+	transition: color 300ms var(--out-quad);
 }
 /* Finished tasks sink to the bottom. Moving the element would make it new, and skip its exit. */
 .done {
@@ -189,7 +194,7 @@ output {
 }
 .event {
 	opacity: 0;
-	transition: opacity 600ms ease-in;
+	transition: opacity 600ms var(--in-quad);
 
 	@starting-style {
 		opacity: 1;
@@ -202,10 +207,7 @@ output {
 	right: 2ch;
 	bottom: 1lh;
 	background-color: Canvas;
-	transition:
-		opacity 240ms ease-out,
-		translate 240ms ease-out,
-		display 240ms allow-discrete;
+	transition: translate 240ms var(--out-quart);
 
 	@starting-style {
 		translate: 0 2lh;
@@ -214,6 +216,9 @@ output {
 .notice[inert] {
 	display: none;
 	opacity: 0;
+	transition:
+		opacity 160ms var(--in-out-quad),
+		display 160ms allow-discrete;
 }
 .notice > div {
 	display: flex;

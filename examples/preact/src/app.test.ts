@@ -416,8 +416,7 @@ describe.runIf(process.env.UI_ENGINE)('preact example', () => {
 		await expect.poll(() => row('render with preact')).toBe(7);
 		expect([...new Set(rows)]).toEqual([9, 7]);
 		for (const text of leaving) {
-			// The last frame before none at all, at most a tenth of the way from it.
-			expect(dimmest.get(text), text).toBeLessThan(32);
+			expect(dimmest.get(text), text).toBeLessThan(16);
 		}
 
 		rows = [row('render with preact')];
