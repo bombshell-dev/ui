@@ -29,6 +29,8 @@ node ui/engine/demo.ts                              # from spike/, in a terminal
 TTY=<checkout> ui/tty-shim/run.sh                   # tty's own tests on this engine
 ```
 
+`test/chrome.ts` compares box layout with Chrome's, recorded in `test/chrome.json`. After changing `test/chrome-cases.ts`, record again with `node ui/engine/test/chrome-record.ts`. `test/chrome.ts --fuzz <seed>` checks 300 new random flex trees. Both need Chrome, at `CHROME` if it isn't in `/Applications`.
+
 `TTY` is a checkout of tty's `nmoo/spike/display-block` branch. After changing css's exports, run `node ui/engine/gen-abi.mjs`.
 
 ## Map
@@ -48,13 +50,13 @@ Brotli -11, measured 2026-12-23:
 | Published css 0.2.0 + tty 0.14.2 + html 0.3.0 | 164,191 |
 | `spike/zena-engine` | 170,543 |
 | `spike/zena-engine-trimmed` at Zena `-O s` | 130,931 |
-| `spike/zena-engine-trimmed` at Zena `-O 1` | 125,764 |
+| `spike/zena-engine-trimmed` at Zena `-O 1` | 126,833 |
 | The same without animations | 113,759 |
 | The same without the HTML parser | 106,911 |
 | The same without either | 95,007 |
 
-The last three were stubbed in source and only built, not tested.
+The last three were stubbed in source and only built, not tested. They and the `-O s` build predate the flex fixes, which add 1,069 bytes.
 
 126 of the 138 tty tests pass. Of the rest, 9 need tty's own `border.bg`, 2 differ because CSS breaks at zero-width spaces, and 1 checks Clay's clip depth limit.
 
-Not implemented: input parsing, terminal detection, grid, kitty graphics, hyperlinks, underline styles and thin borders.
+Not implemented: input parsing, terminal detection, kitty graphics, hyperlinks, underline styles and thin borders. `GAPS` in `test/chrome-cases.ts` lists the box layout CSS that differs from Chrome, such as grid and `flex-wrap`.

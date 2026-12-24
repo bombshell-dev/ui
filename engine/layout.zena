@@ -25,7 +25,7 @@ import {
 } from '../../css/engine/values-data.zena';
 import {
   recordOf, val, kwOf, isKw, len, num, AUTO, isAuto, KW_NONE, KW_FLEX, KW_INLINE_FLEX, KW_INLINE, KW_CONTENTS,
-  KW_COLUMN, KW_COLUMN_REVERSE, KW_CENTER, KW_FLEX_START, KW_FLEX_END, KW_END, KW_RIGHT, KW_SPACE_BETWEEN, KW_SPACE_AROUND,
+  KW_COLUMN, KW_COLUMN_REVERSE, KW_ROW_REVERSE, KW_START, KW_LEFT, KW_CENTER, KW_FLEX_START, KW_FLEX_END, KW_END, KW_RIGHT, KW_SPACE_BETWEEN, KW_SPACE_AROUND,
   KW_SPACE_EVENLY, KW_STRETCH, KW_NORMAL, KW_AUTO, KW_HIDDEN, KW_CLIP, KW_NOWRAP, KW_BORDER_BOX, KW_ELLIPSIS,
   KW_CONTENT, KW_PRESERVE, KW_PRESERVE_BREAKS, KW_RELATIVE, KW_ABSOLUTE, KW_FIXED, KW_STICKY, KW_TRANSLATE, KW_TRANSLATEX, KW_TRANSLATEY,
   KW_TRANSLATE3D, KW_MATRIX, partCount, part, isFunc, funcName, funcArgs, kindAt,
@@ -135,6 +135,7 @@ var lCW: FixedArray<f64> = new FixedArray<f64>(0, 0.0);
 var lCH: FixedArray<f64> = new FixedArray<f64>(0, 0.0);
 var lFW: FixedArray<f64> = new FixedArray<f64>(0, 0.0);
 var lFH: FixedArray<f64> = new FixedArray<f64>(0, 0.0);
+var lDef: FixedArray<boolean> = new FixedArray<boolean>(0, false);
 var lPass: FixedArray<i32> = new FixedArray<i32>(0, 0);
 // The measure cache for a column flex item's base size: its containing width and forced width, and the height.
 var mCW: FixedArray<f64> = new FixedArray<f64>(0, 0.0);
@@ -146,9 +147,11 @@ var iMax: FixedArray<f64> = new FixedArray<f64>(0, 0.0);
 var iMin: FixedArray<f64> = new FixedArray<f64>(0, 0.0);
 var iMaxPass: FixedArray<i32> = new FixedArray<i32>(0, 0);
 var iMinPass: FixedArray<i32> = new FixedArray<i32>(0, 0);
-// A flex item's base size, minimum main size, grow and shrink, for the containing sizes in fKW and fKH.
+// A flex item's base size, minimum (PENDING until something needs it) and maximum main size, grow and shrink, for the
+// containing sizes in fKW and fKH.
 var fBase: FixedArray<f64> = new FixedArray<f64>(0, 0.0);
 var fMin: FixedArray<f64> = new FixedArray<f64>(0, 0.0);
+var fMax: FixedArray<f64> = new FixedArray<f64>(0, 0.0);
 var fGrow: FixedArray<f64> = new FixedArray<f64>(0, 0.0);
 var fShrink: FixedArray<f64> = new FixedArray<f64>(0, 0.0);
 var fKW: FixedArray<f64> = new FixedArray<f64>(0, 0.0);
@@ -191,6 +194,16 @@ function growI(a: FixedArray<i32>, n: i32, fill: i32): FixedArray<i32> {
 
 function growF(a: FixedArray<f64>, n: i32): FixedArray<f64> {
   let b = new FixedArray<f64>(n, 0.0);
+  var i = 0;
+  while (i < a.length) {
+    b[i] = a[i];
+    i = i + 1;
+  }
+  return b;
+}
+
+function growB(a: FixedArray<boolean>, n: i32): FixedArray<boolean> {
+  let b = new FixedArray<boolean>(n, false);
   var i = 0;
   while (i < a.length) {
     b[i] = a[i];
@@ -246,6 +259,7 @@ function ensureBoxes(n: i32): void {
   lFW = growF(lFW, c);
   lFH = growF(lFH, c);
   lPass = growI(lPass, c, 0);
+  lDef = growB(lDef, c);
   mCW = growF(mCW, c);
   mFW = growF(mFW, c);
   mH = growF(mH, c);
@@ -256,6 +270,7 @@ function ensureBoxes(n: i32): void {
   iMinPass = growI(iMinPass, c, 0);
   fBase = growF(fBase, c);
   fMin = growF(fMin, c);
+  fMax = growF(fMax, c);
   fGrow = growF(fGrow, c);
   fShrink = growF(fShrink, c);
   fKW = growF(fKW, c);
@@ -1053,6 +1068,12 @@ function intrinsicOf(b: i32, min: boolean): f64 {
   edges(b, AUTO);
   let spec = borderSize(b, len(bRec[b], val(bRec[b], PID_WIDTH), AUTO, AUTO), true);
   if (!isAuto(spec)) return clampW(b, spec, AUTO);
+  return clampW(b, contentWidth(b, min), AUTO);
+}
+
+// Box b's border-box width from its content alone, whatever its width property says.
+function contentWidth(b: i32, min: boolean): f64 {
+  if (bKind[b] == BK_INLINE) return runWidths(b, min);
   let row = bKind[b] == BK_FLEX && !isColumn(bRec[b]);
   var sum = 0.0;
   var best = 0.0;
@@ -1077,7 +1098,12 @@ function intrinsicOf(b: i32, min: boolean): f64 {
     content = sum;
     if (n > 1) content = content + gapOf(bRec[b], true, AUTO) * ((n - 1) as f64);
   }
-  return clampW(b, content + hEdges(b), AUTO);
+  return content + hEdges(b);
+}
+
+function isReverse(rec: i32): boolean {
+  let d = kwOf(val(rec, PID_FLEX_DIRECTION));
+  return d == KW_ROW_REVERSE || d == KW_COLUMN_REVERSE;
 }
 
 function isColumn(rec: i32): boolean {
@@ -1198,6 +1224,14 @@ function layoutRun(b: i32, x: f64, y: f64, w: f64, owner: i32): f64 {
   return lines;
 }
 
+// Moves box b, just laid out, by (dx, dy), keeping its layout.
+function move(b: i32, dx: f64, dy: f64): void {
+  if (dx == 0.0 && dy == 0.0) return;
+  damageInk(b);
+  translate(b, dx, dy);
+  damageInk(b);
+}
+
 // Moves box b and everything in it by (dx, dy).
 function translate(b: i32, dx: f64, dy: f64): void {
   bX[b] = bX[b] + dx;
@@ -1254,12 +1288,16 @@ function ink(b: i32): void {
   bIY1[b] = y1;
 }
 
+let CONTENT: f64 = -1.0;
+
 // Lays out box b with its margin box's top left at (x, y) in a containing block cbW wide and cbH tall (AUTO:
-// indefinite). forceW and forceH, when not AUTO, are the border-box size a flex container gives it. A box whose last
+// indefinite). forceW and forceH, when not AUTO, are the border-box size a flex container gives it; a forceH of CONTENT
+// asks for its content's height, whatever its height properties say. Percentage heights inside resolve against a forced
+// height only when it is definite. A box whose last
 // layout had the same inputs and that isn't dirty only moves.
-function layoutBox(b: i32, x: f64, y: f64, cbW: f64, cbH: f64, forceW: f64, forceH: f64, owner: i32): void {
+function layoutBox(b: i32, x: f64, y: f64, cbW: f64, cbH: f64, forceW: f64, forceH: f64, definite: boolean, owner: i32): void {
   let made = lPass[b];
-  if (current(b, made) && lCW[b] == cbW && lCH[b] == cbH && lFW[b] == forceW && lFH[b] == forceH) {
+  if (current(b, made) && lCW[b] == cbW && lCH[b] == cbH && lFW[b] == forceW && lFH[b] == forceH && lDef[b] == definite) {
     offsetOf(b, cbW, cbH);
     let dx = x + oX - lX[b] - bOX[b];
     let dy = y + oY - lY[b] - bOY[b];
@@ -1284,7 +1322,7 @@ function layoutBox(b: i32, x: f64, y: f64, cbW: f64, cbH: f64, forceW: f64, forc
   offsetOf(b, cbW, cbH);
   let px = oX;
   let py = oY;
-  layoutBoxImpl(b, x + px, y + py, cbW, cbH, forceW, forceH, owner);
+  layoutBoxImpl(b, x + px, y + py, cbW, cbH, forceW, forceH, definite, owner);
   layoutOutOfFlow(b);
   offsetOf(b, cbW, cbH);
   if (oX != px || oY != py) translate(b, oX - px, oY - py);
@@ -1296,6 +1334,7 @@ function layoutBox(b: i32, x: f64, y: f64, cbW: f64, cbH: f64, forceW: f64, forc
   lCH[b] = cbH;
   lFW[b] = forceW;
   lFH[b] = forceH;
+  lDef[b] = definite;
   lPass[b] = pass;
   ink(b);
   if (made == 0 || ox != bX[b] || oy != bY[b] || ow != bW[b] || oh != bH[b] || bKind[b] == BK_INLINE) damageInk(b);
@@ -1430,7 +1469,7 @@ function layoutAbs(a: i32, cb: i32): void {
   }
   var y0 = bSY[a];
   if (!isAuto(t)) y0 = py + t;
-  layoutBox(a, x, y0, pw, ph, w, fh, cb);
+  layoutBox(a, x, y0, pw, ph, w, fh, true, cb);
   let oh = bH[a] + bMT[a] + bMB[a];
   var y = y0;
   if (!isAuto(t) && !isAuto(bt)) {
@@ -1444,7 +1483,7 @@ function layoutAbs(a: i32, cb: i32): void {
   } else if (isAuto(t) && !isAuto(bt)) {
     y = py + ph - bt - oh;
   }
-  if (y != y0) layoutBox(a, x, y, pw, ph, w, fh, cb);
+  if (y != y0) layoutBox(a, x, y, pw, ph, w, fh, true, cb);
 }
 
 // Makes the position lists from the box tree: each out-of-flow box joins its containing block's (the nearest
@@ -1501,7 +1540,7 @@ function scInsert(s: i32, c: i32): void {
   else bScNext[prev] = c;
 }
 
-function layoutBoxImpl(b: i32, x: f64, y: f64, cbW: f64, cbH: f64, forceW: f64, forceH: f64, owner: i32): void {
+function layoutBoxImpl(b: i32, x: f64, y: f64, cbW: f64, cbH: f64, forceW: f64, forceH: f64, definite: boolean, owner: i32): void {
   if (bKind[b] == BK_INLINE) {
     var rw = cbW;
     if (!isAuto(forceW)) rw = forceW;
@@ -1509,7 +1548,7 @@ function layoutBoxImpl(b: i32, x: f64, y: f64, cbW: f64, cbH: f64, forceW: f64, 
     bY[b] = y;
     bW[b] = rw;
     bH[b] = layoutRun(b, x, y, rw, owner);
-    if (!isAuto(forceH)) bH[b] = forceH;
+    if (!isAuto(forceH) && forceH != CONTENT) bH[b] = forceH;
     return;
   }
   let r = bRec[b];
@@ -1521,19 +1560,29 @@ function layoutBoxImpl(b: i32, x: f64, y: f64, cbW: f64, cbH: f64, forceW: f64, 
     w = clampW(b, w, cbW);
   }
   var h = forceH;
-  if (isAuto(h)) {
+  if (h == CONTENT) h = AUTO;
+  else if (isAuto(h)) {
     h = borderSize(b, len(r, val(r, PID_HEIGHT), cbH, AUTO), false);
     if (!isAuto(h)) h = clampH(b, h, cbH);
   }
   let cw = max0(w - hEdges(b));
   var ch = AUTO;
   if (!isAuto(h)) ch = max0(h - vEdges(b));
+  var pch = ch;
+  if (!isAuto(forceH) && !definite) pch = AUTO;
   let cx = x + bML[b] + bBL[b] + bPL[b];
   let cy = y + bMT[b] + bBT[b] + bPT[b];
   var contentH = 0.0;
-  if (bKind[b] == BK_FLEX) contentH = layoutFlex(b, cx, cy, cw, ch);
-  else contentH = layoutBlock(b, cx, cy, cw, ch);
-  if (isAuto(h)) h = clampH(b, contentH + vEdges(b), cbH);
+  if (bKind[b] == BK_FLEX) contentH = layoutFlex(b, cx, cy, cw, ch, pch);
+  else contentH = layoutBlock(b, cx, cy, cw, pch);
+  if (isAuto(h)) {
+    h = contentH + vEdges(b);
+    if (forceH != CONTENT) {
+      h = clampH(b, h, cbH);
+      // A flex container that its minimum or maximum height sizes flexes and aligns its items in that height.
+      if (bKind[b] == BK_FLEX && h != contentH + vEdges(b)) layoutFlex(b, cx, cy, cw, max0(h - vEdges(b)), AUTO);
+    }
+  }
   bX[b] = x + bML[b];
   bY[b] = y + bMT[b];
   bW[b] = w;
@@ -1550,7 +1599,7 @@ function layoutBlock(b: i32, cx: f64, cy: f64, cw: f64, ch: f64): f64 {
   var c = bFirst[b];
   while (c >= 0) {
     if ((bFlags[c] & BF_OUT) == 0) {
-      layoutBox(c, cx, y, cw, ch, AUTO, AUTO, b);
+      layoutBox(c, cx, y, cw, ch, AUTO, AUTO, true, b);
       y = y + bH[c] + outerV(c);
     } else {
       bSX[c] = cx;
@@ -1572,10 +1621,14 @@ function outerH(c: i32): f64 {
   return bML[c] + bMR[c];
 }
 
-// Flex item state for the container being laid out: base size, target main size, minimum, grow, shrink, frozen.
+// Flex item state for the container being laid out: base size, target main size, the content box's share of the base,
+// minimum, maximum, grow, shrink, and whether it is frozen: 1, or while a round decides, 2 at its minimum and 3 at its
+// maximum.
 var fiBase: FixedArray<f64> = new FixedArray<f64>(64, 0.0);
 var fiMain: FixedArray<f64> = new FixedArray<f64>(64, 0.0);
+var fiInner: FixedArray<f64> = new FixedArray<f64>(64, 0.0);
 var fiMin: FixedArray<f64> = new FixedArray<f64>(64, 0.0);
+var fiMax: FixedArray<f64> = new FixedArray<f64>(64, 0.0);
 var fiGrow: FixedArray<f64> = new FixedArray<f64>(64, 0.0);
 var fiShrink: FixedArray<f64> = new FixedArray<f64>(64, 0.0);
 var fiFrozen: FixedArray<i32> = new FixedArray<i32>(64, 0);
@@ -1588,7 +1641,9 @@ function ensureItems(n: i32): void {
   while (c < n) c = c * 2;
   fiBase = growF(fiBase, c);
   fiMain = growF(fiMain, c);
+  fiInner = growF(fiInner, c);
   fiMin = growF(fiMin, c);
+  fiMax = growF(fiMax, c);
   fiGrow = growF(fiGrow, c);
   fiShrink = growF(fiShrink, c);
   fiFrozen = growI(fiFrozen, c, 0);
@@ -1605,13 +1660,20 @@ function alignOf(container: i32, item: i32): i32 {
   return a;
 }
 
-// Item it's base size, minimum main size, grow and shrink in container b (content box cw × ch), cached per item.
+let PENDING: f64 = -1.0;
+let NO_MAX: f64 = 1000000000000.0;
+
+// Item it's base size, minimum and maximum main size, grow and shrink in container b (content box cw × ch), cached per
+// item.
 function itemSizes(b: i32, it: i32, row: boolean, cx: f64, cy: f64, cw: f64, ch: f64): void {
   if (current(it, fPass[it]) && fKW[it] == cw && fKH[it] == ch) return;
   let ir = bRec[it];
   var grow = 0.0;
   var shrink = 1.0;
   var basis = AUTO;
+  var mn = AUTO;
+  var mx = NO_MAX;
+  var fromBasis = false;
   var mainSize = ch;
   if (row) mainSize = cw;
   if (bKind[it] != BK_INLINE) {
@@ -1619,29 +1681,40 @@ function itemSizes(b: i32, it: i32, row: boolean, cx: f64, cy: f64, cw: f64, ch:
     grow = num(val(ir, PID_FLEX_GROW), 0.0);
     shrink = num(val(ir, PID_FLEX_SHRINK), 1.0);
     let fb = val(ir, PID_FLEX_BASIS);
-    if (!isKw(fb, KW_AUTO) && !isKw(fb, KW_CONTENT)) basis = borderSize(it, len(ir, fb, mainSize, AUTO), row);
-    if (isAuto(basis)) {
-      if (row) basis = borderSize(it, len(ir, val(ir, PID_WIDTH), cw, AUTO), true);
-      else basis = borderSize(it, len(ir, val(ir, PID_HEIGHT), ch, AUTO), false);
+    if (fb < 0 || isKw(fb, KW_AUTO)) {
+      basis = specMain(it, row, mainSize);
+    } else {
+      if (!isKw(fb, KW_CONTENT)) basis = borderSize(it, len(ir, fb, mainSize, AUTO), row);
+      fromBasis = !isAuto(basis);
     }
+    var x = AUTO;
+    if (row) {
+      mn = borderSize(it, len(ir, val(ir, PID_MIN_WIDTH), cw, AUTO), true);
+      x = borderSize(it, len(ir, val(ir, PID_MAX_WIDTH), cw, AUTO), true);
+    } else {
+      mn = borderSize(it, len(ir, val(ir, PID_MIN_HEIGHT), ch, AUTO), false);
+      x = borderSize(it, len(ir, val(ir, PID_MAX_HEIGHT), ch, AUTO), false);
+    }
+    if (!isAuto(x)) mx = x;
   }
-  var minMain = 0.0;
-  if (row) {
-    if (isAuto(basis)) basis = maxContent(it);
-    if ((bFlags[it] & BF_CLIP) == 0) minMain = intrinsic(it, true);
-    if (bKind[it] != BK_INLINE) {
-      edges(it, cw);
-      basis = clampW(it, basis, cw);
-      let mn = len(ir, val(ir, PID_MIN_WIDTH), cw, AUTO);
-      if (!isAuto(mn)) minMain = borderSize(it, mn, true);
-    }
-  } else if (isAuto(basis)) {
-    var crossW = AUTO;
-    if (alignOf(b, it) == KW_STRETCH) crossW = cw - outerH(it);
-    basis = measureH(it, b, cx, cy, cw, crossW);
+  let e = mainEdges(it, row);
+  if (mx < e) mx = e;
+  if (!isAuto(mn) && mn < e) mn = e;
+  // Its padding and border always fit.
+  if (!isAuto(basis) && basis < e) basis = e;
+  let sized = !isAuto(basis);
+  if (!sized) basis = contentMain(b, it, row, false, cx, cy, cw);
+  if (isAuto(mn)) {
+    // The automatic minimum: the content's size, but no more than a specified one; nothing for a scroll container.
+    if (bKind[it] != BK_INLINE && (bFlags[it] & BF_CLIP) != 0) mn = e;
+    else if (!row && !sized) mn = autoMin(it, row, mainSize, mx, basis);
+    else if (shrink == 0.0 && !fromBasis) mn = e;
+    else if (fromBasis) mn = autoMin(it, row, mainSize, mx, contentMain(b, it, row, true, cx, cy, cw));
+    else mn = PENDING;
   }
   fBase[it] = basis;
-  fMin[it] = minMain;
+  fMin[it] = mn;
+  fMax[it] = mx;
   fGrow[it] = grow;
   fShrink[it] = shrink;
   fKW[it] = cw;
@@ -1649,10 +1722,59 @@ function itemSizes(b: i32, it: i32, row: boolean, cx: f64, cy: f64, cw: f64, ch:
   fPass[it] = pass;
 }
 
-// A column item's height when laid out cw wide (forced to forceW), cached per item.
+// Item it's specified main size as a border-box size, AUTO when it has none.
+function specMain(it: i32, row: boolean, mainSize: f64): f64 {
+  if (bKind[it] == BK_INLINE) return AUTO;
+  let r = bRec[it];
+  if (row) return borderSize(it, len(r, val(r, PID_WIDTH), mainSize, AUTO), true);
+  return borderSize(it, len(r, val(r, PID_HEIGHT), mainSize, AUTO), false);
+}
+
+function mainEdges(it: i32, row: boolean): f64 {
+  if (bKind[it] == BK_INLINE) return 0.0;
+  if (row) return hEdges(it);
+  return vEdges(it);
+}
+
+// Item it's main size from its content (the smallest one, in a row, when min).
+function contentMain(b: i32, it: i32, row: boolean, min: boolean, cx: f64, cy: f64, cw: f64): f64 {
+  if (row) {
+    let w = contentWidth(it, min);
+    if (bKind[it] != BK_INLINE) edges(it, cw);
+    return w;
+  }
+  var crossW = AUTO;
+  if (alignOf(b, it) == KW_STRETCH && autoCross(it, row)) crossW = stretchW(it, cw);
+  return measureH(it, b, cx, cy, cw, crossW);
+}
+
+function autoMin(it: i32, row: boolean, mainSize: f64, mx: f64, content: f64): f64 {
+  var m = content;
+  let spec = specMain(it, row, mainSize);
+  if (!isAuto(spec) && spec < m) m = spec;
+  if (m > mx) m = mx;
+  let e = mainEdges(it, row);
+  if (m < e) m = e;
+  return m;
+}
+
+// The width that stretches item it across a column cw wide, and the height that stretches it down a row's line.
+function stretchW(it: i32, cw: f64): f64 {
+  let w = max0(cw - outerH(it));
+  if (bKind[it] == BK_INLINE) return w;
+  return clampW(it, w, cw);
+}
+
+function stretchH(it: i32, line: f64, ch: f64): f64 {
+  let h = max0(line - outerV(it));
+  if (bKind[it] == BK_INLINE) return h;
+  return clampH(it, h, ch);
+}
+
+// A column item's content height when laid out cw wide (forced to forceW), cached per item.
 function measureH(it: i32, b: i32, cx: f64, cy: f64, cw: f64, forceW: f64): f64 {
   if (current(it, mPass[it]) && mCW[it] == cw && mFW[it] == forceW) return mH[it];
-  layoutBox(it, cx, cy, cw, AUTO, forceW, AUTO, b);
+  layoutBox(it, cx, cy, cw, AUTO, forceW, CONTENT, false, b);
   mCW[it] = cw;
   mFW[it] = forceW;
   mH[it] = bH[it];
@@ -1660,9 +1782,18 @@ function measureH(it: i32, b: i32, cx: f64, cy: f64, cw: f64, forceW: f64): f64 
   return bH[it];
 }
 
-// Single-line flex layout of b's items in its content box (cw wide, ch tall or AUTO) at (cx, cy). Returns the content
+// Whether a column item's height is definite for the percentages inside it, in a column whose percentage basis is pch:
+// the column's is, or the item has a definite height or, as browsers have it, a definite flex basis.
+function definiteH(it: i32, pch: f64): boolean {
+  if (!isAuto(pch) || bKind[it] == BK_INLINE) return true;
+  let r = bRec[it];
+  return !isAuto(specMain(it, false, AUTO)) || !isAuto(len(r, val(r, PID_FLEX_BASIS), AUTO, AUTO));
+}
+
+// Single-line flex layout of b's items in its content box (cw wide, ch tall or AUTO) at (cx, cy), with percentage
+// heights against pch, which is AUTO when the height comes from the content or its limits. Returns the content
 // height. Items' state lives on a stack (fi*), so nested containers each get their own slice.
-function layoutFlex(b: i32, cx: f64, cy: f64, cw: f64, ch: f64): f64 {
+function layoutFlex(b: i32, cx: f64, cy: f64, cw: f64, ch: f64, pch: f64): f64 {
   let r = bRec[b];
   let row = !isColumn(r);
   let gap = gapOf(r, row, cw);
@@ -1681,24 +1812,38 @@ function layoutFlex(b: i32, cx: f64, cy: f64, cw: f64, ch: f64): f64 {
     c = bNext[c];
   }
   fiTop = s0 + n;
+  // A reversed container lays its items out from last to first, packed at the other end.
+  let reverse = isReverse(r);
+  if (reverse) {
+    var i = 0;
+    while (i < n - 1 - i) {
+      let t = fiBox[s0 + i];
+      fiBox[s0 + i] = fiBox[s0 + n - 1 - i];
+      fiBox[s0 + n - 1 - i] = t;
+      i = i + 1;
+    }
+  }
   var mainSize = ch;
   if (row) mainSize = cw;
-  var used = 0.0;
+  var basis = pch;
+  if (row) basis = cw;
+  var outer = 0.0;
   var k = 0;
   while (k < n) {
     let it = fiBox[s0 + k];
-    itemSizes(b, it, row, cx, cy, cw, ch);
+    itemSizes(b, it, row, cx, cy, cw, pch);
     fiBase[s0 + k] = fBase[it];
-    fiMain[s0 + k] = fBase[it];
     fiMin[s0 + k] = fMin[it];
+    fiMax[s0 + k] = fMax[it];
+    fiMain[s0 + k] = fit(s0 + k, fBase[it]);
+    fiInner[s0 + k] = fBase[it] - mainEdges(it, row);
     fiGrow[s0 + k] = fGrow[it];
     fiShrink[s0 + k] = fShrink[it];
-    fiFrozen[s0 + k] = 0;
-    used = used + fBase[it] + outerMain(it, row);
+    outer = outer + outerMain(it, row);
     k = k + 1;
   }
-  if (n > 1) used = used + gap * ((n - 1) as f64);
-  if (!isAuto(mainSize)) resolveFlexible(s0, n, mainSize - used);
+  if (n > 1) outer = outer + gap * ((n - 1) as f64);
+  if (!isAuto(mainSize)) resolveFlexible(b, s0, n, row, mainSize - outer, cx, cy, cw, basis);
   var total = 0.0;
   k = 0;
   while (k < n) {
@@ -1722,18 +1867,26 @@ function layoutFlex(b: i32, cx: f64, cy: f64, cw: f64, ch: f64): f64 {
   }
   var perAuto = 0.0;
   if (autos > 0) perAuto = free / (autos as f64);
-  if (free > 0.0 && autos == 0) {
+  if (autos == 0 && free != 0.0) {
     let jc = kwOf(val(r, PID_JUSTIFY_CONTENT));
-    if (jc == KW_FLEX_END || jc == KW_END || jc == KW_RIGHT) lead = free;
-    else if (jc == KW_CENTER) lead = free * 0.5;
-    else if (jc == KW_SPACE_BETWEEN && n > 1) between = gap + free / ((n - 1) as f64);
+    let packed = jc == KW_SPACE_BETWEEN && (n == 1 || free < 0.0);
+    if (jc == KW_CENTER) lead = free * 0.5;
+    else if (jc == KW_END || (jc == KW_RIGHT && row)) lead = free;
+    else if (jc == KW_FLEX_END) {
+      if (!reverse) lead = free;
+    } else if (jc == KW_START || jc == KW_LEFT || jc == KW_RIGHT) lead = 0.0;
+    else if (jc == KW_SPACE_BETWEEN && !packed) between = gap + free / ((n - 1) as f64);
     else if (jc == KW_SPACE_AROUND) {
-      between = gap + free / (n as f64);
-      lead = free / ((n * 2) as f64);
+      if (free > 0.0) {
+        between = gap + free / (n as f64);
+        lead = free / ((n * 2) as f64);
+      }
     } else if (jc == KW_SPACE_EVENLY) {
-      between = gap + free / ((n + 1) as f64);
-      lead = free / ((n + 1) as f64);
-    }
+      if (free > 0.0) {
+        between = gap + free / ((n + 1) as f64);
+        lead = free / ((n + 1) as f64);
+      }
+    } else if (reverse) lead = free;
   }
   var crossSize = cw;
   if (row) crossSize = ch;
@@ -1749,19 +1902,25 @@ function layoutFlex(b: i32, cx: f64, cy: f64, cw: f64, ch: f64): f64 {
     var fh = AUTO;
     if (row) {
       fw = fiMain[s0 + k];
-      if (al == KW_STRETCH && !isAuto(crossSize) && autoCross(it, row)) fh = max0(crossSize - outerV(it));
-      layoutBox(it, cx + pos, cy, cw, ch, fw, fh, b);
+      if (al == KW_STRETCH && !isAuto(crossSize) && autoCross(it, row)) fh = stretchH(it, crossSize, pch);
+      layoutBox(it, cx + pos, cy, cw, pch, fw, fh, true, b);
       let oc = bH[it] + outerV(it);
       if (oc > lineCross) lineCross = oc;
       pos = pos + fiMain[s0 + k] + outerH(it) + between + ((ma >> 1) as f64) * perAuto;
     } else {
       fh = fiMain[s0 + k];
-      if (al == KW_STRETCH && autoCross(it, row)) fw = max0(cw - outerH(it));
-      else if (autoCross(it, row)) {
-        fw = maxContent(it);
-        if (fw > cw - outerH(it)) fw = max0(cw - outerH(it));
+      if (autoCross(it, row)) {
+        fw = stretchW(it, cw);
+        if (al != KW_STRETCH) {
+          // Shrinks to fit: its content's width, within the column but no narrower than its longest word.
+          let widest = maxContent(it);
+          let least = intrinsic(it, true);
+          if (bKind[it] != BK_INLINE) edges(it, cw);
+          if (widest < fw) fw = widest;
+          if (fw < least) fw = least;
+        }
       }
-      layoutBox(it, cx, cy + pos, cw, ch, fw, fh, b);
+      layoutBox(it, cx, cy + pos, cw, pch, fw, fh, definiteH(it, pch), b);
       let oc = bW[it] + outerH(it);
       if (oc > lineCross) lineCross = oc;
       pos = pos + fiMain[s0 + k] + outerV(it) + between + ((ma >> 1) as f64) * perAuto;
@@ -1781,24 +1940,23 @@ function layoutFlex(b: i32, cx: f64, cy: f64, cw: f64, ch: f64): f64 {
       var d = 0.0;
       if (left > 0.0 && ca == 3) d = floor(left * 0.5);
       else if (left > 0.0 && ca == 1) d = left;
-      if (d != 0.0 && row) layoutBox(it, bX[it] - bOX[it] - bML[it], cy + d, cw, ch, bW[it], bH[it], b);
-      if (d != 0.0 && !row) layoutBox(it, cx + d, bY[it] - bOY[it] - bMT[it], cw, ch, bW[it], bH[it], b);
+      if (row) move(it, 0.0, d);
+      else move(it, d, 0.0);
     } else if (row) {
       let oc = bH[it] + outerV(it);
       var dy = 0.0;
       var fh = AUTO;
-      if (al == KW_STRETCH && autoCross(it, row) && oc != lineCross) fh = max0(lineCross - outerV(it));
+      if (al == KW_STRETCH && isAuto(crossSize) && autoCross(it, row)) fh = stretchH(it, lineCross, pch);
       else if (al == KW_CENTER) dy = floor((lineCross - oc) * 0.5);
       else if (al == KW_FLEX_END || al == KW_END) dy = lineCross - oc;
-      if (!isAuto(fh) || dy != 0.0) {
-        layoutBox(it, bX[it] - bOX[it] - bML[it], cy + dy, cw, ch, bW[it], fh, b);
-      }
+      if (!isAuto(fh)) layoutBox(it, bX[it] - bOX[it] - bML[it], cy, cw, pch, bW[it], fh, true, b);
+      else move(it, 0.0, dy);
     } else {
       let oc = bW[it] + outerH(it);
       var dx = 0.0;
       if (al == KW_CENTER) dx = floor((lineCross - oc) * 0.5);
       else if (al == KW_FLEX_END || al == KW_END || al == KW_RIGHT) dx = lineCross - oc;
-      if (dx != 0.0) layoutBox(it, cx + dx, bY[it] - bOY[it] - bMT[it], cw, ch, bW[it], bH[it], b);
+      move(it, dx, 0.0);
     }
     k = k + 1;
   }
@@ -1828,52 +1986,105 @@ function outerMain(it: i32, row: boolean): f64 {
   return outerV(it);
 }
 
-// Whether item it's cross size is auto (so stretch applies).
+// Whether item it's cross size is auto, so stretch applies. A percentage doesn't count, even one with no basis.
 function autoCross(it: i32, row: boolean): boolean {
   if (bKind[it] == BK_INLINE) return true;
-  if (row) return isAuto(len(bRec[it], val(bRec[it], PID_HEIGHT), AUTO, AUTO));
-  return isAuto(len(bRec[it], val(bRec[it], PID_WIDTH), AUTO, AUTO));
+  var v = val(bRec[it], PID_WIDTH);
+  if (row) v = val(bRec[it], PID_HEIGHT);
+  return v < 0 || isKw(v, KW_AUTO);
 }
 
-// Grows or shrinks items [s0, s0 + n) by free space, freezing items clamped at their minimum (CSS Flexbox §9.7,
-// without max sizes).
-function resolveFlexible(s0: i32, n: i32, free0: f64): void {
-  var free = free0;
-  var rounds = 0;
-  while (rounds <= n) {
-    var sum = 0.0;
-    var k = 0;
-    while (k < n) {
-      if (fiFrozen[s0 + k] == 0) {
-        if (free0 > 0.0) sum = sum + fiGrow[s0 + k];
-        else sum = sum + fiShrink[s0 + k] * fiBase[s0 + k];
-      }
-      k = k + 1;
-    }
-    if (sum <= 0.0 || free == 0.0) return;
-    var violated = false;
-    k = 0;
-    var spent = 0.0;
-    while (k < n) {
-      if (fiFrozen[s0 + k] == 0) {
-        var share = 0.0;
-        if (free0 > 0.0) share = free * fiGrow[s0 + k] / sum;
-        else share = free * fiShrink[s0 + k] * fiBase[s0 + k] / sum;
-        var m = fiMain[s0 + k] + share;
-        if (m < fiMin[s0 + k]) {
-          m = fiMin[s0 + k];
-          fiFrozen[s0 + k] = 1;
-          violated = true;
-        }
-        spent = spent + (m - fiMain[s0 + k]);
-        fiMain[s0 + k] = m;
-      }
-      k = k + 1;
-    }
-    free = free - spent;
-    if (!violated) return;
-    rounds = rounds + 1;
+// Item k's main size within its minimum and maximum.
+function fit(k: i32, x: f64): f64 {
+  var m = x;
+  if (m > fiMax[k]) m = fiMax[k];
+  if (m < fiMin[k]) m = fiMin[k];
+  return m;
+}
+
+// Sizes items [s0, s0 + n) to fill avail, the container's main size less gaps and margins (CSS Flexbox §9.7).
+function resolveFlexible(b: i32, s0: i32, n: i32, row: boolean, avail: f64, cx: f64, cy: f64, cw: f64, mainSize: f64): void {
+  var sum = 0.0;
+  var k = s0;
+  while (k < s0 + n) {
+    sum = sum + fit(k, fiBase[k]);
+    k = k + 1;
   }
+  let growing = sum < avail;
+  var left = n;
+  k = s0;
+  while (k < s0 + n) {
+    let it = fiBox[k];
+    if (!growing && fiMin[k] == PENDING && fiShrink[k] > 0.0 && sum > avail) {
+      fMin[it] = autoMin(it, row, mainSize, fiMax[k], contentMain(b, it, row, true, cx, cy, cw));
+      fiMin[k] = fMin[it];
+    }
+    let hyp = fit(k, fiBase[k]);
+    var factor = fiShrink[k];
+    if (growing) factor = fiGrow[k];
+    fiMain[k] = hyp;
+    fiFrozen[k] = 0;
+    if (factor == 0.0 || (growing && fiBase[k] > hyp) || (!growing && fiBase[k] < hyp)) {
+      fiFrozen[k] = 1;
+      left = left - 1;
+    }
+    k = k + 1;
+  }
+  var initial = AUTO;
+  while (left > 0) {
+    var free = avail;
+    var factors = 0.0;
+    var scaled = 0.0;
+    k = s0;
+    while (k < s0 + n) {
+      if (fiFrozen[k] == 1) free = free - fiMain[k];
+      else {
+        free = free - fiBase[k];
+        if (growing) factors = factors + fiGrow[k];
+        else {
+          factors = factors + fiShrink[k];
+          scaled = scaled + fiShrink[k] * fiInner[k];
+        }
+      }
+      k = k + 1;
+    }
+    if (isAuto(initial)) initial = free;
+    // Factors that add up to less than 1 take only that much of the free space.
+    if (factors < 1.0 && abs(initial * factors) < abs(free)) free = initial * factors;
+    var violation = 0.0;
+    k = s0;
+    while (k < s0 + n) {
+      if (fiFrozen[k] != 1) {
+        var share = 0.0;
+        if (growing) share = free * fiGrow[k] / factors;
+        else if (scaled > 0.0) share = free * fiShrink[k] * fiInner[k] / scaled;
+        let x = fiBase[k] + share;
+        let m = fit(k, x);
+        fiMain[k] = m;
+        fiFrozen[k] = 0;
+        if (m > x) fiFrozen[k] = 2;
+        else if (m < x) fiFrozen[k] = 3;
+        violation = violation + (m - x);
+      }
+      k = k + 1;
+    }
+    k = s0;
+    while (k < s0 + n) {
+      let z = fiFrozen[k];
+      if (z != 1) {
+        if (violation == 0.0 || (violation > 0.0 && z == 2) || (violation < 0.0 && z == 3)) {
+          fiFrozen[k] = 1;
+          left = left - 1;
+        } else fiFrozen[k] = 0;
+      }
+      k = k + 1;
+    }
+  }
+}
+
+function abs(x: f64): f64 {
+  if (x < 0.0) return -x;
+  return x;
 }
 
 // Lays out the box tree in a viewport w × h cells. The viewport and the root element are definite in both axes: a
@@ -1892,13 +2103,13 @@ export function layout(w: f64, h: f64): void {
   while (c >= 0) {
     if ((bFlags[c] & BF_OUT) != 0) {
       // laid out with the viewport below
-    } else if (bKind[c] == BK_INLINE) layoutBox(c, 0.0, 0.0, w, h, AUTO, AUTO, 0);
+    } else if (bKind[c] == BK_INLINE) layoutBox(c, 0.0, 0.0, w, h, AUTO, AUTO, true, 0);
     else {
       edges(c, w);
       var rh = h - bMT[c] - bMB[c];
       let spec = len(bRec[c], val(bRec[c], PID_HEIGHT), h, AUTO);
       if (!isAuto(spec)) rh = AUTO;
-      layoutBox(c, 0.0, 0.0, w, h, AUTO, rh, 0);
+      layoutBox(c, 0.0, 0.0, w, h, AUTO, rh, true, 0);
     }
     c = bNext[c];
   }
