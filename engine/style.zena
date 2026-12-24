@@ -14,6 +14,7 @@ import {
 } from '../../css/engine/values-core.zena';
 import { CS_SRGB, col, convert } from '../../css/engine/values-color-space.zena';
 import {
+  PID_TEXT_TRANSFORM, PID_VISIBILITY,
   PID_COLOR, PID_FONT_WEIGHT, PID_FONT_STYLE, PID_WHITE_SPACE_COLLAPSE, PID_TEXT_WRAP_MODE, PID_TEXT_WRAP_STYLE, PID_TEXT_ALIGN_ALL, PID_CURSOR, PID_POINTER_EVENTS,
   PID_HYPHENS, PID_LETTER_SPACING, PID_LINE_BREAK, PID_LINE_HEIGHT, PID_OVERFLOW_WRAP, PID_TAB_SIZE, PID_TEXT_ALIGN_LAST,
   PID_TEXT_INDENT, PID_WORD_BREAK, PID_WORD_SPACING,
@@ -238,6 +239,9 @@ export var KW_BOLD: i32 = 0;
 export var KW_BOLDER: i32 = 0;
 export var KW_BORDER_BOX: i32 = 0;
 export var KW_UNDERLINE: i32 = 0;
+export var KW_UPPERCASE: i32 = 0;
+export var KW_LOWERCASE: i32 = 0;
+export var KW_CAPITALIZE: i32 = 0;
 export var KW_LINE_THROUGH: i32 = 0;
 export var KW_ELLIPSIS: i32 = 0;
 export var KW_SOLID: i32 = 0;
@@ -355,6 +359,9 @@ export function styleInit(): void {
   KW_BOLDER = kw('bolder');
   KW_BORDER_BOX = kw('border-box');
   KW_UNDERLINE = kw('underline');
+  KW_UPPERCASE = kw('uppercase');
+  KW_LOWERCASE = kw('lowercase');
+  KW_CAPITALIZE = kw('capitalize');
   KW_LINE_THROUGH = kw('line-through');
   KW_ELLIPSIS = kw('ellipsis');
   KW_SOLID = kw('solid');
@@ -432,6 +439,8 @@ export function styleInit(): void {
   cascadeResolve(PID_BORDER_COLLAPSE, 1);
   cascadeResolve(PID_CAPTION_SIDE, 1);
   cascadeResolve(PID_POINTER_EVENTS, 1);
+  cascadeResolve(PID_VISIBILITY, 1);
+  cascadeResolve(PID_TEXT_TRANSFORM, 1);
 }
 
 // The color word of the color at a; current for currentcolor; DEFAULT when absent or unmapped.

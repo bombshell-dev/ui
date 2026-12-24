@@ -45,7 +45,7 @@ Backgrounds at a fraction of a cell are drawn in eighths by `fillSmooth`, whethe
 
 - `main.zena`: exports and the frame lifecycle (style, build, layout, paint).
 - `eval-start.mjs`: the build step that runs the variable initializers ahead of time.
-- `style.zena`, `build.zena`, `boxes.zena`, `layout.zena`, `inline.zena`, `breaks.zena`, `wrap.zena`, `flex.zena`, `flexlines.zena`, `grid.zena`, `table.zena`, `floats.zena`, `columns.zena`, `damage.zena`, `render.zena`: computed values to boxes, layout, damage tracking, and cells to terminal bytes.
+- `style.zena`, `build.zena`, `boxes.zena`, `layout.zena`, `inline.zena`, `breaks.zena`, `wrap.zena`, `flex.zena`, `flexlines.zena`, `grid.zena`, `table.zena`, `floats.zena`, `margins.zena`, `columns.zena`, `case.zena`, `damage.zena`, `render.zena`: computed values to boxes, layout, damage tracking, and cells to terminal bytes.
 - `generated.zena`, `controls.zena`: the content of pseudo-elements, and the values and parts form controls show.
 - `replay.zena`: copies the HTML parser's output into css's tree store.
 - `gen-abi.mjs`: re-exports css's ABI, so css's TypeScript host runs on this engine unchanged.
@@ -57,13 +57,13 @@ The user-agent stylesheet in `main.zena` styles them, `::placeholder`, `::checkm
 
 ## Results
 
-Brotli -11, measured 2026-12-23:
+Brotli -11, measured 2026-12-24:
 
 | Engine | Bytes |
 | --- | --- |
 | Published css 0.2.0 + tty 0.14.2 + html 0.3.0 | 164,191 |
 | `spike/zena-engine` | 170,543 |
-| `spike/zena-engine-trimmed` | 155,622 |
+| `spike/zena-engine-trimmed` | 158,470 |
 
 Layout, by what the engine loses when that part's functions are emptied:
 
@@ -124,4 +124,4 @@ The same rows, as one flex container each, one grid, or one table (`test/bench-m
 
 127 of the 138 tty tests pass. Of the rest, 9 need tty's own `border.bg`, 1 wants a run of wide characters kept whole where CSS breaks it, and 1 checks Clay's clip depth limit.
 
-Not implemented: images, counters and quotes in `content`, `::marker`, animated pseudo-elements, input parsing, terminal detection, kitty graphics, hyperlinks, underline styles and thin borders. The `gaps` lists in `test/chrome/*.cases.ts` name the box layout CSS that differs from Chrome, such as subgrid and splitting tables between columns.
+Not implemented: images, counters and quotes in `content`, `::marker`, animated pseudo-elements, input parsing, terminal detection, kitty graphics, hyperlinks, underline styles, thin borders, `scale`, `rotate` and `visibility: collapse` in tables. Nothing scrolls: `overflow: auto` cuts its content off, and `position: sticky` holds a box in the part that shows. The `gaps` lists in `test/chrome/*.cases.ts` name the box layout CSS that differs from Chrome, such as subgrid and splitting tables between columns.

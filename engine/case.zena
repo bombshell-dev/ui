@@ -1,0 +1,94 @@
+// text-transform: the case of a code point, for the scripts that have one. Mappings to more than one code point (ß) and
+// those of a language are left out.
+import { PID_TEXT_TRANSFORM } from '../../css/engine/values-data.zena';
+import { KW_CAPITALIZE, KW_LOWERCASE, KW_UPPERCASE, kwOf, val } from './style.zena';
+
+let UPPER: i32 = 1;
+let LOWER: i32 = 2;
+let TITLE: i32 = 3;
+
+// How record rec turns its text: 0 not at all.
+export function caseTurn(rec: i32): i32 {
+  let k = kwOf(val(rec, PID_TEXT_TRANSFORM));
+  if (k == KW_UPPERCASE) return UPPER;
+  if (k == KW_LOWERCASE) return LOWER;
+  if (k == KW_CAPITALIZE) return TITLE;
+  return 0;
+}
+
+// Code point c turned as turn says, after code point prev.
+export function turned(c: i32, turn: i32, prev: i32): i32 {
+  if (turn == LOWER) return lower(c);
+  if (turn == TITLE && (isCased(prev) || prev == 39 || prev == 0x2019 || (prev >= 48 && prev <= 57))) return c;
+  return upper(c);
+}
+
+function isCased(c: i32): boolean {
+  return upper(c) != c || lower(c) != c;
+}
+
+// Capitals that come right before their small letter: at even code points (1) or odd ones (2); 0 elsewhere.
+function pairs(c: i32): i32 {
+  if (c < 0x100 || c > 0x1eff) return 0;
+  if (c <= 0x17e) {
+    if (c == 0x130 || c == 0x131 || c == 0x138 || c == 0x149 || c == 0x178) return 0;
+    if ((c >= 0x139 && c <= 0x148) || c >= 0x179) return 2;
+    return 1;
+  }
+  if (c >= 0x460 && c <= 0x481) return 1;
+  if (c >= 0x48a && c <= 0x4bf) return 1;
+  if (c >= 0x4d0 && c <= 0x52f) return 1;
+  if (c >= 0x1e00 && (c <= 0x1e95 || c >= 0x1ea0)) return 1;
+  return 0;
+}
+
+function upper(c: i32): i32 {
+  if (c < 128) {
+    if (c >= 97 && c <= 122) return c - 32;
+    return c;
+  }
+  if (c >= 0xe0 && c <= 0xfe && c != 0xf7) return c - 32;
+  if (c == 0xff) return 0x178;
+  let p = pairs(c);
+  if (p != 0) {
+    if ((c & 1) == (p & 1)) return c - 1;
+    return c;
+  }
+  if (c < 0x386 || c > 0xff5a) return c;
+  if (c == 0x3c2) return 0x3a3;
+  if (c >= 0x3b1 && c <= 0x3cb) return c - 32;
+  if (c == 0x3ac) return 0x386;
+  if (c >= 0x3ad && c <= 0x3af) return c - 37;
+  if (c == 0x3cc) return 0x38c;
+  if (c == 0x3cd || c == 0x3ce) return c - 63;
+  if (c >= 0x430 && c <= 0x44f) return c - 32;
+  if (c >= 0x450 && c <= 0x45f) return c - 80;
+  if (c >= 0x561 && c <= 0x586) return c - 48;
+  if (c >= 0xff41) return c - 32;
+  return c;
+}
+
+function lower(c: i32): i32 {
+  if (c < 128) {
+    if (c >= 65 && c <= 90) return c + 32;
+    return c;
+  }
+  if (c >= 0xc0 && c <= 0xde && c != 0xd7) return c + 32;
+  if (c == 0x178) return 0xff;
+  let p = pairs(c);
+  if (p != 0) {
+    if ((c & 1) != (p & 1)) return c + 1;
+    return c;
+  }
+  if (c < 0x386 || c > 0xff3a) return c;
+  if (c >= 0x391 && c <= 0x3ab && c != 0x3a2) return c + 32;
+  if (c == 0x386) return 0x3ac;
+  if (c >= 0x388 && c <= 0x38a) return c + 37;
+  if (c == 0x38c) return 0x3cc;
+  if (c == 0x38e || c == 0x38f) return c + 63;
+  if (c >= 0x410 && c <= 0x42f) return c + 32;
+  if (c >= 0x400 && c <= 0x40f) return c + 80;
+  if (c >= 0x531 && c <= 0x556) return c + 48;
+  if (c >= 0xff21) return c + 32;
+  return c;
+}

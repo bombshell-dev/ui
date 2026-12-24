@@ -10,21 +10,24 @@ import { R_TTY } from '../../css/engine/layout.zena';
 import {
   PID_BACKGROUND_COLOR, PID_COLOR, PID_BORDER_TOP_COLOR, PID_BORDER_RIGHT_COLOR, PID_BORDER_BOTTOM_COLOR,
   PID_BORDER_LEFT_COLOR, PID_COLUMN_RULE_COLOR, PID_FONT_WEIGHT, PID_FONT_STYLE, PID_TEXT_DECORATION_LINE,
-  PID_OPACITY,
+  PID_OPACITY, PID_FLOAT, PID_POSITION, PID_VISIBILITY,
   PID_BORDER_TOP_LEFT_RADIUS, PID_BORDER_TOP_RIGHT_RADIUS, PID_BORDER_BOTTOM_LEFT_RADIUS, PID_BORDER_BOTTOM_RIGHT_RADIUS,
 } from '../../css/engine/values-data.zena';
 import { SHAPES, shapeAtom, shapeAt, shapeLen, shapeCount } from './style.zena';
 import { PID_CURSOR } from '../../css/engine/values-data.zena';
 import { KW_NONE } from './style.zena';
 import { PID_POINTER_EVENTS } from '../../css/engine/values-data.zena';
-import { recordOf, val, kwOf, num, len, colorOf, DEFAULT, CANVAS, CANVASTEXT, PALETTE, KW_BOLD, KW_BOLDER, KW_ITALIC, KW_UNDERLINE, KW_LINE_THROUGH } from './style.zena';
+import { recordOf, val, kwOf, num, len, colorOf, DEFAULT, CANVAS, CANVASTEXT, PALETTE, KW_BOLD, KW_BOLDER, KW_ITALIC, KW_UNDERLINE, KW_LINE_THROUGH, KW_ABSOLUTE,
+  KW_COLLAPSE, KW_FIXED, KW_HIDDEN, part, partCount } from './style.zena';
 import {
   boxCount, bKind, bRec, bFirst, bNext, bFlags, bX, bY, bW, bH, bBT, bBR, bBB, bBL, bFA, bFB, fA, fB, fX, fY, fW, ATOM, cpV,
   cpW, cpNode, bIX0, bIY0, bIX1, bIY1, BK_INLINE, BF_CLIP, BF_ELLIPSIS, BF_POS, BF_OUT, BF_FIXED, BF_FLOAT, BF_FLOATS, BF_OWN, bParent, bNode, bStyle, BK_TABLE,
   CP_CELLS, CP_HANG, bScFirst, bScNext, bZ, bCB, bPT, bPR, bPB, bPL, cellH, cellW, cellX, cellY,
 } from './boxes.zena';
 import { isField } from './controls.zena';
-import { caretCell, caretX, caretY } from './build.zena';
+import { caretCell, caretX, caretY, display, inlineLevel } from './build.zena';
+import { isFloating } from './floats.zena';
+import { styleParent } from './generated.zena';
 import { captionHeight, collapsed, collapses } from './table.zena';
 import { damageIsAll, damageCount, dx0, dy0, dx1, dy1 } from './damage.zena';
 import { map256, map16 } from './render/palette.zena';
@@ -566,10 +569,39 @@ function attrsOf(rec: i32): i32 {
   let wk = kwOf(wv);
   if (wk == KW_BOLD || wk == KW_BOLDER || num(wv, 400.0) >= 600.0) a = a | A_BOLD;
   if (kwOf(val(rec, PID_FONT_STYLE)) == KW_ITALIC) a = a | A_ITALIC;
-  let d = kwOf(val(rec, PID_TEXT_DECORATION_LINE));
-  if (d == KW_UNDERLINE) a = a | A_UNDERLINE;
-  if (d == KW_LINE_THROUGH) a = a | A_STRIKE;
   return a;
+}
+
+// The lines that decorate node n's text, as attributes: its own, and those of the elements around it up to one that is
+// out of the flow or a box in a line. dcNode and dcLines hold what this paint found so far.
+let dcNode: FixedArray<i32> = new FixedArray<i32>(256, 0);
+let dcLines: FixedArray<i32> = new FixedArray<i32>(256, 0);
+function linesOn(n: i32): i32 {
+  if (n == 0 || n == -1) return 0;
+  let i = n & 255;
+  if (dcNode[i] == n) return dcLines[i];
+  let r = recordOf(n);
+  var a = 0;
+  let v = val(r, PID_TEXT_DECORATION_LINE);
+  var k = partCount(v) - 1;
+  while (k >= 0) {
+    let w = kwOf(part(r, v, k));
+    if (w == KW_UNDERLINE) a = a | A_UNDERLINE;
+    if (w == KW_LINE_THROUGH) a = a | A_STRIKE;
+    k = k - 1;
+  }
+  let p = kwOf(val(r, PID_POSITION));
+  if (!inlineLevel(display(r)) && !isFloating(kwOf(val(r, PID_FLOAT))) && p != KW_ABSOLUTE && p != KW_FIXED) {
+    a = a | linesOn(styleParent(n));
+  }
+  dcNode[i] = n;
+  dcLines[i] = a;
+  return a;
+}
+
+function isHidden(rec: i32): boolean {
+  let k = kwOf(val(rec, PID_VISIBILITY));
+  return k == KW_HIDDEN || k == KW_COLLAPSE;
 }
 
 function attachMark(i: i32, cp: i32): void {
@@ -614,6 +646,7 @@ export function markAt(x: i32, y: i32, k: i32): i32 {
 function paintSpan(f: i32, o: f64): void {
   let s = -1 - fA[f];
   let r = bRec[s];
+  if (isHidden(r)) return;
   curOwner = bNode[s];
   hitOn = kwOf(val(r, PID_POINTER_EVENTS)) != KW_NONE;
   let x0 = cellX(fX[f]);
@@ -642,6 +675,7 @@ function paintRun(b: i32, o: f64): void {
   var lastNode = -2;
   var color = DEFAULT;
   var attrs = 0;
+  var hid = false;
   while (f < bFB[b]) {
     var x = cellX(fX[f]);
     let y = cellY(fY[f]);
@@ -664,16 +698,17 @@ function paintRun(b: i32, o: f64): void {
         let rec = recordOf(node);
         hitOn = kwOf(val(rec, PID_POINTER_EVENTS)) != KW_NONE;
         color = fade(asFg(colorOf(rec, PID_COLOR, CANVASTEXT)), o, true);
-        attrs = attrsOf(rec);
+        attrs = attrsOf(rec) | linesOn(node);
+        hid = isHidden(rec);
         lastNode = node;
       }
-      if (ellipsis && x + w > ex1 && (cpW[i] & CP_HANG) == 0) {
+      if (hid) base = -1;
+      else if (ellipsis && x + w > ex1 && (cpW[i] & CP_HANG) == 0) {
         // The line overflows the clip: an ellipsis takes the last visible cell.
         if (y != cutY) put(ex1 - 1, y, 0x2026, color, attrs);
         cutY = y;
         break;
-      }
-      if (v == SHY) {
+      } else if (v == SHY) {
         if (fW[f] > 0.0) put(x, y, 45, color, attrs);
       } else if (w == 0) {
         if (base >= 0) attachMark(base, v);
@@ -687,7 +722,7 @@ function paintRun(b: i32, o: f64): void {
       i = i + 1;
     }
     // Underlines run on through tabs and spacing.
-    if (i == e && e > fA[f] && fA[f] >= 0 && cpV[fA[f]] < ATOM && (attrs & (A_UNDERLINE | A_STRIKE)) != 0) {
+    if (!hid && i == e && e > fA[f] && fA[f] >= 0 && cpV[fA[f]] < ATOM && (attrs & (A_UNDERLINE | A_STRIKE)) != 0) {
       while (x < cellX(fX[f] + fW[f])) {
         put(x, y, 32, color, attrs);
         x = x + 1;
@@ -734,8 +769,9 @@ function paintTable(b: i32, o: f64): void {
 // Paints box b's background over a rectangle of px, and its borders just inside one of cells.
 function paintArea(b: i32, x: f64, y: f64, w: f64, h: f64, x0: i32, y0: i32, x1: i32, y1: i32, starts: boolean,
   ends: boolean, o: f64): void {
-  claim(x0, y0, x1, y1);
   let r = bRec[b];
+  if (r >= 0 && isHidden(r)) return;
+  claim(x0, y0, x1, y1);
   if (r < 0) return;
   let cur = colorOf(r, PID_COLOR, CANVASTEXT);
   var bgc = colorOf(r, PID_BACKGROUND_COLOR, cur);
@@ -747,6 +783,7 @@ function paintArea(b: i32, x: f64, y: f64, w: f64, h: f64, x0: i32, y0: i32, x1:
 // Paints the rules between box b's columns, a line one cell wide in the middle of each gap.
 function paintRules(b: i32, o: f64): void {
   let r = bRec[b];
+  if (isHidden(r)) return;
   let cur = colorOf(r, PID_COLOR, CANVASTEXT);
   let c = fade(asFg(borderColor(r, PID_COLUMN_RULE_COLOR, cur)), o, true);
   var f = bFA[b];
@@ -904,6 +941,11 @@ function paintPositioned(p: i32): void {
 
 // Repaints the damaged cells: each rectangle is cleared and the tree painted into it, skipping boxes whose ink misses.
 export function paint(): void {
+  var slot = 0;
+  while (slot < 256) {
+    dcNode[slot] = 0;
+    slot = slot + 1;
+  }
   if (damageIsAll()) {
     paintRect(0, 0, width, height);
     return;
