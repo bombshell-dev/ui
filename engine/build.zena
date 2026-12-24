@@ -35,6 +35,7 @@ import {
 import { isColumns } from './columns.zena';
 import { damageAll } from './damage.zena';
 import { isFloating, noteFloat } from './floats.zena';
+import { addContent, firstIn, nextIn, styleParent, withPseudoPaint, withPseudos } from './generated.zena';
 import { cpWidth, utf8Decode, utf8Next } from './render/width.zena';
 import {
   KW_ABSOLUTE, KW_CLIP, KW_CONTENTS, KW_FIXED, KW_FLEX, KW_FLOW_ROOT, KW_HIDDEN, KW_INLINE, KW_INLINE_BLOCK,
@@ -112,7 +113,7 @@ export let PAINTED: FixedArray<i32> = [
 
 // One step of the hashes below. The shift carries a difference in a float's high bits down, where a multiply alone
 // would leave it to cancel against the next property's: padding 0 and 2 on both sides hashed alike.
-function mix(h: i32, w: i32): i32 {
+export function mix(h: i32, w: i32): i32 {
   let x = (h ^ w) * 0x01000193;
   return x ^ (x >>> 15);
 }
@@ -237,8 +238,8 @@ export function see(node: i32, rec: i32, d: i32): void {
   if (d == KW_NONE && nodeBox[node] >= 0) forget(node);
   nodeBox[node] = -1;
   nodeDisp[node] = d;
-  nodeHash[node] = layoutHash(rec);
-  nodePaint[node] = paintHash(rec);
+  nodeHash[node] = withPseudos(node, layoutHash(rec));
+  nodePaint[node] = withPseudoPaint(node, paintHash(rec));
   nodeStruct[node] = structHash(rec);
   nodeOff[node] = offsetHash(rec);
 }
@@ -267,15 +268,20 @@ function addAtom(parent: i32, c: i32, d: i32, r: i32, node: i32): void {
 }
 
 export function addText(parent: i32, text: i32, styleNode: i32, rec: i32): void {
+  addChars(parent, dataAddr(text), dataLen(text), text == caretNode, styleNode, rec);
+}
+
+// Adds the size bytes of UTF-8 at at to box parent's text, styled as part of styleNode, whose record is rec. marked:
+// the caret's offset counts from their start.
+export function addChars(parent: i32, at: i32, size: i32, marked: boolean, styleNode: i32, rec: i32): void {
   openRun(parent);
   let mode = kwOf(val(rec, PID_WHITE_SPACE_COLLAPSE));
   let collapse = mode != KW_PRESERVE;
   // preserve-breaks keeps newlines and drops the collapsible spaces on either side of them.
   let breaks = mode == KW_PRESERVE_BREAKS;
-  let marked = text == caretNode;
   var k = 0;
-  var p = dataAddr(text);
-  let end = p + dataLen(text);
+  var p = at;
+  let end = p + size;
   while (p < end) {
     if (marked && k == caretOff) {
       caretCp = cpCount;
@@ -368,9 +374,9 @@ export function unlinkLast(p: i32, b: i32): void {
 export function domDepth(n: i32): i32 {
   var d = 0;
   var p = n;
-  while (p > 0) {
+  while (p > 0 || p < -1) {
     d = d + 1;
-    p = parentOf(p);
+    p = styleParent(p);
   }
   return d;
 }
@@ -425,17 +431,21 @@ export function buildFlat(parent: i32, top: i32): void {
 }
 
 export function buildChildren(parent: i32, node: i32, rec: i32): void {
-  var c = firstChild(node);
-  while (c >= 0) {
-    let k = kindOf(c);
+  if (node < -1) {
+    addContent(parent, node, rec);
+    return;
+  }
+  var c = firstIn(node);
+  while (c != -1) {
+    let k = if (c < 0) NK_ELEMENT else kindOf(c);
     if (k == NK_TEXT) {
       addText(parent, c, node, rec);
     } else if (k == NK_ELEMENT && buildDepth >= MAX_DEPTH) {
-      buildFlat(parent, c);
+      if (c >= 0) buildFlat(parent, c);
     } else if (k == NK_ELEMENT) {
       let r = recordOf(c);
       let d = display(r);
-      see(c, r, d);
+      if (c >= 0) see(c, r, d);
       let pk = kwOf(val(r, PID_POSITION));
       let out = pk == KW_ABSOLUTE || pk == KW_FIXED || floats(parent, r);
       if (d == KW_NONE) {
@@ -461,7 +471,7 @@ export function buildChildren(parent: i32, node: i32, rec: i32): void {
         closeRun();
       }
     }
-    c = nextSibling(c);
+    c = nextIn(node, c);
   }
 }
 
@@ -578,9 +588,9 @@ export function caretCell(): boolean {
 // Whether node c is n or inside it, looking no higher than node stop.
 export function within(c: i32, n: i32, stop: i32): boolean {
   var p = c;
-  while (p >= 0 && p != stop) {
+  while (p != -1 && p != stop) {
     if (p == n) return true;
-    p = parentOf(p);
+    p = styleParent(p);
   }
   return false;
 }
@@ -660,10 +670,10 @@ export function restyle(n: i32): i32 {
     let ob = nodeBox[n];
     if (ob >= 0 && bNode[ob] == n && bParent[ob] >= 0) markDirty(bStyle[bParent[ob]], D_LAYOUT);
   }
-  let ph = paintHash(r);
+  let ph = withPseudoPaint(n, paintHash(r));
   let painted = ph != nodePaint[n];
   nodePaint[n] = ph;
-  let h = layoutHash(r);
+  let h = withPseudos(n, layoutHash(r));
   if (h == nodeHash[n]) {
     if (painted) return 0;
     return -1;

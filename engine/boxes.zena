@@ -1,6 +1,7 @@
 // The box tree's storage, shared by build, layout and paint: boxes, their caches, the code points of their text and the
 // line fragments layout breaks it into. Zena imports functions across a cycle but not values, so everything the other
 // modules read lives here, and they change the counts through the functions below.
+import { elementOf } from '../../css/engine/cascade.zena';
 import { ST_MEMORY, fail } from '../../css/engine/region.zena';
 import { D_LAYOUT, dirtyOf } from '../../css/engine/source.zena';
 import {
@@ -68,7 +69,8 @@ export var bcap: i32 = 0;
 
 export var bNode: FixedArray<i32> = new FixedArray<i32>(0, 0);
 
-// The node whose record styles the box: its own, or for an anonymous run its container's.
+// The node whose record styles the box: its own, or for an anonymous run its container's. Here and in bNode and cpNode,
+// a number below -1 is a pseudo-element (generated.zena).
 export var bStyle: FixedArray<i32> = new FixedArray<i32>(0, 0);
 export var bKind: FixedArray<i32> = new FixedArray<i32>(0, 0);
 export var bRec: FixedArray<i32> = new FixedArray<i32>(0, 0);
@@ -355,7 +357,7 @@ export function newBox(parent: i32, kind: i32, node: i32, style: i32, rec: i32):
 // Whether box b's layout may have changed since its caches were made: its styling node carries D_LAYOUT (which
 // propagates to ancestors, so a box whose descendant changed is dirty too).
 export function dirty(b: i32): boolean {
-  return (dirtyOf(bStyle[b]) & D_LAYOUT) != 0;
+  return (dirtyOf(elementOf(bStyle[b])) & D_LAYOUT) != 0;
 }
 
 export function current(b: i32, made: i32): boolean {

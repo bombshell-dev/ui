@@ -1,0 +1,93 @@
+// Generated content (CSS Pseudo 4 §4, CSS Generated Content 3): the boxes and text of pseudo-elements. A pseudo-element
+// goes by css's pseudoId, a number below -1, wherever a box or a code point names the node that styles it; recordOf
+// takes either. The store has no such node: what is hit, dirty or rebuilt is the element, elementOf(id).
+import { elementOf, hasPseudos, pseudoId } from '../../css/engine/cascade.zena';
+import { getI32 } from '../../css/engine/mem.zena';
+import { firstChild, nextSibling, parentOf } from '../../css/engine/source.zena';
+import { V_DELIM, V_STRING } from '../../css/engine/values-core.zena';
+import { PID_CONTENT } from '../../css/engine/values-data.zena';
+import { addChars, deepHash, layoutHash, mix, offsetHash, paintHash, structHash } from './build.zena';
+import { KW_NONE, KW_NORMAL, isKw, kindAt, part, partCount, recordOf, val } from './style.zena';
+
+// Which pseudo-element each number in a pseudoId is: css's PSEUDOS.
+let BEFORE: i32 = 0;
+let AFTER: i32 = 1;
+let KINDS: i32 = 5;
+
+// A node's parent; a pseudo-element's is its element.
+export function styleParent(n: i32): i32 {
+  if (n < -1) return elementOf(n);
+  return parentOf(n);
+}
+
+// Element n's pseudo-element k when it generates a box, else -1.
+function made(n: i32, k: i32): i32 {
+  if (!hasPseudos(n)) return -1;
+  let id = pseudoId(n, k);
+  let a = val(recordOf(id), PID_CONTENT);
+  if (a < 0 || isKw(a, KW_NONE) || isKw(a, KW_NORMAL)) return -1;
+  return id;
+}
+
+// What buildChildren builds inside node, in order: ::before, the node's children, ::after. -1 ends it.
+export function firstIn(node: i32): i32 {
+  let b = made(node, BEFORE);
+  if (b != -1) return b;
+  return childOr(node, firstChild(node));
+}
+
+export function nextIn(node: i32, c: i32): i32 {
+  if (c >= 0) return childOr(node, nextSibling(c));
+  if (c == pseudoId(node, BEFORE)) return childOr(node, firstChild(node));
+  return -1;
+}
+
+function childOr(node: i32, c: i32): i32 {
+  if (c >= 0) return c;
+  return made(node, AFTER);
+}
+
+// Adds the text of a pseudo-element's content property to box parent: its strings, up to a `/` and the alternative
+// text after it. Images, counters and quotes add nothing.
+export function addContent(parent: i32, id: i32, rec: i32): void {
+  let v = val(rec, PID_CONTENT);
+  let n = partCount(v);
+  var i = 0;
+  while (i < n) {
+    let a = part(rec, v, i);
+    let k = if (a < 0) -1 else kindAt(a);
+    if (k == V_DELIM) return;
+    if (k == V_STRING) addChars(parent, a + 8, getI32(a + 4), false, id, rec);
+    i = i + 1;
+  }
+}
+
+// Element n's hash h of what layout reads, with its pseudo-elements' mixed in: any change to them rebuilds its box.
+export function withPseudos(n: i32, h0: i32): i32 {
+  if (!hasPseudos(n)) return h0;
+  var h = h0;
+  var k = 0;
+  while (k < KINDS) {
+    let r = recordOf(pseudoId(n, k));
+    h = mix(h, k);
+    if (r >= 0) {
+      h = mix(mix(mix(h, layoutHash(r)), structHash(r)), offsetHash(r));
+      h = deepHash(r, val(r, PID_CONTENT), h);
+    }
+    k = k + 1;
+  }
+  return h;
+}
+
+// And its hash h of what paint reads.
+export function withPseudoPaint(n: i32, h0: i32): i32 {
+  if (!hasPseudos(n)) return h0;
+  var h = h0;
+  var k = 0;
+  while (k < KINDS) {
+    let r = recordOf(pseudoId(n, k));
+    if (r >= 0) h = mix(h, paintHash(r));
+    k = k + 1;
+  }
+  return h;
+}

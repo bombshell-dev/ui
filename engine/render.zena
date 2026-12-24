@@ -3,7 +3,7 @@
 // compares the back buffer with the front one (what the terminal shows) and writes the ANSI bytes that bring the
 // terminal up to date into R_TTY, then swaps. The renderer does no IO: the host writes the bytes.
 import { setU8, getU8 } from '../../css/engine/mem.zena';
-import { parentOf } from '../../css/engine/source.zena';
+import { elementOf } from '../../css/engine/cascade.zena';
 import { regBase, regClear, regPush, regTruncate } from '../../css/engine/region.zena';
 import { R_TTY } from '../../css/engine/layout.zena';
 import {
@@ -22,6 +22,7 @@ import {
   cpW, cpNode, bIX0, bIY0, bIX1, bIY1, BK_INLINE, BF_CLIP, BF_ELLIPSIS, BF_POS, BF_OUT, BF_FIXED, BF_FLOAT, BF_FLOATS, BF_OWN, bParent, bNode,
   bScFirst, bScNext, bZ, bCB, cellH, cellW, cellX, cellY,
 } from './boxes.zena';
+import { styleParent } from './generated.zena';
 import { caretCell, caretX, caretY } from './build.zena';
 import { damageIsAll, damageCount, dx0, dy0, dx1, dy1 } from './damage.zena';
 import { map256, map16 } from './render/palette.zena';
@@ -182,8 +183,8 @@ export function setPointerShapes(on: boolean): void {
 // it), default with no pointer, or for auto and anything else.
 export function pointerShape(): i32 {
   if (pointerX < 0) return 0;
-  let n = hitAt(pointerX, pointerY);
-  if (n < 0) return 0;
+  let n = ownerAt(pointerX, pointerY);
+  if (n == -1) return 0;
   let k = kwOf(val(recordOf(n), PID_CURSOR));
   if (k < 0) return 0;
   var i = 0;
@@ -194,8 +195,12 @@ export function pointerShape(): i32 {
   return 0;
 }
 
-// The element painted topmost at cell (x, y), -1 for none.
+// The element painted topmost at cell (x, y), -1 for none. A pseudo-element's cells are its element's.
 export function hitAt(x: i32, y: i32): i32 {
+  return elementOf(ownerAt(x, y));
+}
+
+function ownerAt(x: i32, y: i32): i32 {
   if (x < 0 || y < 0 || x >= width || y >= height) return -1;
   return own[y * width + x];
 }
@@ -567,7 +572,7 @@ var inkBgN: i32 = 0;
 function inlineBgs(node: i32, stop: i32, o: f64): void {
   inkBgN = 0;
   var p = node;
-  while (p >= 0 && p != stop && inkBgN < 16) {
+  while (p != -1 && p != stop && inkBgN < 16) {
     let rec = recordOf(p);
     var c = colorOf(rec, PID_BACKGROUND_COLOR, colorOf(rec, PID_COLOR, CANVASTEXT));
     if (c == DEFAULT) c = 0;
@@ -575,7 +580,7 @@ function inlineBgs(node: i32, stop: i32, o: f64): void {
       inkBg[inkBgN] = fade(asBg(c), o, false);
       inkBgN = inkBgN + 1;
     }
-    p = parentOf(p);
+    p = styleParent(p);
   }
 }
 
