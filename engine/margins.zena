@@ -6,9 +6,9 @@
 // out of its layout, in bMB and the set in bEP and bEN.
 import { PID_CLEAR, PID_WIDTH } from '../../css/engine/values-data.zena';
 import {
-  ATOM, BF_EDGED, BF_FLOAT, BF_FLOATS, BF_HIGH, BF_OUT, BF_OWN, BF_RICH, BK_BLOCK, BK_INLINE, CP_SPACE, SPAN_BOX,
-  SPAN_OPEN, bA, bB, bBB, bBT, bEN, bEP, bEnd, bFirst, bFlags, bH, bKind, bMB, bMT, bNext, bPB, bPT, bRec, bSX, bSY,
-  bY, cpV, cpW, flBase, flTop, inFlow, lCH, lCW,
+  ATOM, BF_EDGED, BF_FLOAT, BF_FLOATS, BF_HIGH, BF_OUT, BF_OWN, BF_RICH, BF_THROUGH, BK_BLOCK, BK_INLINE, CP_SPACE,
+  SPAN_BOX, SPAN_OPEN, bA, bB, bBB, bBT, bEN, bEP, bEnd, bFirst, bFlags, bH, bKind, bMB, bMT, bNext, bPB, bPT, bRec,
+  bSX, bSY, bY, cpV, cpW, current, flBase, flTop, gCH, gCW, gN, gP, gPass, inFlow, lCH, lCW, pass,
 } from './boxes.zena';
 import { spanW, spans } from './columns.zena';
 import { cleared, layoutBeside, placeFloat } from './floats.zena';
@@ -64,10 +64,16 @@ export function isBlank(b: i32): boolean {
   return true;
 }
 
+// Whether what gather() found hangs on where the floats around are.
+var hangs: boolean = false;
+
 // Whether child c of a block, which is at y, clears a float, so that no margin collapses past its top. seen: one of its
 // earlier siblings floats.
 export function stopsAt(c: i32, seen: boolean, y: f64): boolean {
-  return (seen || cleared(c) > y) && val(bRec[c], PID_CLEAR) >= 0 && !isKw(val(bRec[c], PID_CLEAR), KW_NONE);
+  let k = val(bRec[c], PID_CLEAR);
+  if (k < 0 || isKw(k, KW_NONE)) return false;
+  hangs = true;
+  return seen || cleared(c) > y;
 }
 
 // The width of block c's content in a container cw wide, which percentages inside count against.
@@ -81,12 +87,41 @@ function innerWidth(c: i32, cw: f64): f64 {
 }
 
 // Adds what meets the top margin of block-level box c, in a container cw wide and ch tall (AUTO: indefinite) at y, but
-// for its bottom margin. Returns whether that meets it too: nothing is in the box, and it has no height.
+// for its bottom margin. Returns whether that meets it too: nothing is in the box, and it has no height. What it finds
+// is kept, as each block around c asks again.
 export function gather(c: i32, cw: f64, ch: f64, y: f64): boolean {
   edges(c, cw);
+  let first = bFirst[c];
+  if (!opensUp(c) || (first >= 0 && bKind[first] == BK_INLINE && !isBlank(first))) {
+    addMargin(bMT[c]);
+    return false;
+  }
+  if (!current(c, gPass[c]) || gCW[c] != cw || gCH[c] != ch) {
+    let p = mgP;
+    let n = mgN;
+    let h = hangs;
+    noMargins();
+    hangs = false;
+    let through = gatherIn(c, cw, ch, y);
+    gP[c] = mgP;
+    gN[c] = mgN;
+    gCW[c] = cw;
+    gCH[c] = ch;
+    gPass[c] = 0;
+    if (!hangs) gPass[c] = pass;
+    if (through) bFlags[c] = bFlags[c] | BF_THROUGH;
+    else bFlags[c] = bFlags[c] & (BF_THROUGH ^ -1);
+    hangs = h || hangs;
+    mgP = p;
+    mgN = n;
+  }
+  addMargin(gP[c]);
+  addMargin(gN[c]);
+  return (bFlags[c] & BF_THROUGH) != 0;
+}
+
+function gatherIn(c: i32, cw: f64, ch: f64, y: f64): boolean {
   addMargin(bMT[c]);
-  if (!opensUp(c)) return false;
-  let r = bRec[c];
   let h = definiteHeight(c, ch);
   var inner = AUTO;
   if (!isAuto(h)) inner = max0(h - vEdges(c));

@@ -59,6 +59,9 @@ export let BF_FLOATS: i32 = 1024;
 export let BF_BESIDE: i32 = 2048;
 export let BF_HIGH: i32 = 4096;
 
+// A block whose top and bottom margins meet, as gather() found.
+export let BF_THROUGH: i32 = 8192;
+
 // How an element shows its content (controls.zena).
 export let CK_NONE: i32 = 0; // as its children
 export let CK_LINE: i32 = 1; // its value, on one line
@@ -199,6 +202,13 @@ export var bIY1: FixedArray<f64> = new FixedArray<f64>(0, 0.0);
 export var bEP: FixedArray<f64> = new FixedArray<f64>(0, 0.0);
 export var bEN: FixedArray<f64> = new FixedArray<f64>(0, 0.0);
 export var bEnd: FixedArray<f64> = new FixedArray<f64>(0, 0.0);
+
+// What meets a block's top margin, the same way, in a container gCW wide and gCH tall, as of pass gPass.
+export var gP: FixedArray<f64> = new FixedArray<f64>(0, 0.0);
+export var gN: FixedArray<f64> = new FixedArray<f64>(0, 0.0);
+export var gCW: FixedArray<f64> = new FixedArray<f64>(0, 0.0);
+export var gCH: FixedArray<f64> = new FixedArray<f64>(0, 0.0);
+export var gPass: FixedArray<i32> = new FixedArray<i32>(0, 0);
 
 // The layout cache: the inputs of the box's last layout (margin-box origin, containing block, forced size), and the
 // pass that made it (0: never laid out).
@@ -362,6 +372,11 @@ export function ensureBoxes(n: i32): void {
   bEP = growF(bEP, c);
   bEN = growF(bEN, c);
   bEnd = growF(bEnd, c);
+  gP = growF(gP, c);
+  gN = growF(gN, c);
+  gCW = growF(gCW, c);
+  gCH = growF(gCH, c);
+  gPass = growI(gPass, c, 0);
   eCW = growF(eCW, c);
   ePass = growI(ePass, c, 0);
   bSY = growF(bSY, c);
@@ -411,6 +426,7 @@ export function newBox(parent: i32, kind: i32, node: i32, style: i32, rec: i32):
   bFA[b] = 0;
   bFB[b] = 0;
   lPass[b] = 0;
+  gPass[b] = 0;
   ePass[b] = 0;
   mPass[b] = 0;
   iMaxPass[b] = 0;

@@ -598,6 +598,15 @@ export function layoutOutOfFlow(b: i32): void {
   var a = bAbsFirst[b];
   while (a >= 0) {
     layoutAbs(a, bCB[a]);
+    // The boxes between them move it along, so its ink is theirs.
+    var q = bParent[a];
+    while (q > 0 && q != b) {
+      bIX0[q] = min(bIX0[q], bIX0[a]);
+      bIY0[q] = min(bIY0[q], bIY0[a]);
+      bIX1[q] = max(bIX1[q], bIX1[a]);
+      bIY1[q] = max(bIY1[q], bIY1[a]);
+      q = bParent[q];
+    }
     a = bAbsNext[a];
   }
 }

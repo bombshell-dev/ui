@@ -19,6 +19,8 @@ const pages: Page[] = [
 		'<div id=a style=""></div><div id=p><div id=b style=""></div><div id=q></div></div>', ['b', 'width:16px'], ['a', 'height:0px'], ['a', 'height:1px']],
 	['a table in a cell that starts at a fraction of a cell', 'table{border-spacing:0}td{padding:0;vertical-align:baseline}#t{width:40px;table-layout:fixed;padding:1px 2px}#a{width:10%}',
 		'<table id=t><td id=a></td><td id=c colspan=3 rowspan=2><table id=u><td id=b style="height:2px" colspan=4></td></table></td></table>', ['b', '']],
+	['the painted area of a box with an absolute box deeper inside', '#n0{height:9px}#n11{display:flex;flex-direction:column-reverse}#n16{position:absolute;height:10px;align-self:flex-end}#n26{height:8px}#n30{height:10px}',
+		'<div id=root><div id=n0></div><div id=n11><div id=n12><div id=n14 style="position:sticky"><div id=n15><div id=n16>ab</div></div></div></div><div id=n26></div><div id=n30></div></div></div>', ['n14', 'display:flex;position:sticky']],
 ];
 
 async function open(css: string, html: string): Promise<Engine> {
