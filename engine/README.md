@@ -64,7 +64,9 @@ The user-agent stylesheet in `main.zena` styles them, `::placeholder`, `::checkm
 
 Text inside `<a href>` is an OSC 8 link. The target must be an absolute URL, since a document has no base URL yet: text with a relative or `javascript:` one isn't linked. As in tty, it must also be printable ASCII and is sent unchanged. Text with any other isn't linked, and `hrefInvalid()` is 1 after that frame.
 
-`border-width: thin` is a line one cell wide, like `1px`. tty's `"thin"` instead draws an underline or overline that takes no room.
+A border is a line of its own, one cell wide, at any width up to a cell. The exception is the bottom border of a box one row tall with content, or a field, and no top border: it has no row to go in, so it underlines the content in the border's color. `height: 1lh; box-sizing: border-box; border-bottom: 1px solid` is a ruled field.
+
+`AccentColor` is the palette's cyan and `AccentColorText` its black.
 
 ## Results
 
@@ -74,7 +76,7 @@ Brotli -11, measured 2026-12-24:
 | --- | --- |
 | Published css 0.2.0 + tty 0.14.2 + html 0.3.0 | 164,191 |
 | `spike/zena-engine` | 170,543 |
-| `spike/zena-engine-trimmed` | 159,900 |
+| `spike/zena-engine-trimmed` | 160,410 |
 
 Layout, by what the engine loses when that part's functions are emptied:
 
@@ -143,30 +145,60 @@ Not implemented: images, counters and quotes in `content`, `::marker`, animated 
 
 ```sh
 UI_ENGINE=1 node_modules/.bin/vitest run --project unit        # ui's tests on the engine
+UI_ENGINE=flex node_modules/.bin/vitest run --project unit     # the same with tty's layout
 node --import ./engine/register.mjs app.ts                     # an app on the engine, with Node 24 or later
 ```
 
-The engine reads the tree that ui#228 already keeps in css for selectors, so there is no second copy of the document. `layout: 'flex'`, the default, is ui's own model written as a stylesheet: every box is a flex row as wide as its content, and 1px is one cell. `layout: 'css'` is a browser's model, with cells of 8 by 16px.
+The engine reads the tree that ui#228 already keeps in css for selectors, so there is no second copy of the document. These work through it:
 
-All of ui's tests pass with tty. With the engine all but these six do:
+- `layout: 'css'`, the default: a browser's layout, with cells of 8 by 16px. `body` is as tall as its content and its background covers the screen.
+- `element.style` takes any property css knows, and `<style>` elements are author sheets in document order.
+- A field shows its live value, with the caret at its selection. The pointer's shape follows `cursor` where the terminal can change it.
+
+`layout: 'flex'` is ui's own model written as a stylesheet, kept to compare with tty: every box is a flex row as wide as its content, and 1px is one cell.
+
+### Moving a layout over
+
+- Boxes are blocks as wide as their parent. A row of them needs `display: flex`.
+- `1px` is an eighth of a column or a sixteenth of a row. Use `ch` and `lh` for cells.
+- Whitespace collapses. Padding a string with spaces needs `white-space: pre`, or better a width.
+
+### Tests
+
+All of ui's tests pass with tty, which skips those that need the engine. With `UI_ENGINE=1`, 23 of 411 fail. 16 are in `style-rendering.test.ts` and spell out the old layout, as do the basic example's, two that click at positions the old layout gave, and one about unchanged siblings. The other three also fail with `UI_ENGINE=flex`:
 
 | Test | Why |
 | --- | --- |
-| Two that collect text from a nested element | ui gives nested inline text its outer element's color, and flows a `div` in a `span` as text. The engine does what CSS says. |
 | The box around inline text is the pointer's target | The engine hits the `span` itself. |
-| The basic example's colors | The engine sends no color for a space, where it can't be seen. |
 | Two where a render fails | They make tty fail, by overflowing its buffer or through a getter the engine never calls. `main propagates a failure while a frame is rendered` covers both renderers. |
 
-The tests in `layout.test.ts` check the ops ui sends tty, so they don't exercise the engine. Random pages drawn by both renderers and compared cell by cell look the same in 195 of 200 cases when they fit the screen. When they don't, only 3 in 10 do: CSS shrinks items in proportion to their size, down to their longest word, and Clay doesn't.
+With `UI_ENGINE=flex` six fail: those three, the basic example's, which expects a color on spaces, and two that expect nested inline text in its outer element's color.
 
-Milliseconds for one update in ui, from change to written frame, at 1,000 components:
+The tests in `layout.test.ts` check the ops ui sends tty, so they don't exercise the engine.
+
+### Speed
+
+Milliseconds for one update in ui, from change to written frame, at 1,000 components of 80 by 24:
 
 | | tty | Engine |
 | --- | --- | --- |
-| A text changes, in a flat page | 0.99 | 0.36 |
-| A text changes, in a page of deeply nested rows | 0.75 | 1.73 |
-| The same with `layout: 'css'` | | 0.89 |
+| A text changes, in a flat page | 0.92 | 0.34 |
+| A text changes, in nested boxes | 0.72 | 0.41 |
+| A color changes | 0.92 | 0.27 |
+| 100 colors change | 1.09 | 4.4 |
 
-When every box is as wide as its content, one text's width is part of every box around it, so there is little for incremental layout to skip.
+Each changed `style` attribute is parsed and cascaded on its own, about 40µs apiece, which is where 100 at once go.
 
-Not connected: `element.style` drops properties ui doesn't know, so grid and the rest are only reachable through the `style` attribute. Nor are scrolling or pointer shapes.
+### The Preact form
+
+```sh
+pnpm --dir examples/preact start     # Node 24 or later, after engine/build.sh
+```
+
+`examples/preact` is the form demo from `8facfca`, laid out by a stylesheet. It no longer pads labels to a width, tracks hover and focus in state, mixes translucent colors by hand or steps its fades from JavaScript.
+
+### Not connected
+
+- Scrolling.
+- `clientX` and `clientY` are in cells, though layout is in px.
+- Clicking a checkbox or its label doesn't toggle it, with either renderer.
