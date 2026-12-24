@@ -6,9 +6,9 @@ import {
   PID_ORDER, PID_WIDTH,
 } from '../../css/engine/values-data.zena';
 import {
-  BF_LINE1, BF_LINEN, BF_ORDER, BF_OUT, BF_RATIO, BF_SCROLL, BK_FLEX, BK_INLINE, BK_TABLE, CONTENT, bFirst, bFlags,
-  bH, bKind, bML, bMR, bMT, bNext, bOX, bOY, bParent, bRec, bSX, bSY, bW, bX, bY, current, fBase, fGrow, fKH, fKW,
-  fMax, fMin, fPass, fShrink, growF, growI, inFlow, lCW, mCW, mFW, mH, mPass, pass,
+  BF_AUTO, BF_LIMITS, BF_LINE1, BF_LINEN, BF_ORDER, BF_OUT, BF_RATIO, BF_SCROLL, BK_FLEX, BK_INLINE, BK_TABLE,
+  CONTENT, bFirst, bFlags, bH, bKind, bML, bMR, bMT, bNext, bOX, bOY, bParent, bRec, bSX, bSY, bW, bX, bY, current,
+  fBase, fGrow, fKH, fKW, fMax, fMin, fPass, fShrink, growF, growI, inFlow, lCW, mCW, mFW, mH, mPass, pass,
 } from './boxes.zena';
 import { relink, reordered } from './build.zena';
 import { breakLines } from './flexlines.zena';
@@ -75,7 +75,7 @@ export function alignKw(rec: i32, pid: i32): i32 {
 
 export function alignOf(container: i32, item: i32): i32 {
   // An auto margin on the cross axis turns off stretching; the margins place the item instead.
-  if (autoMargins(item, isColumn(bRec[container])) != 0) return KW_FLEX_START;
+  if ((bFlags[item] & BF_AUTO) != 0 && autoMargins(item, isColumn(bRec[container])) != 0) return KW_FLEX_START;
   var a = -1;
   if (bKind[item] != BK_INLINE) a = alignKw(bRec[item], PID_ALIGN_SELF);
   if (a == -1 || a == KW_AUTO) a = alignKw(bRec[container], PID_ALIGN_ITEMS);
@@ -178,12 +178,14 @@ export function itemSizes(b: i32, it: i32, row: boolean, cx: f64, cy: f64, cw: f
       fromBasis = !isAuto(basis);
     }
     var x = AUTO;
-    if (row) {
-      mn = sizeW(it, PID_MIN_WIDTH, cw, availW(it, cw));
-      x = sizeW(it, PID_MAX_WIDTH, cw, availW(it, cw));
-    } else {
-      mn = borderSize(it, len(ir, val(ir, PID_MIN_HEIGHT), ch, AUTO), false);
-      x = borderSize(it, len(ir, val(ir, PID_MAX_HEIGHT), ch, AUTO), false);
+    if ((bFlags[it] & BF_LIMITS) != 0) {
+      if (row) {
+        mn = sizeW(it, PID_MIN_WIDTH, cw, availW(it, cw));
+        x = sizeW(it, PID_MAX_WIDTH, cw, availW(it, cw));
+      } else {
+        mn = borderSize(it, len(ir, val(ir, PID_MIN_HEIGHT), ch, AUTO), false);
+        x = borderSize(it, len(ir, val(ir, PID_MAX_HEIGHT), ch, AUTO), false);
+      }
     }
     if (!isAuto(x)) mx = x;
   }
@@ -999,7 +1001,7 @@ export function flexBaseline(b: i32, last: boolean): f64 {
 
 // Item it's auto margins along the main axis of a row (row) or a column: 1 the start one, 2 the end one.
 export function autoMargins(it: i32, row: boolean): i32 {
-  if (bKind[it] == BK_INLINE) return 0;
+  if ((bFlags[it] & BF_AUTO) == 0) return 0;
   let r = bRec[it];
   var m = 0;
   if (row) {

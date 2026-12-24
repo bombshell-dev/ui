@@ -34,20 +34,20 @@ import {
 } from '../../css/engine/values-data.zena';
 import { A_BR, A_COLSPAN, A_ROWSPAN, A_SPAN, A_WBR } from '../../html/engine/atoms.zena';
 import {
-  ATOM, BF_CLIP, BF_EDGED, BF_ELLIPSIS, BF_FIXED, BF_FLAT, BF_FLOAT, BF_ORDER, BF_OUT, BF_OWN, BF_POS, BF_RATIO,
-  BF_REL, BF_RICH, BF_SCROLL, BF_XFORM, BK_BLOCK, BK_FLEX, BK_GRID, BK_INLINE, BK_SPAN, BK_TABLE, BK_TABLE_CAPTION,
-  BK_TABLE_CELL, BK_TABLE_COL, BK_TABLE_GROUP, BK_TABLE_ROW, CK_NONE, CP_BREAK, CP_CELLS, CP_HANG, CP_HYPHEN, CP_RICH,
-  CP_SPACE, MAX_DEPTH, OFFSETS, SPAN_CLOSE, SPAN_CONT, SPAN_OPEN, bA, bAbsFirst, bAbsLast, bAbsNext, bB, bBB, bBL,
-  bBR, bBT, bCB, bFA, bFB, bFirst, bFlags, bH, bKind, bLast, bMB, bML, bMR, bMT, bNext, bNode, bPB, bPL, bPR, bPT,
-  bParent, bRec, bScFirst, bScNext, bStyle, bW, bX, bY, bZ, boxCount, cellH, cellW, cellX, cellY, cpCount, cpNode,
-  cpV, cpW, damageInk, ensureNode, fA, fB, fW, fX, fY, fragCount, inFlow, newBox, nodeBox, nodeDisp, nodeHash,
-  nodeOff, nodePaint, nodeStruct, pass, pushCp, rPass, truncBoxes, truncCps, truncFrags,
+  ATOM, BF_AUTO, BF_CLIP, BF_COLUMNS, BF_EDGED, BF_ELLIPSIS, BF_FIXED, BF_FLAT, BF_FLOAT, BF_LIMITS, BF_ORDER, BF_OUT,
+  BF_OWN, BF_POS, BF_RATIO, BF_REL, BF_RICH, BF_SCROLL, BF_XFORM, BK_BLOCK, BK_FLEX, BK_GRID, BK_INLINE, BK_SPAN,
+  BK_TABLE, BK_TABLE_CAPTION, BK_TABLE_CELL, BK_TABLE_COL, BK_TABLE_GROUP, BK_TABLE_ROW, CK_NONE, CP_BREAK, CP_CELLS,
+  CP_HANG, CP_HYPHEN, CP_RICH, CP_SPACE, MAX_DEPTH, OFFSETS, SPAN_CLOSE, SPAN_CONT, SPAN_OPEN, bA, bAbsFirst,
+  bAbsLast, bAbsNext, bB, bBB, bBL, bBR, bBT, bCB, bFA, bFB, bFirst, bFlags, bH, bKind, bLast, bMB, bML, bMR, bMT,
+  bNext, bNode, bPB, bPL, bPR, bPT, bParent, bRec, bScFirst, bScNext, bStyle, bW, bX, bY, bZ, boxCount, cellH, cellW,
+  cellX, cellY, cpCount, cpNode, cpV, cpW, damageInk, ensureNode, fA, fB, fW, fX, fY, fragCount, inFlow, newBox,
+  nodeBox, nodeDisp, nodeHash, nodeOff, nodePaint, nodeStruct, pass, pushCp, rPass, truncBoxes, truncCps, truncFrags,
 } from './boxes.zena';
 import {
   M_ALL, M_ANY, M_EACH, M_KEEP, M_LINES, M_MIN, M_NOHYPHEN, M_SPACED, M_SPACES, M_SPLIT, M_WRAP, OBJECT, SHY, WJ,
   ZWSP, alnum, breaksBetween,
 } from './breaks.zena';
-import { isColumns } from './columns.zena';
+import { hasColumns } from './columns.zena';
 import { addValue, controlKind } from './controls.zena';
 import { damageAll } from './damage.zena';
 import { isFloating, noteFloat } from './floats.zena';
@@ -266,6 +266,11 @@ export function styleFlags(b: i32, r: i32): void {
   if (ox == KW_HIDDEN || ox == KW_CLIP) f = f | BF_CLIP;
   if (val(r, PID_ORDER) >= 0) f = f | BF_ORDER;
   if (val(r, PID_ASPECT_RATIO) >= 0) f = f | BF_RATIO;
+  if (isKw(val(r, PID_MARGIN_TOP), KW_AUTO) || isKw(val(r, PID_MARGIN_RIGHT), KW_AUTO) ||
+    isKw(val(r, PID_MARGIN_BOTTOM), KW_AUTO) || isKw(val(r, PID_MARGIN_LEFT), KW_AUTO)) f = f | BF_AUTO;
+  if (val(r, PID_MIN_WIDTH) >= 0 || val(r, PID_MAX_WIDTH) >= 0 || val(r, PID_MIN_HEIGHT) >= 0 ||
+    val(r, PID_MAX_HEIGHT) >= 0) f = f | BF_LIMITS;
+  if (hasColumns(r)) f = f | BF_COLUMNS;
   if (scrollsBy(ox) || scrollsBy(kwOf(val(r, PID_OVERFLOW_Y)))) f = f | BF_SCROLL;
   let p = kwOf(val(r, PID_POSITION));
   if (p == KW_ABSOLUTE) f = f | BF_OUT | BF_POS;
@@ -275,7 +280,7 @@ export function styleFlags(b: i32, r: i32): void {
   let pa = bParent[b];
   if ((f & BF_OUT) == 0 && floats(pa, r)) f = f | BF_FLOAT;
   if ((f & (BF_OUT | BF_FLOAT)) != 0 || pa == 0 || bKind[b] != BK_BLOCK || !holdsBlocks(pa) ||
-    display(r) == KW_FLOW_ROOT || isColumns(b) || alignsContent(r) ||
+    display(r) == KW_FLOW_ROOT || (f & BF_COLUMNS) != 0 || alignsContent(r) ||
     (ox >= 0 && ox != KW_VISIBLE && ox != KW_CLIP)) f = f | BF_OWN;
   bFlags[b] = f;
   if ((f & BF_FLOAT) != 0) noteFloat(b);

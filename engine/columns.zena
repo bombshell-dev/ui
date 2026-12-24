@@ -11,9 +11,9 @@ import {
   PID_MAX_HEIGHT, PID_ORPHANS, PID_WIDOWS,
 } from '../../css/engine/values-data.zena';
 import {
-  ATOM, BF_CLIP, BF_FLOAT, BK_BLOCK, BK_INLINE, bA, bB, bBB, bBT, bFA, bFB, bFCap, bFirst, bFlags, bH, bKind, bLast,
-  bMB, bMT, bNext, bOY, bPB, bPT, bParent, bRec, bSY, bStyle, bW, bX, bY, cpV, damageInk, fA, fD, fL, fN, fT, fW, fX,
-  fY, fragCount, growF, growI, inFlow, lCH, lCW, lX, lY, pushFrag,
+  ATOM, BF_CLIP, BF_COLUMNS, BF_FLOAT, BK_BLOCK, BK_INLINE, bA, bB, bBB, bBT, bFA, bFB, bFCap, bFirst, bFlags, bH,
+  bKind, bLast, bMB, bMT, bNext, bOY, bPB, bPT, bParent, bRec, bSY, bStyle, bW, bX, bY, cpV, damageInk, fA, fD, fL,
+  fN, fT, fW, fX, fY, fragCount, growF, growI, inFlow, lCH, lCW, lX, lY, pushFrag,
 } from './boxes.zena';
 import { floatsEnd } from './floats.zena';
 import { isAtom } from './inline.zena';
@@ -98,8 +98,11 @@ var short: f64 = 0.0;
 var bad: boolean = false;
 
 export function isColumns(b: i32): boolean {
-  if (bKind[b] != BK_BLOCK) return false;
-  let r = bRec[b];
+  return bKind[b] == BK_BLOCK && (bFlags[b] & BF_COLUMNS) != 0;
+}
+
+// Whether record r asks for columns.
+export function hasColumns(r: i32): boolean {
   return num(val(r, PID_COLUMN_COUNT), 0.0) > 0.0 || !isAuto(len(r, val(r, PID_COLUMN_WIDTH), AUTO, AUTO));
 }
 

@@ -62,7 +62,7 @@ Brotli -11, measured 2026-12-23:
 | --- | --- |
 | Published css 0.2.0 + tty 0.14.2 + html 0.3.0 | 164,191 |
 | `spike/zena-engine` | 170,543 |
-| `spike/zena-engine-trimmed` | 157,329 |
+| `spike/zena-engine-trimmed` | 157,336 |
 
 Layout, by what the engine loses when that part's functions are emptied:
 
@@ -83,12 +83,12 @@ Layout time in ms, medians on an Apple M1, 120 by 40 cells:
 
 | | Engine | Clay |
 | --- | --- | --- |
-| 200 rows of 4 cells, first frame | 1.51 | 0.69 |
+| 200 rows of 4 cells, first frame | 1.45 | 0.70 |
 | One cell's text changes | 0.06 | 0.31 |
-| The width changes | 0.63 | 0.38 |
-| 40 paragraphs, first frame | 0.49 | 0.19 |
+| The width changes | 0.34 | 0.38 |
+| 40 paragraphs, first frame | 0.40 | 0.21 |
 | One paragraph's text changes | 0.02 | 0.03 |
-| The width changes | 0.20 | 0.08 |
+| The width changes | 0.09 | 0.08 |
 
 Clay lays everything out again each frame. The engine's first frame and width changes leave out style, its text changes include it, and all include building boxes.
 
@@ -96,10 +96,10 @@ The same rows, as one flex container each, one grid, or one table (`test/bench-m
 
 | | Text changes | Width changes |
 | --- | --- | --- |
-| Flex rows | 0.03 | 0.99 |
-| Grid | 0.14 | 0.33 |
-| Table, fixed | 0.20 | 0.81 |
-| Table, automatic | 0.44 | 0.91 |
+| Flex rows | 0.03 | 0.39 |
+| Grid | 0.13 | 0.22 |
+| Table, fixed | 0.20 | 0.67 |
+| Table, automatic | 0.44 | 0.77 |
 
 127 of the 138 tty tests pass. Of the rest, 9 need tty's own `border.bg`, 1 wants a run of wide characters kept whole where CSS breaks it, and 1 checks Clay's clip depth limit.
 

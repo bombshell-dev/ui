@@ -11,12 +11,12 @@ import {
   PID_PADDING_TOP, PID_RIGHT, PID_ROW_GAP, PID_TOP, PID_TRANSFORM, PID_TRANSLATE, PID_WIDTH,
 } from '../../css/engine/values-data.zena';
 import {
-  BF_BESIDE, BF_CLIP, BF_FLOAT, BF_FLOATS, BF_HIGH, BF_OUT, BF_OWN, BF_RATIO, BF_REL, BF_SCROLL, BF_XFORM, BK_BLOCK,
-  BK_FLEX, BK_GRID, BK_INLINE, BK_TABLE, BK_TABLE_CELL, CONTENT, bAbsFirst, bAbsNext, bBB, bBL, bBR, bBT, bCB, bFA,
-  bFB, bFirst, bFlags, bH, bIX0, bIX1, bIY0, bIY1, bKind, bMB, bML, bMR, bMT, bNext, bOX, bOY, bPB, bPL, bPR, bPT,
-  bParent, bRec, bSX, bSY, bW, bX, bY, cellH, cellW, current, damageInk, fA, fBase, fGrow, fMax, fMin, fN, fT, fW, fX,
-  fY, flBase, flOX, flOY, flTop, iMax, iMaxPass, iMin, iMinPass, inFlow, lCH, lCW, lDef, lFH, lFW, lPass, lX, lY,
-  nextPass, pass, setFloats, snap,
+  ANY_WIDTH, BF_BESIDE, BF_CLIP, BF_FLOAT, BF_FLOATS, BF_HIGH, BF_LIMITS, BF_OUT, BF_OWN, BF_RATIO, BF_REL, BF_RICH,
+  BF_SCROLL, BF_XFORM, BK_BLOCK, BK_FLEX, BK_GRID, BK_INLINE, BK_TABLE, BK_TABLE_CELL, CONTENT, bAbsFirst, bAbsNext,
+  bBB, bBL, bBR, bBT, bCB, bFA, bFB, bFirst, bFlags, bH, bIX0, bIX1, bIY0, bIY1, bKind, bMB, bML, bMR, bMT, bNext,
+  bOX, bOY, bPB, bPL, bPR, bPT, bParent, bRec, bSX, bSY, bW, bX, bY, cellH, cellW, current, damageInk, eCW, ePass, fA,
+  fBase, fGrow, fMax, fMin, fN, fT, fW, fX, fY, flBase, flOX, flOY, flTop, iMax, iMaxPass, iMin, iMinPass, inFlow,
+  lCH, lCW, lDef, lFH, lFW, lPass, lX, lY, nextPass, pass, setFloats, snap,
 } from './boxes.zena';
 import { noteFrags, positionLists } from './build.zena';
 import { columnsWidth, isColumns, isSpanner, layoutColumns, spanW, spans } from './columns.zena';
@@ -30,8 +30,8 @@ import { layoutAtom, layoutRun, runWidths } from './inline.zena';
 import {
   AUTO, KW_AUTO, KW_BORDER_BOX, KW_CENTER, KW_END, KW_FIT_CONTENT, KW_FLEX_END, KW_MATRIX, KW_MAX_CONTENT,
   KW_MIN_CONTENT, KW_NONE, KW_NORMAL, KW_RIGHT, KW_SPACE_AROUND, KW_SPACE_EVENLY, KW_STRETCH, KW_TRANSLATE,
-  KW_TRANSLATE3D, KW_TRANSLATEX, KW_TRANSLATEY, funcArgs, funcName, isAuto, isFunc, isKw, kwOf, len, num, part,
-  partCount, val,
+  KW_TRANSLATE3D, KW_TRANSLATEX, KW_TRANSLATEY, clearBasis, funcArgs, funcName, isAuto, isFunc, isKw, kwOf, len, num,
+  part, partCount, usedBasis, val,
 } from './style.zena';
 import {
   collapsed, isPart, layoutPart, layoutTable, tableBaseline, tableContent, tableEdges, tableReset,
@@ -46,7 +46,10 @@ export var oX: f64 = 0.0;
 export var oY: f64 = 0.0;
 
 export function edges(b: i32, cbW: f64): void {
+  let kept = bKind[b] < BK_TABLE;
+  if (kept && (eCW[b] == cbW || eCW[b] == ANY_WIDTH) && current(b, ePass[b])) return;
   let r = bRec[b];
+  clearBasis();
   bPT[b] = zero(len(r, val(r, PID_PADDING_TOP), cbW, 0.0));
   bPR[b] = zero(len(r, val(r, PID_PADDING_RIGHT), cbW, 0.0));
   bPB[b] = zero(len(r, val(r, PID_PADDING_BOTTOM), cbW, 0.0));
@@ -59,7 +62,13 @@ export function edges(b: i32, cbW: f64): void {
   bMR[b] = zero(len(r, val(r, PID_MARGIN_RIGHT), cbW, 0.0));
   bMB[b] = zero(len(r, val(r, PID_MARGIN_BOTTOM), cbW, 0.0));
   bML[b] = zero(len(r, val(r, PID_MARGIN_LEFT), cbW, 0.0));
-  if (bKind[b] >= BK_TABLE) tableEdges(b);
+  if (!kept) {
+    tableEdges(b);
+    return;
+  }
+  eCW[b] = cbW;
+  if (!usedBasis) eCW[b] = ANY_WIDTH;
+  ePass[b] = pass;
 }
 
 // A border's width: one that shows takes at least a whole cell, since a line is drawn in cells.
@@ -232,11 +241,13 @@ export function availW(b: i32, cbW: f64): f64 {
 
 export function clampW(b: i32, w: f64, cbW: f64): f64 {
   var x = w;
-  let avail = availW(b, cbW);
-  let mx = sizeW(b, PID_MAX_WIDTH, cbW, avail);
-  if (!isAuto(mx) && x > mx) x = mx;
-  let mn = sizeW(b, PID_MIN_WIDTH, cbW, avail);
-  if (!isAuto(mn) && x < mn) x = mn;
+  if ((bFlags[b] & BF_LIMITS) != 0) {
+    let avail = availW(b, cbW);
+    let mx = sizeW(b, PID_MAX_WIDTH, cbW, avail);
+    if (!isAuto(mx) && x > mx) x = mx;
+    let mn = sizeW(b, PID_MIN_WIDTH, cbW, avail);
+    if (!isAuto(mn) && x < mn) x = mn;
+  }
   if (x < hEdges(b)) x = hEdges(b);
   if (bKind[b] == BK_TABLE && x < contentWidth(b, true)) x = contentWidth(b, true);
   return x;
@@ -244,10 +255,12 @@ export function clampW(b: i32, w: f64, cbW: f64): f64 {
 
 export function clampH(b: i32, h: f64, cbH: f64): f64 {
   var x = h;
-  let mx = borderSize(b, len(bRec[b], val(bRec[b], PID_MAX_HEIGHT), cbH, AUTO), false);
-  if (!isAuto(mx) && x > mx) x = mx;
-  let mn = borderSize(b, len(bRec[b], val(bRec[b], PID_MIN_HEIGHT), cbH, AUTO), false);
-  if (!isAuto(mn) && x < mn) x = mn;
+  if ((bFlags[b] & BF_LIMITS) != 0) {
+    let mx = borderSize(b, len(bRec[b], val(bRec[b], PID_MAX_HEIGHT), cbH, AUTO), false);
+    if (!isAuto(mx) && x > mx) x = mx;
+    let mn = borderSize(b, len(bRec[b], val(bRec[b], PID_MIN_HEIGHT), cbH, AUTO), false);
+    if (!isAuto(mn) && x < mn) x = mn;
+  }
   if (x < vEdges(b)) x = vEdges(b);
   return x;
 }
@@ -447,7 +460,10 @@ export function layoutBox(b: i32, atX: f64, atY: f64, cbW: f64, cbH: f64, forceW
   let y = snap(atY);
   let made = lPass[b];
   let own = (bFlags[b] & BF_OWN) != 0;
-  if (current(b, made) && lCW[b] == cbW && lCH[b] == cbH && lFW[b] == forceW && lFH[b] == forceH && lDef[b] == definite &&
+  // Nothing in a run of plain text has a height to work out from its container's.
+  let plain = bKind[b] == BK_INLINE && bFirst[b] < 0 && (bFlags[b] & BF_RICH) == 0;
+  if (current(b, made) && lCW[b] == cbW && (lCH[b] == cbH || plain) && lFW[b] == forceW && lFH[b] == forceH &&
+    lDef[b] == definite &&
     (own || ((bFlags[b] & BF_BESIDE) == 0 && !meetsFloats(b, y, flTop)))) {
     offsetOf(b, cbW, cbH);
     let dx = x + oX - lX[b] - bOX[b];
@@ -788,11 +804,12 @@ export function layoutBoxImpl(b: i32, x: f64, y: f64, cbW: f64, cbH: f64, forceW
 
 // align-content on a block container: moves its content down into the free space. It stays at the top when it overflows.
 function alignBlock(b: i32, free: f64): void {
+  if (free <= 0.0) return;
   let k = alignKw(bRec[b], PID_ALIGN_CONTENT);
   var d = 0.0;
   if (k == KW_END || k == KW_FLEX_END) d = free;
   else if (k == KW_CENTER || k == KW_SPACE_AROUND || k == KW_SPACE_EVENLY) d = free * 0.5;
-  if (d <= 0.0) return;
+  if (d == 0.0) return;
   var c = bFirst[b];
   while (c >= 0) {
     if ((bFlags[c] & BF_OUT) == 0) move(c, 0.0, d);

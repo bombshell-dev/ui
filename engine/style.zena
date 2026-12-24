@@ -117,11 +117,19 @@ export function isAuto(x: f64): boolean {
   return x == AUTO;
 }
 
+// Whether a length read since clearBasis() depends on its percentage basis, or may.
+export var usedBasis: boolean = false;
+
+export function clearBasis(): void {
+  usedBasis = false;
+}
+
 // The length at a, a value in record r, against percentage basis pb (AUTO for none), dflt when absent. Math functions
 // resolve through the css engine's used-value evaluator.
 export function len(r: i32, a: i32, pb: f64, dflt: f64): f64 {
   if (a < 0) return dflt;
   if (kindAt(a) == V_MATH) {
+    usedBasis = true;
     var basis = pb;
     if (pb == AUTO) basis = 0.0 / 0.0;
     let frame = base + recBody(r);
@@ -134,6 +142,7 @@ export function len(r: i32, a: i32, pb: f64, dflt: f64): f64 {
   let x = getF64(a + 8);
   if (unit == U_PX || unit == U_NONE) return x;
   if (unit == U_PERCENT) {
+    usedBasis = true;
     if (pb == AUTO) return AUTO;
     return pb * x / 100.0;
   }

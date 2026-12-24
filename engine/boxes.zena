@@ -77,6 +77,11 @@ export let BF_ORDER: i32 = 4194304;
 export let BF_SCROLL: i32 = 8388608;
 export let BF_RATIO: i32 = 16777216;
 
+// The box has an auto margin; minimum or maximum sizes; columns, if it is a block.
+export let BF_AUTO: i32 = 134217728;
+export let BF_LIMITS: i32 = 268435456;
+export let BF_COLUMNS: i32 = 536870912;
+
 // A run with more than plain text in it; an inline element with margins, borders or padding.
 export let BF_RICH: i32 = 33554432;
 export let BF_EDGED: i32 = 67108864;
@@ -145,6 +150,11 @@ export var bFirst: FixedArray<i32> = new FixedArray<i32>(0, 0);
 export var bNext: FixedArray<i32> = new FixedArray<i32>(0, 0);
 export var bLast: FixedArray<i32> = new FixedArray<i32>(0, 0);
 export var bFlags: FixedArray<i32> = new FixedArray<i32>(0, 0);
+
+// The width box b's edges were last read against (ANY_WIDTH when none of them depends on it), and the pass that did.
+export let ANY_WIDTH: f64 = -2000000000.0;
+export var eCW: FixedArray<f64> = new FixedArray<f64>(0, 0.0);
+export var ePass: FixedArray<i32> = new FixedArray<i32>(0, 0);
 
 // Inline runs: their code points [bA, bB), then after layout their fragments [bFA, bFB) in a slot of bFCap. A block
 // split between columns keeps a fragment for each piece instead: its top left, and its height as the width. The
@@ -339,6 +349,8 @@ export function ensureBoxes(n: i32): void {
   bOY = growF(bOY, c);
   bCB = growI(bCB, c, 0);
   bSX = growF(bSX, c);
+  eCW = growF(eCW, c);
+  ePass = growI(ePass, c, 0);
   bSY = growF(bSY, c);
   bAbsFirst = growI(bAbsFirst, c, -1);
   bAbsNext = growI(bAbsNext, c, -1);
@@ -386,6 +398,7 @@ export function newBox(parent: i32, kind: i32, node: i32, style: i32, rec: i32):
   bFA[b] = 0;
   bFB[b] = 0;
   lPass[b] = 0;
+  ePass[b] = 0;
   mPass[b] = 0;
   iMaxPass[b] = 0;
   iMinPass[b] = 0;

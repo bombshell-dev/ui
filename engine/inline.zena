@@ -406,6 +406,15 @@ export function layoutRun(b: i32, x: f64, y: f64, w: f64, cbH: f64, owner: i32):
     var first = true;
     while (j < end) {
       let f = cpW[j];
+      // Most code points: a letter with none of the marks, no space before it, and room for it.
+      if (f <= CP_CELLS && gone < 0) {
+        let next = lw + (f as f64) * cellW;
+        if (next <= room) {
+          lw = next;
+          j = j + 1;
+          continue;
+        }
+      }
       if (floats && isFloat(j)) {
         if (!wait && j >= placed) {
           var filled = lw;
