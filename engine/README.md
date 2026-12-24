@@ -78,7 +78,7 @@ Brotli -11, measured 2026-12-24:
 | --- | --- |
 | Published css 0.2.0 + tty 0.14.2 + html 0.3.0 | 164,191 |
 | `spike/zena-engine` | 170,543 |
-| `spike/zena-engine-trimmed` | 160,648 |
+| `spike/zena-engine-trimmed` | 160,995 |
 
 Layout, by what the engine loses when that part's functions are emptied:
 
