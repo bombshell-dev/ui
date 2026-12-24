@@ -36,7 +36,7 @@ main {
 	gap: 1lh 1ch;
 	align-content: start;
 }
-h1 { margin: 0; color: cyan; font-size: 1em; font-weight: normal }
+h1 { margin: 0; color: AccentColor; font-size: 1em; font-weight: normal }
 .left, .empty { color: var(--subtle) }
 
 /* A label follows its controls, which come next to it. */
