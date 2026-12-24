@@ -21,7 +21,7 @@ import { KW_NONE } from './style.zena';
 import { PID_FILTER, PID_POINTER_EVENTS } from '../../css/engine/values-data.zena';
 import { recordOf, val, kwOf, num, len, colorOf, DEFAULT, CANVAS, CANVASTEXT, PALETTE, KW_BOLD, KW_BOLDER, KW_ITALIC, KW_UNDERLINE, KW_LINE_THROUGH, KW_ABSOLUTE,
   KW_COLLAPSE, KW_DASHED, KW_DOTTED, KW_DOUBLE, KW_FIXED, KW_HIDDEN, KW_OVERLINE, KW_WAVY, part, partCount } from './style.zena';
-import { attrValueAddr, attrValueLen, qOf } from '../../css/engine/source.zena';
+import { attrValueAddr, attrValueLen, kindOf, NK_ELEMENT, parentOf, qOf } from '../../css/engine/source.zena';
 import { findAttr } from '../../css/engine/match-dom.zena';
 import { A_BODY } from '../../html/engine/atoms.zena';
 import { HA_A, HA_HREF } from '../../css/engine/source-atoms.zena';
@@ -962,6 +962,18 @@ function blurOf(r: i32): f64 {
   return sum;
 }
 
+// The blur of the inline elements around node n, up to its box's element.
+function inlineBlur(n: i32, box: i32): f64 {
+  var sum = 0.0;
+  var e = n;
+  if (n > 0 && kindOf(n) != NK_ELEMENT) e = parentOf(n);
+  while (e != box && e != 0 && e != -1) {
+    sum = sum + blurOf(recordOf(e));
+    e = styleParent(e);
+  }
+  return sum;
+}
+
 // A cell can't blur, so blurred text comes apart: ever more of its glyphs, all of them from a radius of one cell on,
 // are pieces of glyphs or other letters of their run. Which ones depends on the radius alone, so equal styles paint
 // alike, and an animated one flickers.
@@ -979,12 +991,12 @@ function scatter(n: i32): i32 {
   return (h ^ (h >>> 13)) & 0x7fffffff;
 }
 
-// What code point i of the run from s to e in row y shows in place of itself.
+// What code point i of the line from s to e in row y shows in place of itself.
 function torn(i: i32, s: i32, e: i32, y: i32): i32 {
   let seed = scatter(scatter(i - s) + y * 64 + e - s);
   let blur = if (curBlur < 1.0) curBlur else 1.0;
   if (blur < ((seed & 255) as f64) / 256.0) return cpV[i];
-  tornBy = scatter(seed + toInt(blur * 10.0));
+  tornBy = scatter(seed + toInt(curBlur * 10.0));
   if (((tornBy & 255) as f64) / 256.0 >= blur) {
     let j = s + (tornBy >>> 8) % (e - s);
     if (cpV[j] > 32 && cpV[j] < ATOM && cpV[j] != SHY && (cpW[j] & CP_CELLS) == 1) return cpV[j];
@@ -1004,9 +1016,27 @@ function paintRun(b: i32, o: f64): void {
   var attrs = 0;
   var hid = false;
   let around = curFades;
+  let blur = curBlur;
+  // The code points on the row being painted.
+  var rowY = -1;
+  var rowS = 0;
+  var rowE = 0;
   while (f < bFB[b]) {
     var x = cellX(fX[f]) - shift;
     let y = cellY(fY[f]);
+    if (y != rowY || rowE == 0) {
+      rowY = y;
+      rowS = -1;
+      rowE = 0;
+      var k = f;
+      while (k < bFB[b] && cellY(fY[k]) == y) {
+        if (fA[k] >= 0) {
+          if (rowS < 0) rowS = fA[k];
+          rowE = fB[k];
+        }
+        k = k + 1;
+      }
+    }
     var i = fA[f];
     let e = fB[f];
     if (i < 0) {
@@ -1026,6 +1056,7 @@ function paintRun(b: i32, o: f64): void {
         let rec = recordOf(node);
         hitOn = kwOf(val(rec, PID_POINTER_EVENTS)) != KW_NONE;
         let c = colorOf(rec, PID_COLOR, CANVASTEXT);
+        curBlur = blur + inlineBlur(node, bStyle[b]);
         color = fade(asFg(c), o, true);
         let fader = colorFader(node);
         // Text inside with a color of its own keeps it.
@@ -1055,7 +1086,7 @@ function paintRun(b: i32, o: f64): void {
           put(x, y, v, color, attrs | A_WIDE);
           put(x + 1, y, 32, color, attrs | A_WIDE_TAIL);
         } else if (curBlur > 0.0 && v > 32) {
-          let g = torn(i, fA[f], e, y);
+          let g = torn(i, rowS, rowE, y);
           if (g != v) base = -1;
           put(x, y, g, if (g != v && (tornBy >>> 16 & 3) == 0) bright else color, attrs);
         } else put(x, y, v, color, attrs);
@@ -1075,6 +1106,7 @@ function paintRun(b: i32, o: f64): void {
   curLine = 0;
   curLink = 0;
   curFades = around;
+  curBlur = blur;
 }
 
 // Whether any of box b's ink falls in the clip.

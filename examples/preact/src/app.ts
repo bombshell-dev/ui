@@ -131,9 +131,13 @@ export function App({ tasks: initialTasks = [] }: AppProps) {
 		from: 0,
 		turns: turnsOf(visible),
 		gone: 0,
+		swap: false,
+		open: 0,
 	});
 	if (view.filter !== filter || String(view.visible) !== String(visible)) {
 		const leaving = view.visible.filter((id) => !visible.includes(id));
+		const gone = leaving.length === 0 ? 0 : LEAVE_TIME + (leaving.length - 1) * STAGGER;
+		const swap = leaving.length > 0 && leaving.length === view.visible.length;
 		setView({
 			filter,
 			visible,
@@ -142,7 +146,9 @@ export function App({ tasks: initialTasks = [] }: AppProps) {
 				...turnsOf(visible.filter((id) => !view.visible.includes(id))),
 				...turnsOf(leaving),
 			]),
-			gone: leaving.length === 0 ? 0 : LEAVE_TIME + (leaving.length - 1) * STAGGER,
+			gone,
+			swap,
+			open: swap ? HANDOFF : gone,
 		});
 	}
 
@@ -251,14 +257,17 @@ export function App({ tasks: initialTasks = [] }: AppProps) {
 			),
 			h(
 				'ul',
-				{ style: `--from: ${view.from}ch; --gone: ${view.gone}ms` },
+				{
+					style: `--from: ${view.from}; --sweep: ${view.from < 0 ? -1 : 1}; --gone: ${view.gone}ms; --open: ${view.open}ms`,
+					class: view.swap ? 'swap' : undefined,
+				},
 				...tasks.toReversed().map((task) =>
 					h(
 						'li',
 						{
 							key: task.id,
 							class: task.done ? 'task done' : 'task',
-							style: `--delay: ${(view.turns.get(task.id) ?? 0) * STAGGER}ms`,
+							style: `--turn: ${view.turns.get(task.id) ?? 0}; --delay: calc(var(--turn) * ${STAGGER}ms)`,
 							inert: !visible.includes(task.id),
 							// Clicking a checkbox does not toggle it yet, so the whole row does.
 							onClick: () => toggle(task.id),
@@ -269,7 +278,7 @@ export function App({ tasks: initialTasks = [] }: AppProps) {
 							checked: task.done,
 							onChange: () => toggle(task.id),
 						}),
-						h('span', {}, task.text),
+						h(Letters, { text: task.text }),
 					),
 				),
 				visible.length === 0 && h('li', { key: 'empty', class: 'empty' }, 'nothing here'),
@@ -319,6 +328,8 @@ const NOTICE_LIFETIME = 4000;
 const STAGGER = 50;
 /** How long, in milliseconds, a task takes to leave: as long as its transition. */
 const LEAVE_TIME = 240;
+/** How long, in milliseconds, tasks that swap places with others wait for those to break up. */
+const HANDOFF = 80;
 
 interface View {
 	filter: Filter;
@@ -330,7 +341,25 @@ interface View {
 	turns: ReadonlyMap<number, number>;
 	/** How long, in milliseconds, until the last task the change took away is gone. */
 	gone: number;
+	/** Whether every task left, so the new ones can come in where they were. */
+	swap: boolean;
+	/** How long, in milliseconds, until the rows of new tasks open. */
+	open: number;
 }
+
+/** Text in a span a letter, each with its place from 0 to 1, for a stylesheet to stagger. */
+function Letters({ text }: { text: string }) {
+	const letters = Array.from(graphemes.segment(text), ({ segment }) => segment);
+	return h(
+		'span',
+		{},
+		...letters.map((letter, i) =>
+			h('i', { key: i, style: `--at: ${i / Math.max(1, letters.length - 1)}` }, letter),
+		),
+	);
+}
+
+const graphemes = new Intl.Segmenter(undefined, { granularity: 'grapheme' });
 
 function turnsOf(ids: readonly number[]): Map<number, number> {
 	return new Map(ids.map((id, turn) => [id, turn]));

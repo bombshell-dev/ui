@@ -30,14 +30,13 @@ h1 {
 .empty {
 	color: var(--subtle);
 }
-/* Waits for the last tasks to leave. */
 .empty {
 	height: 1lh;
 	overflow: hidden;
 	transition:
-		opacity 240ms var(--out-quad) var(--gone),
-		filter 360ms var(--out-quad) var(--gone),
-		height 0s var(--gone);
+		opacity 240ms var(--out-quad) var(--open),
+		filter 360ms var(--out-quad) var(--open),
+		height 0s var(--open);
 
 	@starting-style {
 		height: 0;
@@ -126,6 +125,7 @@ ul {
 	margin: 0;
 	padding: 0;
 	list-style: none;
+	position: relative;
 }
 .task {
 	display: flex;
@@ -134,22 +134,22 @@ ul {
 	height: 1lh;
 	overflow: hidden;
 	cursor: pointer;
-	--start: calc(var(--gone) + var(--delay));
+	--start: calc(var(--open) + var(--delay));
 	transition:
-		opacity 200ms var(--out-quad) var(--start),
-		translate 320ms var(--out-quad) var(--start),
-		height 0s var(--gone),
-		order 0s var(--gone);
+		opacity 160ms var(--out-quad) var(--start),
+		translate 280ms var(--out-quad) var(--start),
+		height 0s var(--open),
+		order 0s var(--open);
 
 	/* Where a new task, or one the filter brings back, comes from: the side of the tab just picked.
-	   Rows can only move by whole cells, so they all open at once, when the last leaver is gone. */
+	   Rows can only move by whole cells, so they all open at once, when any that leave are gone. */
 	@starting-style {
 		height: 0;
 		opacity: 0;
-		translate: calc(var(--from) * 3) 0;
+		translate: calc(var(--from) * 3ch) 0;
 	}
 }
-/* A task arrives as noise. Its box settles while it slides, and its words once it has landed. */
+/* A task arrives as noise. Its box settles while it slides, then its letters do, in reading order. */
 .task input {
 	transition: filter 200ms var(--out-quad) var(--start);
 
@@ -158,31 +158,46 @@ ul {
 	}
 }
 .task span {
-	transition:
-		color 300ms var(--out-quad),
-		filter 440ms var(--in-out-quad) var(--start);
+	transition: color 300ms var(--out-quad);
+}
+.task i {
+	font-style: normal;
+	/* Every letter comes into focus at one speed, and later ones start further out. */
+	--far: calc(1.5 + var(--at) * 2.5);
+	transition: filter calc(var(--far) * 90ms) linear var(--start);
 
 	@starting-style {
-		filter: blur(1ch);
+		filter: blur(calc(var(--far) * 1ch));
 	}
 }
-/* One the filter takes away leaves by the other side: its words go to noise first, and it dims as
-   it slides. Its row stays until the last one is gone. */
+/* One the filter takes away leaves by the other side: its letters go to noise from the end that
+   leads, and it dims as it slides. Its row stays until the last one is gone. */
 .task[inert] {
 	display: none;
 	opacity: 0;
-	translate: calc(var(--from) * -3) 0;
+	translate: calc(var(--from) * -3ch) 0;
 	transition:
 		opacity 240ms var(--in-out-quad) var(--delay),
 		translate 240ms var(--in-out-quad) var(--delay),
 		display var(--gone) allow-discrete,
 		order 0s var(--gone);
 
-	input,
-	span {
+	input {
 		filter: blur(1ch);
-		transition: filter 160ms var(--out-quad) var(--delay);
+		transition: filter 100ms var(--out-quad) var(--delay);
 	}
+	i {
+		filter: blur(4ch);
+		transition: filter 240ms linear
+			calc(var(--delay) + (0.5 + var(--sweep) * (var(--at) - 0.5)) * 120ms);
+	}
+}
+/* With no task that stays, there is nothing to hold still: the new ones come in over the old. */
+.swap .task[inert] {
+	position: absolute;
+	top: calc(var(--turn) * 1lh);
+	left: 0;
+	z-index: -1;
 }
 .task:hover span {
 	font-weight: bold;

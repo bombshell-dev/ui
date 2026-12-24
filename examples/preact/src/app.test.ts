@@ -390,7 +390,8 @@ describe.runIf(process.env.UI_ENGINE)('preact example', () => {
 		const left = await pick([14, 4], -1);
 		expect([...left.held]).toEqual([6]);
 		expect(left.torn).toBe(true);
-		expect([...left.changing].filter((x) => x >= 0).toSorted()).toEqual([3, 4, 5, 6]);
+		// The farthest column can go by between two frames.
+		expect([...left.changing].filter((x) => x > 3).toSorted()).toEqual([4, 5, 6]);
 		expect(Math.min(...left.shades)).toBeLessThan(64);
 		await expect.poll(() => ui.lines().slice(6, 10).filter(Boolean).length).toBe(2);
 
@@ -398,7 +399,7 @@ describe.runIf(process.env.UI_ENGINE)('preact example', () => {
 		const back = await pick([8, 4], 6);
 		expect([...back.held]).toEqual([6]);
 		expect(back.torn).toBe(true);
-		expect([...back.changing].filter((x) => x >= 0).toSorted()).toEqual([3, 4, 5, 6]);
+		expect([...back.changing].filter((x) => x > 3).toSorted()).toEqual([4, 5, 6]);
 		expect(Math.min(...back.shades)).toBeLessThan(64);
 	});
 
@@ -436,6 +437,25 @@ describe.runIf(process.env.UI_ENGINE)('preact example', () => {
 			expect(whole! - landed!).toBeGreaterThan(3);
 		}
 		expect(frames[1]![0]! - frames[0]![0]!).toBeGreaterThan(1);
+	});
+
+	it('swaps the tasks of two tabs that share none in place', async () => {
+		using clock = stepping();
+		await using ui = await setup(props, clock);
+		const rows = () => ui.lines().slice(6, 10).filter(Boolean);
+		await expect.poll(ui.lines).toContain('      ■ render with preact');
+		click(ui, [21, 4]);
+		await expect.poll(rows).toEqual(['      ■ switch tabs', '      ■ render with preact']);
+
+		// The old tasks break up from the side they leave by, and the new ones are there before those are gone.
+		const seen: string[][] = [];
+		clock.look = () => seen.push(ui.lines().slice(6, 10));
+		click(ui, [14, 4]);
+		await expect.poll(rows).toEqual(['      □ demo @clack/ui', '      □ type into an input']);
+		expect(seen.every((lines) => lines[0] !== '' && lines[1] !== '')).toBe(true);
+		expect(seen.every((lines) => lines[2] === '' && lines[3] === '')).toBe(true);
+		expect(seen.some(([first]) => /^ *\S switch \S*[▁-▟─-╿]$/.test(first!))).toBe(true);
+		expect(seen.some(([first]) => /demo \S*[▁-▟─-╿]/.test(first!))).toBe(true);
 	});
 
 	it('fades every task out before the rows close up, all at once', async () => {

@@ -119,6 +119,35 @@ function cover(e: any, w: number, h: number): number[][] {
 }
 
 {
+	const html = `<div>the <i>quick <b>brown</b></i> fox jumps over it</div>`;
+	const read = async (css: string) => {
+		const e = await engine(css, html);
+		e.frame(0);
+		return row(e);
+	};
+	const kept = (s: string, from: number, to: number) => s.slice(from, to) === TEXT.slice(from, to);
+	const one = await read('b { filter: blur(8px) }');
+	check('a blur on an inline element blurs its own text only', kept(one, 0, 10) && !kept(one, 10, 15) && kept(one, 15, 33), one);
+	const [half, both] = [await read('i { filter: blur(4px) }'), await read('i, b { filter: blur(4px) }')];
+	const gone = (s: string) => [...s.slice(10, 15)].filter((c, i) => c !== 'brown'[i]).length;
+	check('and adds up with the ones around it', gone(both) === 5 && gone(half) < 5, [half, both]);
+	const flex = await read('div { display: flex } i { filter: blur(4px) }');
+	const block = await read('div { display: flex } i { display: block; filter: blur(4px) }');
+	check('an inline element that makes a box counts once', flex === block, [flex, block]);
+	const e = await engine('b { filter: blur(8px); transition: filter 80ms linear } @starting-style { b { filter: none } }', html);
+	const full = await engine('b { filter: blur(8px); transition: filter 80ms linear } @starting-style { b { filter: none } }', html);
+	let same = true;
+	for (let t = 0; t <= 120; t += 8) {
+		e.frame(t);
+		e.frame(t);
+		full.frame(t);
+		full.x.forceRebuild();
+		full.frame(t);
+		same &&= row(e) === row(full);
+	}
+	check('and repaints as a full paint would', same && !kept(row(e), 10, 15), row(e));
+}
+{
 	const e = await engine('div { filter: blur() brightness(0.5) }', `<div>${TEXT}</div>`);
 	e.frame(0);
 	check('blur() without a radius, and other filters, change nothing', row(e) === TEXT, row(e));
