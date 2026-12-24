@@ -62,7 +62,7 @@ The user-agent stylesheet in `main.zena` styles them, `::placeholder`, `::checkm
 
 Text inside `<a href>` is an OSC 8 link. The target must be an absolute URL, since a document has no base URL yet: text with a relative or `javascript:` one isn't linked. As in tty, it must also be printable ASCII and is sent unchanged. Text with any other isn't linked, and `hrefInvalid()` is 1 after that frame.
 
-A border is a line of its own, one cell wide, at any width up to a cell. The exception is the bottom border of a box one row tall with content, or a field, and no top border: it has no row to go in, so it underlines the content in the border's color. `height: 1lh; box-sizing: border-box; border-bottom: 1px solid` is a ruled field.
+A border is a line of its own, one cell wide, at any width up to a cell. The exception is the bottom border of a box one row tall with content, or a field, and no top border: it has no row to go in, so it underlines the content in the border's color. A terminal without colored underlines draws the line in each cell's text color, so there only blank cells show the border's, as in tty. `height: 1lh; box-sizing: border-box; border-bottom: 1px solid` is a ruled field.
 
 `AccentColor` is the palette's cyan and `AccentColorText` its black.
 
@@ -74,7 +74,7 @@ Brotli -11, measured 2026-12-24:
 | --- | --- |
 | Published css 0.2.0 + tty 0.14.2 + html 0.3.0 | 164,191 |
 | `spike/zena-engine` | 170,543 |
-| `spike/zena-engine-trimmed` | 160,706 |
+| `spike/zena-engine-trimmed` | 160,550 |
 
 Layout, by what the engine loses when that part's functions are emptied:
 
