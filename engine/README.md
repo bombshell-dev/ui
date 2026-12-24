@@ -59,7 +59,7 @@ The user-agent stylesheet in `main.zena` styles them, `::placeholder`, `::checkm
 
 `text-decoration-style` and `text-decoration-color` need a terminal that has them: `styledUnderlines(1)`, from tty's `styledUnderline` capability. Until then every underline is plain. A cell shows one underline, the innermost.
 
-Text inside `<a href>` is an OSC 8 link. As in tty, a target must be printable ASCII and is sent unchanged. Text with any other target isn't linked, and `hrefInvalid()` is 1 after that frame.
+Text inside `<a href>` is an OSC 8 link. The target must be an absolute URL, since a document has no base URL yet: text with a relative or `javascript:` one isn't linked. As in tty, it must also be printable ASCII and is sent unchanged. Text with any other isn't linked, and `hrefInvalid()` is 1 after that frame.
 
 `border-width: thin` is a line one cell wide, like `1px`. tty's `"thin"` instead draws an underline or overline that takes no room.
 
@@ -71,7 +71,7 @@ Brotli -11, measured 2026-12-24:
 | --- | --- |
 | Published css 0.2.0 + tty 0.14.2 + html 0.3.0 | 164,191 |
 | `spike/zena-engine` | 170,543 |
-| `spike/zena-engine-trimmed` | 159,591 |
+| `spike/zena-engine-trimmed` | 159,877 |
 
 Layout, by what the engine loses when that part's functions are emptied:
 
@@ -130,6 +130,6 @@ The same rows, as one flex container each, one grid, or one table (`test/bench-m
 | Table, fixed | 0.20 | 0.67 |
 | Table, automatic | 0.44 | 0.77 |
 
-127 of the 138 tests in tty's `nmoo/spike/display-block` branch pass. So do 62 of the 66 hyperlink and underline tests on its `main`: 3 need titles, which the engine sends but the shim doesn't, and 1 wants an underline color sent that the text already has. Of the rest, 9 need tty's own `border.bg`, 1 wants a run of wide characters kept whole where CSS breaks it, and 1 checks Clay's clip depth limit.
+127 of the 138 tests in tty's `nmoo/spike/display-block` branch pass. So do 58 of the 66 hyperlink and underline tests on its `main`: 4 have targets that tty takes or rejects as text and this engine as URLs, 3 need titles, which the engine sends but the shim doesn't, and 1 wants an underline color sent that the text already has. Of the rest, 9 need tty's own `border.bg`, 1 wants a run of wide characters kept whole where CSS breaks it, and 1 checks Clay's clip depth limit.
 
 Not implemented: images, counters and quotes in `content`, `::marker`, animated pseudo-elements, input parsing, terminal detection, kitty graphics, `scale`, `rotate` and `visibility: collapse` in tables. Nothing scrolls: `overflow: auto` cuts its content off, and `position: sticky` holds a box in the part that shows. The `gaps` lists in `test/chrome/*.cases.ts` name the box layout CSS that differs from Chrome, such as subgrid and splitting tables between columns.

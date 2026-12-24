@@ -81,6 +81,15 @@ const NOLINE = 'a{text-decoration:none}';
 }
 check('and nothing else in its box', linked(await page('<body><a href="u:1">ab</a>', 'a{display:block;padding:0 2px;border-left:1px solid;text-decoration:none}'), 0, 8), '...aa...');
 check('a link without a target is none', linked(await page('<body><a href="">ab</a><a>cd</a>', NOLINE), 0, 4), '....');
+for (const href of ['/docs', '#top', '?q', '//a.b/c', 'docs/a:b', '1a:b', ':x', 'javascript:x()', ' JavaScript:x()', 'java&#9;script:x()', '/é']) {
+	const e = await page(`<body><a href="${href}">ab</a>`, NOLINE);
+	check(`href="${href}" is no link, and no mistake`, [linked(e, 0, 2), e.x.hrefInvalid()], ['..', 0]);
+}
+for (const href of ['https://a.b/', 'mailto:a@b.c', 'file:///a', 'vscode-x+y.z:a', 'javascripts:a', 'HTTPS://a.b/']) {
+	check(`${href} is`, linked(await page(`<body><a href="${href}">ab</a>`, NOLINE), 0, 2), 'aa');
+}
+check('without the space around it', text((await createEngine(8, 1).then((e) => (e.parse('<body><a href=" \n u:1 ">ab</a>'), e))).frame(0)).slice(0, 10), '\x1b]8;;u:1\x1b\\');
+check('a relative link in a link is not part of it', linked(await page('<body><a href="u:1">a<object><a href="/b">b</a></object></a>', NOLINE), 0, 2), 'a.');
 check('the same target is the same link', linked(await page('<body><a href="u:1">a</a><a href="u:2">b</a><a href="u:1">c</a>', NOLINE), 0, 3), 'aba');
 check('both cells of a wide character', linked(await page('<body><a href="u:1">漢</a>x', NOLINE), 0, 3), 'aa.');
 check('text in a box a link holds', linked(await page('<body><a href="u:1">a<i>b</i></a>', `${NOLINE}i{display:inline-block;padding-left:1px}`), 0, 4), 'a.a.');

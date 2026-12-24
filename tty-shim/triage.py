@@ -4,6 +4,7 @@ here = pathlib.Path(__file__).parent
 FILES = ['block', 'term', 'border', 'clip', 'coverage', 'hyperlink', 'underline']
 RULES = [
     ('missing feature: replay', r'replay'),
+    ('only absolute URLs are links here', r'invalid targets \.\.\. (accepts every|reports once|reports on every|unlinks the cells)'),
     ('the shim writes no titles', r'title|after a long frame'),
     ('same color as the text, so not sent', r'default keywords against'),
     ('tty-only: floats that leave their clip', r'no clip target'),

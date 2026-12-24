@@ -39,10 +39,36 @@ function sameAs(k: i32, addr: i32, n: i32): boolean {
   return true;
 }
 
-// The number of the target in the n bytes at addr; -1 when a byte isn't printable ASCII, which could end the sequence
-// that carries it.
-export function linkTo(addr: i32, n: i32): i32 {
-  if (n <= 0) return 0;
+let SCRIPT: String = 'javascript';
+
+// Whether the n bytes at addr start with a URL's scheme, other than javascript.
+function opens(addr: i32, n: i32): boolean {
+  var script = true;
+  var i = 0;
+  while (i < n) {
+    let c = getU8(addr + i);
+    if (c == 58) return i > 0 && !(script && i == SCRIPT.length);
+    let low = c | 32;
+    let letter = low >= 97 && low <= 122;
+    if (!letter && (i == 0 || !((c >= 48 && c <= 57) || c == 43 || c == 45 || c == 46))) return false;
+    if (i >= SCRIPT.length || low != SCRIPT.getByteAt(i)) script = false;
+    i = i + 1;
+  }
+  return false;
+}
+
+// The number of the target in an href of size bytes at start. 0 unless it is an absolute URL: a document has no base
+// to resolve another against, and a terminal can't run a script. -1 when a byte isn't printable ASCII, which could end
+// the sequence that carries it.
+export function linkTo(start: i32, size: i32): i32 {
+  var addr = start;
+  var n = size;
+  while (n > 0 && getU8(addr) <= 32) {
+    addr = addr + 1;
+    n = n - 1;
+  }
+  while (n > 0 && getU8(addr + n - 1) <= 32) n = n - 1;
+  if (!opens(addr, n)) return 0;
   var h = 0x011c9dc5;
   var i = 0;
   while (i < n) {
