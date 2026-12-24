@@ -125,16 +125,24 @@ export function App({ tasks: initialTasks = [] }: AppProps) {
 	const visible = sorted.filter((task) => matches(task, filter)).map((task) => task.id);
 
 	// What the last render showed, for the side the tasks that changed since come from, and their turns.
-	const [view, setView] = useState<View>({ filter, visible, from: 0, turns: turnsOf(visible) });
+	const [view, setView] = useState<View>({
+		filter,
+		visible,
+		from: 0,
+		turns: turnsOf(visible),
+		gone: 0,
+	});
 	if (view.filter !== filter || String(view.visible) !== String(visible)) {
+		const leaving = view.visible.filter((id) => !visible.includes(id));
 		setView({
 			filter,
 			visible,
 			from: Math.sign(FILTERS.indexOf(filter) - FILTERS.indexOf(view.filter)),
 			turns: new Map([
 				...turnsOf(visible.filter((id) => !view.visible.includes(id))),
-				...turnsOf(view.visible.filter((id) => !visible.includes(id))),
+				...turnsOf(leaving),
 			]),
+			gone: leaving.length === 0 ? 0 : LEAVE_TIME + (leaving.length - 1) * STAGGER,
 		});
 	}
 
@@ -243,8 +251,8 @@ export function App({ tasks: initialTasks = [] }: AppProps) {
 			),
 			h(
 				'ul',
-				{ style: `--from: ${view.from * 2}ch` },
-				...sorted.map((task) =>
+				{ style: `--from: ${view.from * 2}ch; --gone: ${view.gone}ms` },
+				...tasks.toReversed().map((task) =>
 					h(
 						'li',
 						{
@@ -309,6 +317,8 @@ const NOTICE_LIFETIME = 4000;
 
 /** How much later, in milliseconds, each task comes or goes than the one before it. */
 const STAGGER = 20;
+/** How long, in milliseconds, a task takes to leave: as long as its transition. */
+const LEAVE_TIME = 120;
 
 interface View {
 	filter: Filter;
@@ -318,6 +328,8 @@ interface View {
 	from: number;
 	/** Each task the last change added or took away, and how many go before it. */
 	turns: ReadonlyMap<number, number>;
+	/** How long, in milliseconds, until the last task the change took away is gone. */
+	gone: number;
 }
 
 function turnsOf(ids: readonly number[]): Map<number, number> {

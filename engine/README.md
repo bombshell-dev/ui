@@ -169,7 +169,7 @@ The engine reads the tree that ui#228 already keeps in css for selectors, so the
 
 ### Tests
 
-All of ui's tests pass with tty, which skips those that need the engine. With `UI_ENGINE=1`, 23 of 423 fail. 16 are in `style-rendering.test.ts` and spell out the old layout, as do the basic example's, two that click at positions the old layout gave, and one about unchanged siblings. The other three also fail with `UI_ENGINE=flex`:
+All of ui's tests pass with tty, which skips those that need the engine. With `UI_ENGINE=1`, 23 of 424 fail. 16 are in `style-rendering.test.ts` and spell out the old layout, as do the basic example's, two that click at positions the old layout gave, and one about unchanged siblings. The other three also fail with `UI_ENGINE=flex`:
 
 | Test | Why |
 | --- | --- |

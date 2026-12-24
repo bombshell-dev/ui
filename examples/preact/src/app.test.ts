@@ -76,6 +76,22 @@ const PAD_Y = 1;
 /** The column the event pane starts on, right of the app. */
 const PANE = 39 + PAD_X;
 
+/** A clock that steps 16ms a frame however busy the machine is, and looks at every frame. */
+function stepping() {
+	let now = performance.now();
+	const spy = vi.spyOn(performance, 'now').mockImplementation(() => now);
+	const clock = {
+		look: () => {},
+		async next() {
+			clock.look();
+			await new Promise((resolve) => setTimeout(resolve, 1));
+			return (now += 16);
+		},
+		[Symbol.dispose]: () => spy.mockRestore(),
+	};
+	return clock;
+}
+
 describe.runIf(process.env.UI_ENGINE)('preact example', () => {
 	it('mounts, styles, and paints the initial tree', async () => {
 		await using ui = await setup();
@@ -337,17 +353,8 @@ describe.runIf(process.env.UI_ENGINE)('preact example', () => {
 	});
 
 	it('moves only the tasks a filter adds or takes away', async () => {
-		// Steps 16ms a frame however busy the machine is, and looks at every frame.
-		let now = performance.now();
-		let look = () => {};
-		using _ = vi.spyOn(performance, 'now').mockImplementation(() => now);
-		await using ui = await setup(props, {
-			async next() {
-				look();
-				await new Promise((resolve) => setTimeout(resolve, 1));
-				return (now += 16);
-			},
-		});
+		using clock = stepping();
+		await using ui = await setup(props, clock);
 		/** The column a task's box is in, -1 when it isn't on screen. */
 		const column = (text: string) => {
 			const line = ui.lines().find((row) => row.includes(text));
@@ -356,7 +363,7 @@ describe.runIf(process.env.UI_ENGINE)('preact example', () => {
 		/** Where a held task and a changing one are in each frame of picking a tab. */
 		const pick = async (tab: readonly [number, number], end: number) => {
 			const seen = { held: new Set<number>(), changing: new Set<number>(), shades: [255] };
-			look = () => {
+			clock.look = () => {
 				seen.held.add(column('demo @clack/ui'));
 				const x = column('render with preact');
 				seen.changing.add(x);
@@ -384,6 +391,38 @@ describe.runIf(process.env.UI_ENGINE)('preact example', () => {
 		expect([...back.held]).toEqual([6]);
 		expect([...back.changing].filter((x) => x >= 0).toSorted()).toEqual([4, 5, 6]);
 		expect(Math.min(...back.shades)).toBeLessThan(64);
+	});
+
+	it('fades every task out before the rows close up, all at once', async () => {
+		using clock = stepping();
+		await using ui = await setup(props, clock);
+		const row = (text: string) => ui.lines().findIndex((line) => line.includes(text));
+		await expect.poll(() => row('render with preact')).toBe(9);
+
+		// Picking a tab also finishes the task that asks for it, which reorders the list.
+		const leaving = ['demo @clack/ui', 'type into an input'];
+		const dimmest = new Map(leaving.map((text) => [text, 255]));
+		let rows = [row('render with preact')];
+		clock.look = () => {
+			rows.push(row('render with preact'));
+			for (const text of leaving) {
+				const fg = row(text) < 0 ? null : ui.cell(row(text), 9).fg;
+				if (fg && typeof fg === 'object') {
+					dimmest.set(text, Math.min(dimmest.get(text)!, fg.r));
+				}
+			}
+		};
+		click(ui, [21, 4]);
+		await expect.poll(() => row('render with preact')).toBe(7);
+		expect([...new Set(rows)]).toEqual([9, 7]);
+		for (const text of leaving) {
+			expect(dimmest.get(text), text).toBeLessThan(96);
+		}
+
+		rows = [row('render with preact')];
+		click(ui, [8, 4]);
+		await expect.poll(() => row('render with preact')).toBe(9);
+		expect([...new Set(rows)]).toEqual([7, 9]);
 	});
 
 	it('skips the tasks a filter hides when tabbing', async () => {
