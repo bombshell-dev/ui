@@ -30,8 +30,8 @@ h1 {
 	height: 1lh;
 	overflow: hidden;
 	transition:
-		opacity 250ms ease-out 300ms,
-		height 1ms 300ms;
+		opacity 160ms ease-out 200ms,
+		height 1ms 200ms;
 
 	@starting-style {
 		height: 0;
@@ -126,8 +126,8 @@ ul {
 	overflow: hidden;
 	cursor: pointer;
 	transition:
-		opacity 250ms ease-out var(--delay),
-		translate 250ms ease-out var(--delay),
+		opacity 160ms ease-out var(--delay),
+		translate 160ms ease-out var(--delay),
 		height 1ms var(--delay);
 
 	/* Where a new task, or one the filter brings back, comes from: the side of the tab just picked.
@@ -144,9 +144,9 @@ ul {
 	opacity: 0;
 	translate: calc(var(--from) * -1) 0;
 	transition:
-		opacity 200ms ease-out var(--delay),
-		translate 200ms ease-out var(--delay),
-		display 200ms allow-discrete var(--delay);
+		opacity 120ms ease-out var(--delay),
+		translate 120ms ease-out var(--delay),
+		display 120ms allow-discrete var(--delay);
 }
 .task:hover span {
 	font-weight: bold;

@@ -1,6 +1,6 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { createTestUI, type TestUI } from '../../../packages/ui/test/ui.ts';
-import { fps } from '../../../packages/ui/src/terminal/frame-clock.ts';
+import { fps, type FrameClock } from '../../../packages/ui/src/terminal/frame-clock.ts';
 import type { HTMLInputElement } from '@clack/ui';
 import { mount, type AppProps } from './app.ts';
 
@@ -13,8 +13,8 @@ const props: AppProps = {
 	],
 };
 
-async function setup(initial: AppProps = props) {
-	const ui = await createTestUI({ cols: 64, rows: 16, clock: fps(60), layout: 'css' });
+async function setup(initial: AppProps = props, clock: FrameClock = fps(60)) {
+	const ui = await createTestUI({ cols: 64, rows: 16, clock, layout: 'css' });
 	const { document } = ui;
 	const root = document.createElement('div');
 	document.body!.appendChild(root);
@@ -337,53 +337,52 @@ describe.runIf(process.env.UI_ENGINE)('preact example', () => {
 	});
 
 	it('moves only the tasks a filter adds or takes away', async () => {
-		await using ui = await setup();
-		await expect.poll(ui.lines).toContain('      ■ render with preact');
+		// Steps 16ms a frame however busy the machine is, and looks at every frame.
+		let now = performance.now();
+		let look = () => {};
+		using _ = vi.spyOn(performance, 'now').mockImplementation(() => now);
+		await using ui = await setup(props, {
+			async next() {
+				look();
+				await new Promise((resolve) => setTimeout(resolve, 1));
+				return (now += 16);
+			},
+		});
 		/** The column a task's box is in, -1 when it isn't on screen. */
 		const column = (text: string) => {
 			const line = ui.lines().find((row) => row.includes(text));
 			return line === undefined ? -1 : line.search(/[□■]/);
 		};
-		/** Where a held task and a changing one have been, from now until `end` holds. */
-		const watch = async (end: () => boolean) => {
-			const seen = {
-				held: new Set<number>(),
-				changing: new Set<number>(),
-				shades: new Set<number>(),
+		/** Where a held task and a changing one are in each frame of picking a tab. */
+		const pick = async (tab: readonly [number, number], end: number) => {
+			const seen = { held: new Set<number>(), changing: new Set<number>(), shades: [255] };
+			look = () => {
+				seen.held.add(column('demo @clack/ui'));
+				const x = column('render with preact');
+				seen.changing.add(x);
+				const row = ui.lines().findIndex((line) => line.includes('render with preact'));
+				const fg = x < 0 ? null : ui.cell(row, x).fg;
+				if (fg && typeof fg === 'object') {
+					seen.shades.push(fg.r);
+				}
 			};
-			await expect
-				.poll(
-					() => {
-						seen.held.add(column('demo @clack/ui'));
-						seen.changing.add(column('render with preact'));
-						const row = ui.lines().findIndex((line) => line.includes('render with preact'));
-						const fg = row < 0 ? null : ui.cell(row, column('render with preact')).fg;
-						if (fg && typeof fg === 'object') {
-							seen.shades.add(fg.r);
-						}
-						return end();
-					},
-					{ interval: 5, timeout: 3000 },
-				)
-				.toBe(true);
+			click(ui, tab);
+			await expect.poll(() => column('render with preact')).toBe(end);
 			return seen;
 		};
 		await expect.poll(() => column('render with preact')).toBe(6);
 
-		// To a later tab, tasks leave by the left.
-		click(ui, [14, 4]);
-		const left = await watch(() => column('render with preact') === -1);
+		// To a later tab, tasks leave by the left, fading as they go.
+		const left = await pick([14, 4], -1);
 		expect([...left.held]).toEqual([6]);
-		expect([...left.changing].some((x) => x >= 0 && x < 6)).toBe(true);
-		// They fade as they go.
+		expect([...left.changing].filter((x) => x >= 0).toSorted()).toEqual([4, 5, 6]);
 		expect(Math.min(...left.shades)).toBeLessThan(64);
 		await expect.poll(() => ui.lines().slice(6, 10).filter(Boolean).length).toBe(2);
 
 		// Back to an earlier one, they come in from there.
-		click(ui, [8, 4]);
-		const back = await watch(() => column('render with preact') === 6);
+		const back = await pick([8, 4], 6);
 		expect([...back.held]).toEqual([6]);
-		expect([...back.changing].some((x) => x >= 0 && x < 6)).toBe(true);
+		expect([...back.changing].filter((x) => x >= 0).toSorted()).toEqual([4, 5, 6]);
 		expect(Math.min(...back.shades)).toBeLessThan(64);
 	});
 

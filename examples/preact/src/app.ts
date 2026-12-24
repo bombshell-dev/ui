@@ -243,7 +243,7 @@ export function App({ tasks: initialTasks = [] }: AppProps) {
 			),
 			h(
 				'ul',
-				{ style: `--from: ${view.from * 4}ch` },
+				{ style: `--from: ${view.from * 2}ch` },
 				...sorted.map((task) =>
 					h(
 						'li',
@@ -308,7 +308,7 @@ const LOG_LIFETIME = 700;
 const NOTICE_LIFETIME = 4000;
 
 /** How much later, in milliseconds, each task comes or goes than the one before it. */
-const STAGGER = 40;
+const STAGGER = 20;
 
 interface View {
 	filter: Filter;
