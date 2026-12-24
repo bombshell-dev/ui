@@ -44,6 +44,7 @@ Backgrounds at a fraction of a cell are drawn in eighths by `fillSmooth`, whethe
 ## Map
 
 - `main.zena`: exports and the frame lifecycle (style, build, layout, paint).
+- `eval-start.mjs`: the build step that runs the variable initializers ahead of time.
 - `style.zena`, `build.zena`, `boxes.zena`, `layout.zena`, `inline.zena`, `breaks.zena`, `wrap.zena`, `flex.zena`, `flexlines.zena`, `grid.zena`, `table.zena`, `floats.zena`, `columns.zena`, `damage.zena`, `render.zena`: computed values to boxes, layout, damage tracking, and cells to terminal bytes.
 - `generated.zena`, `controls.zena`: the content of pseudo-elements, and the values and parts form controls show.
 - `replay.zena`: copies the HTML parser's output into css's tree store.
@@ -62,7 +63,7 @@ Brotli -11, measured 2026-12-23:
 | --- | --- |
 | Published css 0.2.0 + tty 0.14.2 + html 0.3.0 | 164,191 |
 | `spike/zena-engine` | 170,543 |
-| `spike/zena-engine-trimmed` | 157,962 |
+| `spike/zena-engine-trimmed` | 155,622 |
 
 Layout, by what the engine loses when that part's functions are emptied:
 
@@ -100,6 +101,17 @@ First-frame style time in ms, on the same machine. Elements with the same declar
 | Without sharing | 11.7 | 3.96 |
 | 40 paragraphs | 1.9 | 0.14 |
 | Without sharing | 2.2 | 0.23 |
+
+Start time in ms, in a new process, for 20 rows built through the tree store (medians of 50):
+
+| | Before | Now |
+| --- | --- | --- |
+| Compile the module | 1.05 | 1.10 |
+| Instantiate it, with the user-agent stylesheet | 5.89 | 4.67 |
+| First frame, with adding the page's stylesheet and nodes | 6.53 | 5.68 |
+| Total | 13.91 | 11.77 |
+
+Most of it is V8 compiling each function on its first call. `eval-start.mjs` runs the variable initializers at build time, the HTML parser's tables load on the first `parseDocument`, and `wasm-opt` inlines less, so that one call compiles less. Saving all of `init()`'s work the same way would take about 3 ms more off instantiating, but add 1.8 ms to the first stylesheet and 29 KB to the engine.
 
 The same rows, as one flex container each, one grid, or one table (`test/bench-modes.ts`):
 

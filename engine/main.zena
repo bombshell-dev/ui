@@ -140,6 +140,7 @@ import {
 // Parses len bytes of UTF-8 at inbuf's address as a document and makes it the store's tree, replacing the old one.
 // Returns 0, or html's status (engine/token.zena's ST_*) negated.
 export function parseDocument(len: i32): i32 {
+  htmlInit();
   routeFast(false);
   if (htmlInbuf(len) == 0) return -4;
   setBudget(0, 0);
@@ -157,8 +158,23 @@ export function parseDocument(len: i32): i32 {
   };
 }
 
-// css's init (its engine/main.zena), then html's. css's own runs from a global nothing here reads, so the merged
-// module runs both from this one.
+// html's init, on the first parse: a host that builds its tree through the store never needs the parser's tables.
+var htmlReady: boolean = false;
+
+function htmlInit(): void {
+  if (htmlReady) return;
+  htmlReady = true;
+  useSink(new TreeSink());
+  loadChartable();
+  loadAtoms();
+  loadEntities();
+  loadTreedata();
+  initAtoms();
+  initEntities();
+}
+
+// css's init (its engine/main.zena). css's own runs from a global nothing here reads, so the merged module runs it from
+// this one, which must stay the last global with an initializer (eval-start.mjs).
 function init(): boolean {
   cssLoadChartable();
   loadValueTables();
@@ -167,13 +183,6 @@ function init(): boolean {
   cssInbuf(0);
   loadKeywords();
   reserveStatics();
-  useSink(new TreeSink());
-  loadChartable();
-  loadAtoms();
-  loadEntities();
-  loadTreedata();
-  initAtoms();
-  initEntities();
   styleInit();
   addUserAgentSheet();
   return true;
