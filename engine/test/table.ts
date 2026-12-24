@@ -74,4 +74,36 @@ if (seen.size < 7) {
 	if (!fast) failed++;
 	console.log(`${fast ? 'ok  ' : 'FAIL'} nested tables in flex rows`);
 }
+// Cells that share a line join their corners in it.
+async function drawn(name: string, css: string, rows: string, want: string[]) {
+	const e = await createEngine(24, want.length, undefined, [8, 16]);
+	e.doc.addStyleSheet(`body{margin:0}table{border-collapse:collapse}td{border:1px solid;padding:0 1ch}${css}`);
+	e.parse(`<body><table>${rows}</table>`);
+	e.frame(0);
+	const got = e.grid().split('\n').map((l) => l.trimEnd()).join('\n').trimEnd();
+	const ok = got === want.join('\n');
+	if (!ok) failed++;
+	console.log(ok ? `ok   ${name}` : `FAIL ${name}\n${got}`);
+	return e;
+}
+const SPANS = '<tr><td>a<td>b<tr><td rowspan=2>c<td>d<tr><td>e<tr><td colspan=2>f';
+const JOINED = ['┌───┬───┐', '│ a │ b │', '├───┼───┤', '│   │ d │', '│ c ├───┤', '│   │ e │', '├───┴───┤', '│ f     │', '└───────┘'];
+await drawn('joined lines', '', SPANS, JOINED);
+await drawn('joined lines on a background', 'td{background-color:#00f}', SPANS, JOINED);
+await drawn('a radius does not round them', 'td{border-radius:1ch}', SPANS, JOINED);
+await drawn('lines between rows only', 'td{border-width:0 0 1px}', '<tr><td>a<td>b<tr><td>c<td>d', [' a  b', '──────', ' c  d', '──────']);
+await drawn('a table in a cell keeps its own', 'td td{padding:0}', '<tr><td><table><tr><td>a<td>b</table>', ['┌───────┐', '│ ┌─┬─┐ │', '│ │a│b│ │', '│ └─┴─┘ │', '└───────┘']);
+{
+	const e = await drawn('one cell with borders', 'td{border:0}.on{border:1px solid}', '<tr><td class=on>a<td>b', ['┌───┐', '│ a │ b', '└───┘']);
+	const cell = e.doc.querySelectorAll(0, 'td')[1]!;
+	const grid = () => e.grid().split('\n').map((l) => l.trimEnd()).join('\n').trimEnd();
+	e.doc.tree.setAttribute(cell, attr('class', 'on'));
+	e.frame(16);
+	const joined = grid() === '┌───┬───┐\n│ a │ b │\n└───┴───┘';
+	e.doc.tree.setAttribute(cell, attr('class', ''));
+	e.frame(32);
+	const parted = grid() === '┌───┐\n│ a │ b\n└───┘';
+	if (!joined || !parted) failed++;
+	console.log(`${joined && parted ? 'ok  ' : 'FAIL'} a join comes and goes with its line`);
+}
 if (failed) process.exitCode = 1;

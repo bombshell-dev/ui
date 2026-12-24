@@ -87,6 +87,12 @@ var fbg: FixedArray<i32> = new FixedArray<i32>(0, 0);
 var fat: FixedArray<i32> = new FixedArray<i32>(0, 0);
 var ful: FixedArray<i32> = new FixedArray<i32>(0, 0);
 var flk: FixedArray<i32> = new FixedArray<i32>(0, 0);
+// Where a table's shared lines run on each cell: the table's box times 16, plus the sides they reach as ARM_* bits.
+var arms: FixedArray<i32> = new FixedArray<i32>(0, 0);
+let ARM_L: i32 = 1;
+let ARM_R: i32 = 2;
+let ARM_U: i32 = 4;
+let ARM_D: i32 = 8;
 // Combining marks (wcwidth 0) on each cell's glyph, after it in the bytes: up to MAX_MARKS per cell, like tty's cell
 // (renderer-spec §12); excess marks are dropped from the end. mkN is the count, mk[i * MAX_MARKS + k] the marks; the
 // front buffer keeps its own so a changed mark redraws the cell.
@@ -145,6 +151,7 @@ export function resizeCells(w: i32, h: i32): void {
   lk = new FixedArray<i32>(n, 0);
   ful = new FixedArray<i32>(n, 0);
   flk = new FixedArray<i32>(n, 0);
+  arms = new FixedArray<i32>(n, 0);
   own = new FixedArray<i32>(n, -1);
   mkN = new FixedArray<i32>(n, 0);
   mk = new FixedArray<i32>(n * MAX_MARKS, 0);
@@ -603,6 +610,59 @@ function borders(
   if (bt && rt) put(x1 - 1, y1 - 1, corner(r, PID_BORDER_BOTTOM_RIGHT_RADIUS, 0x2518, 0x256f), cb, 0);
 }
 
+// The line that reaches the sides in m.
+function joint(m: i32): i32 {
+  if (m < 4) return 0x2500;
+  if ((m & 3) == 0) return 0x2502;
+  if (m == (ARM_D | ARM_R)) return 0x250c;
+  if (m == (ARM_D | ARM_L)) return 0x2510;
+  if (m == (ARM_U | ARM_R)) return 0x2514;
+  if (m == (ARM_U | ARM_L)) return 0x2518;
+  if (m == (ARM_U | ARM_D | ARM_R)) return 0x251c;
+  if (m == (ARM_U | ARM_D | ARM_L)) return 0x2524;
+  if (m == (ARM_D | ARM_L | ARM_R)) return 0x252c;
+  if (m == (ARM_U | ARM_L | ARM_R)) return 0x2534;
+  return 0x253c;
+}
+
+// Draws the sides in m of a line of table t, joined to what it drew there before.
+function arm(t: i32, x: i32, y: i32, m: i32, color: i32): void {
+  if (color == 0 || x < cx0 || x >= cx1 || y < cy0 || y >= cy1) return;
+  let i = y * width + x;
+  var all = m;
+  if (arms[i] >> 4 == t) all = all | (arms[i] & 15);
+  arms[i] = t << 4 | all;
+  put(x, y, joint(all), color, 0);
+}
+
+// Cell b's collapsed borders around the cells given.
+function sharedBorders(b: i32, x0: i32, y0: i32, x1: i32, y1: i32, current: i32, o: f64): void {
+  let r = bRec[b];
+  let t = bParent[bParent[bParent[b]]];
+  let ct = fade(asFg(borderColor(r, PID_BORDER_TOP_COLOR, current)), o, true);
+  let cr = fade(asFg(borderColor(r, PID_BORDER_RIGHT_COLOR, current)), o, true);
+  let cb = fade(asFg(borderColor(r, PID_BORDER_BOTTOM_COLOR, current)), o, true);
+  let cl = fade(asFg(borderColor(r, PID_BORDER_LEFT_COLOR, current)), o, true);
+  var y = most(y0, cy0);
+  while (y < y1 && y < cy1) {
+    var m = 0;
+    if (y > y0) m = m | ARM_U;
+    if (y < y1 - 1) m = m | ARM_D;
+    if (bBL[b] > 0.0) arm(t, x0, y, m, cl);
+    if (bBR[b] > 0.0) arm(t, x1 - 1, y, m, cr);
+    y = y + 1;
+  }
+  var x = most(x0, cx0);
+  while (x < x1 && x < cx1) {
+    var m = 0;
+    if (x > x0) m = m | ARM_L;
+    if (x < x1 - 1) m = m | ARM_R;
+    if (bBT[b] > 0.0) arm(t, x, y0, m, ct);
+    if (bBB[b] > 0.0) arm(t, x, y1 - 1, m, cb);
+    x = x + 1;
+  }
+}
+
 function attrsOf(rec: i32): i32 {
   var a = 0;
   let wv = val(rec, PID_FONT_WEIGHT);
@@ -923,7 +983,8 @@ function paintArea(b: i32, x: f64, y: f64, w: f64, h: f64, x0: i32, y0: i32, x1:
   var bgc = colorOf(r, PID_BACKGROUND_COLOR, cur);
   if (bgc == DEFAULT) bgc = 0;
   fillSmooth(x / cellW, y / cellH, (x + w) / cellW, (y + h) / cellH, fade(asBg(bgc), o, false));
-  if (bKind[b] != BK_TABLE || !collapses(b)) borders(b, x0, y0, x1, y1, starts, ends, cur, o);
+  if (collapsed(b)) sharedBorders(b, x0, y0, x1, y1, cur, o);
+  else if (bKind[b] != BK_TABLE || !collapses(b)) borders(b, x0, y0, x1, y1, starts, ends, cur, o);
 }
 
 // Paints the rules between box b's columns, a line one cell wide in the middle of each gap.
@@ -1132,6 +1193,7 @@ function paintRect(rx0: i32, ry0: i32, rx1: i32, ry1: i32): void {
       ul[i] = 0;
       lk[i] = 0;
       own[i] = -1;
+      arms[i] = 0;
       i = i + 1;
     }
     y = y + 1;
