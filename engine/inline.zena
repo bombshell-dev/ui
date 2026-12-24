@@ -272,7 +272,7 @@ export function fontSize(rec: i32): f64 {
 }
 
 // The line height of record rec: a row for normal.
-function lineHeight(rec: i32): f64 {
+export function lineHeight(rec: i32): f64 {
   let v = val(rec, PID_LINE_HEIGHT);
   if (v < 0) return cellH;
   let h = len(rec, v, fontSize(rec), cellH);

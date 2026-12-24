@@ -8,29 +8,29 @@ import {
   PID_BORDER_RIGHT_WIDTH, PID_BORDER_TOP_WIDTH, PID_BOTTOM, PID_BOX_SIZING, PID_COLUMN_GAP, PID_HEIGHT,
   PID_JUSTIFY_SELF, PID_LEFT, PID_MARGIN_BOTTOM, PID_MARGIN_LEFT, PID_MARGIN_RIGHT, PID_MARGIN_TOP, PID_MAX_HEIGHT,
   PID_MAX_WIDTH, PID_MIN_HEIGHT, PID_MIN_WIDTH, PID_PADDING_BOTTOM, PID_PADDING_LEFT, PID_PADDING_RIGHT,
-  PID_PADDING_TOP, PID_RIGHT, PID_ROW_GAP, PID_TOP, PID_TRANSFORM, PID_TRANSLATE, PID_WIDTH,
+  PID_PADDING_TOP, PID_POSITION, PID_RIGHT, PID_ROW_GAP, PID_TOP, PID_TRANSFORM, PID_TRANSLATE, PID_WIDTH,
 } from '../../css/engine/values-data.zena';
 import {
   ANY_WIDTH, BF_BESIDE, BF_CLIP, BF_FLOATS, BF_LIMITS, BF_OUT, BF_OWN, BF_RATIO, BF_REL, BF_RICH, BF_SCROLL, BF_XFORM,
-  BK_BLOCK, BK_FLEX, BK_GRID, BK_INLINE, BK_TABLE, BK_TABLE_CELL, CONTENT, bAbsFirst, bAbsNext, bBB, bBL, bBR, bBT,
-  bCB, bEN, bEP, bFA, bFB, bFirst, bFlags, bH, bIX0, bIX1, bIY0, bIY1, bKind, bMB, bML, bMR, bMT, bNext, bOX, bOY,
-  bPB, bPL, bPR, bPT, bParent, bRec, bSX, bSY, bW, bX, bY, cellH, cellW, current, damageInk, eCW, ePass, fA, fBase,
-  fGrow, fMax, fMin, fN, fT, fW, fX, fY, flBase, flOX, flOY, flTop, iMax, iMaxPass, iMin, iMinPass, inFlow, lCH, lCW,
-  lDef, lFH, lFW, lPass, lX, lY, nextPass, pass, setFloats, snap,
+  BK_BLOCK, BK_FLEX, BK_GRID, BK_INLINE, BK_SPAN, BK_TABLE, BK_TABLE_CELL, CONTENT, bAbsFirst, bAbsNext, bBB, bBL,
+  bBR, bBT, bCB, bEN, bEP, bEnd, bFA, bFB, bFirst, bFlags, bH, bIX0, bIX1, bIY0, bIY1, bKind, bMB, bML, bMR, bMT,
+  bNext, bOX, bOY, bPB, bPL, bPR, bPT, bParent, bRec, bSX, bSY, bW, bX, bY, cellH, cellW, current, damageInk, eCW,
+  ePass, fA, fBase, fGrow, fMax, fMin, fN, fT, fW, fX, fY, flBase, flOX, flOY, flTop, iMax, iMaxPass, iMin, iMinPass,
+  inFlow, lCH, lCW, lDef, lFH, lFW, lPass, lX, lY, nextPass, pass, setFloats, snap,
 } from './boxes.zena';
-import { holdsBlocks, noteFrags, positionLists } from './build.zena';
+import { firstSticky, holdsBlocks, noteFrags, positionLists } from './build.zena';
 import { columnsWidth, isColumns, isSpanner, layoutColumns } from './columns.zena';
 import {
-  alignKw, balancedWidth, flexBaseline, flexLeastHeight, flexReset, isColumn, layoutFlex, stretchedRatioWidth, wrapOf,
-  wrappedWidth,
+  alignKw, balancedWidth, flexBaseline, flexLeastHeight, flexReset, flexStatic, isColumn, layoutFlex,
+  stretchedRatioWidth, wrapOf, wrappedWidth,
 } from './flex.zena';
 import { floatsEnd, floatsReset, floatsWidth, meetsFloats, refloat } from './floats.zena';
 import { fillsAcross, gridReset, gridStatic, gridWidth, layoutGrid, placeAcross } from './grid.zena';
-import { layoutRun, runWidths } from './inline.zena';
+import { layoutRun, lineHeight, runWidths } from './inline.zena';
 import { layoutBlock } from './margins.zena';
 import {
   AUTO, KW_AUTO, KW_BORDER_BOX, KW_CENTER, KW_END, KW_FIT_CONTENT, KW_FLEX_END, KW_MATRIX, KW_MAX_CONTENT,
-  KW_MIN_CONTENT, KW_NONE, KW_NORMAL, KW_RIGHT, KW_SPACE_AROUND, KW_SPACE_EVENLY, KW_STRETCH, KW_TRANSLATE,
+  KW_MIN_CONTENT, KW_NONE, KW_NORMAL, KW_RIGHT, KW_SPACE_AROUND, KW_SPACE_EVENLY, KW_STICKY, KW_STRETCH, KW_TRANSLATE,
   KW_TRANSLATE3D, KW_TRANSLATEX, KW_TRANSLATEY, clearBasis, funcArgs, funcName, isAuto, isFunc, isKw, kwOf, len, num,
   part, partCount, usedBasis, val,
 } from './style.zena';
@@ -41,6 +41,12 @@ import {
 // The viewport: fixed boxes' containing block, and absolute ones' with no positioned ancestor.
 export var viewW: f64 = 0.0;
 export var viewH: f64 = 0.0;
+
+@intrinsic('f64.max')
+declare function max(a: f64, b: f64): f64;
+
+@intrinsic('f64.min')
+declare function min(a: f64, b: f64): f64;
 
 // The offset offsetOf() found.
 export var oX: f64 = 0.0;
@@ -534,7 +540,7 @@ export function offsetOf(b: i32, cbW: f64, cbH: f64): void {
 function addOffsets(b: i32, cbW: f64, cbH: f64): void {
   let f = bFlags[b];
   let r = bRec[b];
-  if ((f & BF_REL) != 0 && (f & BF_OUT) == 0) {
+  if ((f & BF_REL) != 0 && (f & BF_OUT) == 0 && !isKw(val(r, PID_POSITION), KW_STICKY)) {
     let l = len(r, val(r, PID_LEFT), cbW, AUTO);
     if (!isAuto(l)) oX = l;
     else {
@@ -604,6 +610,12 @@ export function selfStretch(k: i32): boolean {
   return k < 0 || k == KW_NORMAL || k == KW_STRETCH || k == KW_AUTO;
 }
 
+// How far along the space at its static position out-of-flow box a goes in its parent g, which leaves free of it.
+function staticAt(a: i32, g: i32, horizontal: boolean, free: f64): f64 {
+  if (bKind[g] == BK_FLEX) return flexStatic(a, g, horizontal, free);
+  return gridStatic(a, g, horizontal, free);
+}
+
 // An absolutely positioned box a in containing block cb's padding box (CSS Positioned Layout 3 §4, §5): the insets
 // make the inset-modified containing block; an auto size stretches into it when both insets are set, else fits its
 // content; an axis with both insets auto keeps its static position; auto margins and self-alignment place the box in
@@ -632,14 +644,18 @@ export function layoutAbs(a: i32, cb: i32): void {
       bSY[a] = py;
     }
   }
-  // A grid aligns it in that area, or in the grid's content box when something else contains it.
+  // The space its static position aligns it in: that area, the content box of the flex container or grid it is in when
+  // something else contains it, a line without height across a block container, or a point as high as a line in text.
   let g = bParent[a];
-  let inGrid = g > 0 && bKind[g] == BK_GRID;
   var sw = pw;
   var sh = ph;
-  if (inGrid && g != cb) {
+  if (bKind[g] == BK_INLINE || bKind[g] == BK_SPAN) {
+    sw = 0.0;
+    sh = lineHeight(bRec[g]);
+  } else if (bKind[g] != BK_GRID || g != cb) {
     sw = bW[g] - hEdges(g);
-    sh = bH[g] - vEdges(g);
+    sh = 0.0;
+    if (!holdsBlocks(g)) sh = bH[g] - vEdges(g);
   }
   let r = bRec[a];
   let l = len(r, val(r, PID_LEFT), pw, AUTO);
@@ -654,7 +670,17 @@ export function layoutAbs(a: i32, cb: i32): void {
   let hs = borderSize(a, len(r, val(r, PID_HEIGHT), ph, AUTO), false);
   if (!isAuto(hs)) fh = clampH(a, hs, ph);
   else if (!isAuto(t) && !isAuto(bt) && selfStretch(al)) fh = clampH(a, max0(ph - t - bt - bMT[a] - bMB[a]), ph);
-  let ws = sizeW(a, PID_WIDTH, pw, max0(pw - zero(l) - zero(rt) - bML[a] - bMR[a]));
+  // The room between its insets, or from where its static position holds it to the edges of its containing block.
+  var room = pw - zero(l) - zero(rt);
+  if (isAuto(l) && isAuto(rt) && g > 0) {
+    let at = staticAt(a, g, true, 1.0);
+    let before = bSX[a] + at * sw - px;
+    room = pw - before;
+    if (at == 1.0) room = before;
+    else if (at > 0.0) room = 2.0 * min(before, room);
+  }
+  room = room - bML[a] - bMR[a];
+  let ws = sizeW(a, PID_WIDTH, pw, max0(room));
   let across = !isAuto(l) && !isAuto(rt) && selfStretch(js) && bKind[a] != BK_TABLE;
   let ratio = ratioOf(a);
   // With a ratio, a height that's definite gives the width; else the width gives the height.
@@ -662,7 +688,7 @@ export function layoutAbs(a: i32, cb: i32): void {
   else if (ratio != 0.0 && !isAuto(fh) && (!isAuto(hs) || !across)) w = clampW(a, widthFromHeight(a, fh, pw), pw);
   else {
     if (across) w = max0(pw - l - rt - bML[a] - bMR[a]);
-    else w = fitW(a, pw, pw - zero(l) - zero(rt) - bML[a] - bMR[a]);
+    else w = fitW(a, pw, room);
     if (ratio != 0.0) {
       w = transferWidth(a, w, ph);
       if (isAuto(hs)) fh = AUTO;
@@ -685,7 +711,7 @@ export function layoutAbs(a: i32, cb: i32): void {
     x = px + l;
   } else if (!isAuto(rt)) {
     x = px + pw - rt - ow;
-  } else if (inGrid) x = x + gridStatic(a, g, true, sw - ow);
+  } else if (g > 0) x = x + staticAt(a, g, true, sw - ow);
   var y0 = bSY[a];
   if (!isAuto(t)) y0 = py + t;
   layoutBox(a, x, y0, pw, ph, w, fh, true, cb);
@@ -701,7 +727,7 @@ export function layoutAbs(a: i32, cb: i32): void {
     else if (!mb && (al == KW_END || al == KW_FLEX_END)) y = y + free;
   } else if (isAuto(t) && !isAuto(bt)) {
     y = py + ph - bt - oh;
-  } else if (isAuto(t) && inGrid) y = y + gridStatic(a, g, false, sh - oh);
+  } else if (isAuto(t) && g > 0) y = y + staticAt(a, g, false, sh - oh);
   if (y != y0) layoutBox(a, x, y, pw, ph, w, fh, true, cb);
 }
 
@@ -850,6 +876,135 @@ export function outerH(c: i32): f64 {
   return bML[c] + bMR[c];
 }
 
+// How far a sticky box moves on an axis from a to a + size, to keep its insets lo and hi from the edges v0 and v1 of its
+// scroll container's view without leaving its containing block, which has room for it from c0 to c1.
+function stickIn(a: f64, size: f64, lo: f64, hi: f64, v0: f64, v1: f64, c0: f64, c1: f64): f64 {
+  var x = a;
+  if (!isAuto(hi)) {
+    var end = v1 - hi;
+    if (!isAuto(lo) && v0 + lo + size > end) end = v0 + lo + size;
+    if (x + size > end) x = min(a, max(end - size, c0));
+  }
+  if (!isAuto(lo) && x < v0 + lo) x = max(x, min(v0 + lo, c1 - size));
+  return x - a;
+}
+
+// Moves sticky box b by (dx, dy) from where it is, but not its place in the flow.
+function shift(b: i32, dx: f64, dy: f64): void {
+  translate(b, dx, dy);
+  bOX[b] = bOX[b] + dx;
+  bOY[b] = bOY[b] + dy;
+  lX[b] = lX[b] - dx;
+  lY[b] = lY[b] - dy;
+  var q = bParent[b];
+  while (q > 0) {
+    ink(q);
+    q = bParent[q];
+  }
+}
+
+// How far to the right or down box b and what is in it reach, as far as scroll container v scrolls it: not to boxes
+// without an area, nor to those before its start.
+function farthest(b: i32, v: i32, across: boolean): f64 {
+  var most = bY[v];
+  if (across) most = bX[v];
+  if ((bFlags[b] & BF_OUT) != 0) {
+    var k = bCB[b];
+    while (k > 0 && k != v) k = bParent[k];
+    if (k != v) return most;
+  }
+  if (bKind[b] == BK_INLINE) {
+    var f = bFA[b];
+    while (f < bFB[b]) {
+      if (across) most = max(most, fX[f] + fW[f]);
+      else most = max(most, fY[f] + cellH);
+      f = f + 1;
+    }
+  } else if (bW[b] > 0.0 && bH[b] > 0.0 && bX[b] + bW[b] > bX[v] + bBL[v] && bY[b] + bH[b] > bY[v] + bBT[v]) {
+    if (across) most = max(most, bX[b] + bW[b]);
+    else most = max(most, bY[b] + bH[b]);
+  }
+  if ((bFlags[b] & BF_CLIP) != 0) return most;
+  var c = bFirst[b];
+  while (c >= 0) {
+    most = max(most, farthest(c, v, across));
+    c = bNext[c];
+  }
+  return most;
+}
+
+// The right end or the bottom of what box v can scroll to, but for its padding.
+function reach(v: i32, across: boolean): f64 {
+  var end = bY[v] + bH[v] - bBB[v] - bPB[v];
+  var pad = bPB[v];
+  if (across) {
+    end = bX[v] + bW[v] - bBR[v] - bPR[v];
+    pad = bPR[v];
+  }
+  if (v == 0) return end;
+  if (!across && bKind[v] == BK_BLOCK) end = max(end, bY[v] + bBT[v] + bPT[v] + bEnd[v]);
+  var c = bFirst[v];
+  while (c >= 0) {
+    if (bKind[c] != BK_INLINE && inFlow(c)) {
+      if (across) end = max(end, bX[c] - bOX[c] + bW[c] + bMR[c]);
+      else if (bKind[v] != BK_BLOCK) end = max(end, bY[c] - bOY[c] + bH[c] + bMB[c]);
+    }
+    end = max(end, farthest(c, v, across) - pad);
+    c = bNext[c];
+  }
+  return end;
+}
+
+// Moves the sticky boxes from their places in the flow, as nothing is scrolled. Returns whether there are any.
+function stick(): boolean {
+  let first = firstSticky();
+  if (first < 0) return false;
+  var b = first;
+  while (b >= 0) {
+    damageInk(b);
+    offsetOf(b, 0.0, 0.0);
+    shift(b, oX - bOX[b], oY - bOY[b]);
+    b = bAbsNext[b];
+  }
+  b = first;
+  while (b >= 0) {
+    // Its containing block, and the box whose scrolling it follows.
+    var q = bParent[b];
+    let k = bKind[b];
+    if (isPart(k) || k == BK_TABLE_CELL) while (bKind[q] != BK_TABLE) q = bParent[q];
+    while (bKind[q] == BK_INLINE || bKind[q] == BK_SPAN) q = bParent[q];
+    var v = bParent[b];
+    while (v > 0 && (bFlags[v] & BF_SCROLL) == 0) {
+      if ((bFlags[v] & BF_OUT) != 0) v = bCB[v];
+      else v = bParent[v];
+    }
+    if (k != BK_SPAN) {
+      let r = bRec[b];
+      let vx = bX[v] + bBL[v] + bPL[v];
+      let vy = bY[v] + bBT[v] + bPT[v];
+      let vw = bW[v] - hEdges(v);
+      let vh = bH[v] - vEdges(v);
+      let l = len(r, val(r, PID_LEFT), vw, AUTO);
+      let t = len(r, val(r, PID_TOP), vh, AUTO);
+      let x = bX[b] - bOX[b];
+      let y = bY[b] - bOY[b];
+      var right = bX[q] + bW[q] - bBR[q] - bPR[q];
+      var bottom = bY[q] + bH[q] - bBB[q] - bPB[q];
+      // In the scroll container itself it has all there is to scroll to.
+      if (q == v && !isAuto(l) && x < vx + l && vx + l + bW[b] + bMR[b] > right) right = reach(v, true);
+      if (q == v && !isAuto(t) && y < vy + t && vy + t + bH[b] + bMB[b] > bottom) bottom = reach(v, false);
+      let dx = stickIn(x, bW[b], l, len(r, val(r, PID_RIGHT), vw, AUTO), vx, vx + vw,
+        bX[q] + bBL[q] + bPL[q] + bML[b], right - bMR[b]);
+      let dy = stickIn(y, bH[b], t, len(r, val(r, PID_BOTTOM), vh, AUTO), vy, vy + vh,
+        bY[q] + bBT[q] + bPT[q] + bMT[b], bottom - bMB[b]);
+      if (dx != 0.0 || dy != 0.0) shift(b, snap(dx), snap(dy));
+    }
+    damageInk(b);
+    b = bAbsNext[b];
+  }
+  return true;
+}
+
 // Lays out the box tree in a viewport w × h cells. The viewport and the root element are definite in both axes: a
 // terminal UI's html element is the screen. Clean boxes keep their layout.
 export function layout(w: f64, h: f64): void {
@@ -880,6 +1035,8 @@ export function layout(w: f64, h: f64): void {
     c = bNext[c];
   }
   layoutOutOfFlow(0);
+  // A fixed box in a sticky one stays where it is.
+  if (stick()) layoutOutOfFlow(0);
   positionLists();
   bIX0[0] = 0.0;
   bIY0[0] = 0.0;

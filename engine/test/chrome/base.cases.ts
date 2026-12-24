@@ -2,8 +2,6 @@
 import type { Case } from './case.ts';
 
 export const gaps = new Set([
-	'absolute child static position uses alignment',
-	'sticky, already past its inset',
 	'scale',
 ]);
 

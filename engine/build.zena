@@ -73,6 +73,9 @@ export var liveBoxes: i32 = 0;
 // Whether the position lists need making again, and how many positioned boxes they held.
 export var absDirty: boolean = true;
 export var posCount: i32 = 0;
+// The sticky boxes in tree order, linked by bAbsNext.
+var stickyFirst: i32 = -1;
+var stickyLast: i32 = -1;
 
 export var liveFrags: i32 = 0;
 
@@ -263,7 +266,7 @@ function scrollsBy(k: i32): boolean {
 export function styleFlags(b: i32, r: i32): void {
   var f = bFlags[b] & (BF_ELLIPSIS | BF_FLAT);
   let ox = kwOf(val(r, PID_OVERFLOW_X));
-  if (ox == KW_HIDDEN || ox == KW_CLIP) f = f | BF_CLIP;
+  if (ox == KW_CLIP || scrollsBy(ox)) f = f | BF_CLIP;
   if (val(r, PID_ORDER) >= 0) f = f | BF_ORDER;
   if (val(r, PID_ASPECT_RATIO) >= 0) f = f | BF_RATIO;
   if (isKw(val(r, PID_MARGIN_TOP), KW_AUTO) || isKw(val(r, PID_MARGIN_RIGHT), KW_AUTO) ||
@@ -1158,6 +1161,10 @@ export function reordered(): void {
   if (posCount > 0) absDirty = true;
 }
 
+export function firstSticky(): i32 {
+  return stickyFirst;
+}
+
 // Makes the position lists from the box tree: each out-of-flow box joins its containing block's (the nearest
 // positioned or transformed ancestor; for a fixed box the nearest transformed one; else the viewport), and each
 // positioned box its stacking context's (every positioned box makes one here, auto z-index included).
@@ -1165,6 +1172,8 @@ export function positionLists(): void {
   if (!absDirty) return;
   absDirty = false;
   posCount = 0;
+  stickyFirst = -1;
+  stickyLast = -1;
   listVisit(0, 0, 0, 0);
 }
 
@@ -1189,6 +1198,11 @@ export function listVisit(b: i32, sc: i32, cb: i32, fcb: i32): void {
         if (bAbsLast[k] < 0) bAbsFirst[k] = c;
         else bAbsNext[bAbsLast[k]] = c;
         bAbsLast[k] = c;
+      } else if ((f & BF_REL) != 0 && isKw(val(bRec[c], PID_POSITION), KW_STICKY)) {
+        bAbsNext[c] = -1;
+        if (stickyLast < 0) stickyFirst = c;
+        else bAbsNext[stickyLast] = c;
+        stickyLast = c;
       }
       csc = c;
       ccb = c;

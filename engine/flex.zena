@@ -904,6 +904,26 @@ function flexLine(b: i32, ln: i32, s0: i32, n: i32, row: boolean, reverse: boole
   return pos - between;
 }
 
+// Where flex container b puts an out-of-flow child that both insets on an axis leave alone, with free cells around it:
+// as its only item would go.
+export function flexStatic(a: i32, b: i32, horizontal: boolean, free: f64): f64 {
+  let r = bRec[b];
+  if (isColumn(r) != horizontal) {
+    let k = alignKw(r, PID_JUSTIFY_CONTENT);
+    if (k == KW_SPACE_AROUND || k == KW_SPACE_EVENLY) return free * 0.5;
+    spread(k, free, 1, isReverse(r), horizontal);
+    return spreadLead;
+  }
+  let flip = wrapOf(r) == 2;
+  var k = alignKw(bRec[a], PID_ALIGN_SELF);
+  if (k == -1 || k == KW_AUTO) k = alignKw(r, PID_ALIGN_ITEMS);
+  if (k == KW_CENTER) return free * 0.5;
+  if (k == KW_END || k == LAST_BASELINE || (k == KW_RIGHT && horizontal)) return free;
+  if (k == KW_START || k == KW_BASELINE) return 0.0;
+  if ((k == KW_FLEX_END) != flip) return free;
+  return 0.0;
+}
+
 // Aligns the items of the line at fi* index ln across it: the line is size across, and lies off past where its items
 // were laid out. flip says that flex-start is at the line's far edge.
 function alignLine(b: i32, ln: i32, s0: i32, n: i32, row: boolean, flip: boolean, size: f64, off: f64, cx: f64,
