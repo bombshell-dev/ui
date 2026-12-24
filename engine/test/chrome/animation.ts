@@ -26,7 +26,7 @@ const LIST = (from: string) => `<div style="--from:${from}">${[0, 1, 2, 3].map((
 // leaves its cases out.
 const sheet = new URL('../../../examples/preact/src/app.css', import.meta.url);
 const FORM = existsSync(sheet) ? readFileSync(sheet, 'utf8') : null;
-const LIST_FORM = `<main><div class=app><div id=u class=list style="grid-column:2;--from:2ch;--gone:0ms">${[0, 1, 2, 3].map((i) => `<div id=t${i} class="task" style="--delay:${Math.max(0, i - 1) * 20}ms"><span id=s${i}>task ${i}</span></div>`).join('')}</div></div></main>`;
+const LIST_FORM = `<main><div class=app><div id=u class=list style="grid-column:2;--from:3ch;--gone:0ms">${[0, 1, 2, 3].map((i) => `<div id=t${i} class="task" style="--delay:${Math.max(0, i - 1) * 20}ms"><span id=s${i}>task ${i}</span></div>`).join('')}</div></div></main>`;
 
 const SHOW = '.none{display:none}.t{opacity:1;height:16px;transition:opacity 100ms linear,height 100ms linear,display 100ms allow-discrete}.t.none{opacity:0}@starting-style{.t{opacity:0;height:0}}';
 
