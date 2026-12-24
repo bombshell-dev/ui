@@ -209,5 +209,15 @@ check('a sticky footer', rows(await page('<body><div id=a><p>1</p><p>2</p><p>3</
 	check('an empty field too', attrs(5, 23), [...Array(20).fill(4), 0, 0, 0]);
 }
 
+{
+	const e = await createEngine(24, 1, undefined, [8, 16]);
+	e.doc.addStyleSheet('p{border-bottom:1px solid red;color:lime;height:1lh;box-sizing:border-box;width:5ch}');
+	e.parse('<body><p>a b</p>');
+	e.capabilities({ ...styled, styledUnderline: false });
+	e.frame(0);
+	const colors = Array.from({ length: 5 }, (_, x) => (e.x.cellFg(x, 0) >>> 0).toString(16));
+	check("without colored underlines blank cells take the border's color", colors, ['ff00ff00', 'ffff0000', 'ff00ff00', 'ffff0000', 'ffff0000']);
+}
+
 console.log(failed ? `${failed} failed` : 'all ok');
 if (failed) process.exitCode = 1;
