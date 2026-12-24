@@ -17,6 +17,7 @@ import {
   lCH, lCW, lDef, lFH, lFW, lPass, lX, lY, nextPass, pass, snap,
 } from './boxes.zena';
 import { noteFrags, positionLists } from './build.zena';
+import { columnsWidth, isColumns, layoutColumns, spanW, spans } from './columns.zena';
 import { flexReset, isColumn, layoutFlex } from './flex.zena';
 import { layoutRun, runWidths } from './inline.zena';
 import {
@@ -169,6 +170,7 @@ export function intrinsicOf(b: i32, min: boolean): f64 {
 // Box b's border-box width from its content alone, whatever its width property says.
 export function contentWidth(b: i32, min: boolean): f64 {
   if (bKind[b] == BK_INLINE) return runWidths(b, min);
+  if (isColumns(b)) return columnsWidth(b, min);
   let row = bKind[b] == BK_FLEX && !isColumn(bRec[b]);
   var sum = 0.0;
   var best = 0.0;
@@ -225,13 +227,11 @@ export function translate(b: i32, dx: f64, dy: f64): void {
   lY[b] = lY[b] + dy;
   bSX[b] = bSX[b] + dx;
   bSY[b] = bSY[b] + dy;
-  if (bKind[b] == BK_INLINE) {
-    var f = bFA[b];
-    while (f < bFB[b]) {
-      fX[f] = fX[f] + dx;
-      fY[f] = fY[f] + dy;
-      f = f + 1;
-    }
+  var f = bFA[b];
+  while (f < bFB[b]) {
+    fX[f] = fX[f] + dx;
+    fY[f] = fY[f] + dy;
+    f = f + 1;
   }
   var c = bFirst[b];
   while (c >= 0) {
@@ -479,6 +479,7 @@ export function layoutBoxImpl(b: i32, x: f64, y: f64, cbW: f64, cbH: f64, forceW
     return;
   }
   let r = bRec[b];
+  bFB[b] = bFA[b];
   edges(b, cbW);
   var w = forceW;
   if (isAuto(w)) {
@@ -501,6 +502,7 @@ export function layoutBoxImpl(b: i32, x: f64, y: f64, cbW: f64, cbH: f64, forceW
   let cy = y + bMT[b] + bBT[b] + bPT[b];
   var contentH = 0.0;
   if (bKind[b] == BK_FLEX) contentH = layoutFlex(b, cx, cy, cw, ch, pch);
+  else if (isColumns(b)) contentH = layoutColumns(b, cx, cy, cw, ch, pch);
   else contentH = layoutBlock(b, cx, cy, cw, pch);
   if (isAuto(h)) {
     h = contentH + vEdges(b);
@@ -526,8 +528,11 @@ export function layoutBlock(b: i32, cx: f64, cy: f64, cw: f64, ch: f64): f64 {
   var c = bFirst[b];
   while (c >= 0) {
     if ((bFlags[c] & BF_OUT) == 0) {
-      layoutBox(c, cx, y, cw, ch, AUTO, AUTO, true, b);
-      y = y + bH[c] + outerV(c);
+      if (spans(c)) layoutBox(c, cx, y, spanW, ch, AUTO, AUTO, true, b);
+      else {
+        layoutBox(c, cx, y, cw, ch, AUTO, AUTO, true, b);
+        y = y + bH[c] + outerV(c);
+      }
     } else {
       bSX[c] = cx;
       bSY[c] = y;

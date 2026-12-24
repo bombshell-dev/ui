@@ -89,7 +89,9 @@ export var bNext: FixedArray<i32> = new FixedArray<i32>(0, 0);
 export var bLast: FixedArray<i32> = new FixedArray<i32>(0, 0);
 export var bFlags: FixedArray<i32> = new FixedArray<i32>(0, 0);
 
-// Inline runs: their code points [bA, bB), then after layout their fragments [bFA, bFB) in a slot of bFCap.
+// Inline runs: their code points [bA, bB), then after layout their fragments [bFA, bFB) in a slot of bFCap. A block
+// split between columns keeps a fragment for each piece instead: its top left, and its height as the width. The
+// one after them has the pieces' width.
 export var bA: FixedArray<i32> = new FixedArray<i32>(0, 0);
 export var bB: FixedArray<i32> = new FixedArray<i32>(0, 0);
 export var bFA: FixedArray<i32> = new FixedArray<i32>(0, 0);

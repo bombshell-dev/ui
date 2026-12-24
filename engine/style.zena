@@ -161,6 +161,9 @@ function channel(x: f64): i32 {
 
 // Keyword atoms, interned once at init: css pins only the keywords its own modules name.
 export var KW_AUTO: i32 = 0;
+export var KW_ALL: i32 = 0;
+export var KW_AVOID: i32 = 0;
+export var KW_AVOID_COLUMN: i32 = 0;
 export var KW_BASELINE: i32 = 0;
 export var KW_MIDDLE: i32 = 0;
 export var KW_BOTTOM: i32 = 0;
@@ -242,6 +245,9 @@ function kw(word: String): i32 {
 
 export function styleInit(): void {
   KW_AUTO = kw('auto');
+  KW_ALL = kw('all');
+  KW_AVOID = kw('avoid');
+  KW_AVOID_COLUMN = kw('avoid-column');
   KW_BASELINE = kw('baseline');
   KW_MIDDLE = kw('middle');
   KW_BOTTOM = kw('bottom');
