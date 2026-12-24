@@ -203,7 +203,9 @@ export async function createUI(options: UIOptions): Promise<UI> {
 		for await (const events of onTerminalEvents({ parser, readable: input, signal: lifetime })) {
 			// In-band size reports go through resize() so pinned dimensions hold.
 			term.update(events.filter((event) => event.type !== 'resize'));
-			engine?.update(events);
+			if (engine?.update(events)) {
+				render.request();
+			}
 			for (const event of events) {
 				if (event.type === 'resize') {
 					resize({ width: options.width ?? event.width, height: options.height ?? event.height });

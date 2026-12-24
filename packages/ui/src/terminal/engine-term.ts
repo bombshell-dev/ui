@@ -57,6 +57,9 @@ const FLEX_MODEL = `
 		.join('\n')}
 `;
 
+// Hosts of xterm.js, which draws underlines in their own color but goes by a terminfo entry that doesn't say so.
+const COLORED_UNDERLINES = new Set(['claude-desktop', 'vscode']);
+
 const TIERS = { truecolor: 0, '256': 1, '16': 2 } as const;
 const STATUS = ['', 'out of memory', 'input too large', 'unsupported', 'invalid selector'];
 
@@ -69,7 +72,8 @@ export interface EngineTerm {
 	/** Whether a frame has been rendered. */
 	readonly drawn: boolean;
 	resize(size: { width: number; height: number }): void;
-	update(events: readonly InputEvent[]): void;
+	/** Takes in what the terminal reports of itself. Returns whether that can change the screen. */
+	update(events: readonly InputEvent[]): boolean;
 	elementFromPoint(x: number, y: number): Element | null;
 }
 
@@ -104,7 +108,9 @@ export function createEngineTerm(
 	engine.colorTier(capabilities.trueColor ? 0 : capabilities.colors >= 256 ? 1 : 2);
 	engine.syncOutput(Number(capabilities.syncOutput));
 	engine.pointerShapes(Number(capabilities.pointerShape));
-	engine.styledUnderlines(Number(capabilities.styledUnderline));
+	engine.styledUnderlines(
+		Number(capabilities.styledUnderline || COLORED_UNDERLINES.has(process.env.TERM_PROGRAM ?? '')),
+	);
 
 	const resize = (size: { width: number; height: number }): void => {
 		if (engine.viewport(size.width, size.height) < 0) {
@@ -159,6 +165,7 @@ export function createEngineTerm(
 			return engine.animRunning() !== 0;
 		},
 		update(events) {
+			let repaint = false;
 			for (const event of events) {
 				if (event.type !== 'capability') continue;
 				const { key, value } = event as { key: string; value: unknown };
@@ -167,7 +174,9 @@ export function createEngineTerm(
 				else if (key === 'colordepth') engine.colorTier(TIERS[value as keyof typeof TIERS] ?? 1);
 				else if (key === 'sync-output') engine.syncOutput(Number(value));
 				else if (key === 'pointer-shape') engine.pointerShapes(Number(value));
+				repaint ||= key.endsWith('ground-color') || key === 'colordepth';
 			}
+			return repaint;
 		},
 		elementFromPoint(x, y) {
 			const id = engine.hit(x, y);

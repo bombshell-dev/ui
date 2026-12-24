@@ -142,4 +142,13 @@ describe.runIf(process.env.UI_ENGINE)('merged engine', () => {
 		input.blur();
 		await expect.poll(lines(ui)).toEqual([' abcde']);
 	});
+
+	it('repaints when the terminal reports its colors after the first frame', async () => {
+		await using ui = await createTestUI({ cols: 4, rows: 1, layout: 'css' });
+		ui.document.body!.innerHTML = '<p style="color: rgb(255 255 255 / 0.5)">hi</p>';
+		await expect.poll(lines(ui)).toEqual(['hi']);
+		const color = () => ui.terminal.getCell(0, 0).fg;
+		ui.terminal.type('\x1b]11;rgb:0000/0000/0000\x1b\\');
+		await expect.poll(color).toMatchObject({ r: 128, g: 128, b: 128 });
+	});
 });
