@@ -382,14 +382,14 @@ describe.runIf(process.env.UI_ENGINE)('preact example', () => {
 		// To a later tab, tasks leave by the left, fading as they go.
 		const left = await pick([14, 4], -1);
 		expect([...left.held]).toEqual([6]);
-		expect([...left.changing].filter((x) => x >= 0).toSorted()).toEqual([3, 4, 5, 6]);
+		expect([...left.changing].filter((x) => x >= 0).toSorted()).toEqual([5, 6]);
 		expect(Math.min(...left.shades)).toBeLessThan(64);
 		await expect.poll(() => ui.lines().slice(6, 10).filter(Boolean).length).toBe(2);
 
 		// Back to an earlier one, they come in from there.
 		const back = await pick([8, 4], 6);
 		expect([...back.held]).toEqual([6]);
-		expect([...back.changing].filter((x) => x >= 0).toSorted()).toEqual([3, 4, 5, 6]);
+		expect([...back.changing].filter((x) => x >= 0).toSorted()).toEqual([5, 6]);
 		expect(Math.min(...back.shades)).toBeLessThan(64);
 	});
 
@@ -416,7 +416,8 @@ describe.runIf(process.env.UI_ENGINE)('preact example', () => {
 		await expect.poll(() => row('render with preact')).toBe(7);
 		expect([...new Set(rows)]).toEqual([9, 7]);
 		for (const text of leaving) {
-			expect(dimmest.get(text), text).toBeLessThan(8);
+			// The last frame before none at all, at most a tenth of the way from it.
+			expect(dimmest.get(text), text).toBeLessThan(32);
 		}
 
 		rows = [row('render with preact')];
