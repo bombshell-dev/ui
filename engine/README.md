@@ -26,6 +26,7 @@ Run `pnpm install` in `css/` and `ui/`, and put Zena v0.0.2-preview.2 on `PATH` 
 ui/engine/build.sh                                  # from spike/
 cd css && node ../ui/engine/test/flex.ts            # and the other files in test/
 node ui/engine/demo.ts                              # from spike/, in a terminal
+node ui/engine/gallery.ts                           # layouts Clay has no way to express
 TTY=<checkout> ui/tty-shim/run.sh                   # tty's own tests on this engine
 ```
 
@@ -71,7 +72,7 @@ Brotli -11, measured 2026-12-24:
 | --- | --- |
 | Published css 0.2.0 + tty 0.14.2 + html 0.3.0 | 164,191 |
 | `spike/zena-engine` | 170,543 |
-| `spike/zena-engine-trimmed` | 159,877 |
+| `spike/zena-engine-trimmed` | 159,900 |
 
 Layout, by what the engine loses when that part's functions are emptied:
 
