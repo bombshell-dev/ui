@@ -7,7 +7,9 @@ import {
   lY, setFloats, setRoom,
 } from './boxes.zena';
 import { atomWidth, runWidths } from './inline.zena';
-import { availW, clampW, edges, layoutBox, max0, move, outerH, outerV, sizeW } from './layout.zena';
+import {
+  availW, clampW, definiteHeight, edges, layoutBox, max0, move, outerH, outerV, sizeW, widthFromHeight,
+} from './layout.zena';
 import { AUTO, KW_BOTH, KW_INLINE_END, KW_INLINE_START, KW_LEFT, KW_RIGHT, isAuto, kwOf, val } from './style.zena';
 
 @intrinsic('f64.floor')
@@ -227,7 +229,8 @@ export function layoutBeside(b: i32, c: i32, cx: f64, y: f64, cw: f64, ch: f64):
   let mt = bMT[c];
   let x0 = cx + max0(ml);
   let x1 = cx + cw - max0(bMR[c]);
-  let spec = sizeW(c, PID_WIDTH, cw, availW(c, cw));
+  var spec = sizeW(c, PID_WIDTH, cw, availW(c, cw));
+  if (isAuto(spec)) spec = widthFromHeight(c, definiteHeight(c, ch), cw);
   var to = top + mt;
   var n = 0;
   while (true) {

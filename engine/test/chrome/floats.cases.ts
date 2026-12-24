@@ -13,6 +13,14 @@ export const gaps = new Set([
 ]);
 
 export const cases: Case[] = [
+	['float', 'align-content keeps floats inside', '#p{height:12px;align-content:center}#a{float:left;width:10px;height:4px}#b{height:2px}', '<div id=p><div id=a></div><div id=b></div></div><div id=c>x</div>'],
+	['float', 'align-content end, a float taller than the box', '#p{height:4px;align-content:end}#a{float:left;width:10px;height:7px}', '<div id=p><div id=a></div>ab</div><div id=c>xy</div>'],
+	['float', 'align-content moves lines and what floats in them', '#p{height:12px;align-content:end}#a{float:right;width:10px;height:3px}', '<div id=p>ab <div id=a></div>cd</div>'],
+	['float', 'aspect-ratio of a float', '#a{float:left;height:4px;aspect-ratio:3/1}#b{float:right;width:12px;aspect-ratio:4/1}', '<div id=a></div><div id=b></div><div id=c>abc</div>'],
+	['float', 'aspect-ratio beside a float', '#a{float:left;width:30px;height:4px}#b{display:flow-root;height:4px;aspect-ratio:3/1}#c{overflow:hidden;aspect-ratio:10/1}', '<div id=a></div><div id=b></div><div id=c></div>'],
+	['float', 'wrapping flex beside a float', '#a{float:left;width:30px;height:4px}#b{display:flex;flex-wrap:wrap}#b>div{width:30px;height:2px}', '<div id=a></div><div id=b><div id=c></div><div id=d></div><div id=e></div></div>'],
+	['float', 'wrapping flex floats', '#a{float:left;display:flex;flex-wrap:wrap;max-width:70px}#a>div{width:30px;height:2px}', '<div id=a><div id=c></div><div id=d></div><div id=e></div></div><div id=f>ab</div>'],
+	['float', 'relative baseline item', '#p{display:inline-flex;align-items:baseline}#a{position:relative;top:3px}', '<div id=q>x<div id=p><div id=a>a</div><div id=b>b</div></div></div>'],
 	['gap', 'a gap above two floats that dropped', `${u}#a{width:8px;height:2px}#c{width:3px}#d{width:14px;height:1px}#e{float:right;width:9px;height:1px}#p{width:16px}#z{height:2px}`, '<div id=p><u id=a></u><div id=z></div><u id=c></u><u id=d></u><u id=e></u><span id=s>a</span> <span id=t>abcdefgh</span></div>'],
 	['gap', 'no room between floats wider than their container', `${u}#p{width:5px}#a{width:9px}#b{float:right;height:1px}`, '<div id=p><u id=a></u><u id=b></u></div><span id=s>abc</span>'],
 	['gap', 'a second clearing block with only floats', `${u}#o,#x{height:0}#z,#b{clear:both}#c{clear:right}`, '<div id=p><u id=o></u><div id=z></div><u id=a></u><div id=b><u id=x></u><div id=c></div></div><div id=s>x</div></div>'],

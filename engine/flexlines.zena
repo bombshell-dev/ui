@@ -1,0 +1,165 @@
+// Breaking a flex container's items into lines, greedily or balanced (CSS Flexbox 2).
+import { isAuto } from './style.zena';
+
+// The most split points balancing weighs, a few for each item and line. Past it, lines are only wrapped.
+let MOST: i32 = 1048576;
+
+// Line l's candidate starts run from lo[l] to hi[l], and where its choices are kept in pick.
+var lo: FixedArray<i32> = new FixedArray<i32>(64, 0);
+var hi: FixedArray<i32> = new FixedArray<i32>(64, 0);
+var at: FixedArray<i32> = new FixedArray<i32>(64, 0);
+var pick: FixedArray<i32> = new FixedArray<i32>(256, 0);
+// The sizes before item i with a gap after each, then the least error from line l on, and from the one after it.
+var sum: FixedArray<f64> = new FixedArray<f64>(64, 0.0);
+var cost: FixedArray<f64> = new FixedArray<f64>(64, 0.0);
+var next: FixedArray<f64> = new FixedArray<f64>(64, 0.0);
+var room: f64 = 0.0;
+var between: f64 = 0.0;
+
+// Breaks n items, whose outer main sizes are at size[s0..], into lines no longer than limit (AUTO: any length), and
+// puts each line's first item at starts[l0..]; returns how many lines. With balance, there are at least count of
+// them, as items allow, and their lengths are as even as they can be.
+export function breakLines(size: FixedArray<f64>, starts: FixedArray<i32>, s0: i32, n: i32, l0: i32, gap: f64, limit: f64, balance: boolean, count: i32): i32 {
+  var lines = 1;
+  var used = 0.0;
+  var k = 0;
+  starts[l0] = 0;
+  while (k < n) {
+    var m = size[s0 + k];
+    if (balance && m < 0.0) m = 0.0;
+    // The slack absorbs rounding in percentages that add up to the line.
+    if (k > starts[l0 + lines - 1] && !isAuto(limit) && used + gap + m > limit + 0.01) {
+      starts[l0 + lines] = k;
+      lines = lines + 1;
+      used = m;
+    } else if (k > starts[l0 + lines - 1]) used = used + gap + m;
+    else used = m;
+    k = k + 1;
+  }
+  if (!balance) return lines;
+  var want = count;
+  if (want > n) want = n;
+  if (want < lines) want = lines;
+  if (want < 2) return lines;
+  if (!even(size, starts, s0, n, l0, gap, limit, want)) return lines;
+  return want;
+}
+
+// Picks the starts of want lines that give the least sum of squared line lengths, which, with their total fixed, is the
+// least squared distance from any line length; among equals, the most items on the first line, then the next.
+function even(size: FixedArray<f64>, starts: FixedArray<i32>, s0: i32, n: i32, l0: i32, gap: f64, limit: f64, want: i32): boolean {
+  if (sum.length <= n) {
+    var c = sum.length * 2;
+    while (c <= n) c = c * 2;
+    sum = new FixedArray<f64>(c, 0.0);
+    cost = new FixedArray<f64>(c, 0.0);
+    next = new FixedArray<f64>(c, 0.0);
+    lo = new FixedArray<i32>(c, 0);
+    hi = new FixedArray<i32>(c, 0);
+    at = new FixedArray<i32>(c, 0);
+  }
+  var k = 0;
+  while (k < n) {
+    var m = size[s0 + k];
+    if (m < 0.0) m = 0.0;
+    sum[k + 1] = sum[k] + m + gap;
+    k = k + 1;
+  }
+  between = gap;
+  room = limit;
+  // A line starts no later than filling every line before it would put it, and no earlier than filling every one after
+  // it would.
+  var l = 0;
+  var i = 0;
+  while (l < want) {
+    hi[l] = i;
+    if (hi[l] > n - (want - l)) hi[l] = n - (want - l);
+    i = furthest(i, n);
+    l = l + 1;
+  }
+  i = n;
+  l = want - 1;
+  var total = 0;
+  while (l >= 0) {
+    i = nearest(i);
+    lo[l] = i;
+    if (lo[l] < l) lo[l] = l;
+    at[l] = total;
+    total = total + hi[l] - lo[l] + 1;
+    if (total > MOST) return false;
+    l = l - 1;
+  }
+  if (pick.length < total) pick = new FixedArray<i32>(total * 2, 0);
+  next[n] = 0.0;
+  lo[want] = n;
+  hi[want] = n;
+  l = want - 1;
+  while (l >= 0) {
+    solve(l, lo[l], hi[l], lo[l + 1], hi[l + 1]);
+    let t = next;
+    next = cost;
+    cost = t;
+    l = l - 1;
+  }
+  i = 0;
+  l = 0;
+  while (l < want) {
+    starts[l0 + l] = i;
+    i = pick[at[l] + i - lo[l]];
+    l = l + 1;
+  }
+  return true;
+}
+
+function fits(i: i32, j: i32): boolean {
+  return j == i + 1 || isAuto(room) || sum[j] - sum[i] - between <= room + 0.01;
+}
+
+// The furthest a line starting at item i reaches, and the nearest start of one ending before item j.
+function furthest(i: i32, n: i32): i32 {
+  if (i >= n) return n;
+  var a = i + 1;
+  var z = n;
+  while (a < z) {
+    let m = (a + z + 1) >> 1;
+    if (fits(i, m)) a = m;
+    else z = m - 1;
+  }
+  return a;
+}
+
+function nearest(j: i32): i32 {
+  if (j <= 0) return 0;
+  var a = 0;
+  var z = j - 1;
+  while (a < z) {
+    let m = (a + z) >> 1;
+    if (fits(m, j)) z = m;
+    else a = m + 1;
+  }
+  return a;
+}
+
+// The least error from line l on, for each start in [i0, i1] of it, the next starting in [j0, j1]. A later start never
+// has an earlier best end, so halving the starts halves the ends to try.
+function solve(l: i32, i0: i32, i1: i32, j0: i32, j1: i32): void {
+  if (i0 > i1) return;
+  let i = (i0 + i1) >> 1;
+  var j = j0;
+  if (j <= i) j = i + 1;
+  var best = -1.0;
+  var end = j;
+  while (j <= j1 && fits(i, j)) {
+    let w = sum[j] - sum[i] - between;
+    let e = w * w + next[j];
+    if (best < 0.0 || e <= best + best * 0.000000001) {
+      if (best < 0.0 || e < best) best = e;
+      end = j;
+    }
+    j = j + 1;
+  }
+  cost[i] = best;
+  pick[at[l] + i - lo[l]] = end;
+  solve(l, i0, i - 1, j0, end);
+  solve(l, i + 1, i1, end, j1);
+}

@@ -9,7 +9,9 @@ import {
   fW, fX, fY, flBase, flL, flLimit, flR, flTop, fragCount, inFlow, lX, lY, pushFrag, truncFrags,
 } from './boxes.zena';
 import { dropFloats, findRoom, fitsLine, newRow, nextRoom, placeFloat } from './floats.zena';
-import { availW, baseline, clampW, edges, fitW, intrinsic, layoutBox, move, sizeW, zero } from './layout.zena';
+import {
+  availW, baseline, clampW, definiteHeight, edges, fitW, intrinsic, layoutBox, move, ratioWidth, sizeW, zero,
+} from './layout.zena';
 import {
   AUTO, KW_BOTTOM, KW_CENTER, KW_ELLIPSIS, KW_END, KW_MIDDLE, KW_NOWRAP, KW_PRESERVE, KW_RIGHT, KW_TOP, isAuto, isKw,
   kwOf, len, recordOf, val,
@@ -118,7 +120,10 @@ function layoutAtoms(b: i32, w: f64, cbH: f64): void {
 export function layoutAtom(b: i32, a: i32, w: f64, cbH: f64): void {
   edges(a, w);
   var fw = AUTO;
-  if (isAuto(sizeW(a, PID_WIDTH, w, availW(a, w)))) fw = clampW(a, fitW(a, w, availW(a, w)), w);
+  // A ratio and a definite height give the width instead.
+  if (isAuto(sizeW(a, PID_WIDTH, w, availW(a, w))) && isAuto(ratioWidth(a, definiteHeight(a, cbH)))) {
+    fw = clampW(a, fitW(a, w, availW(a, w)), w);
+  }
   layoutBox(a, lX[a], lY[a], w, cbH, fw, AUTO, true, b);
 }
 

@@ -24,6 +24,11 @@ export const gaps = new Set([
 ]);
 const float = '#f{float:left;width:3px;height:2px}';
 const hand: Case[] = [
+	['size', 'aspect-ratio sizes the columns', '#p{columns:2;column-gap:0;aspect-ratio:10/1}#a{height:4px}#b{height:4px}', '<div id=p><div id=a></div><div id=b></div></div>'],
+	['size', 'align-content of a multi-column box with a split child', '#p{columns:2;column-gap:0;column-rule:1px solid;height:9px;align-content:center;column-fill:balance}', '<div id=p><div id=a>a\nb\nc</div><div id=b>d</div></div>'],
+	['break', 'balancing a box its lines overflow', '#p{columns:2;column-gap:0;height:9px;column-fill:balance}#a{height:4px}', '<div id=p><div id=a>a\nb\nc</div><div id=b>d</div></div>'],
+	['size', 'align-content of a multi-column box around a spanner', '#p{columns:2;column-gap:0;height:12px;align-content:end}#a,#c{height:4px}#b{column-span:all;height:1px}', '<div id=p><div id=a></div><div id=b></div><div id=c></div></div>'],
+	['size', 'align-content of a multi-column box', '#p{columns:2;column-gap:0;height:9px;align-content:end}#a{height:4px}', '<div id=p><div id=a></div></div>'],
 	['float', 'at the start', `${two}${float}`, `<div id=p><div id=f></div><div id=a>${lines(7)}</div></div>`],
 	['float', 'in the second column', `${fill}${float}`, `<div id=p><div id=a>${lines(5)}</div><div id=f></div><div id=b>${lines(3)}</div></div>`],
 	['float', 'on the right', `${two}${float}#f{float:right}`, `<div id=p><div id=a>${lines(3)}</div><div id=f></div><div id=b>${lines(5)}</div></div>`],

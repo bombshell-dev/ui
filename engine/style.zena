@@ -107,6 +107,9 @@ export function funcArgs(r: i32, a: i32): i32 {
 // math); a percentage of an unknown basis is AUTO too.
 export let AUTO: f64 = -1000000000.0;
 
+// The alignment code for last baseline; KW_BASELINE is the first one.
+export let LAST_BASELINE: i32 = -2;
+
 export function isAuto(x: f64): boolean {
   return x == AUTO;
 }
@@ -164,6 +167,9 @@ export var KW_AUTO: i32 = 0;
 export var KW_ALL: i32 = 0;
 export var KW_AVOID: i32 = 0;
 export var KW_AVOID_COLUMN: i32 = 0;
+export var KW_WRAP: i32 = 0;
+export var KW_WRAP_REVERSE: i32 = 0;
+export var KW_LAST: i32 = 0;
 export var KW_BASELINE: i32 = 0;
 export var KW_MIDDLE: i32 = 0;
 export var KW_BOTTOM: i32 = 0;
@@ -195,6 +201,8 @@ export var KW_SPACE_EVENLY: i32 = 0;
 export var KW_STRETCH: i32 = 0;
 export var KW_HIDDEN: i32 = 0;
 export var KW_CLIP: i32 = 0;
+export var KW_SCROLL: i32 = 0;
+export var KW_BALANCE: i32 = 0;
 export var KW_NORMAL: i32 = 0;
 export var KW_NOWRAP: i32 = 0;
 export var KW_PRESERVE: i32 = 0;
@@ -255,6 +263,9 @@ export function styleInit(): void {
   KW_ALL = kw('all');
   KW_AVOID = kw('avoid');
   KW_AVOID_COLUMN = kw('avoid-column');
+  KW_WRAP = kw('wrap');
+  KW_WRAP_REVERSE = kw('wrap-reverse');
+  KW_LAST = kw('last');
   KW_BASELINE = kw('baseline');
   KW_MIDDLE = kw('middle');
   KW_BOTTOM = kw('bottom');
@@ -286,6 +297,8 @@ export function styleInit(): void {
   KW_STRETCH = kw('stretch');
   KW_HIDDEN = kw('hidden');
   KW_CLIP = kw('clip');
+  KW_SCROLL = kw('scroll');
+  KW_BALANCE = kw('balance');
   KW_NORMAL = kw('normal');
   KW_NOWRAP = kw('nowrap');
   KW_PRESERVE = kw('preserve');

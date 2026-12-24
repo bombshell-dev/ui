@@ -1,7 +1,7 @@
 // Grid layout (CSS Grid 1): puts the items on a grid of lines, sizes the tracks between them, then lays each item out
 // in its area. An axis is 0 for columns, 1 for rows.
 import { atomAddr, atomLen } from '../../css/engine/atoms.zena';
-import { KW_DENSE, KW_LAST, KW_MINMAX, KW_REPEAT, KW_SAFE, KW_SPAN } from '../../css/engine/keywords.zena';
+import { KW_DENSE, KW_MINMAX, KW_REPEAT, KW_SAFE, KW_SPAN } from '../../css/engine/keywords.zena';
 import { getF64, getI32, getU8 } from '../../css/engine/mem.zena';
 import { V_NUM } from '../../css/engine/values-core.zena';
 import {
@@ -22,9 +22,9 @@ import {
   outerV, selfEnd, selfStretch, sizeW, vEdges,
 } from './layout.zena';
 import {
-  AUTO, KW_AUTO, KW_AUTO_FIT, KW_BASELINE, KW_CENTER, KW_CLIP, KW_COLUMN, KW_MAX_CONTENT, KW_MIN_CONTENT, KW_NONE,
-  KW_SELF_END, KW_SPACE_AROUND, KW_SPACE_BETWEEN, KW_SPACE_EVENLY, KW_VISIBLE, funcArgs, funcName, isAuto, isFunc,
-  isKw, kwOf, len, num, part, partCount, val,
+  AUTO, KW_AUTO, KW_AUTO_FIT, KW_BASELINE, KW_CENTER, KW_CLIP, KW_COLUMN, KW_LAST, KW_MAX_CONTENT, KW_MIN_CONTENT,
+  KW_NONE, KW_SELF_END, KW_SPACE_AROUND, KW_SPACE_BETWEEN, KW_SPACE_EVENLY, KW_VISIBLE, funcArgs, funcName, isAuto,
+  isFunc, isKw, kwOf, len, num, part, partCount, val,
 } from './style.zena';
 
 @intrinsic('f64.floor')

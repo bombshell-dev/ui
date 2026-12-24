@@ -60,6 +60,15 @@ export let CK_MARK: i32 = 4; // ::checkmark
 export let CK_SELECT: i32 = 5; // its selected option's text, then ::picker-icon
 export let CK_EMPTY: i32 = 6; // nothing
 
+// An item in the first or last line of a wrapping flex container, whose baseline can be the container's.
+export let BF_LINE1: i32 = 1048576;
+export let BF_LINEN: i32 = 2097152;
+// The box has an order of its own.
+export let BF_ORDER: i32 = 4194304;
+// The box is a scroll container; it has an aspect ratio. Kept as flags: layout asks of every box.
+export let BF_SCROLL: i32 = 8388608;
+export let BF_RATIO: i32 = 16777216;
+
 // A code point past Unicode stands for a box in a run's text, a child of the run: ATOM + the box. An inline-block (or
 // other inline-level container) takes its margin box's width; an out-of-flow box takes none and marks its place.
 export let ATOM: i32 = 0x110000;

@@ -4,29 +4,33 @@
 // Layout keeps each box's last inputs, intrinsic sizes and flex-item data: a box whose node carries no D_LAYOUT and
 // whose inputs match is moved, not laid out.
 import {
-  PID_ALIGN_SELF, PID_BORDER_BOTTOM_WIDTH, PID_BORDER_LEFT_WIDTH, PID_BORDER_RIGHT_WIDTH, PID_BORDER_TOP_WIDTH,
-  PID_BOTTOM, PID_BOX_SIZING, PID_COLUMN_GAP, PID_HEIGHT, PID_JUSTIFY_SELF, PID_LEFT, PID_MARGIN_BOTTOM,
-  PID_MARGIN_LEFT, PID_MARGIN_RIGHT, PID_MARGIN_TOP, PID_MAX_HEIGHT, PID_MAX_WIDTH, PID_MIN_HEIGHT, PID_MIN_WIDTH,
-  PID_PADDING_BOTTOM, PID_PADDING_LEFT, PID_PADDING_RIGHT, PID_PADDING_TOP, PID_RIGHT, PID_ROW_GAP, PID_TOP,
-  PID_TRANSFORM, PID_TRANSLATE, PID_WIDTH,
+  PID_ALIGN_CONTENT, PID_ALIGN_SELF, PID_ASPECT_RATIO, PID_BORDER_BOTTOM_WIDTH, PID_BORDER_LEFT_WIDTH,
+  PID_BORDER_RIGHT_WIDTH, PID_BORDER_TOP_WIDTH, PID_BOTTOM, PID_BOX_SIZING, PID_COLUMN_GAP, PID_HEIGHT,
+  PID_JUSTIFY_SELF, PID_LEFT, PID_MARGIN_BOTTOM, PID_MARGIN_LEFT, PID_MARGIN_RIGHT, PID_MARGIN_TOP, PID_MAX_HEIGHT,
+  PID_MAX_WIDTH, PID_MIN_HEIGHT, PID_MIN_WIDTH, PID_PADDING_BOTTOM, PID_PADDING_LEFT, PID_PADDING_RIGHT,
+  PID_PADDING_TOP, PID_RIGHT, PID_ROW_GAP, PID_TOP, PID_TRANSFORM, PID_TRANSLATE, PID_WIDTH,
 } from '../../css/engine/values-data.zena';
 import {
-  BF_BESIDE, BF_CLIP, BF_FLOAT, BF_FLOATS, BF_HIGH, BF_OUT, BF_OWN, BF_REL, BF_XFORM, BK_FLEX, BK_GRID, BK_INLINE,
-  CONTENT, bAbsFirst, bAbsNext, bBB, bBL, bBR, bBT, bCB, bFA, bFB, bFirst, bFlags, bH, bIX0, bIX1, bIY0, bIY1, bKind,
-  bMB, bML, bMR, bMT, bNext, bOX, bOY, bPB, bPL, bPR, bPT, bParent, bRec, bSX, bSY, bW, bX, bY, cellH, cellW, current,
-  damageInk, fBase, fGrow, fMax, fMin, fW, fX, fY, flBase, flOX, flOY, flTop, iMax, iMaxPass, iMin, iMinPass, inFlow,
-  lCH, lCW, lDef, lFH, lFW, lPass, lX, lY, nextPass, pass, setFloats, snap,
+  BF_BESIDE, BF_CLIP, BF_FLOAT, BF_FLOATS, BF_HIGH, BF_OUT, BF_OWN, BF_RATIO, BF_REL, BF_SCROLL, BF_XFORM, BK_BLOCK,
+  BK_FLEX, BK_GRID, BK_INLINE, CONTENT, bAbsFirst, bAbsNext, bBB, bBL, bBR, bBT, bCB, bFA, bFB, bFirst, bFlags, bH,
+  bIX0, bIX1, bIY0, bIY1, bKind, bMB, bML, bMR, bMT, bNext, bOX, bOY, bPB, bPL, bPR, bPT, bParent, bRec, bSX, bSY, bW,
+  bX, bY, cellH, cellW, current, damageInk, fBase, fGrow, fMax, fMin, fW, fX, fY, flBase, flOX, flOY, flTop, iMax,
+  iMaxPass, iMin, iMinPass, inFlow, lCH, lCW, lDef, lFH, lFW, lPass, lX, lY, nextPass, pass, setFloats, snap,
 } from './boxes.zena';
 import { noteFrags, positionLists } from './build.zena';
 import { columnsWidth, isColumns, isSpanner, layoutColumns, spanW, spans } from './columns.zena';
-import { flexReset, isColumn, layoutFlex } from './flex.zena';
+import {
+  alignKw, balancedWidth, flexBaseline, flexLeastHeight, flexReset, isColumn, layoutFlex, stretchedRatioWidth, wrapOf,
+  wrappedWidth,
+} from './flex.zena';
 import { floatsEnd, floatsReset, floatsWidth, layoutBeside, meetsFloats, placeFloat, refloat } from './floats.zena';
 import { gridReset, gridStatic, gridWidth, layoutGrid } from './grid.zena';
-import { layoutAtom, layoutRun, runWidths } from './inline.zena';
+import { layoutAtom, layoutRun, runWidths, wraps } from './inline.zena';
 import {
   AUTO, KW_AUTO, KW_BORDER_BOX, KW_CENTER, KW_END, KW_FIT_CONTENT, KW_FLEX_END, KW_MATRIX, KW_MAX_CONTENT,
-  KW_MIN_CONTENT, KW_NONE, KW_NORMAL, KW_RIGHT, KW_STRETCH, KW_TRANSLATE, KW_TRANSLATE3D, KW_TRANSLATEX,
-  KW_TRANSLATEY, funcArgs, funcName, isAuto, isFunc, isKw, kwOf, len, num, part, partCount, val,
+  KW_MIN_CONTENT, KW_NONE, KW_NORMAL, KW_RIGHT, KW_SPACE_AROUND, KW_SPACE_EVENLY, KW_STRETCH, KW_TRANSLATE,
+  KW_TRANSLATE3D, KW_TRANSLATEX, KW_TRANSLATEY, funcArgs, funcName, isAuto, isFunc, isKw, kwOf, len, num, part,
+  partCount, val,
 } from './style.zena';
 
 // The viewport: fixed boxes' containing block, and absolute ones' with no positioned ancestor.
@@ -94,13 +98,114 @@ export function sizeW(b: i32, pid: i32, cbW: f64, avail: f64): f64 {
   let k = kwOf(v);
   if (k != KW_MIN_CONTENT && k != KW_MAX_CONTENT && k != KW_FIT_CONTENT && k != KW_STRETCH) return AUTO;
   if (k == KW_STRETCH) return avail;
-  var w = contentWidth(b, k == KW_MIN_CONTENT);
+  var w = AUTO;
+  // Behind a ratio and a definite height, the content's width is what they come to.
+  if (ratioOf(b) != 0.0) {
+    // A flex item is exactly that wide; another box is no narrower than its content.
+    let h = definiteHeight(b, AUTO);
+    if (bKind[bParent[b]] == BK_FLEX) w = ratioWidth(b, h);
+    else w = widthFromHeight(b, h, cbW);
+  }
+  if (!isAuto(w)) {
+    edges(b, cbW);
+    return w;
+  }
+  w = contentWidth(b, k == KW_MIN_CONTENT);
+  if (ratioOf(b) != 0.0) {
+    edges(b, cbW);
+    w = transferWidth(b, w, AUTO);
+  }
   if (k != KW_MIN_CONTENT && k != KW_MAX_CONTENT && !isAuto(avail) && w > avail) {
     let least = contentWidth(b, true);
     w = avail;
     if (w < least) w = least;
   }
   edges(b, cbW);
+  return w;
+}
+
+// The ratio of width to height aspect-ratio asks of box b, 0 for none, and whether the last one found shapes the content
+// box rather than the box box-sizing names.
+var ratioContent: boolean = false;
+
+export function ratioOf(b: i32): f64 {
+  if ((bFlags[b] & BF_RATIO) == 0) return 0.0;
+  let v = val(bRec[b], PID_ASPECT_RATIO);
+  let n = partCount(v);
+  var w = -1.0;
+  var h = 1.0;
+  var auto = false;
+  var i = 0;
+  while (i < n) {
+    let p = part(bRec[b], v, i);
+    if (isKw(p, KW_AUTO)) auto = true;
+    else {
+      let x = num(p, -1.0);
+      if (x >= 0.0) {
+        if (w < 0.0) w = x;
+        else h = x;
+      }
+    }
+    i = i + 1;
+  }
+  if (w <= 0.0 || h <= 0.0) return 0.0;
+  ratioContent = auto || contentBoxSizing(b);
+  return w / h;
+}
+
+// The border-box width box b's ratio gives a border-box height h, AUTO without a ratio or a height.
+export function ratioWidth(b: i32, h: f64): f64 {
+  if (isAuto(h)) return AUTO;
+  let q = ratioOf(b);
+  if (q == 0.0) return AUTO;
+  if (ratioContent) return max0(h - vEdges(b)) * q + hEdges(b);
+  // A border box is never shorter than its padding and border.
+  var x = h;
+  if (x < vEdges(b)) x = vEdges(b);
+  if (x * q < hEdges(b)) return hEdges(b);
+  return x * q;
+}
+
+export function ratioHeight(b: i32, w: f64): f64 {
+  let q = ratioOf(b);
+  if (q == 0.0) return AUTO;
+  if (ratioContent) return max0(w - hEdges(b)) / q + vEdges(b);
+  if (w / q < vEdges(b)) return vEdges(b);
+  return w / q;
+}
+
+// Width w within what box b's minimum and maximum heights come to through its ratio.
+export function transferWidth(b: i32, w: f64, cbH: f64): f64 {
+  var x = w;
+  let r = bRec[b];
+  let mx = ratioWidth(b, borderSize(b, len(r, val(r, PID_MAX_HEIGHT), cbH, AUTO), false));
+  if (!isAuto(mx) && x > mx) x = mx;
+  let mn = ratioWidth(b, borderSize(b, len(r, val(r, PID_MIN_HEIGHT), cbH, AUTO), false));
+  if (!isAuto(mn) && x < mn) x = mn;
+  return x;
+}
+
+// Box b's height from its height property, within its limits; AUTO when that doesn't give one.
+export function definiteHeight(b: i32, cbH: f64): f64 {
+  let h = borderSize(b, len(bRec[b], val(bRec[b], PID_HEIGHT), cbH, AUTO), false);
+  if (isAuto(h)) return h;
+  return clampH(b, h, cbH);
+}
+
+// Whether box b's automatic minimum size is its content's: it has no minimum of its own and isn't a scroll container.
+export function contentFloor(b: i32, pid: i32): boolean {
+  if ((bFlags[b] & BF_SCROLL) != 0) return false;
+  let v = val(bRec[b], pid);
+  return v < 0 || isKw(v, KW_AUTO);
+}
+
+// The width of a box that takes it from a definite height h through its ratio, no narrower than its content.
+export function widthFromHeight(b: i32, h: f64, cbW: f64): f64 {
+  var w = ratioWidth(b, h);
+  if (isAuto(w) || !contentFloor(b, PID_MIN_WIDTH)) return w;
+  let least = contentWidth(b, true);
+  edges(b, cbW);
+  if (w < least) w = least;
   return w;
 }
 
@@ -165,16 +270,35 @@ export function intrinsic(b: i32, min: boolean): f64 {
 export function intrinsicOf(b: i32, min: boolean): f64 {
   if (bKind[b] == BK_INLINE) return runWidths(b, min, 0.0, -1);
   edges(b, AUTO);
-  let spec = sizeW(b, PID_WIDTH, AUTO, AUTO);
-  if (!isAuto(spec)) return clampW(b, spec, AUTO);
-  return clampW(b, contentWidth(b, min), AUTO);
+  var w = sizeW(b, PID_WIDTH, AUTO, AUTO);
+  // Fitting a width nothing gives yet, it is as wide as whatever is asked: its smallest or its largest content.
+  if (!isAuto(w) && isKw(val(bRec[b], PID_WIDTH), KW_FIT_CONTENT)) w = AUTO;
+  if (isAuto(w)) {
+    if (ratioOf(b) == 0.0) w = contentWidth(b, min);
+    else {
+      w = widthFromHeight(b, definiteHeight(b, AUTO), AUTO);
+      if (isAuto(w)) {
+        w = contentWidth(b, min);
+        w = transferWidth(b, w, AUTO);
+      }
+    }
+  }
+  return clampW(b, w, AUTO);
 }
 
 // Box b's border-box width from its content alone, whatever its width property says.
 export function contentWidth(b: i32, min: boolean): f64 {
   if (bKind[b] == BK_INLINE) return runWidths(b, min, 0.0, -1);
   if (bKind[b] == BK_GRID) return gridWidth(b, min) + hEdges(b);
-  let row = bKind[b] == BK_FLEX && !isColumn(bRec[b]);
+  let wraps = bKind[b] == BK_FLEX && wrapOf(bRec[b]) != 0;
+  if (wraps && !min) {
+    var w = AUTO;
+    if (isColumn(bRec[b])) w = wrappedWidth(b);
+    else w = balancedWidth(b);
+    if (!isAuto(w)) return w;
+  }
+  // A wrapping row's smallest width fits one item a line.
+  let row = bKind[b] == BK_FLEX && !isColumn(bRec[b]) && !(min && wraps);
   let columns = isColumns(b);
   var sum = 0.0;
   var best = 0.0;
@@ -190,6 +314,11 @@ export function contentWidth(b: i32, min: boolean): f64 {
       var w = intrinsic(c, min);
       if (bKind[c] != BK_INLINE) {
         edges(c, AUTO);
+        if (row) {
+          // An item that stretches down a row of definite height takes its width from that through its ratio.
+          let x = stretchedRatioWidth(b, c);
+          if (!isAuto(x)) w = clampW(c, x, AUTO);
+        }
         w = w + bML[c] + bMR[c];
       }
       sum = sum + w;
@@ -469,17 +598,26 @@ export function layoutAbs(a: i32, cb: i32): void {
   let al = kwOf(val(r, PID_ALIGN_SELF));
   var w = AUTO;
   edges(a, pw);
-  let ws = sizeW(a, PID_WIDTH, pw, max0(pw - zero(l) - zero(rt) - bML[a] - bMR[a]));
-  if (!isAuto(ws)) w = clampW(a, ws, pw);
-  else if (!isAuto(l) && !isAuto(rt) && selfStretch(js)) w = clampW(a, max0(pw - l - rt - bML[a] - bMR[a]), pw);
-  else {
-    w = clampW(a, fitW(a, pw, pw - zero(l) - zero(rt) - bML[a] - bMR[a]), pw);
-  }
-  edges(a, pw);
   var fh = AUTO;
   let hs = borderSize(a, len(r, val(r, PID_HEIGHT), ph, AUTO), false);
   if (!isAuto(hs)) fh = clampH(a, hs, ph);
   else if (!isAuto(t) && !isAuto(bt) && selfStretch(al)) fh = clampH(a, max0(ph - t - bt - bMT[a] - bMB[a]), ph);
+  let ws = sizeW(a, PID_WIDTH, pw, max0(pw - zero(l) - zero(rt) - bML[a] - bMR[a]));
+  let across = !isAuto(l) && !isAuto(rt) && selfStretch(js);
+  let ratio = ratioOf(a);
+  // With a ratio, a height that's definite gives the width; else the width gives the height.
+  if (!isAuto(ws)) w = clampW(a, ws, pw);
+  else if (ratio != 0.0 && !isAuto(fh) && (!isAuto(hs) || !across)) w = clampW(a, widthFromHeight(a, fh, pw), pw);
+  else {
+    if (across) w = max0(pw - l - rt - bML[a] - bMR[a]);
+    else w = fitW(a, pw, pw - zero(l) - zero(rt) - bML[a] - bMR[a]);
+    if (ratio != 0.0) {
+      w = transferWidth(a, w, ph);
+      if (isAuto(hs)) fh = AUTO;
+    }
+    w = clampW(a, w, pw);
+  }
+  edges(a, pw);
   let ow = w + bML[a] + bMR[a];
   var x = bSX[a];
   if (!isAuto(l) && !isAuto(rt)) {
@@ -529,27 +667,46 @@ export function layoutBoxImpl(b: i32, x: f64, y: f64, cbW: f64, cbH: f64, forceW
   let r = bRec[b];
   bFB[b] = bFA[b];
   edges(b, cbW);
-  var w = forceW;
-  if (isAuto(w)) {
-    w = sizeW(b, PID_WIDTH, cbW, availW(b, cbW));
-    if (isAuto(w)) w = cbW - bML[b] - bMR[b];
-    w = clampW(b, w, cbW);
-  }
   var h = forceH;
   if (h == CONTENT) h = AUTO;
   else if (isAuto(h)) {
     h = borderSize(b, len(r, val(r, PID_HEIGHT), cbH, AUTO), false);
     if (!isAuto(h)) h = clampH(b, h, cbH);
   }
+  let ratio = ratioOf(b);
+  var w = forceW;
+  if (isAuto(w)) {
+    w = sizeW(b, PID_WIDTH, cbW, availW(b, cbW));
+    if (isAuto(w)) {
+      if (ratio != 0.0 && !isAuto(h)) w = widthFromHeight(b, h, cbW);
+      else {
+        w = cbW - bML[b] - bMR[b];
+        if (ratio != 0.0) w = transferWidth(b, w, cbH);
+      }
+    }
+    w = clampW(b, w, cbW);
+  }
+  // The height the ratio gives the width, which the content may stretch.
+  var rh = AUTO;
+  if (ratio != 0.0 && isAuto(h)) rh = ratioHeight(b, w);
   let cw = max0(w - hEdges(b));
   var ch = AUTO;
   if (!isAuto(h)) ch = max0(h - vEdges(b));
   var pch = ch;
   if (!isAuto(forceH) && !definite) pch = AUTO;
+  // A wrapping column breaks its lines in that height, so it has it from the start.
+  if (!isAuto(rh) && bKind[b] != BK_FLEX) pch = max0(clampH(b, rh, cbH) - vEdges(b));
+  else if (!isAuto(rh) && isColumn(r) && wrapOf(r) != 0) ch = max0(clampH(b, rh, cbH) - vEdges(b));
   let cx = x + bML[b] + bBL[b] + bPL[b];
   let cy = y + bMT[b] + bBT[b] + bPT[b];
   var contentH = 0.0;
-  if (bKind[b] == BK_FLEX) contentH = layoutFlex(b, cx, cy, cw, ch, pch);
+  // A wrapping row that a ratio or a height limit may size is laid out twice, the first time only to measure it, so
+  // that all below isn't laid out at two heights at each level of nesting.
+  var twice = false;
+  if (isAuto(h) && bKind[b] == BK_FLEX && !isColumn(r) && wrapOf(r) != 0) {
+    twice = !isAuto(rh) || val(r, PID_MIN_HEIGHT) >= 0 || val(r, PID_MAX_HEIGHT) >= 0;
+  }
+  if (bKind[b] == BK_FLEX) contentH = layoutFlex(b, cx, cy, cw, ch, pch, cbH, forceH == CONTENT || twice);
   else if (bKind[b] == BK_GRID) contentH = layoutGrid(b, cx, cy, cw, ch, pch, cbH, forceH != CONTENT);
   else if (isColumns(b)) contentH = layoutColumns(b, cx, cy, cw, ch, pch);
   else {
@@ -559,16 +716,43 @@ export function layoutBoxImpl(b: i32, x: f64, y: f64, cbW: f64, cbH: f64, forceW
   }
   if (isAuto(h)) {
     h = contentH + vEdges(b);
-    if (forceH != CONTENT) {
-      h = clampH(b, h, cbH);
-      // A flex container that its minimum or maximum height sizes flexes and aligns its items in that height.
-      if (bKind[b] == BK_FLEX && h != contentH + vEdges(b)) layoutFlex(b, cx, cy, cw, max0(h - vEdges(b)), AUTO);
+    if (!isAuto(rh)) {
+      var least = h;
+      if (bKind[b] == BK_FLEX) least = flexLeastHeight(b, contentH) + vEdges(b);
+      h = rh;
+      let v = val(r, PID_HEIGHT);
+      if (least > h && (forceH == CONTENT || v < 0 || isKw(v, KW_AUTO)) && contentFloor(b, PID_MIN_HEIGHT)) h = least;
+    }
+    if (forceH != CONTENT) h = clampH(b, h, cbH);
+    // A flex container that its ratio or its minimum or maximum height sizes flexes and aligns its items in that
+    // height.
+    let resized = h != contentH + vEdges(b) && (forceH != CONTENT || !isAuto(rh));
+    if (bKind[b] == BK_FLEX && (resized || twice && forceH != CONTENT)) {
+      var ph = AUTO;
+      if (!isAuto(rh)) ph = max0(h - vEdges(b));
+      layoutFlex(b, cx, cy, cw, max0(h - vEdges(b)), ph, cbH, forceH == CONTENT);
     }
   }
+  if (bKind[b] == BK_BLOCK && !isAuto(h)) alignBlock(b, h - vEdges(b) - contentH);
   bX[b] = snap(x + bML[b]);
   bY[b] = snap(y + bMT[b]);
   bW[b] = w;
   bH[b] = h;
+}
+
+// align-content on a block container: moves its content down into the free space. It stays at the top when it overflows.
+function alignBlock(b: i32, free: f64): void {
+  let k = alignKw(bRec[b], PID_ALIGN_CONTENT);
+  var d = 0.0;
+  if (k == KW_END || k == KW_FLEX_END) d = free;
+  else if (k == KW_CENTER || k == KW_SPACE_AROUND || k == KW_SPACE_EVENLY) d = free * 0.5;
+  if (d <= 0.0) return;
+  var c = bFirst[b];
+  while (c >= 0) {
+    if ((bFlags[c] & BF_OUT) == 0) move(c, 0.0, d);
+    else bSY[c] = bSY[c] + d;
+    c = bNext[c];
+  }
 }
 
 export function max0(x: f64): f64 {
@@ -643,6 +827,7 @@ export function layout(w: f64, h: f64): void {
     c = bNext[c];
   }
   layoutOutOfFlow(0);
+  positionLists();
   bIX0[0] = 0.0;
   bIY0[0] = 0.0;
   bIX1[0] = w;
@@ -659,6 +844,7 @@ export function baseline(b: i32, last: boolean): f64 {
     if (last) return fY[bFB[b] - 1] + cellH - bY[b];
     return fY[bFA[b]] + cellH - bY[b];
   }
+  if (bKind[b] == BK_FLEX) return keptInside(b, flexBaseline(b, last));
   var found = AUTO;
   if (bKind[b] == BK_GRID) {
     let g = bFA[b];
@@ -670,9 +856,7 @@ export function baseline(b: i32, last: boolean): f64 {
   var c = bFirst[b];
   while (c >= 0) {
     if (inFlow(c)) {
-      var x = baseline(c, last);
-      // A flex container's comes from its first item, off that item's bottom edge if it has none of its own.
-      if (isAuto(x) && bKind[b] == BK_FLEX) x = bH[c];
+      let x = baseline(c, last);
       if (!isAuto(x)) {
         found = bY[c] - bOY[c] - bY[b] + x;
         if (!last) break;
@@ -680,10 +864,14 @@ export function baseline(b: i32, last: boolean): f64 {
     }
     c = bNext[c];
   }
-  // A scroll container's baseline stays within its border box.
-  if ((bFlags[b] & BF_CLIP) != 0 && !isAuto(found)) {
-    if (found < 0.0) return 0.0;
-    if (found > bH[b]) return bH[b];
+  return keptInside(b, found);
+}
+
+// A scroll container's baseline stays within its border box.
+function keptInside(b: i32, x: f64): f64 {
+  if ((bFlags[b] & BF_CLIP) != 0 && !isAuto(x)) {
+    if (x < 0.0) return 0.0;
+    if (x > bH[b]) return bH[b];
   }
-  return found;
+  return x;
 }
