@@ -32,7 +32,9 @@ TTY=<checkout> ui/tty-shim/run.sh                   # tty's own tests on this en
 
 `test/chrome.ts` compares box layout with Chrome's, for each `test/chrome/*.cases.ts` group or those named. Chrome's boxes are recorded in `<group>.json`: after changing cases, record again with `node ui/engine/test/chrome/record.ts <group>`. `--fuzz <seed>` checks 300 new random trees per group, and `--incremental <seed>` checks that restyling random trees gives the same layout as starting afresh. Recording and fuzzing need Chrome, at `CHROME` if it isn't in `/Applications`. Text is set in a font `test/chrome/font.ts` makes, with one-cell ASCII and two-cell wide characters.
 
-`test/chrome/animation.ts` compares animations and transitions the same way: both engines run the same steps, and boxes, opacity and colors are read at the same times. `--record` asks Chrome again.
+`test/chrome/animation.ts` compares animations and transitions the same way: both engines run the same steps, and boxes, opacity, filters and colors are read at the same times. `--record` asks Chrome again.
+
+`filter: blur()` is the one filter that paints, since a cell can't be blurred. Text comes apart into block and line pieces and other letters of its run, all of it from a radius of one cell on. Backgrounds fade at their edges over the radius, as `░▒▓` in an ordered dither, and stay inside their box, where a browser's blur also reaches out. Borders and wide characters stay sharp, `filter` on an inline element does nothing, and a filter makes no stacking context or containing block. `test/blur.ts` tests it.
 
 `TTY` is a checkout of tty's `nmoo/spike/display-block` branch. After changing css's exports, run `node ui/engine/gen-abi.mjs`.
 
@@ -78,7 +80,7 @@ Brotli -11, measured 2026-12-24:
 | --- | --- |
 | Published css 0.2.0 + tty 0.14.2 + html 0.3.0 | 164,191 |
 | `spike/zena-engine` | 170,543 |
-| `spike/zena-engine-trimmed` | 160,995 |
+| `spike/zena-engine-trimmed` | 161,836 |
 
 Layout, by what the engine loses when that part's functions are emptied:
 

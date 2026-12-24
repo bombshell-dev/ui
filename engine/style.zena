@@ -103,8 +103,11 @@ export function funcName(a: i32): i32 {
   return getI32(a + 4);
 }
 
+// -1 for a function without arguments.
 export function funcArgs(r: i32, a: i32): i32 {
-  return base + recBody(r) + getI32(a + 8);
+  let off = getI32(a + 8);
+  if (off < 0) return -1;
+  return base + recBody(r) + off;
 }
 
 // Lengths resolve to cells (1px is one cell). AUTO marks auto and anything layout doesn't resolve (keywords, unresolved
