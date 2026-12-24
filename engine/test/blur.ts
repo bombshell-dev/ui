@@ -42,6 +42,21 @@ const differ = (a: string) => [...a].filter((c, i) => c !== TEXT[i]).length;
 }
 
 {
+	const read = async (px: number, text: string) => {
+		const e = await engine(`div { filter: blur(${px}px) }`, `<div>${text}</div>`);
+		e.frame(0);
+		return row(e);
+	};
+	const only = (s: string, set: string) => [...s].every((c) => set.includes(c));
+	const [o, L] = [await read(3, 'o'.repeat(30)), await read(3, 'L'.repeat(30))];
+	check('a letter others look like goes before one that stands out', [...o].some((c) => c !== 'o') && only(L, 'L'), [o, L]);
+	check('and goes to those first', only(o, 'ounae'), o);
+	const [T, low] = [await read(7.9, 'T'.repeat(30)), await read(7.9, '_'.repeat(30))];
+	check('then to pieces of its shape', only(T, 'TI7f?▔╵└┘┴') && T.includes('▔') && only(low, '_,.;-▁╷╶╴┌┐') && low.includes('▁'), [T, low]);
+	const mixed = await read(16, 'T'.repeat(15) + '_'.repeat(15));
+	check('a wide blur takes from the letters around', only(mixed.slice(0, 12), '▔┴└┘') && only(mixed.slice(18), '╷┌┐╶') && !only(mixed.slice(13, 17), '▔┴└┘'), mixed);
+}
+{
 	const css = 'div { filter: blur(5px) }';
 	const [a, b] = [await engine(css, `<div>${TEXT}</div>`), await engine(css, `<p></p><div>${TEXT}</div>`)];
 	a.frame(0);
@@ -118,6 +133,35 @@ function cover(e: any, w: number, h: number): number[][] {
 	check('a translucent one keeps the text beneath it', row(e, 0, 12) === 'under it'.replace(' ', row(e, 0, 12)[5]!), row(e, 0, 12));
 }
 
+{
+	const html = `<div>the <i>quick <b>brown</b></i> fox jumps over it</div>`;
+	const read = async (css: string) => {
+		const e = await engine(css, html);
+		e.frame(0);
+		return row(e);
+	};
+	const kept = (s: string, from: number, to: number) => s.slice(from, to) === TEXT.slice(from, to);
+	const one = await read('b { filter: blur(8px) }');
+	check('a blur on an inline element blurs its own text only', kept(one, 0, 10) && !kept(one, 10, 15) && kept(one, 15, 33), one);
+	const [half, both] = [await read('i { filter: blur(4px) }'), await read('i, b { filter: blur(4px) }')];
+	const gone = (s: string) => [...s.slice(10, 15)].filter((c, i) => c !== 'brown'[i]).length;
+	check('and adds up with the ones around it', gone(both) === 5 && gone(half) < 5, [half, both]);
+	const flex = await read('div { display: flex } i { filter: blur(4px) }');
+	const block = await read('div { display: flex } i { display: block; filter: blur(4px) }');
+	check('an inline element that makes a box counts once', flex === block, [flex, block]);
+	const e = await engine('b { filter: blur(8px); transition: filter 80ms linear } @starting-style { b { filter: none } }', html);
+	const full = await engine('b { filter: blur(8px); transition: filter 80ms linear } @starting-style { b { filter: none } }', html);
+	let same = true;
+	for (let t = 0; t <= 120; t += 8) {
+		e.frame(t);
+		e.frame(t);
+		full.frame(t);
+		full.x.forceRebuild();
+		full.frame(t);
+		same &&= row(e) === row(full);
+	}
+	check('and repaints as a full paint would', same && !kept(row(e), 10, 15), row(e));
+}
 {
 	const e = await engine('div { filter: blur() brightness(0.5) }', `<div>${TEXT}</div>`);
 	e.frame(0);
