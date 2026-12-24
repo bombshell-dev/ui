@@ -257,6 +257,44 @@ describe.runIf(process.env.UI_ENGINE)('preact example', () => {
 		expect(focused()).not.toBe('active');
 	});
 
+	it("keeps a button's own hover and focus on the selected tab", async () => {
+		await using ui = await setup();
+		await expect.poll(ui.lines).toContain(EMPTY_DRAFT);
+		const tabs = ui.lines().findIndex((line) => line.startsWith('show'));
+		const fill = () => ui.cell(tabs, 7).bg;
+		const rest = fill();
+		ui.type(`\x1b[<35;10;${tabs + 1}M`);
+		await expect.poll(fill).not.toEqual(rest);
+		const hovered = fill();
+		ui.type(`\x1b[<35;60;${tabs + 1}M`);
+		await expect.poll(fill).toEqual(rest);
+		for (let i = 0; i < 3; i++) {
+			ui.terminal.press('Tab');
+		}
+		await expect.poll(fill).not.toEqual(rest);
+		expect(fill()).not.toEqual(hovered);
+	});
+
+	it('leaves the label alone while the add button is hovered', async () => {
+		await using ui = await setup();
+		await expect.poll(ui.lines).toContain(EMPTY_DRAFT);
+		const row = ui.lines().indexOf(EMPTY_DRAFT);
+		const rest = ui.cell(row, 30).bg;
+		ui.type(`\x1b[<35;33;${row + 1}M`);
+		await expect.poll(() => ui.cell(row, 30).bg).not.toEqual(rest);
+		expect(ui.cell(row, 0).bold).toBeFalsy();
+	});
+
+	it('hovers a task only over its own cells', async () => {
+		await using ui = await setup();
+		await expect.poll(ui.lines).toContain('      □ switch tabs');
+		const row = ui.lines().indexOf('      □ switch tabs');
+		ui.type(`\x1b[<35;12;${row + 1}M`);
+		await expect.poll(() => ui.cell(row, 8).bold).toBe(true);
+		ui.type(`\x1b[<35;28;${row + 1}M`);
+		await expect.poll(() => ui.cell(row, 8).bold).toBeFalsy();
+	});
+
 	it('bolds a task while it is hovered', async () => {
 		await using ui = await setup();
 		await expect.poll(ui.lines).toContain('      □ demo @clack/ui');

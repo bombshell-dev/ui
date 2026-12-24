@@ -41,14 +41,14 @@ h1 { margin: 0; color: cyan; font-size: 1em; font-weight: normal }
 
 /* A label follows its controls, which come next to it. */
 label { color: var(--subtle) }
-label:hover, label:has(+ .controls:hover) { color: -ansi-bright-white; font-weight: bold }
-label:has(+ .controls :focus) { color: AccentColor; font-weight: bold }
+label:hover, label:has(+ .controls :is(input, .tab):hover) { color: -ansi-bright-white; font-weight: bold }
+label:has(+ .controls :is(input, .tab):focus) { color: AccentColor; font-weight: bold }
 
 .controls { display: flex }
 .draft { gap: 1ch }
 
 /* One row tall, so the rule underlines it. */
-input[name=draft], .tab {
+input[name=draft], .tab[aria-pressed=false] {
 	box-sizing: border-box;
 	height: 1lh;
 	border-bottom: 1px solid var(--rule);
@@ -57,12 +57,12 @@ input[name=draft] { width: 22ch }
 input[name=draft]:not(:placeholder-shown), input[name=draft]:hover, label:hover + .controls input { border-color: white }
 input[name=draft]:focus { border-color: AccentColor }
 
-.tab { background-color: transparent; color: var(--subtle) }
-.tab:hover { border-color: white; color: white }
-.tab[aria-pressed=true] { border-style: none; background-color: AccentColor; color: AccentColorText }
+/* The selected tab is a plain button, hover and focus included. */
+.tab[aria-pressed=false] { background-color: transparent; color: var(--subtle) }
+.tab[aria-pressed=false]:hover { border-color: white; color: white }
 
 ul { grid-column: 2; margin: 0; padding: 0; list-style: none }
-.task { display: flex; gap: 1ch; cursor: pointer }
+.task { display: flex; gap: 1ch; width: fit-content; cursor: pointer }
 .task:hover span { font-weight: bold }
 .done { color: var(--subtle) }
 .done span { text-decoration: line-through }
@@ -286,8 +286,8 @@ interface LogEntry {
 
 /** How many events the log keeps, newest first. */
 const LOG_LIMIT = 8;
-/** How long, in milliseconds, an event stays in the log: as long as its `fade` animation. */
-const LOG_LIFETIME = 600;
+/** How long, in milliseconds, an event stays in the log: a little longer than its `fade` animation. */
+const LOG_LIFETIME = 700;
 
 /** A coordinate right-aligned in a fixed width, so the readout doesn't shift as it changes. */
 function padded(value: number | undefined): string {
