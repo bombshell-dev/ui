@@ -1,0 +1,249 @@
+main {
+	--subtle: rgb(255 255 255 / 0.5);
+	--rule: gray;
+	--surface: rgb(255 255 255 / 0.12);
+	display: flex;
+	gap: 3ch;
+	padding: 1lh 2ch;
+	color: white;
+}
+
+/* Labels share a column, so every control starts on the same one. */
+.app {
+	display: grid;
+	grid-template-columns: auto auto;
+	gap: 1lh 1ch;
+	align-content: start;
+}
+h1 {
+	margin: 0;
+	color: AccentColor;
+	font-size: 1em;
+	font-weight: normal;
+}
+.left,
+.empty {
+	color: var(--subtle);
+}
+
+.summary {
+	display: flex;
+	gap: 2ch;
+}
+.meter {
+	flex: 1;
+	background-color: var(--surface);
+}
+.meter div {
+	height: 1lh;
+	background-color: var(--subtle);
+}
+.summary .meter div {
+	transition: width 450ms ease-out;
+}
+
+/* A label follows its controls, which come next to it. */
+label {
+	color: var(--subtle);
+}
+label:hover,
+label:has(+ .controls :is(input, .tab):hover) {
+	color: -ansi-bright-white;
+	font-weight: bold;
+}
+label:has(+ .controls :is(input, .tab):focus) {
+	color: AccentColor;
+	font-weight: bold;
+}
+
+input,
+.tab {
+	transition:
+		background-color 150ms,
+		border-color 150ms,
+		color 150ms;
+}
+.controls {
+	display: flex;
+}
+.draft {
+	gap: 1ch;
+}
+
+/* One row tall, so the rule underlines it. */
+input[name='draft'],
+.tab[aria-pressed='false'] {
+	box-sizing: border-box;
+	height: 1lh;
+	border-bottom: 1px solid var(--rule);
+}
+input[name='draft'] {
+	width: 22ch;
+}
+input[name='draft']:not(:placeholder-shown),
+input[name='draft']:hover,
+label:hover + .controls input {
+	border-color: white;
+}
+input[name='draft']:focus {
+	border-color: AccentColor;
+}
+
+/* The selected tab is a plain button, hover and focus included. */
+.tab[aria-pressed='false'] {
+	background-color: transparent;
+	color: var(--subtle);
+}
+.tab[aria-pressed='false']:hover {
+	border-color: white;
+	color: white;
+}
+
+ul {
+	grid-column: 2;
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+.task {
+	display: flex;
+	gap: 1ch;
+	width: fit-content;
+	height: 1lh;
+	overflow: hidden;
+	cursor: pointer;
+	animation:
+		enter 250ms ease-out backwards,
+		open 1ms backwards;
+	animation-delay: var(--delay);
+}
+.leaving {
+	animation:
+		leave 200ms ease-out forwards,
+		close 1ms forwards;
+	animation-delay: var(--delay), calc(var(--delay) + 200ms);
+}
+
+/* Tasks come in from the side of the tab just picked and leave by the other. Rows can only move by
+   whole cells, so each opens or closes at once, in its turn. */
+@keyframes enter {
+	from {
+		opacity: 0;
+		translate: var(--from) 0;
+	}
+}
+@keyframes leave {
+	to {
+		opacity: 0;
+		translate: calc(var(--from) * -1) 0;
+	}
+}
+@keyframes open {
+	from {
+		height: 0;
+	}
+}
+@keyframes close {
+	to {
+		height: 0;
+	}
+}
+.task:hover span {
+	font-weight: bold;
+}
+.task span {
+	transition: color 300ms;
+}
+.done {
+	color: var(--subtle);
+}
+.done span {
+	text-decoration: line-through;
+}
+.done:hover span {
+	text-decoration: none;
+}
+.task input::checkmark {
+	color: inherit;
+}
+
+output {
+	background-color: var(--surface);
+}
+.pointer {
+	display: flex;
+	gap: 1ch;
+}
+.pointer span {
+	color: var(--subtle);
+}
+.events {
+	white-space: pre;
+}
+.event {
+	animation: fade 600ms ease-in forwards;
+}
+@keyframes fade {
+	to {
+		opacity: 0;
+	}
+}
+
+/* Over the page: an opaque sheet under the translucent surface. */
+.notice {
+	position: fixed;
+	right: 2ch;
+	bottom: 1lh;
+	background-color: Canvas;
+	animation: notice 4s ease-out forwards;
+}
+.notice > div {
+	display: flex;
+	gap: 2ch;
+	padding-left: 1ch;
+	background-color: var(--surface);
+}
+.notice button {
+	background-color: var(--surface);
+	color: white;
+}
+.notice button:hover,
+.notice button:focus-visible {
+	background-color: var(--subtle);
+}
+.notice .meter {
+	flex: none;
+	width: 8ch;
+}
+.notice .meter div {
+	animation: drain 4s linear forwards;
+}
+@keyframes notice {
+	from {
+		translate: 0 2lh;
+	}
+	6% {
+		translate: 0 0;
+	}
+	94% {
+		opacity: 1;
+	}
+	to {
+		opacity: 0;
+	}
+}
+@keyframes drain {
+	from {
+		width: 100%;
+	}
+	to {
+		width: 0;
+	}
+}
+
+/* A narrow terminal has no room for the event log. */
+@media (width < 60ch) {
+	.events {
+		display: none;
+	}
+}

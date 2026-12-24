@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { h, render, type ContainerNode } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import type { Element } from '@clack/ui';
@@ -19,62 +20,7 @@ export interface AppProps {
 	tasks?: Task[];
 }
 
-const styles = `
-main {
-	--subtle: rgb(255 255 255 / 0.5);
-	--rule: gray;
-	display: flex;
-	gap: 3ch;
-	padding: 1lh 2ch;
-	color: white;
-}
-
-/* Labels share a column, so every control starts on the same one. */
-.app {
-	display: grid;
-	grid-template-columns: auto auto;
-	gap: 1lh 1ch;
-	align-content: start;
-}
-h1 { margin: 0; color: AccentColor; font-size: 1em; font-weight: normal }
-.left, .empty { color: var(--subtle) }
-
-/* A label follows its controls, which come next to it. */
-label { color: var(--subtle) }
-label:hover, label:has(+ .controls :is(input, .tab):hover) { color: -ansi-bright-white; font-weight: bold }
-label:has(+ .controls :is(input, .tab):focus) { color: AccentColor; font-weight: bold }
-
-.controls { display: flex }
-.draft { gap: 1ch }
-
-/* One row tall, so the rule underlines it. */
-input[name=draft], .tab[aria-pressed=false] {
-	box-sizing: border-box;
-	height: 1lh;
-	border-bottom: 1px solid var(--rule);
-}
-input[name=draft] { width: 22ch }
-input[name=draft]:not(:placeholder-shown), input[name=draft]:hover, label:hover + .controls input { border-color: white }
-input[name=draft]:focus { border-color: AccentColor }
-
-/* The selected tab is a plain button, hover and focus included. */
-.tab[aria-pressed=false] { background-color: transparent; color: var(--subtle) }
-.tab[aria-pressed=false]:hover { border-color: white; color: white }
-
-ul { grid-column: 2; margin: 0; padding: 0; list-style: none }
-.task { display: flex; gap: 1ch; width: fit-content; cursor: pointer }
-.task:hover span { font-weight: bold }
-.done { color: var(--subtle) }
-.done span { text-decoration: line-through }
-.task input::checkmark { color: inherit }
-
-output { background-color: rgb(255 255 255 / 0.12) }
-.pointer { display: flex; gap: 1ch }
-.pointer span { color: var(--subtle) }
-.events { white-space: pre }
-.event { animation: fade 600ms ease-in forwards }
-@keyframes fade { to { opacity: 0 } }
-`;
+const styles = readFileSync(new URL('./app.css', import.meta.url), 'utf8');
 
 /** A small task list that leans on Preact's controlled inputs, keyed lists, and conditionals. */
 export function App({ tasks: initialTasks = [] }: AppProps) {
@@ -85,6 +31,8 @@ export function App({ tasks: initialTasks = [] }: AppProps) {
 	const [log, setLog] = useState<readonly LogEntry[]>([]);
 	const app = useRef<Element>(null);
 	const nextEntry = useRef(0);
+	const [finished, setFinished] = useState<Task | null>(null);
+	const shown = useRef(tasks);
 	const draftInput = useRef<HTMLInputElement>(null);
 	const tabs = useRef<Partial<Record<Filter, HTMLButtonElement | null>>>({});
 
@@ -150,11 +98,61 @@ export function App({ tasks: initialTasks = [] }: AppProps) {
 		};
 	}, []);
 
+	// A task that was just checked off, however that happened, can be undone until its notice ends.
+	useEffect(() => {
+		const before = shown.current;
+		shown.current = tasks;
+		const task = tasks.find(
+			({ id, done }) => done && before.some((old) => old.id === id && !old.done),
+		);
+		if (task) {
+			setFinished(task);
+		}
+	}, [tasks]);
+	useEffect(() => {
+		if (!finished) {
+			return;
+		}
+		const timer = setTimeout(() => setFinished(null), NOTICE_LIFETIME);
+		return () => clearTimeout(timer);
+	}, [finished]);
+
 	const remaining = tasks.filter((task) => !task.done).length;
 	// Newest first, with finished tasks sinking to the bottom.
-	const visible = tasks
-		.filter((task) => (filter === 'all' ? true : filter === 'done' ? task.done : !task.done))
-		.toSorted((a, b) => Number(a.done) - Number(b.done) || b.id - a.id);
+	const sorted = tasks.toSorted((a, b) => Number(a.done) - Number(b.done) || b.id - a.id);
+	const visible = sorted.filter((task) => matches(task, filter)).map((task) => task.id);
+
+	// What the last render showed. A task it had and this one doesn't stays until its `leave` animation ends.
+	const [view, setView] = useState<View>({
+		filter,
+		visible,
+		entering: visible,
+		leaving: [],
+		from: 0,
+	});
+	if (view.filter !== filter || String(view.visible) !== String(visible)) {
+		const shown = [...view.visible, ...view.leaving];
+		setView({
+			filter,
+			visible,
+			entering: visible.filter((id) => !view.visible.includes(id)),
+			leaving: shown.filter((id) => !visible.includes(id)),
+			from: Math.sign(FILTERS.indexOf(filter) - FILTERS.indexOf(view.filter)),
+		});
+	}
+	useEffect(() => {
+		if (view.leaving.length === 0) {
+			return;
+		}
+		const timer = setTimeout(
+			() => setView((current) => ({ ...current, leaving: [] })),
+			LEAVE_LIFETIME + view.leaving.length * STAGGER,
+		);
+		return () => clearTimeout(timer);
+	}, [view]);
+	const rows = sorted.filter(({ id }) => visible.includes(id) || view.leaving.includes(id));
+	/** A task's turn among the ones that come or go with it. */
+	const turn = (id: number) => Math.max(view.entering.indexOf(id), view.leaving.indexOf(id), 0);
 
 	function add() {
 		const text = draft.trim();
@@ -168,6 +166,15 @@ export function App({ tasks: initialTasks = [] }: AppProps) {
 
 	function toggle(id: number) {
 		setTasks(tasks.map((task) => (task.id === id ? { ...task, done: !task.done } : task)));
+	}
+
+	function undo(id: number) {
+		setTasks((current) =>
+			current.map((task) =>
+				task.id === id ? { ...task, done: false, completesOn: undefined } : task,
+			),
+		);
+		setFinished(null);
 	}
 
 	function selectFilter(next: Filter) {
@@ -185,7 +192,18 @@ export function App({ tasks: initialTasks = [] }: AppProps) {
 			'div',
 			{ class: 'app' },
 			h('h1', {}, 'tasks'),
-			h('div', { class: 'left' }, `· ${remaining} left`),
+			h(
+				'div',
+				{ class: 'summary' },
+				h('span', { class: 'left' }, `· ${remaining} left`),
+				h(
+					'div',
+					{ class: 'meter' },
+					h('div', {
+						style: `width: ${((tasks.length - remaining) / Math.max(1, tasks.length)) * 100}%`,
+					}),
+				),
+			),
 			h('label', { onClick: () => draftInput.current?.focus() }, 'new'),
 			h(
 				'div',
@@ -241,15 +259,18 @@ export function App({ tasks: initialTasks = [] }: AppProps) {
 			),
 			h(
 				'ul',
-				{},
-				visible.length === 0
+				{ style: `--from: ${view.from * 4}ch` },
+				rows.length === 0
 					? h('li', { class: 'empty' }, 'nothing here')
-					: visible.map((task) =>
+					: rows.map((task) =>
 							h(
 								'li',
 								{
 									key: task.id,
-									class: task.done ? 'task done' : 'task',
+									class: ['task', task.done && 'done', view.leaving.includes(task.id) && 'leaving']
+										.filter(Boolean)
+										.join(' '),
+									style: `--delay: ${turn(task.id) * STAGGER}ms`,
 									// Clicking a checkbox does not toggle it yet, so the whole row does.
 									onClick: () => toggle(task.id),
 								},
@@ -276,6 +297,18 @@ export function App({ tasks: initialTasks = [] }: AppProps) {
 			),
 			...log.map(({ id, text }) => h('div', { key: id, class: 'event' }, text)),
 		),
+		finished &&
+			h(
+				'div',
+				{ key: finished.id, class: 'notice' },
+				h(
+					'div',
+					{},
+					h('span', {}, `■ ${finished.text}`),
+					h('div', { class: 'meter' }, h('div', {})),
+					h('button', { name: 'undo', onClick: () => undo(finished.id) }, 'undo'),
+				),
+			),
 	);
 }
 
@@ -288,6 +321,29 @@ interface LogEntry {
 const LOG_LIMIT = 8;
 /** How long, in milliseconds, an event stays in the log: a little longer than its `fade` animation. */
 const LOG_LIFETIME = 700;
+
+/** How long, in milliseconds, a finished task can be undone: as long as its `notice` animation. */
+const NOTICE_LIFETIME = 4000;
+
+/** How long, in milliseconds, a task takes to leave: as long as its `leave` animation. */
+const LEAVE_LIFETIME = 200;
+/** How much later, in milliseconds, each task comes or goes than the one before it. */
+const STAGGER = 40;
+
+interface View {
+	filter: Filter;
+	/** The ids the filter shows, in order. */
+	visible: readonly number[];
+	/** The ones the last change added, and the ones it took away. */
+	entering: readonly number[];
+	leaving: readonly number[];
+	/** The side new tasks come in from: 1 for the right, -1 for the left, 0 for neither. */
+	from: number;
+}
+
+function matches(task: Task, filter: Filter): boolean {
+	return filter === 'all' || task.done === (filter === 'done');
+}
 
 /** A coordinate right-aligned in a fixed width, so the readout doesn't shift as it changes. */
 function padded(value: number | undefined): string {

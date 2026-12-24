@@ -34,6 +34,8 @@ TTY=<checkout> ui/tty-shim/run.sh                   # tty's own tests on this en
 
 `test/chrome.ts` compares box layout with Chrome's, for each `test/chrome/*.cases.ts` group or those named. Chrome's boxes are recorded in `<group>.json`: after changing cases, record again with `node ui/engine/test/chrome/record.ts <group>`. `--fuzz <seed>` checks 300 new random trees per group, and `--incremental <seed>` checks that restyling random trees gives the same layout as starting afresh. Recording and fuzzing need Chrome, at `CHROME` if it isn't in `/Applications`. Text is set in a font `test/chrome/font.ts` makes, with one-cell ASCII and two-cell wide characters.
 
+`test/chrome/animation.ts` compares animations and transitions the same way: both engines run the same steps, and boxes, opacity and colors are read at the same times. `--record` asks Chrome again.
+
 `TTY` is a checkout of tty's `nmoo/spike/display-block` branch. After changing css's exports, run `node ui/engine/gen-abi.mjs`.
 
 ## Units
@@ -66,7 +68,9 @@ Text inside `<a href>` is an OSC 8 link. The target must be an absolute URL, sin
 
 A border is a line of its own, one cell wide, at any width up to a cell. The exception is the bottom border of a box one row tall with content, or a field, and no top border: it has no row to go in, so it underlines the content in the border's color. A terminal without colored underlines draws the line in each cell's text color, so there only blank cells show the border's, as in tty. ui also counts xterm.js in VS Code and the Claude app as having them. `height: 1lh; box-sizing: border-box; border-bottom: 1px solid` is a ruled field.
 
-`AccentColor` is the palette's cyan and `AccentColorText` its black.
+`AccentColor` is the palette's cyan and `AccentColorText` its black. The engine doesn't know a palette color's RGB, so a transition to or from one jumps.
+
+Until the terminal reports its background, translucent text fades toward black when it is light and toward white when it is dark, where tty paints it in full, and a fill under half opaque is left out. `@clack/ui` asks for the colors again on the first key or mouse event, since a terminal in a hidden tab may not answer at startup.
 
 ## Results
 
@@ -76,7 +80,7 @@ Brotli -11, measured 2026-12-24:
 | --- | --- |
 | Published css 0.2.0 + tty 0.14.2 + html 0.3.0 | 164,191 |
 | `spike/zena-engine` | 170,543 |
-| `spike/zena-engine-trimmed` | 160,550 |
+| `spike/zena-engine-trimmed` | 160,648 |
 
 Layout, by what the engine loses when that part's functions are emptied:
 
@@ -165,7 +169,7 @@ The engine reads the tree that ui#228 already keeps in css for selectors, so the
 
 ### Tests
 
-All of ui's tests pass with tty, which skips those that need the engine. With `UI_ENGINE=1`, 23 of 416 fail. 16 are in `style-rendering.test.ts` and spell out the old layout, as do the basic example's, two that click at positions the old layout gave, and one about unchanged siblings. The other three also fail with `UI_ENGINE=flex`:
+All of ui's tests pass with tty, which skips those that need the engine. With `UI_ENGINE=1`, 23 of 422 fail. 16 are in `style-rendering.test.ts` and spell out the old layout, as do the basic example's, two that click at positions the old layout gave, and one about unchanged siblings. The other three also fail with `UI_ENGINE=flex`:
 
 | Test | Why |
 | --- | --- |
@@ -195,7 +199,9 @@ Each changed `style` attribute is parsed and cascaded on its own, about 40µs ap
 pnpm --dir examples/preact start     # Node 24 or later, after engine/build.sh
 ```
 
-`examples/preact` is the form demo from `8facfca`, laid out by a stylesheet. It no longer pads labels to a width, tracks hover and focus in state, mixes translucent colors by hand or steps its fades from JavaScript.
+`examples/preact` is the form demo from `8facfca`, laid out by a stylesheet. It no longer pads labels to a width, tracks hover and focus in state, mixes translucent colors by hand or steps its fades from JavaScript. The stylesheet is `src/app.css`.
+
+It also adds what the original did not have: a meter that grows in eighths of a cell, tasks that slide, fade and open their row as a filter adds or removes them, an undo notice that slides over the page, and an event pane that hides in a narrow terminal.
 
 ### Not connected
 

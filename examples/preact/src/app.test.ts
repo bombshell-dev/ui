@@ -57,6 +57,11 @@ async function setup(initial: AppProps = props) {
 	} satisfies TestUI & Record<string, unknown>;
 }
 
+/** Presses and releases the mouse on a cell of the app; SGR reports count from one. */
+function click(ui: { type(input: string): void }, [x, y]: readonly [number, number]): void {
+	ui.type(`\x1b[<0;${x + 1};${y + 1}M\x1b[<0;${x + 1};${y + 1}m`);
+}
+
 /** The draft row: a label, the padded 20-cell input showing `value`, and the add button. */
 function draftRow(value: string): string {
 	return `new    ${value.padEnd(20)}   \uf067 add`;
@@ -105,35 +110,34 @@ describe.runIf(process.env.UI_ENGINE)('preact example', () => {
 		ui.terminal.type('ship it');
 		await expect.poll(ui.lines).toContain(draftRow('ship it'));
 		// Typing into the input checks off the task that asks for it.
-		expect(ui.lines()).toContain('      ■ type into an input');
+		await expect.poll(ui.lines).toContain('      ■ type into an input');
 
 		ui.terminal.press('Enter');
 		await expect.poll(ui.lines).toContain('      □ ship it');
 		expect(ui.lines().indexOf('      □ ship it')).toBe(6);
-		expect(ui.lines()).toContain('tasks · 3 left');
-		expect(ui.lines()).toContain(EMPTY_DRAFT);
+		await expect.poll(ui.lines).toContain('tasks · 3 left');
+		await expect.poll(ui.lines).toContain(EMPTY_DRAFT);
 		expect(draft.value).toBe('');
 	});
 
 	it('toggles a row and adds a task with the mouse', async () => {
 		await using ui = await setup();
-		// SGR mouse reports are 1-based: press then release at the same cell.
-		const click = (x: number, y: number): void =>
-			ui.type(`\x1b[<0;${x + 1};${y + 1}M\x1b[<0;${x + 1};${y + 1}m`);
-
 		// Hit testing uses the last painted frame, so wait for the first one.
 		await expect.poll(ui.lines).toContain('      □ demo @clack/ui');
 		// A checked-off task sinks below the unfinished ones.
-		click(8, 6);
+		click(ui, [8, 6]);
 		await expect.poll(ui.lines).toContain('      ■ demo @clack/ui');
-		expect(ui.lines().slice(6, 10)).toEqual([
-			'      □ switch tabs',
-			'      □ type into an input',
-			'      ■ demo @clack/ui',
-			'      ■ render with preact',
-		]);
-		expect(ui.lines()).toContain('tasks · 2 left');
-		expect(ui.pane()).toEqual([
+		await expect
+			.poll(() => ui.lines().slice(6, 10))
+			.toEqual([
+				'      □ switch tabs',
+				'      □ type into an input',
+				'      ■ demo @clack/ui',
+				'      ■ render with preact',
+			]);
+		await expect.poll(ui.lines).toContain('tasks · 2 left');
+		// The undo notice comes in below the log.
+		expect(ui.pane().slice(0, 4)).toEqual([
 			// The log reports viewport cells, which count the demo's padding.
 			'pointer  10   7',
 			'click   10   7',
@@ -144,19 +148,20 @@ describe.runIf(process.env.UI_ENGINE)('preact example', () => {
 		ui.terminal.press('Tab');
 		ui.terminal.type('by mouse');
 		await expect.poll(ui.lines).toContain(draftRow('by mouse'));
-		click(31, 2);
+		click(ui, [31, 2]);
 		await expect.poll(ui.lines).toContain('      □ by mouse');
 		// The filter tabs are buttons too: showing only finished tasks hides the new one.
-		click(23, 4);
+		click(ui, [23, 4]);
 		await expect.poll(ui.lines).not.toContain('      □ by mouse');
-		expect(ui.lines()).toContain('      ■ type into an input');
+		await expect.poll(ui.lines).toContain('      ■ type into an input');
 		// Switching tabs checks off the task that asks for it.
-		expect(ui.lines()).toContain('      ■ switch tabs');
+		await expect.poll(ui.lines).toContain('      ■ switch tabs');
 	});
 
 	it('rules fields and inactive tabs, and strikes out done tasks', async () => {
 		await using ui = await setup();
 		await expect.poll(ui.lines).toContain(EMPTY_DRAFT);
+		await expect.poll(ui.lines).toContain('      ■ render with preact');
 		const tabs = ui.lines().findIndex((line) => line.startsWith('show'));
 		const done = ui.lines().indexOf('      ■ render with preact');
 		const draft = ui.lines().indexOf(EMPTY_DRAFT);
@@ -169,7 +174,7 @@ describe.runIf(process.env.UI_ENGINE)('preact example', () => {
 			expect(ui.cell(tabs, col).underline).toBe('single');
 		}
 		expect(ui.cell(draft, 26).underline).toBe('single');
-		expect(ui.cell(done, 8).strikethrough).toBe(true);
+		await expect.poll(() => ui.cell(done, 8).strikethrough).toBe(true);
 		expect(ui.cell(done, 6).strikethrough).toBeFalsy();
 	});
 
@@ -205,7 +210,7 @@ describe.runIf(process.env.UI_ENGINE)('preact example', () => {
 		await expect.poll(labels).toEqual(['bright', 'subtle']);
 		ui.type(`\x1b[<35;60;${row + 1}M`);
 		await expect.poll(labels).toEqual(['subtle', 'subtle']);
-		expect(rule()).toEqual(rest);
+		await expect.poll(rule).toEqual(rest);
 		ui.type(`\x1b[<35;2;${row + 1}M`);
 		await expect.poll(labels).toEqual(['bright', 'subtle']);
 		expect(rule()).not.toEqual(rest);
@@ -288,6 +293,7 @@ describe.runIf(process.env.UI_ENGINE)('preact example', () => {
 	it('hovers a task only over its own cells', async () => {
 		await using ui = await setup();
 		await expect.poll(ui.lines).toContain('      □ switch tabs');
+		await expect.poll(ui.lines).toContain('      ■ render with preact');
 		const row = ui.lines().indexOf('      □ switch tabs');
 		ui.type(`\x1b[<35;12;${row + 1}M`);
 		await expect.poll(() => ui.cell(row, 8).bold).toBe(true);
@@ -328,5 +334,86 @@ describe.runIf(process.env.UI_ENGINE)('preact example', () => {
 			.poll(ui.pane)
 			.toEqual(['pointer   1   1', 'click    1   1', 'up   0   1   1', 'down 0   1   1']);
 		await expect.poll(ui.pane, { timeout: 4000 }).toEqual(['pointer   1   1']);
+	});
+
+	it('moves only the tasks a filter adds or takes away', async () => {
+		await using ui = await setup();
+		await expect.poll(ui.lines).toContain('      ■ render with preact');
+		/** The column a task's box is in, -1 when it isn't on screen. */
+		const column = (text: string) => {
+			const line = ui.lines().find((row) => row.includes(text));
+			return line === undefined ? -1 : line.search(/[□■]/);
+		};
+		/** Where a held task and a changing one have been, from now until `end` holds. */
+		const watch = async (end: () => boolean) => {
+			const seen = { held: new Set<number>(), changing: new Set<number>() };
+			await expect
+				.poll(
+					() => {
+						seen.held.add(column('demo @clack/ui'));
+						seen.changing.add(column('render with preact'));
+						return end();
+					},
+					{ interval: 5, timeout: 3000 },
+				)
+				.toBe(true);
+			return seen;
+		};
+		await expect.poll(() => column('render with preact')).toBe(6);
+
+		// To a later tab, tasks leave by the left.
+		click(ui, [14, 4]);
+		const left = await watch(() => column('render with preact') === -1);
+		expect([...left.held]).toEqual([6]);
+		expect([...left.changing].some((x) => x >= 0 && x < 6)).toBe(true);
+		await expect.poll(() => ui.lines().slice(6, 10).filter(Boolean).length).toBe(2);
+
+		// Back to an earlier one, they come in from there.
+		click(ui, [8, 4]);
+		const back = await watch(() => column('render with preact') === 6);
+		expect([...back.held]).toEqual([6]);
+		expect([...back.changing].some((x) => x >= 0 && x < 6)).toBe(true);
+	});
+
+	it('offers to undo a finished task', async () => {
+		await using ui = await setup();
+		await expect.poll(ui.lines).toContain('      □ demo @clack/ui');
+		const screen = () => ui.terminal.screen.getLines().join('\n');
+
+		click(ui, [8, 6]);
+		await expect.poll(ui.lines).toContain('      ■ demo @clack/ui');
+		await expect.poll(screen).toContain('undo');
+		// The notice slides up into place before it can be clicked there.
+		const at = () => {
+			const rows = ui.terminal.screen.getLines();
+			const y = rows.findIndex((line) => line.includes('undo'));
+			return [y < 0 ? -1 : rows[y]!.indexOf('undo'), y];
+		};
+		await expect.poll(at).toEqual([expect.any(Number), 14]);
+		const [x, y] = at();
+		click(ui, [x! - PAD_X, y! - PAD_Y]);
+		await expect.poll(ui.lines).toContain('      □ demo @clack/ui');
+		await expect.poll(screen).not.toContain('undo');
+	});
+
+	it('takes the line off a finished task under the pointer and keeps it faded', async () => {
+		await using ui = await setup();
+		await expect.poll(ui.lines).toContain('      ■ render with preact');
+		const row = ui.lines().indexOf('      ■ render with preact');
+		const cell = () => ui.cell(row, 8);
+		await expect.poll(() => cell().strikethrough).toBe(true);
+		await expect.poll(() => cell().fg).toMatchObject({ r: 128, g: 128, b: 128 });
+
+		ui.type(`\x1b[<35;12;${row + 1}M`);
+		await expect.poll(() => cell().strikethrough).toBeFalsy();
+		expect(cell().fg).toMatchObject({ r: 128, g: 128, b: 128 });
+	});
+
+	it('hides the event pane in a narrow terminal', async () => {
+		await using ui = await setup();
+		await expect.poll(ui.pane).toEqual(['pointer   -   -']);
+		ui.terminal.resize(50, 16);
+		await expect.poll(() => ui.terminal.screen.getLines().join('')).not.toContain('pointer');
+		await expect.poll(ui.lines).toContain('      □ demo @clack/ui');
 	});
 });
