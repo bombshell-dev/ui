@@ -226,7 +226,7 @@ let UA: String =
   'input[type=checkbox i]:checked::checkmark { content: "■" } ' +
   'input[type=radio i]::checkmark { content: "○" } ' +
   'input[type=radio i]:checked::checkmark { content: "●" } ' +
-  'input:checked::checkmark { color: -ansi-cyan } ' +
+  'input:checked::checkmark { color: AccentColor } ' +
   'button, input:is([type=button i], [type=submit i], [type=reset i]) { width: auto; text-align: center; cursor: pointer; ' +
   'background-color: -ansi-cyan; color: -ansi-black } ' +
   'button:hover, input:is([type=button i], [type=submit i], [type=reset i]):hover { background-color: -ansi-bright-cyan } ' +

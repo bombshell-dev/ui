@@ -196,5 +196,18 @@ check('a sticky footer', rows(await page('<body><div id=a><p>1</p><p>2</p><p>3</
 	check('and repainted there when it changes', bg(e), ['ff00ff00', 'ff00ff00']);
 }
 
+{
+	const e = await createEngine(24, 6, undefined, [8, 16]);
+	e.doc.addStyleSheet('p{border-bottom:1px solid red;height:1lh;box-sizing:border-box;width:3ch}#b{text-decoration:underline line-through wavy}#c{height:auto}');
+	e.parse('<body><p>a</p><p id=b>b</p><p></p><p id=c>c</p><input style="border-bottom:1px solid;box-sizing:border-box;display:block">');
+	e.capabilities(styled);
+	e.frame(0);
+	const attrs = (y: number, n: number) => Array.from({ length: n }, (_, x) => e.x.cellAttr(x, y) & 4332);
+	check('a bottom border with no row of its own takes none', rows(e), ['a', 'b', '───', 'c', '───']);
+	check('it underlines the box, in its color', [attrs(0, 4), (e.x.cellLine(2, 0) >>> 0).toString(16)], [[4, 4, 4, 0], 'ffff0000']);
+	check("in place of the text's own underline", attrs(1, 3), [12, 4, 4]);
+	check('an empty field too', attrs(5, 23), [...Array(20).fill(4), 0, 0, 0]);
+}
+
 console.log(failed ? `${failed} failed` : 'all ok');
 if (failed) process.exitCode = 1;

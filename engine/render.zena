@@ -57,6 +57,7 @@ let A_REVERSE: i32 = 16;
 // The underline's style, numbered as in SGR 4:N, when it isn't solid.
 let A_STYLE: i32 = 32;
 let A_STYLES: i32 = 224;
+let A_UNSTYLED: i32 = 16159; // every bit but those
 // The cell right of a wide character: the terminal draws it with the character.
 let A_WIDE_TAIL: i32 = 256;
 let A_WIDE: i32 = 8192;
@@ -587,7 +588,7 @@ function borders(
   let r = bRec[b];
   let t = starts && bBT[b] > 0.0;
   let rt = bBR[b] > 0.0;
-  let bt = ends && bBB[b] > 0.0;
+  let bt = ends && bBB[b] > 0.0 && !underlined(b);
   let l = bBL[b] > 0.0;
   if (!t && !rt && !bt && !l) return;
   let ct = fade(asFg(borderColor(r, PID_BORDER_TOP_COLOR, current)), o, true);
@@ -1070,6 +1071,32 @@ function paintChildren(b: i32, o: f64): void {
   }
 }
 
+// Whether box b is one row tall with a bottom border and something in it. The border has no row of its own, so it
+// underlines the content's.
+function underlined(b: i32): boolean {
+  if (bBB[b] <= 0.0 || bBT[b] > 0.0 || bKind[b] >= BK_TABLE || (bFirst[b] < 0 && !isField(bNode[b]))) return false;
+  return cellY(bY[b] + bH[b]) - cellY(bY[b]) == 1;
+}
+
+// Underlines box b, over its content and in place of the content's own underline.
+function underline(b: i32, o: f64): void {
+  let r = bRec[b];
+  let y = cellY(bY[b]);
+  if (r < 0 || isHidden(r) || y < cy0 || y >= cy1) return;
+  let color = fade(asFg(borderColor(r, PID_BORDER_BOTTOM_COLOR, colorOf(r, PID_COLOR, CANVASTEXT))), o, true);
+  if (color == 0) return;
+  var x = most(cellX(bX[b]), cx0);
+  let x1 = cellX(bX[b] + bW[b]);
+  while (x < x1 && x < cx1) {
+    let i = y * width + x;
+    at[i] = (at[i] & A_UNSTYLED) | A_UNDERLINE;
+    ul[i] = 0;
+    if (styledOn && color != DEFAULT) ul[i] = blend(color, paperOf(i), false, true);
+    else if (ch[i] == 32) fg[i] = blend(color, paperOf(i), false, true);
+    x = x + 1;
+  }
+}
+
 function paintBox(b: i32, o: f64): void {
   if (bKind[b] == BK_INLINE) {
     if (layer == 0 || layer == 3) paintRun(b, o);
@@ -1107,7 +1134,9 @@ function paintBox(b: i32, o: f64): void {
     let px0 = cellX(bX[b] + bBL[b] + pad * bPL[b]);
     let py0 = cellY(bY[b] + bBT[b] + pad * bPT[b]);
     let px1 = cellX(bX[b] + bW[b] - bBR[b] - pad * bPR[b]);
-    let py1 = cellY(bY[b] + bH[b] - bBB[b] - pad * bPB[b]);
+    var bottom = bBB[b];
+    if (underlined(b)) bottom = 0.0;
+    let py1 = cellY(bY[b] + bH[b] - bottom - pad * bPB[b]);
     if (cutX && px0 > cx0) cx0 = px0;
     if (cutY && py0 > cy0) cy0 = py0;
     if (cutX && px1 < cx1) cx1 = px1;
@@ -1131,6 +1160,7 @@ function paintBox(b: i32, o: f64): void {
   cx1 = sx1;
   cy1 = sy1;
   ex1 = se1;
+  if (layer < 2 && underlined(b)) underline(b, op);
   if (sc) paintLayer(b, false);
 }
 
