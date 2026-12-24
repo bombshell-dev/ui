@@ -1,0 +1,13 @@
+{
+	"name": "@examples/preact",
+	"private": true,
+	"type": "module",
+	"scripts": {
+		"start": "node --import ../../engine/register.mjs src/index.ts",
+		"lint": "bsh lint"
+	},
+	"dependencies": {
+		"@clack/ui": "workspace:*",
+		"preact": "11.2.0"
+	}
+}
