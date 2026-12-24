@@ -130,6 +130,6 @@ The same rows, as one flex container each, one grid, or one table (`test/bench-m
 | Table, fixed | 0.20 | 0.67 |
 | Table, automatic | 0.44 | 0.77 |
 
-127 of the 138 tests in tty's `nmoo/spike/display-block` branch pass. So do 70 of the 74 hyperlink and underline tests on its `main`: 3 need titles, which the engine sends but the shim doesn't, and 1 wants an underline color sent that the text already has. Of the rest, 9 need tty's own `border.bg`, 1 wants a run of wide characters kept whole where CSS breaks it, and 1 checks Clay's clip depth limit.
+127 of the 138 tests in tty's `nmoo/spike/display-block` branch pass. So do 62 of the 66 hyperlink and underline tests on its `main`: 3 need titles, which the engine sends but the shim doesn't, and 1 wants an underline color sent that the text already has. Of the rest, 9 need tty's own `border.bg`, 1 wants a run of wide characters kept whole where CSS breaks it, and 1 checks Clay's clip depth limit.
 
 Not implemented: images, counters and quotes in `content`, `::marker`, animated pseudo-elements, input parsing, terminal detection, kitty graphics, `scale`, `rotate` and `visibility: collapse` in tables. Nothing scrolls: `overflow: auto` cuts its content off, and `position: sticky` holds a box in the part that shows. The `gaps` lists in `test/chrome/*.cases.ts` name the box layout CSS that differs from Chrome, such as subgrid and splitting tables between columns.
