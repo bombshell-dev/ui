@@ -3,7 +3,7 @@
 import { execFileSync } from 'node:child_process';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { BASE, H, recorded, W, type Case } from './case.ts';
+import { BASE, H, recorded, signature, W, type Case } from './case.ts';
 import { groups } from './compare.ts';
 import { cellFont } from './font.ts';
 
@@ -45,8 +45,9 @@ export function record(list: Case[]): Record<string, number[]>[] {
 
 if (process.argv[1] === import.meta.filename) {
 	for (const [name, group] of await groups(process.argv.slice(2))) {
-		const boxes = record(recorded(group));
-		writeFileSync(new URL(`./${name}.json`, import.meta.url), `[\n${boxes.map((r) => JSON.stringify(r)).join(',\n')}\n]\n`);
+		const list = recorded(group);
+		const boxes = record(list);
+		writeFileSync(new URL(`./${name}.json`, import.meta.url), `[\n"${signature(list)}",\n${boxes.map((r) => JSON.stringify(r)).join(',\n')}\n]\n`);
 		console.log(`${name}: ${boxes.length} cases recorded`);
 	}
 }

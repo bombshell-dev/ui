@@ -4,7 +4,7 @@
 // --incremental restyles 150 random trees instead, and compares each update with a fresh layout.
 import { readFileSync } from 'node:fs';
 import { parseArgs } from 'node:util';
-import { recorded } from './chrome/case.ts';
+import { recorded, signature } from './chrome/case.ts';
 import { compare, groups, incremental } from './chrome/compare.ts';
 import { record } from './chrome/record.ts';
 
@@ -16,6 +16,11 @@ for (const [name, group] of await groups(positionals)) {
 	const seed = Number(values.fuzz ?? values.incremental ?? 1);
 	const list = values.fuzz ? group.generated?.(300, seed) ?? [] : values.incremental ? group.generated?.(150, seed) ?? [] : recorded(group);
 	const want = values.incremental || !list.length ? [] : values.fuzz ? record(list) : JSON.parse(readFileSync(new URL(`./chrome/${name}.json`, import.meta.url), 'utf8'));
+	if (list.length && !values.incremental && !values.fuzz && want.shift() !== signature(list)) {
+		console.log(`FAIL ${name}: recorded from other cases. Run: node ui/engine/test/chrome/record.ts ${name}`);
+		bad++;
+		continue;
+	}
 	for (const [i, c] of list.entries()) {
 		const diff = values.incremental ? await incremental(c, seed + i) : await compare(c, want[i]);
 		const gap = !values.fuzz && !values.incremental && group.gaps?.has(c[1]);
