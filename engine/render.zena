@@ -243,6 +243,11 @@ function hi(x: f64): i32 {
   return toInt(ceil(x));
 }
 
+function most(a: i32, b: i32): i32 {
+  if (a > b) return a;
+  return b;
+}
+
 function clampAlpha(a: f64): i32 {
   if (a <= 0.0) return 0;
   if (a >= 1.0) return 255;
@@ -426,14 +431,15 @@ function fillSmooth(l: f64, t: f64, r: f64, b: f64, color: i32): void {
     bf = 0.0;
   }
   fill(x0, y0, x1, y1, color);
-  var x = x0;
-  while (x < x1) {
+  // Only the cells in the clip: a box can be far larger.
+  var x = most(x0, cx0);
+  while (x < x1 && x < cx1) {
     if (tf > 0.0) edge(x, y0 - 1, 2, tf, color);
     if (bf > 0.0) edge(x, y1, 3, bf, color);
     x = x + 1;
   }
-  var y = y0;
-  while (y < y1) {
+  var y = most(y0, cy0);
+  while (y < y1 && y < cy1) {
     if (lf > 0.0) edge(x0 - 1, y, 0, lf, color);
     if (rf > 0.0) edge(x1, y, 1, rf, color);
     y = y + 1;
@@ -534,14 +540,14 @@ function borders(
   let cr = fade(asFg(borderColor(r, PID_BORDER_RIGHT_COLOR, current)), o, true);
   let cb = fade(asFg(borderColor(r, PID_BORDER_BOTTOM_COLOR, current)), o, true);
   let cl = fade(asFg(borderColor(r, PID_BORDER_LEFT_COLOR, current)), o, true);
-  var x = x0;
-  while (x < x1) {
+  var x = most(x0, cx0);
+  while (x < x1 && x < cx1) {
     if (t) put(x, y0, 0x2500, ct, 0);
     if (bt) put(x, y1 - 1, 0x2500, cb, 0);
     x = x + 1;
   }
-  var y = y0;
-  while (y < y1) {
+  var y = most(y0, cy0);
+  while (y < y1 && y < cy1) {
     if (l) put(x0, y, 0x2502, cl, 0);
     if (rt) put(x1 - 1, y, 0x2502, cr, 0);
     y = y + 1;
