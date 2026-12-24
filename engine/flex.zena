@@ -6,9 +6,9 @@ import {
   PID_ORDER, PID_WIDTH,
 } from '../../css/engine/values-data.zena';
 import {
-  BF_LINE1, BF_LINEN, BF_ORDER, BF_OUT, BF_RATIO, BF_SCROLL, BK_FLEX, BK_INLINE, CONTENT, bFirst, bFlags, bH, bKind,
-  bML, bMR, bMT, bNext, bOX, bOY, bParent, bRec, bSX, bSY, bW, bX, bY, current, fBase, fGrow, fKH, fKW, fMax, fMin,
-  fPass, fShrink, growF, growI, inFlow, lCW, mCW, mFW, mH, mPass, pass,
+  BF_LINE1, BF_LINEN, BF_ORDER, BF_OUT, BF_RATIO, BF_SCROLL, BK_FLEX, BK_INLINE, BK_TABLE, CONTENT, bFirst, bFlags,
+  bH, bKind, bML, bMR, bMT, bNext, bOX, bOY, bParent, bRec, bSX, bSY, bW, bX, bY, current, fBase, fGrow, fKH, fKW,
+  fMax, fMin, fPass, fShrink, growF, growI, inFlow, lCW, mCW, mFW, mH, mPass, pass,
 } from './boxes.zena';
 import { relink, reordered } from './build.zena';
 import { breakLines } from './flexlines.zena';
@@ -253,6 +253,7 @@ export function specMain(it: i32, row: boolean, mainSize: f64): f64 {
 
 export function mainEdges(it: i32, row: boolean): f64 {
   if (bKind[it] == BK_INLINE) return 0.0;
+  if (row && bKind[it] == BK_TABLE) return contentWidth(it, true);
   if (row) return hEdges(it);
   return vEdges(it);
 }
@@ -829,10 +830,11 @@ function flexLine(b: i32, ln: i32, s0: i32, n: i32, row: boolean, reverse: boole
     if (row) {
       fw = fiMain[s0 + k];
       if (al == KW_STRETCH && !isAuto(known) && autoCross(it, row)) fh = stretchH(it, known, pch);
-      // A wrapping row learns its lines' heights only here, and lays a stretched item out again at that height. Its
-      // own height is measured through the cache, or each level of nesting would lay out all below it twice.
+      // A wrapping row learns its lines' heights only here, and lays a stretched item out again at that height, as any
+      // row does a table. Its own height is measured through the cache, or each level of nesting would lay out all
+      // below it twice.
       var oh = 0.0;
-      if (al == KW_STRETCH && isAuto(known) && autoCross(it, row) && wraps) {
+      if (al == KW_STRETCH && isAuto(known) && autoCross(it, row) && (wraps || bKind[it] == BK_TABLE)) {
         oh = measureH(it, b, x + pos, y, cw, fw);
         if (bKind[it] != BK_INLINE) oh = clampH(it, oh, pch);
         move(it, x + pos - (bX[it] - bOX[it] - bML[it]), y - (bY[it] - bOY[it] - bMT[it]));

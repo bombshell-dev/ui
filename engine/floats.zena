@@ -2,13 +2,13 @@
 // slice of a stack, in document order, so nested contexts each see only their own.
 import { PID_CLEAR, PID_FLOAT, PID_WIDTH } from '../../css/engine/values-data.zena';
 import {
-  BF_FLOAT, BF_FLOATS, BF_HIGH, BF_OUT, BF_OWN, BK_INLINE, MAX_TRIES, SLACK, bFirst, bFlags, bH, bKind, bML, bMR, bMT,
-  bNext, bOX, bOY, bParent, bRec, bW, flBase, flL, flLimit, flNext, flOX, flOY, flR, flTop, growB, growF, inFlow, lX,
-  lY, setFloats, setRoom,
+  BF_FLOAT, BF_FLOATS, BF_HIGH, BF_OUT, BF_OWN, BK_INLINE, BK_TABLE, MAX_TRIES, SLACK, bFirst, bFlags, bH, bKind, bML,
+  bMR, bMT, bNext, bOX, bOY, bParent, bRec, bW, flBase, flL, flLimit, flNext, flOX, flOY, flR, flTop, growB, growF,
+  inFlow, lX, lY, setFloats, setRoom,
 } from './boxes.zena';
 import { atomWidth, runWidths } from './inline.zena';
 import {
-  availW, clampW, definiteHeight, edges, layoutBox, max0, move, outerH, outerV, sizeW, widthFromHeight,
+  availW, clampW, definiteHeight, edges, fitW, layoutBox, max0, move, outerH, outerV, sizeW, widthFromHeight,
 } from './layout.zena';
 import { AUTO, KW_BOTH, KW_INLINE_END, KW_INLINE_START, KW_LEFT, KW_RIGHT, isAuto, kwOf, val } from './style.zena';
 
@@ -242,7 +242,10 @@ export function layoutBeside(b: i32, c: i32, cx: f64, y: f64, cw: f64, ch: f64):
     if (flL == cx && right == cx + cw) x = cx + ml;
     else {
       w = spec;
-      if (isAuto(w)) w = max0(min(right, x1) - x);
+      if (isAuto(w)) {
+        w = max0(min(right, x1) - x);
+        if (bKind[c] == BK_TABLE) w = fitW(c, cw, w);
+      }
       w = clampW(c, w, cw);
     }
     n = n + 1;

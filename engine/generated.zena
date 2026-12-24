@@ -67,6 +67,22 @@ function orAfter(node: i32, c: i32): i32 {
   return made(node, AFTER);
 }
 
+// Whether record rec's content is any text.
+export function hasContent(rec: i32): boolean {
+  let v = val(rec, PID_CONTENT);
+  let n = partCount(v);
+  var some = false;
+  var i = 0;
+  while (i < n) {
+    let a = part(rec, v, i);
+    let k = if (a < 0) -1 else kindAt(a);
+    if (k == V_DELIM) return some;
+    if (k == V_STRING && getI32(a + 4) > 0) some = true;
+    i = i + 1;
+  }
+  return some;
+}
+
 // Adds the text of a pseudo-element's content property to box parent: its strings, up to a `/` and the alternative
 // text after it. Images, counters and quotes add nothing.
 export function addContent(parent: i32, id: i32, rec: i32): void {

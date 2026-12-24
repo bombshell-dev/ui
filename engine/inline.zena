@@ -4,9 +4,9 @@ import {
   PID_WHITE_SPACE_COLLAPSE, PID_WIDTH,
 } from '../../css/engine/values-data.zena';
 import {
-  ATOM, BF_CLIP, BF_ELLIPSIS, BF_FLOAT, BF_FLOATS, BF_OUT, BK_BLOCK, MAX_TRIES, SLACK, bA, bB, bFA, bFB, bFCap,
-  bFirst, bFlags, bH, bKind, bMB, bML, bMR, bMT, bNext, bRec, bSX, bSY, bW, cellH, cellW, cpNode, cpV, cpW, fA, fB,
-  fW, fX, fY, flBase, flL, flLimit, flR, flTop, fragCount, inFlow, lX, lY, pushFrag, truncFrags,
+  ATOM, BF_CLIP, BF_ELLIPSIS, BF_FLOAT, BF_FLOATS, BF_OUT, BK_BLOCK, BK_TABLE, MAX_TRIES, SLACK, bA, bB, bFA, bFB,
+  bFCap, bFirst, bFlags, bH, bKind, bMB, bML, bMR, bMT, bNext, bRec, bSX, bSY, bW, cellH, cellW, cpNode, cpV, cpW, fA,
+  fB, fW, fX, fY, flBase, flL, flLimit, flR, flTop, fragCount, inFlow, lX, lY, pushFrag, truncFrags,
 } from './boxes.zena';
 import { dropFloats, findRoom, fitsLine, newRow, nextRoom, placeFloat } from './floats.zena';
 import {
@@ -121,7 +121,7 @@ export function layoutAtom(b: i32, a: i32, w: f64, cbH: f64): void {
   edges(a, w);
   var fw = AUTO;
   // A ratio and a definite height give the width instead.
-  if (isAuto(sizeW(a, PID_WIDTH, w, availW(a, w))) && isAuto(ratioWidth(a, definiteHeight(a, cbH)))) {
+  if (bKind[a] != BK_TABLE && isAuto(sizeW(a, PID_WIDTH, w, availW(a, w))) && isAuto(ratioWidth(a, definiteHeight(a, cbH)))) {
     fw = clampW(a, fitW(a, w, availW(a, w)), w);
   }
   layoutBox(a, lX[a], lY[a], w, cbH, fw, AUTO, true, b);

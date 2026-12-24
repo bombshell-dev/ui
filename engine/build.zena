@@ -5,44 +5,51 @@
 import { KW_GRID } from '../../css/engine/keywords.zena';
 import { getI32, getU8 } from '../../css/engine/mem.zena';
 import {
-  D_LAYOUT, NK_ELEMENT, NK_TEXT, dataAddr, dataLen, firstChild, kindOf, markDirty, nextSibling, parentOf,
+  CHG_OVERFLOW, D_LAYOUT, NK_ELEMENT, NK_TEXT, attrCount, attrQ, attrValueAddr, attrValueLen, changedAttr,
+  changedAttrCount, changesOf, dataAddr, dataLen, firstChild, kindOf, markDirty, nextSibling, parentOf,
 } from '../../css/engine/source.zena';
 import { sizeOf } from '../../css/engine/values-core.zena';
 import {
   PID_ALIGNMENT_BASELINE, PID_ALIGN_CONTENT, PID_ALIGN_ITEMS, PID_ALIGN_SELF, PID_ASPECT_RATIO, PID_BACKGROUND_COLOR,
-  PID_BASELINE_SHIFT, PID_BORDER_BOTTOM_COLOR, PID_BORDER_BOTTOM_WIDTH, PID_BORDER_LEFT_COLOR, PID_BORDER_LEFT_WIDTH,
-  PID_BORDER_RIGHT_COLOR, PID_BORDER_RIGHT_WIDTH, PID_BORDER_TOP_COLOR, PID_BORDER_TOP_WIDTH, PID_BOX_SIZING,
-  PID_BREAK_AFTER, PID_BREAK_BEFORE, PID_BREAK_INSIDE, PID_CLEAR, PID_COLOR, PID_COLUMN_COUNT, PID_COLUMN_FILL,
-  PID_COLUMN_GAP, PID_COLUMN_RULE_COLOR, PID_COLUMN_RULE_STYLE, PID_COLUMN_RULE_WIDTH, PID_COLUMN_SPAN,
-  PID_COLUMN_WIDTH, PID_DISPLAY, PID_FLEX_BASIS, PID_FLEX_DIRECTION, PID_FLEX_GROW, PID_FLEX_LINE_COUNT,
-  PID_FLEX_SHRINK, PID_FLEX_WRAP, PID_FLOAT, PID_FONT_SIZE, PID_FONT_STYLE, PID_FONT_WEIGHT, PID_GRID_AUTO_COLUMNS,
-  PID_GRID_AUTO_FLOW, PID_GRID_AUTO_ROWS, PID_GRID_COLUMN_END, PID_GRID_COLUMN_START, PID_GRID_ROW_END,
-  PID_GRID_ROW_START, PID_GRID_TEMPLATE_AREAS, PID_GRID_TEMPLATE_COLUMNS, PID_GRID_TEMPLATE_ROWS, PID_HEIGHT,
-  PID_JUSTIFY_CONTENT, PID_JUSTIFY_ITEMS, PID_JUSTIFY_SELF, PID_MARGIN_BOTTOM, PID_MARGIN_LEFT, PID_MARGIN_RIGHT,
-  PID_MARGIN_TOP, PID_MAX_HEIGHT, PID_MAX_WIDTH, PID_MIN_HEIGHT, PID_MIN_WIDTH, PID_OPACITY, PID_ORDER, PID_ORPHANS,
-  PID_OVERFLOW_X, PID_OVERFLOW_Y, PID_PADDING_BOTTOM, PID_PADDING_LEFT, PID_PADDING_RIGHT, PID_PADDING_TOP,
-  PID_POSITION, PID_ROW_GAP, PID_TEXT_ALIGN_ALL, PID_TEXT_DECORATION_LINE, PID_TEXT_OVERFLOW, PID_TEXT_WRAP_MODE,
-  PID_TRANSFORM, PID_TRANSLATE, PID_WHITE_SPACE_COLLAPSE, PID_WIDOWS, PID_WIDTH, PID_Z_INDEX,
+  PID_BASELINE_SHIFT, PID_BORDER_BOTTOM_COLOR, PID_BORDER_BOTTOM_WIDTH, PID_BORDER_COLLAPSE, PID_BORDER_LEFT_COLOR,
+  PID_BORDER_LEFT_WIDTH, PID_BORDER_RIGHT_COLOR, PID_BORDER_RIGHT_WIDTH, PID_BORDER_SPACING, PID_BORDER_TOP_COLOR,
+  PID_BORDER_TOP_WIDTH, PID_BOX_SIZING, PID_BREAK_AFTER, PID_BREAK_BEFORE, PID_BREAK_INSIDE, PID_CAPTION_SIDE,
+  PID_CLEAR, PID_COLOR, PID_COLUMN_COUNT, PID_COLUMN_FILL, PID_COLUMN_GAP, PID_COLUMN_RULE_COLOR,
+  PID_COLUMN_RULE_STYLE, PID_COLUMN_RULE_WIDTH, PID_COLUMN_SPAN, PID_COLUMN_WIDTH, PID_DISPLAY, PID_FLEX_BASIS,
+  PID_FLEX_DIRECTION, PID_FLEX_GROW, PID_FLEX_LINE_COUNT, PID_FLEX_SHRINK, PID_FLEX_WRAP, PID_FLOAT, PID_FONT_SIZE,
+  PID_FONT_STYLE, PID_FONT_WEIGHT, PID_GRID_AUTO_COLUMNS, PID_GRID_AUTO_FLOW, PID_GRID_AUTO_ROWS, PID_GRID_COLUMN_END,
+  PID_GRID_COLUMN_START, PID_GRID_ROW_END, PID_GRID_ROW_START, PID_GRID_TEMPLATE_AREAS, PID_GRID_TEMPLATE_COLUMNS,
+  PID_GRID_TEMPLATE_ROWS, PID_HEIGHT, PID_JUSTIFY_CONTENT, PID_JUSTIFY_ITEMS, PID_JUSTIFY_SELF, PID_MARGIN_BOTTOM,
+  PID_MARGIN_LEFT, PID_MARGIN_RIGHT, PID_MARGIN_TOP, PID_MAX_HEIGHT, PID_MAX_WIDTH, PID_MIN_HEIGHT, PID_MIN_WIDTH,
+  PID_OPACITY, PID_ORDER, PID_ORPHANS, PID_OVERFLOW_X, PID_OVERFLOW_Y, PID_PADDING_BOTTOM, PID_PADDING_LEFT,
+  PID_PADDING_RIGHT, PID_PADDING_TOP, PID_POSITION, PID_ROW_GAP, PID_TABLE_LAYOUT, PID_TEXT_ALIGN_ALL,
+  PID_TEXT_DECORATION_LINE, PID_TEXT_OVERFLOW, PID_TEXT_WRAP_MODE, PID_TRANSFORM, PID_TRANSLATE,
+  PID_WHITE_SPACE_COLLAPSE, PID_WIDOWS, PID_WIDTH, PID_Z_INDEX,
 } from '../../css/engine/values-data.zena';
+import { A_COLSPAN, A_ROWSPAN, A_SPAN } from '../../html/engine/atoms.zena';
 import {
   ATOM, BF_CLIP, BF_ELLIPSIS, BF_FIXED, BF_FLAT, BF_FLOAT, BF_ORDER, BF_OUT, BF_OWN, BF_POS, BF_RATIO, BF_REL,
-  BF_SCROLL, BF_XFORM, BK_BLOCK, BK_FLEX, BK_GRID, BK_INLINE, CK_NONE, MAX_DEPTH, OFFSETS, bA, bAbsFirst, bAbsLast,
-  bAbsNext, bB, bBL, bBT, bCB, bFA, bFB, bFirst, bFlags, bKind, bLast, bNext, bNode, bPL, bPT, bParent, bRec,
-  bScFirst, bScNext, bStyle, bX, bY, bZ, boxCount, cellH, cellW, cellX, cellY, cpCount, cpNode, cpV, cpW, damageInk,
-  ensureNode, fA, fB, fW, fX, fY, fragCount, inFlow, newBox, nodeBox, nodeDisp, nodeHash, nodeOff, nodePaint,
-  nodeStruct, pass, pushCp, rPass, truncBoxes, truncCps, truncFrags,
+  BF_SCROLL, BF_XFORM, BK_BLOCK, BK_FLEX, BK_GRID, BK_INLINE, BK_TABLE, BK_TABLE_CAPTION, BK_TABLE_CELL, BK_TABLE_COL,
+  BK_TABLE_GROUP, BK_TABLE_ROW, CK_NONE, MAX_DEPTH, OFFSETS, bA, bAbsFirst, bAbsLast, bAbsNext, bB, bBL, bBT, bCB,
+  bFA, bFB, bFirst, bFlags, bKind, bLast, bNext, bNode, bPL, bPT, bParent, bRec, bScFirst, bScNext, bStyle, bX, bY,
+  bZ, boxCount, cellH, cellW, cellX, cellY, cpCount, cpNode, cpV, cpW, damageInk, ensureNode, fA, fB, fW, fX, fY,
+  fragCount, inFlow, newBox, nodeBox, nodeDisp, nodeHash, nodeOff, nodePaint, nodeStruct, pass, pushCp, rPass,
+  truncBoxes, truncCps, truncFrags,
 } from './boxes.zena';
 import { isColumns } from './columns.zena';
 import { addValue, controlKind } from './controls.zena';
 import { damageAll } from './damage.zena';
 import { isFloating, noteFloat } from './floats.zena';
-import { addContent, firstIn, nextIn, styleParent, withPseudoPaint, withPseudos } from './generated.zena';
+import { addContent, firstIn, hasContent, nextIn, styleParent, withPseudoPaint, withPseudos } from './generated.zena';
 import { cpWidth, utf8Decode, utf8Next } from './render/width.zena';
 import {
   KW_ABSOLUTE, KW_AUTO, KW_CLIP, KW_CONTENTS, KW_FIXED, KW_FLEX, KW_FLOW_ROOT, KW_HIDDEN, KW_INLINE, KW_INLINE_BLOCK,
   KW_INLINE_FLEX, KW_INLINE_GRID, KW_INLINE_TABLE, KW_NONE, KW_NORMAL, KW_PRESERVE, KW_PRESERVE_BREAKS, KW_RELATIVE,
-  KW_SCROLL, KW_STICKY, KW_VISIBLE, funcArgs, isFunc, isKw, kwOf, nested, nestedAt, num, recordOf, val,
+  KW_SCROLL, KW_STICKY, KW_TABLE, KW_TABLE_CAPTION, KW_TABLE_CELL, KW_TABLE_COLUMN, KW_TABLE_COLUMN_GROUP,
+  KW_TABLE_FOOTER_GROUP, KW_TABLE_HEADER_GROUP, KW_TABLE_ROW, KW_TABLE_ROW_GROUP, KW_VISIBLE, funcArgs, isFunc, isKw,
+  kwOf, nested, nestedAt, num, recordOf, val,
 } from './style.zena';
+import { isPart } from './table.zena';
 
 @intrinsic('i32.trunc_sat_f64_s')
 declare function toInt(x: f64): i32;
@@ -103,6 +110,7 @@ export let HASHED: FixedArray<i32> = [
   PID_GRID_AUTO_ROWS, PID_GRID_AUTO_FLOW, PID_GRID_COLUMN_START, PID_GRID_COLUMN_END, PID_GRID_ROW_START,
   PID_GRID_ROW_END, PID_JUSTIFY_ITEMS, PID_JUSTIFY_SELF, PID_ALIGN_CONTENT, PID_ORDER,
   PID_FLEX_WRAP, PID_FLEX_LINE_COUNT, PID_ASPECT_RATIO, PID_OVERFLOW_Y,
+  PID_BORDER_SPACING, PID_TABLE_LAYOUT, PID_CAPTION_SIDE, PID_BORDER_COLLAPSE,
 ];
 
 // And of the properties paint reads, so a node whose ancestor restyled (D_BUILD propagates up) repaints only when its
@@ -190,6 +198,11 @@ function floats(parent: i32, r: i32): boolean {
   return parent > 0 && !blockifies(parent) && isFloating(kwOf(val(r, PID_FLOAT)));
 }
 
+// Whether box b lays its children out as blocks.
+function holdsBlocks(b: i32): boolean {
+  return bKind[b] == BK_BLOCK || bKind[b] == BK_TABLE_CELL || bKind[b] == BK_TABLE_CAPTION;
+}
+
 // Whether align-content moves a block container's content, which makes it a formatting context.
 function alignsContent(r: i32): boolean {
   let v = val(r, PID_ALIGN_CONTENT);
@@ -216,8 +229,9 @@ export function styleFlags(b: i32, r: i32): void {
   if (transformed(r)) f = f | BF_POS | BF_XFORM;
   let pa = bParent[b];
   if ((f & BF_OUT) == 0 && floats(pa, r)) f = f | BF_FLOAT;
-  if ((f & (BF_OUT | BF_FLOAT)) != 0 || pa == 0 || bKind[b] != BK_BLOCK || bKind[pa] != BK_BLOCK ||
-    display(r) == KW_FLOW_ROOT || isColumns(b) || alignsContent(r) || (ox >= 0 && ox != KW_VISIBLE && ox != KW_CLIP)) f = f | BF_OWN;
+  if ((f & (BF_OUT | BF_FLOAT)) != 0 || pa == 0 || bKind[b] != BK_BLOCK || !holdsBlocks(pa) ||
+    display(r) == KW_FLOW_ROOT || isColumns(b) || alignsContent(r) ||
+    (ox >= 0 && ox != KW_VISIBLE && ox != KW_CLIP)) f = f | BF_OWN;
   bFlags[b] = f;
   if ((f & BF_FLOAT) != 0) noteFloat(b);
   bZ[b] = toInt(num(val(r, PID_Z_INDEX), 0.0));
@@ -273,7 +287,7 @@ export function openRun(parent: i32): void {
 // once the run closes, so the run's code points stay together.
 function addAtom(parent: i32, c: i32, d: i32, r: i32, node: i32): void {
   openRun(parent);
-  let b = newBox(run, boxKind(d), c, c, r);
+  let b = newBox(run, blockKind(d), c, c, r);
   styleFlags(b, r);
   pushCp(ATOM + b, 0, node);
   bB[run] = cpCount;
@@ -469,7 +483,111 @@ export function domDepth(n: i32): i32 {
 export function boxKind(d: i32): i32 {
   if (d == KW_FLEX || d == KW_INLINE_FLEX) return BK_FLEX;
   if (d == KW_GRID || d == KW_INLINE_GRID) return BK_GRID;
+  if (d == KW_TABLE || d == KW_INLINE_TABLE) return BK_TABLE;
+  if (d == KW_TABLE_ROW_GROUP || d == KW_TABLE_HEADER_GROUP || d == KW_TABLE_FOOTER_GROUP) return BK_TABLE_GROUP;
+  if (d == KW_TABLE_ROW) return BK_TABLE_ROW;
+  if (d == KW_TABLE_CELL) return BK_TABLE_CELL;
+  if (d == KW_TABLE_CAPTION) return BK_TABLE_CAPTION;
+  if (d == KW_TABLE_COLUMN || d == KW_TABLE_COLUMN_GROUP) return BK_TABLE_COL;
   return BK_BLOCK;
+}
+
+// The box kind display d makes where the parent, or being out of flow, makes blocks of table parts.
+function blockKind(d: i32): i32 {
+  let k = boxKind(d);
+  if (k > BK_TABLE) return BK_BLOCK;
+  return k;
+}
+
+// The box that a child of kind k goes in, inside parent: parent itself, or the innermost of the anonymous table boxes
+// that CSS Tables 3 §2.1 puts between them. Children in a row share those. Text and inline elements count as blocks.
+function tableParent(parent: i32, k: i32): i32 {
+  if (bKind[parent] < BK_TABLE && k <= BK_TABLE) return parent;
+  if (k > BK_TABLE) closeRun();
+  var p = parent;
+  while (true) {
+    let pk = bKind[p];
+    var need = BK_TABLE;
+    if (pk == BK_TABLE) {
+      if (k == BK_TABLE_GROUP || k == BK_TABLE_CAPTION || k == BK_TABLE_COL) break;
+      need = BK_TABLE_GROUP;
+    } else if (pk == BK_TABLE_GROUP) {
+      if (k == BK_TABLE_ROW) break;
+      need = BK_TABLE_ROW;
+    } else if (pk == BK_TABLE_ROW) {
+      if (k == BK_TABLE_CELL) break;
+      need = BK_TABLE_CELL;
+    } else if (pk == BK_TABLE_COL || k <= BK_TABLE) break;
+    let l = bLast[p];
+    if (l >= 0 && bNode[l] == -1 && bKind[l] == need) p = l;
+    else {
+      closeRun();
+      p = newBox(p, need, -1, bStyle[p], -1);
+      bFlags[p] = BF_OWN;
+      bA[p] = 1;
+      if (need == BK_TABLE_CELL) bB[p] = 1;
+    }
+  }
+  return p;
+}
+
+// Whether box b drops the white space between its children.
+function dropsSpace(b: i32): boolean {
+  return bKind[b] == BK_TABLE || isPart(bKind[b]);
+}
+
+function isBlank(text: i32): boolean {
+  var p = dataAddr(text);
+  let end = p + dataLen(text);
+  while (p < end && isSpace(getU8(p))) p = p + 1;
+  return p == end;
+}
+
+function isSpace(c: i32): boolean {
+  return c == 32 || c == 10 || c == 9 || c == 13 || c == 12;
+}
+
+// Element n's span attribute q, 1 when it has none: at least 1 (a rowspan: 0) and at most limit, as HTML clamps it.
+function spanAttr(n: i32, q: i32, least: i32, limit: i32): i32 {
+  var i = attrCount(n) - 1;
+  while (i >= 0 && attrQ(n, i) != q) i = i - 1;
+  if (i < 0) return 1;
+  var p = attrValueAddr(n, i);
+  let end = p + attrValueLen(n, i);
+  while (p < end && isSpace(getU8(p))) p = p + 1;
+  if (p < end && getU8(p) == 43) p = p + 1;
+  var x = -1;
+  while (p < end && getU8(p) >= 48 && getU8(p) < 58) {
+    if (x < 0) x = 0;
+    if (x <= limit) x = x * 10 + getU8(p) - 48;
+    p = p + 1;
+  }
+  if (x < least) return 1;
+  if (x > limit) return limit;
+  return x;
+}
+
+// Whether a span attribute changed since the last cascade: only a new build reads them.
+export function spansChanged(): boolean {
+  if ((changesOf() & CHG_OVERFLOW) != 0) return true;
+  var i = changedAttrCount() - 1;
+  while (i >= 0) {
+    let q = changedAttr(i);
+    if (q == A_COLSPAN || q == A_ROWSPAN || q == A_SPAN) return true;
+    i = i - 1;
+  }
+  return false;
+}
+
+// Makes the box for element n, with record r, in parent.
+function elementBox(parent: i32, kind: i32, n: i32, r: i32): i32 {
+  let b = newBox(parent, kind, n, n, r);
+  styleFlags(b, r);
+  if (kind == BK_TABLE_CELL) {
+    bA[b] = spanAttr(n, A_COLSPAN, 1, 1000);
+    bB[b] = spanAttr(n, A_ROWSPAN, 0, 65534);
+  } else if (kind == BK_TABLE_COL) bA[b] = spanAttr(n, A_SPAN, 1, 1000);
+  return b;
 }
 
 // Whether display d makes a box that sits in a line of text.
@@ -498,7 +616,7 @@ export function buildFlat(parent: i32, top: i32): void {
       if (d != KW_NONE) {
         if (d != KW_INLINE && d != KW_CONTENTS) {
           closeRun();
-          let b = newBox(parent, boxKind(d), n, n, r);
+          let b = newBox(parent, blockKind(d), n, n, r);
           bFlags[b] = BF_FLAT;
           styleFlags(b, r);
         }
@@ -517,7 +635,8 @@ export function buildFlat(parent: i32, top: i32): void {
 
 export function buildChildren(parent: i32, node: i32, rec: i32): void {
   if (node < -1) {
-    addContent(parent, node, rec);
+    if (bKind[parent] < BK_TABLE) addContent(parent, node, rec);
+    else if (bKind[parent] != BK_TABLE_COL && hasContent(rec)) addContent(tableParent(parent, BK_BLOCK), node, rec);
     return;
   }
   var c = firstIn(node);
@@ -526,36 +645,43 @@ export function buildChildren(parent: i32, node: i32, rec: i32): void {
     if (c == node) {
       addValue(parent, node, rec);
     } else if (k == NK_TEXT) {
-      addText(parent, c, node, rec);
+      if (bKind[parent] == BK_TABLE_COL || dropsSpace(parent) && isBlank(c)) {
+        // generates no box
+      } else addText(tableParent(parent, BK_BLOCK), c, node, rec);
     } else if (k == NK_ELEMENT && buildDepth >= MAX_DEPTH) {
-      if (c >= 0) buildFlat(parent, c);
+      if (c >= 0) buildFlat(tableParent(parent, BK_BLOCK), c);
     } else if (k == NK_ELEMENT) {
       let r = recordOf(c);
       let d = display(r);
       if (c >= 0) see(c, r, d);
       let pk = kwOf(val(r, PID_POSITION));
       let out = pk == KW_ABSOLUTE || pk == KW_FIXED || floats(parent, r);
-      if (d == KW_NONE) {
+      var kind = boxKind(d);
+      if (out || blockifies(parent)) kind = blockKind(d);
+      if (d == KW_NONE || (bKind[parent] == BK_TABLE_COL && (d != KW_TABLE_COLUMN || rec < 0
+        || display(rec) == KW_TABLE_COLUMN))) {
         // generates no box
       } else if (d == KW_CONTENTS) {
         buildDepth = buildDepth + 1;
         buildChildren(parent, c, r);
         buildDepth = buildDepth - 1;
-      } else if (!blockifies(parent) && (out && run >= 0 && runInk || !out && inlineLevel(d))) {
-        addAtom(parent, c, d, r, node);
-      } else if (d == KW_INLINE && !out && !blockifies(parent)) {
-        // An inline element's content joins the open run, and a block inside it splits the run around itself.
-        buildDepth = buildDepth + 1;
-        buildChildren(parent, c, r);
-        buildDepth = buildDepth - 1;
       } else {
-        closeRun();
-        let b = newBox(parent, boxKind(d), c, c, r);
-        styleFlags(b, r);
-        buildDepth = buildDepth + 1;
-        buildChildren(b, c, r);
-        buildDepth = buildDepth - 1;
-        closeRun();
+        let p = tableParent(parent, kind);
+        if (!blockifies(p) && (out && run >= 0 && runInk || !out && inlineLevel(d))) {
+          addAtom(p, c, d, r, node);
+        } else if (d == KW_INLINE && !out && !blockifies(p)) {
+          // An inline element's content joins the open run, and a block inside it splits the run around itself.
+          buildDepth = buildDepth + 1;
+          buildChildren(p, c, r);
+          buildDepth = buildDepth - 1;
+        } else {
+          closeRun();
+          let b = elementBox(p, kind, c, r);
+          buildDepth = buildDepth + 1;
+          buildChildren(b, c, r);
+          buildDepth = buildDepth - 1;
+          closeRun();
+        }
       }
     }
     c = nextIn(node, c);
@@ -611,6 +737,8 @@ export function rebuildChildren(b0: i32): void {
   damageInk(b);
   bFirst[b] = -1;
   bLast[b] = -1;
+  if (bKind[b] >= BK_TABLE) bFA[b] = 0;
+  if (bKind[b] == BK_TABLE) bB[b] = 0;
   run = -1;
   buildDepth = domDepth(bNode[b]);
   buildChildren(b, bNode[b], bRec[b]);
@@ -691,10 +819,15 @@ export var ibY1: f64 = 0.0;
 
 export function inlineBounds(n: i32): boolean {
   let owner = ownerBox(n);
-  let stop = bNode[owner];
-  var found = false;
-  var r = bFirst[owner];
+  return growBounds(n, owner, bNode[owner], false);
+}
+
+// Adds what runs in box b, or in anonymous table boxes there, have of element n. Whether any was found so far.
+function growBounds(n: i32, b: i32, stop: i32, some: boolean): boolean {
+  var found = some;
+  var r = bFirst[b];
   while (r >= 0) {
+    if (bNode[r] == -1 && bKind[r] >= BK_TABLE) found = growBounds(n, r, stop, found);
     if (bKind[r] == BK_INLINE) {
       var f = bFA[r];
       while (f < bFB[r]) {

@@ -19,12 +19,13 @@ import { PID_POINTER_EVENTS } from '../../css/engine/values-data.zena';
 import { recordOf, val, kwOf, num, len, colorOf, DEFAULT, CANVAS, CANVASTEXT, PALETTE, KW_BOLD, KW_BOLDER, KW_ITALIC, KW_UNDERLINE, KW_LINE_THROUGH } from './style.zena';
 import {
   boxCount, bKind, bRec, bFirst, bNext, bFlags, bX, bY, bW, bH, bBT, bBR, bBB, bBL, bFA, bFB, fA, fB, fX, fY, fW, ATOM, cpV,
-  cpW, cpNode, bIX0, bIY0, bIX1, bIY1, BK_INLINE, BF_CLIP, BF_ELLIPSIS, BF_POS, BF_OUT, BF_FIXED, BF_FLOAT, BF_FLOATS, BF_OWN, bParent, bNode,
+  cpW, cpNode, bIX0, bIY0, bIX1, bIY1, BK_INLINE, BF_CLIP, BF_ELLIPSIS, BF_POS, BF_OUT, BF_FIXED, BF_FLOAT, BF_FLOATS, BF_OWN, bParent, bNode, bStyle, BK_TABLE,
   bScFirst, bScNext, bZ, bCB, bPT, bPR, bPB, bPL, cellH, cellW, cellX, cellY,
 } from './boxes.zena';
 import { isField } from './controls.zena';
 import { styleParent } from './generated.zena';
 import { caretCell, caretX, caretY } from './build.zena';
+import { captionHeight, collapsed, collapses } from './table.zena';
 import { damageIsAll, damageCount, dx0, dy0, dx1, dy1 } from './damage.zena';
 import { map256, map16 } from './render/palette.zena';
 
@@ -631,7 +632,7 @@ export function markAt(x: i32, y: i32, k: i32): i32 {
 
 function paintRun(b: i32, o: f64): void {
   let ellipsis = (bFlags[b] & BF_ELLIPSIS) != 0;
-  let stop = bNode[bParent[b]];
+  let stop = bStyle[b];
   var f = bFA[b];
   while (f < bFB[b]) {
     var x = cellX(fX[f]);
@@ -692,10 +693,36 @@ function inView(b: i32): boolean {
 
 // Paints box b's background and borders where (x, y, w, h) is all of it or a piece of it, and takes the pointer there.
 function paintPiece(b: i32, x: f64, y: f64, w: f64, h: f64, starts: boolean, ends: boolean, o: f64): void {
-  let x0 = cellX(x);
-  let y0 = cellY(y);
-  let x1 = cellX(x + w);
-  let y1 = cellY(y + h);
+  paintArea(b, x, y, w, h, cellX(x), cellY(y), cellX(x + w), cellY(y + h), starts, ends, o);
+}
+
+// Paints table part b: a table without its captions, and a cell with collapsed borders around it, each line where the
+// cell across it draws it too.
+function paintTable(b: i32, o: f64): void {
+  let x = bX[b];
+  let w = bW[b];
+  var y = bY[b];
+  var h = bH[b];
+  if (bKind[b] == BK_TABLE) {
+    y = y + captionHeight(b, false);
+    h = h - captionHeight(b, false) - captionHeight(b, true);
+  }
+  var x0 = cellX(x);
+  var y0 = cellY(y);
+  var x1 = cellX(x + w);
+  var y1 = cellY(y + h);
+  if (collapsed(b)) {
+    if (bBL[b] > 0.0) x0 = cellX(x - bBL[b]);
+    if (bBT[b] > 0.0) y0 = cellY(y - bBT[b]);
+    if (bBR[b] > 0.0) x1 = cellX(x + w - bBR[b]) + 1;
+    if (bBB[b] > 0.0) y1 = cellY(y + h - bBB[b]) + 1;
+  }
+  paintArea(b, x, y, w, h, x0, y0, x1, y1, true, true, o);
+}
+
+// Paints box b's background over a rectangle of px, and its borders just inside one of cells.
+function paintArea(b: i32, x: f64, y: f64, w: f64, h: f64, x0: i32, y0: i32, x1: i32, y1: i32, starts: boolean,
+  ends: boolean, o: f64): void {
   claim(x0, y0, x1, y1);
   let r = bRec[b];
   if (r < 0) return;
@@ -703,7 +730,7 @@ function paintPiece(b: i32, x: f64, y: f64, w: f64, h: f64, starts: boolean, end
   var bgc = colorOf(r, PID_BACKGROUND_COLOR, cur);
   if (bgc == DEFAULT) bgc = 0;
   fillSmooth(x / cellW, y / cellH, (x + w) / cellW, (y + h) / cellH, fade(asBg(bgc), o, false));
-  borders(b, x0, y0, x1, y1, starts, ends, cur, o);
+  if (bKind[b] != BK_TABLE || !collapses(b)) borders(b, x0, y0, x1, y1, starts, ends, cur, o);
 }
 
 // Paints the rules between box b's columns, a line one cell wide in the middle of each gap.
@@ -756,11 +783,12 @@ function paintBox(b: i32, o: f64): void {
   let r = bRec[b];
   var op = o;
   if (r >= 0) op = o * num(val(r, PID_OPACITY), 1.0);
-  curOwner = bNode[b];
+  curOwner = bStyle[b];
   hitOn = r < 0 || kwOf(val(r, PID_POINTER_EVENTS)) != KW_NONE;
   let z = bFB[b];
   var f = bFA[b];
   if (layer > 1) f = z;
+  else if (bKind[b] >= BK_TABLE) paintTable(b, op);
   else if (z > f && fA[f] == 0) {
     while (f < z) {
       paintPiece(b, fX[f], fY[f], fW[z], fW[f], f == bFA[b], f == z - 1, op);

@@ -9,16 +9,18 @@ import * as floats from './floats.cases.ts';
 import * as grid from './grid.cases.ts';
 import * as panels from './panels.cases.ts';
 import * as pseudo from './pseudo.cases.ts';
+import * as table from './table.cases.ts';
 import * as valign from './valign.cases.ts';
 
 export const cell: Cell = [8, 16];
 const lengths = (s: string): string => s
-	.replace(/border(-right)?:1px solid/g, (_, side) => side ? 'border-right:8px solid' : 'border:solid;border-width:16px 8px')
+	.replace(/border(-top|-right|-bottom|-left)?:(\d+)px solid/g, (_, side, n) =>
+		side ? `border${side}:${n * (/t$/.test(side) ? 8 : 16)}px solid` : `border:solid;border-width:${n * 16}px ${n * 8}px`)
 	.replace(/([\d.]+)px/g, (m, n, at, all) => /border[a-z-]*:[^;]*$/.test(all.slice(0, at)) ? m : `${Number(n) * 8}px`);
 const scale = ([group, name, css, html]: Case): Case => [group, name, lengths(css), html.replace(/style="([^"]*)"/g, (_, s) => `style="${lengths(s)}"`)];
 
 export const cases: Case[] = [
-	...[base, atoms, valign, columns, flexwrap, floats, grid, pseudo, panels].flatMap((g) => g.cases).map(scale),
+	...[base, atoms, valign, columns, flexwrap, floats, grid, pseudo, table, panels].flatMap((g) => g.cases).map(scale),
 	['units', 'ch and em', '#p{padding:1em 2ch;gap:1em}#p,#q{display:flex}#a{width:10ch;height:2em}', '<div id=p><div id=a>a</div><div id=b>b</div></div>'],
 	['units', 'fractions of a cell', '#p{display:flex;padding:4px 3px;gap:5px}#a{width:21px;height:9px}', '<div id=p><div id=a>a</div><div id=b>bcd</div></div>'],
 	['units', 'line of text in a box of odd height', '#p{display:flex;align-items:center;height:57px}', '<div id=p><div id=a>abc</div></div>'],
@@ -28,14 +30,14 @@ const matches = new Set([
 	'column wrap: intrinsic width with items that flex',
 ]);
 export const gaps = new Set([
-	...[...base.gaps, ...columns.gaps, ...flexwrap.gaps, ...floats.gaps, ...grid.gaps, ...pseudo.gaps].filter((n) => !matches.has(n)),
+	...[...base.gaps, ...columns.gaps, ...flexwrap.gaps, ...floats.gaps, ...grid.gaps, ...pseudo.gaps, ...table.gaps].filter((n) => !matches.has(n)),
 	'break-before: avoid',
 	// Needs line-height.
 	'inline-flex shrinks to fit',
 ]);
 
 export const generated = (count: number, seed = 1): Case[] => {
-	const groups = [base, atoms, valign, columns, flexwrap, floats, grid, pseudo];
+	const groups = [base, atoms, valign, columns, flexwrap, floats, grid, pseudo, table];
 	const each = Math.ceil(count / groups.length);
 	return groups.flatMap((g) => g.generated(each, seed)).slice(0, count).map(scale);
 };

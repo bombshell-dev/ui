@@ -27,6 +27,7 @@ import { setSystemColor } from '../../css/engine/values-color-compute.zena';
 import { styleInit, styleBegin } from './style.zena';
 import {
   build, restyle, retext, contentBox, needsCompaction, inlineBounds, ibX0, ibY0, ibX1, ibY1, setCaret, caretNode,
+  spansChanged,
 } from './build.zena';
 import { isListed } from './controls.zena';
 import { layout } from './layout.zena';
@@ -184,7 +185,13 @@ function init(): boolean {
 let UA: String =
   'html, body, address, blockquote, center, div, figure, figcaption, footer, form, header, hr, legend, main, p, ' +
   'pre, article, aside, h1, h2, h3, h4, h5, h6, hgroup, nav, section, dd, dl, dt, menu, ol, ul, li, fieldset, ' +
-  'details, summary, table, tr, td, th, thead, tbody, tfoot, caption, dialog { display: block } ' +
+  'details, summary, dialog { display: block } ' +
+  'table { display: table; box-sizing: border-box; border-collapse: separate; border-spacing: 0 } ' +
+  'thead { display: table-header-group } ' +
+  'tbody { display: table-row-group } tfoot { display: table-footer-group } tr { display: table-row } ' +
+  'td, th { display: table-cell } caption { display: table-caption } col { display: table-column } ' +
+  'colgroup { display: table-column-group } thead, tbody, tfoot { vertical-align: middle } ' +
+  'tr, td, th { vertical-align: inherit } caption, th { text-align: center } ' +
   'head, script, style, template, title, meta, link, base, noscript { display: none } ' +
   'html, body { height: 100% } ' +
   'html { line-height: 1em } ' +
@@ -377,7 +384,7 @@ function applyChanges(): boolean {
 var styledLast: i32 = 0;
 
 function advanceTo(state: i32): void {
-  let rebuild = boxCount == 0 || treeEpoch() != builtEpoch || needsCompaction();
+  let rebuild = boxCount == 0 || treeEpoch() != builtEpoch || needsCompaction() || spansChanged();
   textCount = 0;
   if (!rebuild) collectTexts();
   styledLast = cascadeUpdate();

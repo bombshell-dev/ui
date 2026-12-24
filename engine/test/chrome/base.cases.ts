@@ -10,7 +10,6 @@ export const gaps = new Set([
 	'absolute child static position uses alignment',
 	'sticky, already past its inset',
 	'scale',
-	'table',
 ]);
 
 const b = (n: number) => Array.from({ length: n }, (_, i) => `<div id=${'abcdefgh'[i]}></div>`).join('');
@@ -78,7 +77,7 @@ export const cases: Case[] = [
  ['position','sticky, already past its inset','#s{height:5px}#a{position:sticky;top:1px;height:2px}','<div id=s></div><div id=a></div>'],
  ['transform','translate','#a{width:10px;height:2px;transform:translate(3px,50%)}',b(1)],
  ['transform','scale','#a{width:10px;height:2px;transform:scale(2)}',b(1)],
- ['display','table','#p{display:table;border-spacing:0}.r{display:table-row}.c{display:table-cell;padding:0}.c i{display:block;width:10px;height:1px}','<div id=p><div class=r id=a><div class=c id=b><i></i></div><div class=c id=c><i></i></div></div></div>'],
+ ['display','table','#p{display:table;border-spacing:0}.r{display:table-row}.cell{display:table-cell;padding:0}.cell i{display:block;width:10px;height:1px}','<div id=p><div class=r id=a><div class=cell id=b><i></i></div><div class=cell id=c><i></i></div></div></div>'],
  ['display','contents','#p{display:flex}.x{display:contents}#a,#b{width:10px;height:1px}',`<div id=p><div class=x>${b(2)}</div></div>`],
  ['display','multi-column','#p{columns:2;column-gap:0;height:4px;column-fill:auto}#a,#b{height:4px}',`<div id=p>${b(2)}</div>`],
  ['flex','row-reverse with justify-content','#p,#q,#r{display:flex;flex-direction:row-reverse}#p{justify-content:flex-end}#q{justify-content:end}#r{justify-content:start}i{display:block;width:10px;height:1px}','<div id=p><i id=a></i><i id=b></i></div><div id=q><i id=c></i><i id=d></i></div><div id=r><i id=e></i><i id=f></i></div>'],

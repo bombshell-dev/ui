@@ -12,9 +12,9 @@ import {
   PID_MAX_WIDTH, PID_MIN_HEIGHT, PID_MIN_WIDTH, PID_ORDER, PID_OVERFLOW_X, PID_WIDTH,
 } from '../../css/engine/values-data.zena';
 import {
-  BF_OUT, BK_INLINE, CONTENT, MAX_BOXES, bBL, bBT, bCB, bFA, bFB, bFirst, bFlags, bH, bKind, bMB, bML, bMR, bMT,
-  bNext, bPL, bPT, bRec, bSX, bSY, bW, current, fBase, fGrow, fKH, fKW, fMax, fMin, fPass, growB, growF, growI, lCW,
-  lPass, lX, lY, mCW, mFW, mH, mPass, pass,
+  BF_OUT, BK_INLINE, BK_TABLE, CONTENT, MAX_BOXES, bBL, bBT, bCB, bFA, bFB, bFirst, bFlags, bH, bKind, bMB, bML, bMR,
+  bMT, bNext, bPL, bPT, bRec, bSX, bSY, bW, current, fBase, fGrow, fKH, fKW, fMax, fMin, fPass, growB, growF, growI,
+  lCW, lPass, lX, lY, mCW, mFW, mH, mPass, pass,
 } from './boxes.zena';
 import { autoCross, mainEdges } from './flex.zena';
 import {
@@ -1587,6 +1587,9 @@ export function layoutGrid(b: i32, cx: f64, cy: f64, cw: f64, ch: f64, pch: f64,
         edges(it, w);
         giW[k] = clampW(it, fitW(it, w, availW(it, w)), w);
       }
+    } else if ((s & AUTO_W) != 0 && bKind[it] == BK_TABLE) {
+      edges(it, w);
+      giW[k] = clampW(it, availW(it, w), w);
     }
     giUp[k] = AUTO;
     if ((alignOn(s, 1) & 7) == ON_BASE && (s & (TOP_AUTO | BOTTOM_AUTO)) == 0) {

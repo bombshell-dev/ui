@@ -1,0 +1,1471 @@
+// Table layout (CSS 2.1 §17, CSS Tables 3), with the choices Chrome makes where those leave room.
+//
+// A table's boxes keep their place in its grid: a row its index (bFA), a group its rows [bFA, bFB), a cell or col its
+// first column (bFA) and the columns and rows it asks for (bA, bB), a cell the rows it gets (bFB). fBase holds how far
+// down a cell's content sits, a row's baseline and a group's height; fMin a cell's baseline and fMax its content's
+// height as of its top.
+import {
+  PID_ALIGNMENT_BASELINE, PID_BASELINE_SHIFT, PID_BORDER_COLLAPSE, PID_BORDER_SPACING, PID_CAPTION_SIDE, PID_HEIGHT,
+  PID_MAX_WIDTH, PID_MIN_WIDTH, PID_TABLE_LAYOUT, PID_WIDTH,
+} from '../../css/engine/values-data.zena';
+import {
+  BK_FLEX, BK_GRID, BK_TABLE, BK_TABLE_CAPTION, BK_TABLE_CELL, BK_TABLE_COL, BK_TABLE_GROUP, BK_TABLE_ROW, CONTENT,
+  bA, bB, bBB, bBL, bBR, bBT, bFA, bFB, bFirst, bH, bKind, bLast, bMB, bML, bMR, bMT, bNext, bOY, bPB, bPL, bPR, bPT,
+  bParent, bRec, bStyle, bW, bX, bY, cBB, cBL, cBR, cBT, current, fBase, fMax, fMin, fPass, growF, growI, iMax,
+  iMaxPass, iMin, iMinPass, inFlow, lPass, lX, lY, mCW, mFW, mH, mPass, pass,
+} from './boxes.zena';
+import { display } from './build.zena';
+import {
+  availW, baseline, borderSize, clampH, clampW, contentBoxSizing, edges, hEdges, intrinsic, layoutBox, max0, outerV,
+  sizeW, vEdges, zero,
+} from './layout.zena';
+import {
+  AUTO, KW_AUTO, KW_BOTTOM, KW_COLLAPSE, KW_FIXED, KW_MIDDLE, KW_TABLE_FOOTER_GROUP, KW_TABLE_HEADER_GROUP, KW_TOP,
+  isAuto, isKw, len, part, partCount, recordOf, val,
+} from './style.zena';
+
+
+// More columns than this share the last one: no document can make a table cost more.
+export let MAX_COLS: i32 = 4096;
+
+// Row steps spent spreading spanning cells' heights in one layout, after which such cells overflow instead.
+export let MAX_ROW_STEPS: i32 = 4194304;
+var rowSteps: i32 = 0;
+
+@intrinsic('f64.floor')
+declare function floor(x: f64): f64;
+
+let NONE: f64 = -1.0;
+
+// Column flags: a cell starts there or a col sizes it (the others take no space); sized in cells. Rows use FIXED too,
+// and SPANS: a spanning cell starts there.
+let STARTS: i32 = 1;
+let FIXED: i32 = 2;
+let SPANS: i32 = 4;
+
+// Columns, a slice per table being measured or laid out: narrowest and widest content, percentage (NONE for none), the
+// width given and the offset from the grid's left edge, flags, and the row a spanning cell above holds the column
+// until; then the first of the spanning cells that start there, and of those that span that many columns.
+var tcMin: FixedArray<f64> = new FixedArray<f64>(64, 0.0);
+var tcMax: FixedArray<f64> = new FixedArray<f64>(64, 0.0);
+var tcPct: FixedArray<f64> = new FixedArray<f64>(64, 0.0);
+var tcW: FixedArray<f64> = new FixedArray<f64>(64, 0.0);
+var tcX: FixedArray<f64> = new FixedArray<f64>(64, 0.0);
+var tcFlag: FixedArray<i32> = new FixedArray<i32>(64, 0);
+var tcUse: FixedArray<i32> = new FixedArray<i32>(64, 0);
+var tcSpan: FixedArray<i32> = new FixedArray<i32>(64, 0);
+var tcTop: i32 = 0;
+
+// Rows, a slice per table being laid out: height, percentage (then the bottom edge), flags, and the first of the cells
+// spanning rows that end at this one.
+var trH: FixedArray<f64> = new FixedArray<f64>(64, 0.0);
+var trPct: FixedArray<f64> = new FixedArray<f64>(64, 0.0);
+var trFlag: FixedArray<i32> = new FixedArray<i32>(64, 0);
+var trEnd: FixedArray<i32> = new FixedArray<i32>(64, 0);
+var trTop: i32 = 0;
+
+// The table whose groups are being placed: its box, slices, column count, row spacing, the width its cells' percentages
+// are of, and whether the percentage heights in every cell are definite.
+var tgBox: i32 = -1;
+var tgC: i32 = 0;
+var tgN: i32 = 0;
+var tgR: i32 = 0;
+var tgGap: f64 = 0.0;
+var tgW: f64 = 0.0;
+var tgDef: boolean = false;
+
+// Whether edges() leaves table boxes the borders their styles give, and the widest border collapse() found on each side
+// of the table.
+var asSpecified: boolean = false;
+var outT: f64 = 0.0;
+var outR: f64 = 0.0;
+var outB: f64 = 0.0;
+var outL: f64 = 0.0;
+
+// What placeCells and cellSize found.
+var rowCount: i32 = 0;
+var spanCount: i32 = 0;
+var szMin: f64 = 0.0;
+var szMax: f64 = 0.0;
+var szPct: f64 = 0.0;
+var szFixed: boolean = false;
+
+export function tableReset(): void {
+  tcTop = 0;
+  trTop = 0;
+  rowSteps = 0;
+}
+
+// Whether kind k is a part of a table that only its table lays out.
+export function isPart(k: i32): boolean {
+  return k == BK_TABLE_GROUP || k == BK_TABLE_ROW || k == BK_TABLE_COL;
+}
+
+// Drops the edges table parts don't have from what edges() read, and shares collapsed borders.
+export function tableEdges(b: i32): void {
+  if (asSpecified) return;
+  let k = bKind[b];
+  if (k == BK_TABLE) {
+    if (!collapses(b)) return;
+    collapse(b);
+    bPT[b] = 0.0;
+    bPR[b] = 0.0;
+    bPB[b] = 0.0;
+    bPL[b] = 0.0;
+    halfEdges(b);
+    return;
+  }
+  if (k != BK_TABLE_CELL && !isPart(k)) return;
+  bMT[b] = 0.0;
+  bMR[b] = 0.0;
+  bMB[b] = 0.0;
+  bML[b] = 0.0;
+  if (collapsed(b)) halfEdges(b);
+  if (k == BK_TABLE_CELL) return;
+  bPT[b] = 0.0;
+  bPR[b] = 0.0;
+  bPB[b] = 0.0;
+  bPL[b] = 0.0;
+  bBT[b] = 0.0;
+  bBR[b] = 0.0;
+  bBB[b] = 0.0;
+  bBL[b] = 0.0;
+}
+
+// Whether table b's cells share their borders. An anonymous table has what it inherits.
+export function collapses(b: i32): boolean {
+  return isKw(val(recordOf(bStyle[b]), PID_BORDER_COLLAPSE), KW_COLLAPSE);
+}
+
+// Whether b is a cell that shares its borders.
+export function collapsed(b: i32): boolean {
+  return bKind[b] == BK_TABLE_CELL && collapses(bParent[bParent[bParent[b]]]);
+}
+
+function halfEdges(b: i32): void {
+  bBT[b] = cBT[b];
+  bBR[b] = cBR[b];
+  bBB[b] = cBB[b];
+  bBL[b] = cBL[b];
+}
+
+// border-spacing between columns, or between rows.
+function spacing(b: i32, columns: boolean): f64 {
+  if (collapses(b)) return 0.0;
+  let r = recordOf(bStyle[b]);
+  let v = val(r, PID_BORDER_SPACING);
+  var i = 1;
+  if (columns || partCount(v) < 2) i = 0;
+  return zero(len(r, part(r, v, i), AUTO, 0.0));
+}
+
+// A percentage size property's number, NONE for any other value.
+function percentOf(r: i32, pid: i32): f64 {
+  let v = val(r, pid);
+  if (v < 0 || !isAuto(len(r, v, AUTO, AUTO))) return NONE;
+  let p = len(r, v, 100.0, AUTO);
+  if (p <= 0.0 || len(r, v, 0.0, AUTO) != 0.0) return NONE;
+  return p;
+}
+
+function isFixed(b: i32): boolean {
+  let w = val(bRec[b], PID_WIDTH);
+  return isKw(val(bRec[b], PID_TABLE_LAYOUT), KW_FIXED) && w >= 0 && !isKw(w, KW_AUTO);
+}
+
+// ---- Columns ----
+
+// Opens columns [n, z) of the slice at c0. Returns the new count.
+function openCols(c0: i32, n: i32, z: i32, flag: i32): i32 {
+  if (z <= n) return n;
+  if (c0 + z > tcMin.length) {
+    var c = tcMin.length * 2;
+    while (c < c0 + z) c = c * 2;
+    tcMin = growF(tcMin, c);
+    tcMax = growF(tcMax, c);
+    tcPct = growF(tcPct, c);
+    tcW = growF(tcW, c);
+    tcX = growF(tcX, c);
+    tcFlag = growI(tcFlag, c, 0);
+    tcUse = growI(tcUse, c, 0);
+    tcSpan = growI(tcSpan, c, 0);
+  }
+  var k = c0 + n;
+  while (k < c0 + z) {
+    tcMin[k] = 0.0;
+    tcMax[k] = 0.0;
+    tcPct[k] = NONE;
+    tcFlag[k] = flag;
+    tcUse[k] = 0;
+    k = k + 1;
+  }
+  return z;
+}
+
+// Opens the columns of col or colgroup box g after the first n, sized by its width or else by its group's (up).
+// Returns the new count.
+function addCols(c0: i32, n0: i32, g: i32, up: i32, flag: i32): i32 {
+  bFA[g] = n0;
+  var n = n0;
+  var c = bFirst[g];
+  while (c >= 0) {
+    n = addCols(c0, n, c, bRec[g], flag);
+    c = bNext[c];
+  }
+  if (bFirst[g] < 0) {
+    let r = bRec[g];
+    var z = n + bA[g];
+    if (z > MAX_COLS) z = MAX_COLS;
+    var w = len(r, val(r, PID_WIDTH), AUTO, AUTO);
+    let p = percentOf(r, PID_WIDTH);
+    if (isAuto(w) && p < 0.0) w = len(up, val(up, PID_WIDTH), AUTO, AUTO);
+    let mn = zero(len(r, val(r, PID_MIN_WIDTH), AUTO, 0.0));
+    var k = c0 + n;
+    n = openCols(c0, n, z, flag);
+    while (k < c0 + z) {
+      tcMin[k] = mn;
+      tcMax[k] = mn;
+      tcPct[k] = p;
+      if (p >= 0.0) tcFlag[k] = STARTS;
+      if (!isAuto(w)) {
+        tcFlag[k] = STARTS | FIXED;
+        if (w > mn) tcMax[k] = w;
+      }
+      k = k + 1;
+    }
+  }
+  bB[g] = n - n0;
+  return n;
+}
+
+// Puts the first header group before table b's other groups and the first footer group after them, once per build
+// (bFA).
+function sortGroups(b: i32): void {
+  if (bFA[b] != 0) return;
+  bFA[b] = 1;
+  let head = takeGroup(b, KW_TABLE_HEADER_GROUP);
+  let foot = takeGroup(b, KW_TABLE_FOOTER_GROUP);
+  // For groupSort().
+  if (head >= 0) bB[head] = 3;
+  if (foot >= 0) bB[foot] = 3;
+  if (head >= 0) {
+    var prev = -1;
+    var c = bFirst[b];
+    while (c >= 0 && bKind[c] != BK_TABLE_GROUP) {
+      prev = c;
+      c = bNext[c];
+    }
+    link(b, head, prev, c);
+  }
+  if (foot >= 0) link(b, foot, bLast[b], -1);
+}
+
+// Puts box c between children prev and next (-1 for neither) of b.
+function link(b: i32, c: i32, prev: i32, next: i32): void {
+  bNext[c] = next;
+  if (prev < 0) bFirst[b] = c;
+  else bNext[prev] = c;
+  if (next < 0) bLast[b] = c;
+}
+
+// Takes the first group with display d out of table b's children: -1 for none.
+function takeGroup(b: i32, d: i32): i32 {
+  var prev = -1;
+  var c = bFirst[b];
+  while (c >= 0 && (bKind[c] != BK_TABLE_GROUP || display(bRec[c]) != d)) {
+    prev = c;
+    c = bNext[c];
+  }
+  if (c < 0) return -1;
+  if (prev < 0) bFirst[b] = bNext[c];
+  else bNext[prev] = bNext[c];
+  if (bLast[b] == c) bLast[b] = prev;
+  return c;
+}
+
+// Numbers table b's rows and places its cells in the columns of a new slice at tcTop, as HTML's table model does.
+// Returns the number of columns.
+function placeCells(b: i32, fixed: boolean): i32 {
+  sortGroups(b);
+  let c0 = tcTop;
+  var n = 0;
+  var g = bFirst[b];
+  // Columns that no cell starts in take no space, except in a fixed table.
+  var flag = 0;
+  if (fixed) flag = STARTS;
+  while (g >= 0) {
+    if (bKind[g] == BK_TABLE_COL) n = addCols(c0, n, g, -1, flag);
+    g = bNext[g];
+  }
+  var row = 0;
+  g = bFirst[b];
+  while (g >= 0) {
+    if (bKind[g] == BK_TABLE_GROUP) {
+      bFA[g] = row;
+      var end = row;
+      var r = bFirst[g];
+      while (r >= 0) {
+        end = end + 1;
+        r = bNext[r];
+      }
+      bFB[g] = end;
+      r = bFirst[g];
+      while (r >= 0) {
+        bFA[r] = row;
+        var at = 0;
+        var c = bFirst[r];
+        while (c >= 0) {
+          while (at < n && tcUse[c0 + at] > row) at = at + 1;
+          if (at >= MAX_COLS) at = MAX_COLS - 1;
+          var z = at + bA[c];
+          if (z > MAX_COLS) z = MAX_COLS;
+          n = openCols(c0, n, z, flag);
+          tcFlag[c0 + at] = tcFlag[c0 + at] | STARTS;
+          bFA[c] = at;
+          var till = row + bB[c];
+          if (bB[c] == 0 || till > end) till = end;
+          bFB[c] = till - row;
+          if (till > row + 1) {
+            while (at < z) {
+              if (tcUse[c0 + at] < till) tcUse[c0 + at] = till;
+              at = at + 1;
+            }
+          }
+          at = z;
+          c = bNext[c];
+        }
+        row = row + 1;
+        r = bNext[r];
+      }
+    }
+    g = bNext[g];
+  }
+  spanCount = n;
+  while (n > 0 && (tcFlag[c0 + n - 1] & STARTS) == 0) n = n - 1;
+  rowCount = row;
+  return n;
+}
+
+// Cell c's widths into sz*: its narrowest, its widest or specified one, its percentage, and whether it is sized in
+// cells. A fixed table doesn't look at the content.
+function cellSize(c: i32, fixed: boolean): void {
+  var least = 0.0;
+  var most = 0.0;
+  if (!fixed) {
+    least = intrinsic(c, true);
+    most = intrinsic(c, false);
+  }
+  edges(c, AUTO);
+  let w = sizeW(c, PID_WIDTH, AUTO, AUTO);
+  let mn = sizeW(c, PID_MIN_WIDTH, AUTO, AUTO);
+  let mx = sizeW(c, PID_MAX_WIDTH, AUTO, AUTO);
+  if (!isAuto(w)) most = max(w, hEdges(c));
+  if (!isAuto(mx)) {
+    if (least > mx) least = mx;
+    if (most > mx) most = mx;
+  }
+  if (!fixed) least = max(least, max(mn, hEdges(c)));
+  if (most < least) most = least;
+  szMin = least;
+  szMax = most;
+  szPct = percentOf(bRec[c], PID_WIDTH);
+  szFixed = !isAuto(w);
+  // A fixed table adds the edges of a cell in one column to its percentage: see fixedPart.
+  if (fixed && szPct >= 0.0 && bA[c] == 1 && contentBoxSizing(c)) szMin = hEdges(c);
+}
+
+function max(a: f64, b: f64): f64 {
+  if (a > b) return a;
+  return b;
+}
+
+// ---- Collapsed borders ----
+
+// Finds the borders of collapsing table b and its cells. On each edge of the grid the widest wins of those of the cells
+// on either side and of the rows, groups, columns and table that end there, and each side holds half of it.
+function collapse(b: i32): void {
+  if (current(b, bB[b])) return;
+  bB[b] = pass;
+  let c0 = tcTop;
+  let n = placeCells(b, isFixed(b));
+  asSpecified = true;
+  specEdges(b);
+  asSpecified = false;
+  var k = c0;
+  while (k < c0 + n) {
+    tcMin[k] = 0.0;
+    tcMax[k] = 0.0;
+    tcUse[k] = -1;
+    k = k + 1;
+  }
+  colLines(b, c0, n);
+  outT = bBT[b];
+  outR = bBR[b];
+  outB = bBB[b];
+  outL = bBL[b];
+  // The line above the next row, from what ended there.
+  var line = outT;
+  var row = 0;
+  var g = bFirst[b];
+  while (g >= 0) {
+    if (bKind[g] == BK_TABLE_GROUP) {
+      var r = bFirst[g];
+      line = max(line, bBT[g]);
+      while (r >= 0) {
+        line = max(line, bBT[r]);
+        rowSteps = rowSteps + n;
+        if (rowSteps < MAX_ROW_STEPS) {
+          rowLines(r, row, c0, n, line, max(bBL[b], max(bBL[g], bBL[r])),
+            max(bBR[b], max(bBR[g], bBR[r])));
+        }
+        line = bBB[r];
+        row = row + 1;
+        r = bNext[r];
+      }
+      line = max(line, bBB[g]);
+    }
+    g = bNext[g];
+  }
+  line = max(line, bBB[b]);
+  outB = line;
+  k = c0;
+  while (k < c0 + n) {
+    let up = tcUse[k];
+    if (up >= 0) {
+      let x = max(line, bBB[up]);
+      bMB[up] = max(bMB[up], x);
+      outB = max(outB, x);
+    }
+    k = k + 1;
+  }
+  g = bFirst[b];
+  while (g >= 0) {
+    if (isPart(bKind[g])) shareEdges(g);
+    g = bNext[g];
+  }
+  if (n == 0 || row == 0) {
+    outT = 0.0;
+    outR = 0.0;
+    outB = 0.0;
+    outL = 0.0;
+  }
+  cBT[b] = outT * 0.5;
+  cBR[b] = outR * 0.5;
+  cBB[b] = outB * 0.5;
+  cBL[b] = outL * 0.5;
+}
+
+// Reads the borders the styles of table b's parts give. A cell's margins, which it has no use for, start as those and
+// then hold the widest on its edges.
+function specEdges(b: i32): void {
+  var c = bFirst[b];
+  while (c >= 0) {
+    if (isPart(bKind[c])) {
+      edges(c, AUTO);
+      specEdges(c);
+    } else if (bKind[c] == BK_TABLE_CELL) {
+      edges(c, AUTO);
+      bMT[c] = bBT[c];
+      bMR[c] = bBR[c];
+      bMB[c] = bBB[c];
+      bML[c] = bBL[c];
+    }
+    c = bNext[c];
+  }
+}
+
+// Halves what the cells in part b found, laying out again those that it changes, and clears the borders of b and its
+// parts.
+function shareEdges(b: i32): void {
+  var c = bFirst[b];
+  while (c >= 0) {
+    if (bKind[c] == BK_TABLE_CELL) {
+      let t = bMT[c] * 0.5;
+      let r = bMR[c] * 0.5;
+      let u = bMB[c] * 0.5;
+      let l = bML[c] * 0.5;
+      if (t != cBT[c] || r != cBR[c] || u != cBB[c] || l != cBL[c]) {
+        cBT[c] = t;
+        cBR[c] = r;
+        cBB[c] = u;
+        cBL[c] = l;
+        lPass[c] = 0;
+        mPass[c] = 0;
+        iMinPass[c] = 0;
+        iMaxPass[c] = 0;
+      }
+      tableEdges(c);
+    } else shareEdges(c);
+    c = bNext[c];
+  }
+  tableEdges(b);
+}
+
+// Fits the side borders of the cols and colgroups in b into tcMin and tcMax, the lines left and right of each column.
+function colLines(b: i32, c0: i32, n: i32): void {
+  var g = bFirst[b];
+  while (g >= 0) {
+    if (bKind[g] == BK_TABLE_COL) {
+      colLines(g, c0, n);
+      var k = bFA[g];
+      let z = k + bB[g];
+      while (k < z && k < n) {
+        let own = bKind[b] == BK_TABLE_COL || bFirst[g] < 0;
+        if (own || k == bFA[g]) tcMin[c0 + k] = max(tcMin[c0 + k], bBL[g]);
+        if (own || k == z - 1) tcMax[c0 + k] = max(tcMax[c0 + k], bBR[g]);
+        k = k + 1;
+      }
+    }
+    g = bNext[g];
+  }
+}
+
+// Fits the edges of the cells in row r, the row-th, below a line that wide and between its first and last lines. tcUse
+// holds the cell in each column: the row before's, then this one's.
+function rowLines(r: i32, row: i32, c0: i32, n: i32, line: f64, first: f64, last: f64): void {
+  var k = 0;
+  while (k < n) {
+    let up = tcUse[c0 + k];
+    tcFlag[c0 + k] = up;
+    if (up >= 0 && bFA[bParent[up]] + bFB[up] <= row) tcFlag[c0 + k] = -1;
+    k = k + 1;
+  }
+  var c = bFirst[r];
+  while (c >= 0) {
+    k = bFA[c];
+    let z = k + spanOf(c, n);
+    while (k < z) {
+      tcFlag[c0 + k] = c;
+      k = k + 1;
+    }
+    c = bNext[c];
+  }
+  var left = -1;
+  k = c0;
+  while (k < c0 + n) {
+    let up = tcUse[k];
+    let at = tcFlag[k];
+    if (up != at || row == 0) {
+      var x = line;
+      if (up >= 0) x = max(x, bBB[up]);
+      if (at >= 0) x = max(x, bBT[at]);
+      if (up >= 0) bMB[up] = max(bMB[up], x);
+      if (at >= 0) bMT[at] = max(bMT[at], x);
+      if (row == 0) outT = max(outT, x);
+    }
+    if (left != at || k == c0) {
+      var x = tcMin[k];
+      if (k == c0) x = max(x, first);
+      else x = max(x, tcMax[k - 1]);
+      if (left >= 0) x = max(x, bBR[left]);
+      if (at >= 0) x = max(x, bBL[at]);
+      if (left >= 0) bMR[left] = max(bMR[left], x);
+      if (at >= 0) bML[at] = max(bML[at], x);
+      if (k == c0) outL = max(outL, x);
+    }
+    tcUse[k] = at;
+    left = at;
+    k = k + 1;
+  }
+  if (n == 0) return;
+  var x = max(last, tcMax[c0 + n - 1]);
+  if (left >= 0) {
+    x = max(x, bBR[left]);
+    bMR[left] = max(bMR[left], x);
+  }
+  outR = max(outR, x);
+}
+
+// Fits the cell cellSize measured into column k.
+function joinColumn(k: i32): void {
+  let set = (tcFlag[k] & FIXED) != 0;
+  if (set && !szFixed) tcMax[k] = max(tcMax[k], szMin);
+  else if (!set && szFixed) {
+    tcMax[k] = max(tcMin[k], szMax);
+    tcFlag[k] = tcFlag[k] | FIXED;
+  } else tcMax[k] = max(tcMax[k], szMax);
+  tcMin[k] = max(tcMin[k], szMin);
+  tcPct[k] = max(tcPct[k], szPct);
+}
+
+// Spreads the cell cellSize measured over the columns [a, z) it spans, with gap between columns.
+function spreadCell(a: i32, z: i32, gap: f64, fixed: boolean): void {
+  var pct = szPct;
+  var most = 0.0;
+  var open = 0;
+  var gaps = -gap;
+  var k = a;
+  while (k < z) {
+    if ((tcFlag[k] & STARTS) != 0) {
+      gaps = gaps + gap;
+      if (tcPct[k] >= 0.0) pct = pct - tcPct[k];
+      else {
+        most = most + tcMax[k];
+        open = open + 1;
+      }
+    }
+    k = k + 1;
+  }
+  let mn = max0(szMin - gaps);
+  let mx = max0(szMax - gaps);
+  let n = (z - a) as f64;
+  k = a;
+  if (fixed) {
+    while (k < z) {
+      if ((tcFlag[k] & FIXED) == 0 && tcPct[k] < 0.0) {
+        tcMin[k] = mn / n;
+        tcMax[k] = mx / n;
+        if (szFixed) tcFlag[k] = tcFlag[k] | FIXED;
+        else if (szPct >= 0.0) tcPct[k] = szPct / n;
+      }
+      k = k + 1;
+    }
+    return;
+  }
+  if (szPct >= 0.0 && pct > 0.0 && open > 0) {
+    while (k < z) {
+      if (tcPct[k] < 0.0 && (tcFlag[k] & STARTS) != 0) {
+        if (most > 0.0) tcPct[k] = pct * tcMax[k] / most;
+        else tcPct[k] = pct / (open as f64);
+      }
+      k = k + 1;
+    }
+  }
+  columnWidths(a, z, mn, true);
+  k = a;
+  while (k < z) {
+    tcMin[k] = max(tcMin[k], tcW[k]);
+    k = k + 1;
+  }
+  columnWidths(a, z, mx, szFixed);
+  k = a;
+  while (k < z) {
+    tcMax[k] = max(tcMin[k], max(tcMax[k], tcW[k]));
+    k = k + 1;
+  }
+}
+
+// Sizes the n columns at c0 from table b's cells: first those in one column, then the others from the shortest span
+// to the longest, and of one span from the first column to the last. Only a fixed table's first row counts.
+function sizeColumns(b: i32, c0: i32, n: i32, fixed: boolean, gap: f64): void {
+  let all = spanCount;
+  tcTop = c0 + all;
+  var k = 0;
+  while (k < all) {
+    tcUse[c0 + k] = -1;
+    tcSpan[c0 + k] = -1;
+    k = k + 1;
+  }
+  var g = bFirst[b];
+  while (g >= 0) {
+    if (bKind[g] == BK_TABLE_GROUP) {
+      var r = bFirst[g];
+      while (r >= 0 && (!fixed || bFA[r] == 0)) {
+        var c = bFirst[r];
+        while (c >= 0) {
+          let a = c0 + bFA[c];
+          if (bA[c] > 1) {
+            fPass[c] = tcUse[a];
+            tcUse[a] = c;
+          } else if (!fixed || (tcFlag[a] & FIXED) == 0) {
+            cellSize(c, fixed);
+            // In a fixed table a col's percentage beats a cell's width in cells.
+            if (!fixed || tcPct[a] < 0.0 || szPct >= 0.0) joinColumn(a);
+          }
+          c = bNext[c];
+        }
+        r = bNext[r];
+      }
+    }
+    g = bNext[g];
+  }
+  // Each list has its last cell first, so moving them from the last to the first turns them round.
+  k = all - 1;
+  while (k >= 0) {
+    var c = tcUse[c0 + k];
+    while (c >= 0) {
+      let next = fPass[c];
+      let s = c0 + spanOf(c, all) - 1;
+      fPass[c] = tcSpan[s];
+      tcSpan[s] = c;
+      c = next;
+    }
+    k = k - 1;
+  }
+  k = 0;
+  while (k < all) {
+    var c = tcSpan[c0 + k];
+    while (c >= 0) {
+      cellSize(c, fixed);
+      spreadCell(c0 + bFA[c], c0 + bFA[c] + spanOf(c, n), gap, fixed);
+      c = fPass[c];
+    }
+    k = k + 1;
+  }
+  tcTop = c0 + n;
+  // Percentages add up to 100 at most.
+  var total = 0.0;
+  k = c0;
+  while (k < c0 + n) {
+    if (tcPct[k] >= 0.0) {
+      if (!fixed && total + tcPct[k] > 100.0) tcPct[k] = 100.0 - total;
+      total = total + tcPct[k];
+    }
+    k = k + 1;
+  }
+  k = c0;
+  while (total > 100.0 && k < c0 + n) {
+    tcPct[k] = tcPct[k] * 100.0 / total;
+    k = k + 1;
+  }
+}
+
+// The columns cell c covers in a table of n.
+function spanOf(c: i32, n: i32): i32 {
+  if (bFA[c] + bA[c] > n) return n - bFA[c];
+  return bA[c];
+}
+
+// The grid's narrowest (min) or widest useful width with its spacing. scaled also widens it until percentage columns
+// hold their content at their share.
+function gridWidth(c0: i32, n: i32, gap: f64, fixed: boolean, min: boolean, scaled: boolean): f64 {
+  if (n == 0) return 0.0;
+  var sum = 0.0;
+  var gaps = gap;
+  var pct = 0.0;
+  var rest = 0.0;
+  var whole = 0.0;
+  var k = c0;
+  while (k < c0 + n) {
+    if ((tcFlag[k] & STARTS) != 0) {
+      gaps = gaps + gap;
+      if (!min || (fixed && (tcFlag[k] & FIXED) != 0)) sum = sum + tcMax[k];
+      else if (!fixed || tcPct[k] < 0.0) sum = sum + tcMin[k];
+      if (tcPct[k] > 0.0) {
+        pct = pct + tcPct[k];
+        whole = max(whole, tcMax[k] * 100.0 / tcPct[k]);
+      } else rest = rest + tcMax[k];
+    }
+    k = k + 1;
+  }
+  if (!min && scaled && pct > 0.0) {
+    if (rest > 0.0) {
+      if (pct > 99.999) whole = 1000000.0;
+      else whole = max(whole, rest * 100.0 / (100.0 - pct));
+    }
+    sum = max(sum, whole);
+  }
+  return sum + gaps;
+}
+
+// Table b's content width at its narrowest or widest, cached like any intrinsic width. Its edges are current.
+export function tableContent(b: i32, min: boolean): f64 {
+  if (!current(b, iMinPass[b])) {
+    let c0 = tcTop;
+    let fixed = isFixed(b);
+    let gap = spacing(b, true);
+    let n = placeCells(b, fixed);
+    sizeColumns(b, c0, n, fixed, gap);
+    var least = gridWidth(c0, n, gap, fixed, true, false);
+    var most = gridWidth(c0, n, gap, fixed, false, scales(b));
+    // Chrome counts the spacing around no columns here, though the table then takes no room for it.
+    if (n == 0) most = gap + gap;
+    tcTop = c0;
+    var c = bFirst[b];
+    while (c >= 0) {
+      if (bKind[c] == BK_TABLE_CAPTION) {
+        let w = intrinsic(c, true);
+        edges(c, AUTO);
+        least = max(least, w + bML[c] + bMR[c] - hEdges(b));
+      }
+      c = bNext[c];
+    }
+    iMin[b] = least;
+    iMax[b] = max(least, most);
+    // Chrome lets such a table take all the room its parent has.
+    if (fixed && percentOf(bRec[b], PID_WIDTH) >= 0.0) iMax[b] = 1000000.0;
+    iMinPass[b] = pass;
+  }
+  if (min) return iMin[b];
+  return iMax[b];
+}
+
+// Whether percentage columns widen table b for its parents: not inside a cell or a flex container, whose own size
+// would follow.
+function scales(b: i32): boolean {
+  var p = bParent[b];
+  while (p > 0) {
+    if (bKind[p] == BK_TABLE_CELL || bKind[p] == BK_FLEX || bKind[p] == BK_GRID) return false;
+    p = bParent[p];
+  }
+  return true;
+}
+
+// Column k's width at guess g of the four that CSS Tables 3 §3.9.3.1 names, from narrowest to widest, in a grid want
+// wide.
+function guess(k: i32, g: i32, want: f64): f64 {
+  if (g > 0 && tcPct[k] >= 0.0) return max(tcMin[k], tcPct[k] * want / 100.0);
+  if (g == 3 || (g == 2 && (tcFlag[k] & FIXED) != 0)) return tcMax[k];
+  return tcMin[k];
+}
+
+function guessSum(a: i32, z: i32, g: i32, want: f64): f64 {
+  var sum = 0.0;
+  var k = a;
+  while (k < z) {
+    if ((tcFlag[k] & STARTS) != 0) sum = sum + guess(k, g, want);
+    k = k + 1;
+  }
+  return sum;
+}
+
+// Whether column k is sized by its content (0), in cells (1) or by a percentage (2).
+function sort(k: i32): i32 {
+  if (tcPct[k] >= 0.0) return 2;
+  return (tcFlag[k] & FIXED) >> 1;
+}
+
+// Gives columns [a, z) their share of want into tcW, by the auto table algorithm: between two guesses each grows by
+// the same part of the difference; past the widest, those sized by content grow, or else those in cells (growFixed) or
+// those with a percentage. Like Chrome's, widths are whole 64ths and the last column that grew takes what's left.
+function columnWidths(a: i32, z: i32, want0: f64, growFixed: boolean): void {
+  let want = max(want0, guessSum(a, z, 0, want0));
+  var g = 0;
+  var low = 0.0;
+  var high = guessSum(a, z, 0, want);
+  while (g < 3 && high < want) {
+    g = g + 1;
+    low = high;
+    high = guessSum(a, z, g, want);
+  }
+  let over = want - high;
+  // The sort of column that grows: at each guess, the one it is the first to widen.
+  var grows = 3 - g;
+  if (over > 0.0) grows = widest(a, z, growFixed);
+  var weights = 0.0;
+  var n = 0;
+  var k = a;
+  while (k < z) {
+    if ((tcFlag[k] & STARTS) != 0 && sort(k) == grows) {
+      weights = weights + weight(k, grows);
+      n = n + 1;
+    }
+    k = k + 1;
+  }
+  var rest = want;
+  var last = -1;
+  k = a;
+  while (k < z) {
+    tcW[k] = 0.0;
+    if ((tcFlag[k] & STARTS) != 0) {
+      var w = guess(k, g, want);
+      if (over < 0.0) {
+        let lo = guess(k, g - 1, want);
+        w = lo + (w - lo) * (want - low) / (high - low);
+      } else if (over > 0.0 && sort(k) == grows) {
+        if (weights > 0.0) w = w + over * weight(k, grows) / weights;
+        else w = w + over / (n as f64);
+      }
+      w = floor(w * 64.0 + 0.001) / 64.0;
+      tcW[k] = w;
+      rest = rest - w;
+      if (sort(k) == grows) last = k;
+    }
+    k = k + 1;
+  }
+  if (last >= 0) tcW[last] = tcW[last] + rest;
+}
+
+// The sort of column in [a, z) that takes the room past the widest guess.
+function widest(a: i32, z: i32, growFixed: boolean): i32 {
+  var least = 3;
+  var k = a;
+  while (k < z) {
+    let s = sort(k);
+    if ((tcFlag[k] & STARTS) != 0 && s < least && (s != 1 || growFixed)) least = s;
+    k = k + 1;
+  }
+  return least;
+}
+
+function weight(k: i32, sort: i32): f64 {
+  if (sort == 2) return tcPct[k];
+  return tcMax[k];
+}
+
+// What column k with a percentage asks for in a fixed table want wide.
+function fixedPart(k: i32, want: f64): f64 {
+  return tcMin[k] + tcPct[k] * want / 100.0;
+}
+
+// Gives columns [a, z) their share of want into tcW, by the fixed table algorithm: columns in cells first, then
+// percentages, scaled down to fit or, with nothing after them to take what's left, up to fill; the rest share evenly.
+function fixedWidths(a: i32, z: i32, want: f64): void {
+  var n0 = 0;
+  var n1 = 0;
+  var n2 = 0;
+  var cells = 0.0;
+  var pcts = 0.0;
+  var k = a;
+  while (k < z) {
+    let s = sort(k);
+    if (s == 0) n0 = n0 + 1;
+    else if (s == 1) {
+      n1 = n1 + 1;
+      cells = cells + tcMax[k];
+    } else {
+      n2 = n2 + 1;
+      pcts = pcts + fixedPart(k, want);
+    }
+    k = k + 1;
+  }
+  let room = max0(want - pcts);
+  var used = cells;
+  if (n1 > 0 && ((n0 == 0 && cells < room) || cells > want)) used = room;
+  let left = max0(want - used);
+  var share = pcts;
+  if (n2 > 0 && ((n0 + n1 == 0 && pcts < left) || pcts > left)) share = left;
+  k = a;
+  while (k < z) {
+    let s = sort(k);
+    if (s == 0) tcW[k] = max0(left - share) / (n0 as f64);
+    else if (s == 1) tcW[k] = portion(tcMax[k], cells, used, n1);
+    else tcW[k] = portion(fixedPart(k, want), pcts, share, n2);
+    k = k + 1;
+  }
+}
+
+// x's part of whole when all n parts, which add up to sum, scale to it.
+function portion(x: f64, sum: f64, whole: f64, n: i32): f64 {
+  if (sum > 0.0) return x * whole / sum;
+  return whole / (n as f64);
+}
+
+// ---- Rows ----
+
+function openRows(n: i32): void {
+  if (trTop + n > trH.length) {
+    var c = trH.length * 2;
+    while (c < trTop + n) c = c * 2;
+    trH = growF(trH, c);
+    trPct = growF(trPct, c);
+    trFlag = growI(trFlag, c, 0);
+    trEnd = growI(trEnd, c, 0);
+  }
+  var k = trTop;
+  trTop = trTop + n;
+  while (k < trTop) {
+    trH[k] = 0.0;
+    trPct[k] = NONE;
+    trFlag[k] = 0;
+    trEnd[k] = -1;
+    k = k + 1;
+  }
+}
+
+function cellWidth(c: i32): f64 {
+  let k = tgC + bFA[c];
+  let last = k + spanOf(c, tgN) - 1;
+  return tcX[last] + tcW[last] - tcX[k];
+}
+
+// How cell c's content sits in its height: 0 on the row's baseline, else 1 top, 2 middle or 3 bottom.
+function cellAlign(c: i32): i32 {
+  let v = val(bRec[c], PID_BASELINE_SHIFT);
+  if (isKw(v, KW_TOP)) return 1;
+  if (isKw(v, KW_BOTTOM)) return 3;
+  if (isKw(val(bRec[c], PID_ALIGNMENT_BASELINE), KW_MIDDLE)) return 2;
+  return 0;
+}
+
+// Lays out cell c w wide, for its content's height as a border box, into mH, and its baseline, into fMin, as of its
+// top: the bottom of its content if it has none, NONE for an empty cell. Percentages inside are of its own height.
+function measureCell(c: i32, w: f64): void {
+  let known = current(c, mPass[c]) && mCW[c] == tgW && mFW[c] == w;
+  if (!known) {
+    let h = specH(c);
+    if (isAuto(h)) layoutBox(c, lX[c], lY[c], tgW, AUTO, w, CONTENT, false, tgBox);
+    else layoutBox(c, lX[c], lY[c], tgW, AUTO, w, h, true, tgBox);
+    mCW[c] = tgW;
+    mFW[c] = w;
+    mPass[c] = pass;
+    mH[c] = snap(fMax[c]);
+    let x = baseline(c, false);
+    if (!isAuto(x)) fMin[c] = snap(x - fBase[c]);
+    else if (isEmpty(c)) fMin[c] = NONE;
+    else fMin[c] = mH[c] - bPB[c] - bBB[c];
+  }
+  edges(c, tgW);
+}
+
+// x to the 1/64 px Chrome lays out in, so that a height does not depend on where it was measured.
+function snap(x: f64): f64 {
+  return floor(x * 64.0 + 0.5) / 64.0;
+}
+
+function isEmpty(b: i32): boolean {
+  var c = bFirst[b];
+  while (c >= 0) {
+    if (inFlow(c)) return false;
+    c = bNext[c];
+  }
+  return true;
+}
+
+// A box's height property as a border-box height, AUTO for a percentage.
+function specH(b: i32): f64 {
+  return borderSize(b, len(bRec[b], val(bRec[b], PID_HEIGHT), AUTO, AUTO), false);
+}
+
+// The least height measured cell c needs.
+function cellHeight(c: i32): f64 {
+  return max(mH[c], specH(c));
+}
+
+// Sizes row r (at k in the rows' slice) by the cells that end in it, and lists the others at the rows they end in.
+function sizeRow(r: i32, k: i32): void {
+  let h = specH(r);
+  if (!isAuto(h)) {
+    trH[k] = h;
+    trFlag[k] = FIXED;
+  }
+  trPct[k] = percentOf(bRec[r], PID_HEIGHT);
+  var above = NONE;
+  // With no cell on its baseline, a row's is the lowest bottom of its cells' content.
+  fMin[r] = 0.0;
+  var below = 0.0;
+  var c = bFirst[r];
+  while (c >= 0) {
+    measureCell(c, cellWidth(c));
+    let ch = cellHeight(c);
+    let pad = bPB[c] + bBB[c];
+    if (c == bFirst[r] || pad < fMin[r]) fMin[r] = pad;
+    let aligned = cellAlign(c) == 0 && fMin[c] >= 0.0;
+    if (aligned) above = max(above, fMin[c]);
+    if (bFB[c] > 1) {
+      let e = k + bFB[c] - 1;
+      fPass[c] = trEnd[e];
+      trEnd[e] = c;
+      trFlag[k] = trFlag[k] | SPANS;
+    } else {
+      if (aligned) below = max(below, mH[c] - fMin[c]);
+      trH[k] = max(trH[k], ch);
+      if (!isAuto(specH(c))) trFlag[k] = trFlag[k] | FIXED;
+      trPct[k] = max(trPct[k], percentOf(bRec[c], PID_HEIGHT));
+    }
+    c = bNext[c];
+  }
+  if (bFirst[r] < 0) above = 0.0;
+  fBase[r] = above;
+  trH[k] = max(trH[k], above + below);
+}
+
+// How far row k falls short of its percentage of basis.
+function shortBy(k: i32, basis: f64): f64 {
+  if (trPct[k] <= 0.0) return 0.0;
+  return max0(trPct[k] * basis / 100.0 - trH[k]);
+}
+
+// What row k of [a, ...) weighs when rows of one sort share a height: 0 rows that spanning cells start in, 1 rows with
+// content and no height of their own, 2 empty rows, 3 empty rows with no height of their own, 4 all by their height.
+function rowWeight(k: i32, a: i32, sort: i32): f64 {
+  let loose = (trFlag[k] & FIXED) == 0 && trPct[k] <= 0.0;
+  if (sort == 0) {
+    if (k > a && (trFlag[k] & SPANS) != 0) return 1.0;
+  } else if (sort == 1) {
+    if (loose) return trH[k];
+  } else if (sort == 4) {
+    return trH[k];
+  } else if (trH[k] == 0.0 && (loose || sort == 2)) return 1.0;
+  return 0.0;
+}
+
+function rowWeights(a: i32, z: i32, sort: i32): f64 {
+  var sum = 0.0;
+  var k = a;
+  while (k < z) {
+    sum = sum + rowWeight(k, a, sort);
+    k = k + 1;
+  }
+  return sum;
+}
+
+// Grows rows [a, z) until with their spacing they take want: for a cell that spans them (span), or their group.
+function growRows(a: i32, z: i32, want: f64, span: boolean): void {
+  var free = want - tgGap * ((z - a - 1) as f64) - rowWeights(a, z, 4);
+  if (free <= 0.0) return;
+  var short = 0.0;
+  var k = a;
+  while (k < z) {
+    short = short + shortBy(k, want);
+    k = k + 1;
+  }
+  if (short > 0.0) {
+    var t = 1.0;
+    if (free < short) t = free / short;
+    k = a;
+    while (k < z) {
+      trH[k] = trH[k] + shortBy(k, want) * t;
+      k = k + 1;
+    }
+    free = free - short * t;
+    if (free <= 0.0) return;
+  }
+  if (span && rowWeights(a, z, 4) == 0.0) {
+    trH[z - 1] = free;
+    return;
+  }
+  var sort = 0;
+  if (!span) sort = 1;
+  while (sort < 4 && rowWeights(a, z, sort) == 0.0) {
+    sort = sort + 1;
+    // A spanning cell leaves empty rows empty.
+    if (span && sort == 2) sort = 4;
+  }
+  let sum = rowWeights(a, z, sort);
+  if (sum == 0.0) return;
+  k = a;
+  while (k < z) {
+    trH[k] = trH[k] + free * rowWeight(k, a, sort) / sum;
+    k = k + 1;
+  }
+}
+
+// Grows the rows that cells span until those cells fit: inner spans before the ones around them.
+function growSpans(r0: i32, n: i32): void {
+  var k = r0;
+  while (k < r0 + n) {
+    var c = trEnd[k];
+    while (c >= 0) {
+      rowSteps = rowSteps + bFB[c];
+      if (rowSteps < MAX_ROW_STEPS) growRows(k + 1 - bFB[c], k + 1, cellHeight(c), true);
+      c = fPass[c];
+    }
+    k = k + 1;
+  }
+}
+
+// Group g's height from its rows.
+function groupHeight(g: i32, r0: i32): f64 {
+  return rowWeights(r0 + bFA[g], r0 + bFB[g], 4) + tgGap * ((bFB[g] - bFA[g] - 1) as f64);
+}
+
+function hasRows(g: i32): boolean {
+  return bKind[g] == BK_TABLE_GROUP && bFirst[g] >= 0;
+}
+
+// How early group g grows to fill the table: body groups before others, and of either, groups with no height of their
+// own, then those with one, then those with a percentage.
+function groupSort(g: i32): i32 {
+  var s = 0;
+  if (percentOf(bRec[g], PID_HEIGHT) >= 0.0) s = 2;
+  else if (!isAuto(specH(g))) s = 1;
+  return s + bB[g];
+}
+
+// Grows table b's groups, whose heights are in fBase and add up to total, to want.
+function growGroups(b: i32, r0: i32, total: f64, want: f64): void {
+  var free = want - total;
+  var short = 0.0;
+  var first = 9;
+  var g = bFirst[b];
+  while (g >= 0) {
+    if (bKind[g] == BK_TABLE_GROUP) {
+      short = short + max0(percentOf(bRec[g], PID_HEIGHT) * want / 100.0 - fBase[g]);
+      let s = groupSort(g);
+      if (s < first) first = s;
+    }
+    g = bNext[g];
+  }
+  var t = 1.0;
+  if (free < short) t = free / short;
+  free = free - short * t;
+  var sum = 0.0;
+  var n = 0;
+  g = bFirst[b];
+  while (g >= 0) {
+    if (bKind[g] == BK_TABLE_GROUP) {
+      fBase[g] = fBase[g] + max0(percentOf(bRec[g], PID_HEIGHT) * want / 100.0 - fBase[g]) * t;
+      if (groupSort(g) == first) {
+        sum = sum + fBase[g];
+        n = n + 1;
+      }
+    }
+    g = bNext[g];
+  }
+  g = bFirst[b];
+  while (g >= 0) {
+    if (bKind[g] == BK_TABLE_GROUP) {
+      if (groupSort(g) == first) {
+        if (sum > 0.0) fBase[g] = fBase[g] + free * fBase[g] / sum;
+        else fBase[g] = free / (n as f64);
+      }
+      growRows(r0 + bFA[g], r0 + bFB[g], fBase[g], false);
+    }
+    g = bNext[g];
+  }
+}
+
+// ---- The table ----
+
+// Lays out table b as layoutBox asks: captions, columns, rows, then each part in its place.
+export function layoutTable(b: i32, x: f64, y: f64, cbW: f64, cbH: f64, forceW: f64, forceH: f64): void {
+  edges(b, cbW);
+  let c0 = tcTop;
+  let r0 = trTop;
+  let fixed = isFixed(b);
+  var gap = spacing(b, true);
+  var rowGap = spacing(b, false);
+  let n = placeCells(b, fixed);
+  let rows = rowCount;
+  sizeColumns(b, c0, n, fixed, gap);
+  if (n == 0) {
+    gap = 0.0;
+    rowGap = 0.0;
+  }
+  var w = forceW;
+  if (isAuto(w)) {
+    let avail = availW(b, cbW);
+    w = sizeW(b, PID_WIDTH, cbW, avail);
+    if (isAuto(w)) {
+      w = gridWidth(c0, n, gap, fixed, false, true) + hEdges(b);
+      if (w > avail) w = avail;
+    }
+    w = clampW(b, w, cbW);
+  }
+  w = max(w, tableContent(b, true) + hEdges(b));
+  let cw = w - hEdges(b);
+  var gaps = gap;
+  var k = c0;
+  while (k < tcTop) {
+    if ((tcFlag[k] & STARTS) != 0) gaps = gaps + gap;
+    k = k + 1;
+  }
+  if (fixed) fixedWidths(c0, tcTop, max0(cw - gaps));
+  else columnWidths(c0, tcTop, max0(cw - gaps), true);
+  var at = 0.0;
+  k = c0;
+  while (k < tcTop) {
+    if ((tcFlag[k] & STARTS) != 0) {
+      tcX[k] = at;
+      at = at + tcW[k] + gap;
+    } else tcX[k] = at - gap;
+    k = k + 1;
+  }
+  let left = snap(x + bML[b]);
+  let top = snap(y + bMT[b]);
+  bY[b] = top;
+  let upper = layoutCaptions(b, left, top, w, false);
+  openRows(rows);
+  let box0 = tgBox;
+  let col0 = tgC;
+  let n0 = tgN;
+  let row0 = tgR;
+  let gap0 = tgGap;
+  let w0 = tgW;
+  let def0 = tgDef;
+  // Nested tables put these back when they are done.
+  tgBox = b;
+  tgC = c0;
+  tgN = n;
+  tgR = r0;
+  tgGap = rowGap;
+  tgW = cw;
+  var g = bFirst[b];
+  while (g >= 0) {
+    var r = bFirst[g];
+    while (bKind[g] == BK_TABLE_GROUP && r >= 0) {
+      sizeRow(r, r0 + bFA[r]);
+      r = bNext[r];
+    }
+    g = bNext[g];
+  }
+  growSpans(r0, rows);
+  var total = rowGap;
+  var groups = 0.0;
+  g = bFirst[b];
+  while (g >= 0) {
+    let gh = specH(g);
+    fBase[g] = zero(gh);
+    if (hasRows(g)) {
+      if (!isAuto(gh)) growRows(r0 + bFA[g], r0 + bFB[g], gh, false);
+      fBase[g] = groupHeight(g, r0);
+      total = total + rowGap;
+    }
+    if (bKind[g] == BK_TABLE_GROUP) {
+      groups = groups + fBase[g];
+      total = total + fBase[g];
+    }
+    g = bNext[g];
+  }
+  if (rows == 0) total = groups;
+  // A height, given or its own, is the grid's: captions add to it.
+  var h = AUTO;
+  if (isAuto(forceH)) h = borderSize(b, len(bRec[b], val(bRec[b], PID_HEIGHT), cbH, AUTO), false);
+  else if (forceH != CONTENT) h = forceH - upper;
+  tgDef = !isAuto(h);
+  if (forceH != CONTENT) h = clampH(b, max(h, total + vEdges(b)), cbH);
+  let ch = max(h - vEdges(b), total);
+  if (ch > total) {
+    growGroups(b, r0, groups, ch - total + groups);
+    total = ch;
+  }
+  var under = 0.0;
+  k = r0;
+  while (k < r0 + rows) {
+    under = under + trH[k];
+    trPct[k] = under;
+    under = under + rowGap;
+    k = k + 1;
+  }
+  let gx = left + bBL[b] + bPL[b] + gap;
+  var gy = top + upper + bBT[b] + bPT[b] + rowGap;
+  let gw = max0(cw - gap - gap);
+  // Columns reach from the first group with a height to the last.
+  var start = top;
+  var end = top;
+  var tall = false;
+  g = bFirst[b];
+  while (g >= 0) {
+    if (bKind[g] == BK_TABLE_GROUP) {
+      lPass[g] = 0;
+      if (!hasRows(g)) gy = gy - rowGap;
+      layoutBox(g, gx, gy, gw, AUTO, gw, fBase[g], true, b);
+      if (bH[g] > 0.0) {
+        if (!tall) start = gy;
+        tall = true;
+        end = gy + bH[g];
+      }
+      gy = gy + bH[g] + rowGap;
+    }
+    g = bNext[g];
+  }
+  g = bFirst[b];
+  while (g >= 0) {
+    if (bKind[g] == BK_TABLE_COL) placeCol(g, gx, start, end - start);
+    g = bNext[g];
+  }
+  tgBox = box0;
+  tgC = col0;
+  tgN = n0;
+  tgR = row0;
+  tgGap = gap0;
+  tgW = w0;
+  tgDef = def0;
+  tcTop = c0;
+  trTop = r0;
+  bX[b] = left;
+  bW[b] = w;
+  bH[b] = upper + ch + vEdges(b);
+  bH[b] = bH[b] + layoutCaptions(b, left, top + bH[b], w, true);
+}
+
+// Lays out table b's captions on its bottom or top side from (x, y) down. Returns their height.
+function layoutCaptions(b: i32, x: f64, y: f64, w: f64, bottom: boolean): f64 {
+  var at = y;
+  var c = bFirst[b];
+  while (c >= 0) {
+    if (bKind[c] == BK_TABLE_CAPTION && onBottom(c) == bottom) {
+      layoutBox(c, x, at, w, AUTO, AUTO, AUTO, true, b);
+      at = at + bH[c] + outerV(c);
+    }
+    c = bNext[c];
+  }
+  return at - y;
+}
+
+function onBottom(c: i32): boolean {
+  return isKw(val(bRec[c], PID_CAPTION_SIDE), KW_BOTTOM);
+}
+
+// The height of table b's captions on its bottom or top side, as laid out: its border and background leave them out.
+export function captionHeight(b: i32, bottom: boolean): f64 {
+  var h = 0.0;
+  var c = bFirst[b];
+  while (c >= 0) {
+    if (bKind[c] == BK_TABLE_CAPTION && onBottom(c) == bottom) h = h + bH[c] + outerV(c);
+    c = bNext[c];
+  }
+  return h;
+}
+
+// Where col or cell c starts in the grid: at its left edge past the last column.
+function colX(c: i32): f64 {
+  if (bFA[c] >= tgN) return 0.0;
+  return tcX[tgC + bFA[c]];
+}
+
+function placeCol(c: i32, x: f64, y: f64, h: f64): void {
+  let k = tgC + bFA[c];
+  var last = bFA[c] + bB[c];
+  if (last > tgN) last = tgN;
+  last = tgC + last - 1;
+  let at = colX(c);
+  var w = 0.0;
+  if (last >= k) w = tcX[last] + tcW[last] - at;
+  lPass[c] = 0;
+  var top = y;
+  var ch = h;
+  if (w == 0.0) ch = 0.0;
+  // Chrome leaves an empty colgroup, and so its cols, at the table's top.
+  if (ch == 0.0 && bParent[c] == tgBox) top = bY[tgBox];
+  layoutBox(c, x + at, top, tgW, AUTO, w, ch, true, tgBox);
+}
+
+// Lays out a group's rows, a row's cells or a colgroup's cols in box b, w × h at (x, y): their table has sized them.
+export function layoutPart(b: i32, x: f64, y: f64, w: f64, h: f64): void {
+  bX[b] = x;
+  bY[b] = y;
+  bW[b] = w;
+  bH[b] = h;
+  if (bKind[b] == BK_TABLE_ROW && fBase[b] < 0.0) fBase[b] = max0(h - fMin[b]);
+  var at = y;
+  var c = bFirst[b];
+  while (c >= 0) {
+    if (bKind[b] == BK_TABLE_COL) placeCol(c, x - colX(b), y, h);
+    else if (bKind[b] == BK_TABLE_GROUP) {
+      let rh = trH[tgR + bFA[c]];
+      lPass[c] = 0;
+      layoutBox(c, x, at, w, AUTO, w, rh, true, b);
+      at = at + rh + tgGap;
+    } else {
+      placeCell(c, x + tcX[tgC + bFA[c]], y, tgR + bFA[b], fBase[b]);
+    }
+    c = bNext[c];
+  }
+}
+
+// Lays out cell c at (x, y) in its rows, from k, the first with its baseline at base.
+function placeCell(c: i32, x: f64, y: f64, k: i32, base: f64): void {
+  var h = trH[k];
+  if (bFB[c] > 1) h = trPct[k + bFB[c] - 1] - trPct[k] + h;
+  let align = cellAlign(c);
+  var down = 0.0;
+  if (align == 0 && fMin[c] >= 0.0) down = base - fMin[c];
+  else if (align == 2) down = (h - mH[c]) * 0.5;
+  else if (align == 3) down = h - mH[c];
+  if (down != fBase[c]) {
+    fBase[c] = down;
+    lPass[c] = 0;
+  }
+  let w = cellWidth(c);
+  let definite = tgDef || !isAuto(specH(c));
+  // Measuring it laid it out: that stands when it needs no more room.
+  if (h == mH[c] && !definite) layoutBox(c, x, y, tgW, AUTO, w, CONTENT, false, tgBox);
+  else layoutBox(c, x, y, tgW, AUTO, w, h, definite, tgBox);
+}
+
+// The distance from table b's top to its baseline: its first row's or, if last, its last one's.
+export function tableBaseline(b: i32, last: boolean): f64 {
+  var r = -1;
+  var g = bFirst[b];
+  while (g >= 0) {
+    if (hasRows(g) && (r < 0 || last)) {
+      r = bFirst[g];
+      if (last) r = bLast[g];
+    }
+    g = bNext[g];
+  }
+  if (r < 0) return AUTO;
+  return bY[r] - bOY[r] - bY[b] + fBase[r];
+}

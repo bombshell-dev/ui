@@ -15,6 +15,7 @@ import {
 import { CS_SRGB, col, convert } from '../../css/engine/values-color-space.zena';
 import {
   PID_COLOR, PID_FONT_WEIGHT, PID_FONT_STYLE, PID_WHITE_SPACE_COLLAPSE, PID_TEXT_WRAP_MODE, PID_TEXT_ALIGN_ALL, PID_CURSOR, PID_POINTER_EVENTS,
+  PID_BORDER_COLLAPSE, PID_BORDER_SPACING, PID_CAPTION_SIDE,
 } from '../../css/engine/values-data.zena';
 
 @intrinsic('f64.floor')
@@ -176,6 +177,16 @@ export var KW_BOTTOM: i32 = 0;
 export var KW_TOP: i32 = 0;
 export var KW_INLINE_TABLE: i32 = 0;
 export var KW_INLINE_GRID: i32 = 0;
+export var KW_COLLAPSE: i32 = 0;
+export var KW_TABLE: i32 = 0;
+export var KW_TABLE_ROW_GROUP: i32 = 0;
+export var KW_TABLE_HEADER_GROUP: i32 = 0;
+export var KW_TABLE_FOOTER_GROUP: i32 = 0;
+export var KW_TABLE_ROW: i32 = 0;
+export var KW_TABLE_CELL: i32 = 0;
+export var KW_TABLE_CAPTION: i32 = 0;
+export var KW_TABLE_COLUMN: i32 = 0;
+export var KW_TABLE_COLUMN_GROUP: i32 = 0;
 export var KW_NONE: i32 = 0;
 export var KW_BLOCK: i32 = 0;
 export var KW_FLEX: i32 = 0;
@@ -272,6 +283,16 @@ export function styleInit(): void {
   KW_TOP = kw('top');
   KW_INLINE_TABLE = kw('inline-table');
   KW_INLINE_GRID = kw('inline-grid');
+  KW_COLLAPSE = kw('collapse');
+  KW_TABLE = kw('table');
+  KW_TABLE_ROW_GROUP = kw('table-row-group');
+  KW_TABLE_HEADER_GROUP = kw('table-header-group');
+  KW_TABLE_FOOTER_GROUP = kw('table-footer-group');
+  KW_TABLE_ROW = kw('table-row');
+  KW_TABLE_CELL = kw('table-cell');
+  KW_TABLE_CAPTION = kw('table-caption');
+  KW_TABLE_COLUMN = kw('table-column');
+  KW_TABLE_COLUMN_GROUP = kw('table-column-group');
   KW_NONE = kw('none');
   KW_BLOCK = kw('block');
   KW_FLEX = kw('flex');
@@ -358,6 +379,9 @@ export function styleInit(): void {
   cascadeResolve(PID_TEXT_WRAP_MODE, 1);
   cascadeResolve(PID_TEXT_ALIGN_ALL, 1);
   cascadeResolve(PID_CURSOR, 1);
+  cascadeResolve(PID_BORDER_SPACING, 1);
+  cascadeResolve(PID_BORDER_COLLAPSE, 1);
+  cascadeResolve(PID_CAPTION_SIDE, 1);
   cascadeResolve(PID_POINTER_EVENTS, 1);
 }
 

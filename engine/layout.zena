@@ -12,10 +12,11 @@ import {
 } from '../../css/engine/values-data.zena';
 import {
   BF_BESIDE, BF_CLIP, BF_FLOAT, BF_FLOATS, BF_HIGH, BF_OUT, BF_OWN, BF_RATIO, BF_REL, BF_SCROLL, BF_XFORM, BK_BLOCK,
-  BK_FLEX, BK_GRID, BK_INLINE, CONTENT, bAbsFirst, bAbsNext, bBB, bBL, bBR, bBT, bCB, bFA, bFB, bFirst, bFlags, bH,
-  bIX0, bIX1, bIY0, bIY1, bKind, bMB, bML, bMR, bMT, bNext, bOX, bOY, bPB, bPL, bPR, bPT, bParent, bRec, bSX, bSY, bW,
-  bX, bY, cellH, cellW, current, damageInk, fBase, fGrow, fMax, fMin, fW, fX, fY, flBase, flOX, flOY, flTop, iMax,
-  iMaxPass, iMin, iMinPass, inFlow, lCH, lCW, lDef, lFH, lFW, lPass, lX, lY, nextPass, pass, setFloats, snap,
+  BK_FLEX, BK_GRID, BK_INLINE, BK_TABLE, BK_TABLE_CELL, CONTENT, bAbsFirst, bAbsNext, bBB, bBL, bBR, bBT, bCB, bFA,
+  bFB, bFirst, bFlags, bH, bIX0, bIX1, bIY0, bIY1, bKind, bMB, bML, bMR, bMT, bNext, bOX, bOY, bPB, bPL, bPR, bPT,
+  bParent, bRec, bSX, bSY, bW, bX, bY, cellH, cellW, current, damageInk, fBase, fGrow, fMax, fMin, fW, fX, fY, flBase,
+  flOX, flOY, flTop, iMax, iMaxPass, iMin, iMinPass, inFlow, lCH, lCW, lDef, lFH, lFW, lPass, lX, lY, nextPass, pass,
+  setFloats, snap,
 } from './boxes.zena';
 import { noteFrags, positionLists } from './build.zena';
 import { columnsWidth, isColumns, isSpanner, layoutColumns, spanW, spans } from './columns.zena';
@@ -32,6 +33,9 @@ import {
   KW_TRANSLATE3D, KW_TRANSLATEX, KW_TRANSLATEY, funcArgs, funcName, isAuto, isFunc, isKw, kwOf, len, num, part,
   partCount, val,
 } from './style.zena';
+import {
+  collapsed, isPart, layoutPart, layoutTable, tableBaseline, tableContent, tableEdges, tableReset,
+} from './table.zena';
 
 // The viewport: fixed boxes' containing block, and absolute ones' with no positioned ancestor.
 export var viewW: f64 = 0.0;
@@ -55,6 +59,7 @@ export function edges(b: i32, cbW: f64): void {
   bMR[b] = zero(len(r, val(r, PID_MARGIN_RIGHT), cbW, 0.0));
   bMB[b] = zero(len(r, val(r, PID_MARGIN_BOTTOM), cbW, 0.0));
   bML[b] = zero(len(r, val(r, PID_MARGIN_LEFT), cbW, 0.0));
+  if (bKind[b] >= BK_TABLE) tableEdges(b);
 }
 
 // A border's width: one that shows takes at least a whole cell, since a line is drawn in cells.
@@ -233,6 +238,7 @@ export function clampW(b: i32, w: f64, cbW: f64): f64 {
   let mn = sizeW(b, PID_MIN_WIDTH, cbW, avail);
   if (!isAuto(mn) && x < mn) x = mn;
   if (x < hEdges(b)) x = hEdges(b);
+  if (bKind[b] == BK_TABLE && x < contentWidth(b, true)) x = contentWidth(b, true);
   return x;
 }
 
@@ -251,6 +257,8 @@ export function maxContent(b: i32): f64 {
 }
 
 export function intrinsic(b: i32, min: boolean): f64 {
+  // A table keeps its grid's widths there instead.
+  if (bKind[b] == BK_TABLE) return intrinsicOf(b, min);
   if (min) {
     if (current(b, iMinPass[b])) return iMin[b];
   } else if (current(b, iMaxPass[b])) {
@@ -270,6 +278,8 @@ export function intrinsic(b: i32, min: boolean): f64 {
 export function intrinsicOf(b: i32, min: boolean): f64 {
   if (bKind[b] == BK_INLINE) return runWidths(b, min, 0.0, -1);
   edges(b, AUTO);
+  // A cell's own width is one of its columns' inputs, not its content's.
+  if (bKind[b] == BK_TABLE_CELL) return contentWidth(b, min);
   var w = sizeW(b, PID_WIDTH, AUTO, AUTO);
   // Fitting a width nothing gives yet, it is as wide as whatever is asked: its smallest or its largest content.
   if (!isAuto(w) && isKw(val(bRec[b], PID_WIDTH), KW_FIT_CONTENT)) w = AUTO;
@@ -290,6 +300,7 @@ export function intrinsicOf(b: i32, min: boolean): f64 {
 export function contentWidth(b: i32, min: boolean): f64 {
   if (bKind[b] == BK_INLINE) return runWidths(b, min, 0.0, -1);
   if (bKind[b] == BK_GRID) return gridWidth(b, min) + hEdges(b);
+  if (bKind[b] == BK_TABLE) return tableContent(b, min) + hEdges(b);
   let wraps = bKind[b] == BK_FLEX && wrapOf(bRec[b]) != 0;
   if (wraps && !min) {
     var w = AUTO;
@@ -369,7 +380,7 @@ export function translate(b: i32, dx: f64, dy: f64): void {
   bSX[b] = bSX[b] + dx;
   bSY[b] = bSY[b] + dy;
   var f = bFA[b];
-  while (f < bFB[b]) {
+  while (bKind[b] < BK_TABLE && f < bFB[b]) {
     fX[f] = fX[f] + dx;
     fY[f] = fY[f] + dy;
     f = f + 1;
@@ -393,6 +404,12 @@ export function ink(b: i32): void {
       if (fX[f] + fW[f] > x1) x1 = fX[f] + fW[f];
       f = f + 1;
     }
+  }
+  if (collapsed(b)) {
+    x0 = x0 - bBL[b];
+    y0 = y0 - bBT[b];
+    x1 = x1 + bBR[b];
+    y1 = y1 + bBB[b];
   }
   if ((bFlags[b] & BF_CLIP) == 0) {
     var c = bFirst[b];
@@ -603,7 +620,7 @@ export function layoutAbs(a: i32, cb: i32): void {
   if (!isAuto(hs)) fh = clampH(a, hs, ph);
   else if (!isAuto(t) && !isAuto(bt) && selfStretch(al)) fh = clampH(a, max0(ph - t - bt - bMT[a] - bMB[a]), ph);
   let ws = sizeW(a, PID_WIDTH, pw, max0(pw - zero(l) - zero(rt) - bML[a] - bMR[a]));
-  let across = !isAuto(l) && !isAuto(rt) && selfStretch(js);
+  let across = !isAuto(l) && !isAuto(rt) && selfStretch(js) && bKind[a] != BK_TABLE;
   let ratio = ratioOf(a);
   // With a ratio, a height that's definite gives the width; else the width gives the height.
   if (!isAuto(ws)) w = clampW(a, ws, pw);
@@ -664,8 +681,17 @@ export function layoutBoxImpl(b: i32, x: f64, y: f64, cbW: f64, cbH: f64, forceW
     if (!isAuto(forceH) && forceH != CONTENT) bH[b] = forceH;
     return;
   }
+  if (bKind[b] == BK_TABLE) {
+    layoutTable(b, x, y, cbW, cbH, forceW, forceH);
+    return;
+  }
+  if (isPart(bKind[b])) {
+    layoutPart(b, x, y, forceW, forceH);
+    return;
+  }
   let r = bRec[b];
-  bFB[b] = bFA[b];
+  // Its pieces; a cell keeps its place in the table there.
+  if (bKind[b] < BK_TABLE) bFB[b] = bFA[b];
   edges(b, cbW);
   var h = forceH;
   if (h == CONTENT) h = AUTO;
@@ -698,7 +724,8 @@ export function layoutBoxImpl(b: i32, x: f64, y: f64, cbW: f64, cbH: f64, forceW
   if (!isAuto(rh) && bKind[b] != BK_FLEX) pch = max0(clampH(b, rh, cbH) - vEdges(b));
   else if (!isAuto(rh) && isColumn(r) && wrapOf(r) != 0) ch = max0(clampH(b, rh, cbH) - vEdges(b));
   let cx = x + bML[b] + bBL[b] + bPL[b];
-  let cy = y + bMT[b] + bBT[b] + bPT[b];
+  var cy = y + bMT[b] + bBT[b] + bPT[b];
+  if (bKind[b] == BK_TABLE_CELL) cy = cy + fBase[b];
   var contentH = 0.0;
   // A wrapping row that a ratio or a height limit may size is laid out twice, the first time only to measure it, so
   // that all below isn't laid out at two heights at each level of nesting.
@@ -714,6 +741,7 @@ export function layoutBoxImpl(b: i32, x: f64, y: f64, cbW: f64, cbH: f64, forceW
     // It grows to hold the floats of its own context.
     if ((bFlags[b] & BF_OWN) != 0 && floatsEnd() - cy > contentH) contentH = floatsEnd() - cy;
   }
+  if (bKind[b] == BK_TABLE_CELL) fMax[b] = contentH + vEdges(b);
   if (isAuto(h)) {
     h = contentH + vEdges(b);
     if (!isAuto(rh)) {
@@ -805,6 +833,7 @@ export function layout(w: f64, h: f64): void {
   flexReset();
   floatsReset();
   gridReset();
+  tableReset();
   viewW = w;
   viewH = h;
   positionLists();
@@ -845,6 +874,7 @@ export function baseline(b: i32, last: boolean): f64 {
     return fY[bFA[b]] + cellH - bY[b];
   }
   if (bKind[b] == BK_FLEX) return keptInside(b, flexBaseline(b, last));
+  if (bKind[b] == BK_TABLE) return tableBaseline(b, last);
   var found = AUTO;
   if (bKind[b] == BK_GRID) {
     let g = bFA[b];

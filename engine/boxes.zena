@@ -29,6 +29,9 @@ export let BK_TABLE_ROW: i32 = 7;
 export let BK_TABLE_CELL: i32 = 8;
 export let BK_TABLE_CAPTION: i32 = 9;
 
+// A col or a colgroup.
+export let BK_TABLE_COL: i32 = 10;
+
 export let BF_CLIP: i32 = 1;
 export let BF_ELLIPSIS: i32 = 2;
 
@@ -134,6 +137,11 @@ export var bBT: FixedArray<f64> = new FixedArray<f64>(0, 0.0);
 export var bBR: FixedArray<f64> = new FixedArray<f64>(0, 0.0);
 export var bBB: FixedArray<f64> = new FixedArray<f64>(0, 0.0);
 export var bBL: FixedArray<f64> = new FixedArray<f64>(0, 0.0);
+// The half of a collapsed border that a table or a cell of it holds on each side.
+export var cBT: FixedArray<f64> = new FixedArray<f64>(0, 0.0);
+export var cBR: FixedArray<f64> = new FixedArray<f64>(0, 0.0);
+export var cBB: FixedArray<f64> = new FixedArray<f64>(0, 0.0);
+export var cBL: FixedArray<f64> = new FixedArray<f64>(0, 0.0);
 export var bPT: FixedArray<f64> = new FixedArray<f64>(0, 0.0);
 export var bPR: FixedArray<f64> = new FixedArray<f64>(0, 0.0);
 export var bPB: FixedArray<f64> = new FixedArray<f64>(0, 0.0);
@@ -258,6 +266,10 @@ export function ensureBoxes(n: i32): void {
   bBR = growF(bBR, c);
   bBB = growF(bBB, c);
   bBL = growF(bBL, c);
+  cBT = growF(cBT, c);
+  cBR = growF(cBR, c);
+  cBB = growF(cBB, c);
+  cBL = growF(cBL, c);
   bPT = growF(bPT, c);
   bPR = growF(bPR, c);
   bPB = growF(bPB, c);
@@ -320,6 +332,9 @@ export function ensureNode(n: i32): void {
   nodeOff = growI(nodeOff, c, 0);
 }
 
+// Whether any table box is anonymous. Those have no record.
+var anonymous: boolean = false;
+
 export function newBox(parent: i32, kind: i32, node: i32, style: i32, rec: i32): i32 {
   ensureBoxes(boxCount + 1);
   let b = boxCount;
@@ -339,6 +354,8 @@ export function newBox(parent: i32, kind: i32, node: i32, style: i32, rec: i32):
   bAbsFirst[b] = -1;
   bScFirst[b] = -1;
   bFCap[b] = 0;
+  bB[b] = 0;
+  if (node == -1 && kind >= BK_TABLE) anonymous = true;
   bFA[b] = 0;
   bFB[b] = 0;
   lPass[b] = 0;
@@ -388,6 +405,11 @@ export function refreshRecords(): void {
   while (b < boxCount) {
     bRec[b] = recordOf(bStyle[b]);
     b = b + 1;
+  }
+  if (!anonymous) return;
+  while (b > 0) {
+    b = b - 1;
+    if (bNode[b] == -1 && bKind[b] >= BK_TABLE) bRec[b] = -1;
   }
 }
 

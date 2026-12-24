@@ -44,7 +44,7 @@ Backgrounds at a fraction of a cell are drawn in eighths by `fillSmooth`, whethe
 ## Map
 
 - `main.zena`: exports and the frame lifecycle (style, build, layout, paint).
-- `style.zena`, `build.zena`, `boxes.zena`, `layout.zena`, `inline.zena`, `flex.zena`, `flexlines.zena`, `grid.zena`, `floats.zena`, `columns.zena`, `damage.zena`, `render.zena`: computed values to boxes, layout, damage tracking, and cells to terminal bytes.
+- `style.zena`, `build.zena`, `boxes.zena`, `layout.zena`, `inline.zena`, `flex.zena`, `flexlines.zena`, `grid.zena`, `table.zena`, `floats.zena`, `columns.zena`, `damage.zena`, `render.zena`: computed values to boxes, layout, damage tracking, and cells to terminal bytes.
 - `generated.zena`, `controls.zena`: the content of pseudo-elements, and the values and parts form controls show.
 - `replay.zena`: copies the HTML parser's output into css's tree store.
 - `gen-abi.mjs`: re-exports css's ABI, so css's TypeScript host runs on this engine unchanged.
@@ -72,4 +72,4 @@ The last three were stubbed in source and only built, not tested. They and the `
 
 126 of the 138 tty tests pass. Of the rest, 9 need tty's own `border.bg`, 2 differ because CSS breaks at zero-width spaces, and 1 checks Clay's clip depth limit.
 
-Not implemented: images, counters and quotes in `content`, `::marker`, animated pseudo-elements, input parsing, terminal detection, kitty graphics, hyperlinks, underline styles and thin borders. The `gaps` lists in `test/chrome/*.cases.ts` name the box layout CSS that differs from Chrome, such as subgrid and tables.
+Not implemented: images, counters and quotes in `content`, `::marker`, animated pseudo-elements, input parsing, terminal detection, kitty graphics, hyperlinks, underline styles and thin borders. The `gaps` lists in `test/chrome/*.cases.ts` name the box layout CSS that differs from Chrome, such as subgrid and splitting tables between columns.
