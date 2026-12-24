@@ -186,6 +186,9 @@ function init(): boolean {
   reserveStatics();
   styleInit();
   addUserAgentSheet();
+  // AccentColor and AccentColorText are palette colors, whose RGB only the terminal knows.
+  setSystemColor(17, -2);
+  setSystemColor(18, -2);
   return true;
 }
 

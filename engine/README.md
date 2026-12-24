@@ -32,6 +32,8 @@ TTY=<checkout> ui/tty-shim/run.sh                   # tty's own tests on this en
 
 `test/chrome.ts` compares box layout with Chrome's, for each `test/chrome/*.cases.ts` group or those named. Chrome's boxes are recorded in `<group>.json`: after changing cases, record again with `node ui/engine/test/chrome/record.ts <group>`. `--fuzz <seed>` checks 300 new random trees per group, and `--incremental <seed>` checks that restyling random trees gives the same layout as starting afresh. Recording and fuzzing need Chrome, at `CHROME` if it isn't in `/Applications`. Text is set in a font `test/chrome/font.ts` makes, with one-cell ASCII and two-cell wide characters.
 
+`test/chrome/animation.ts` compares animations and transitions the same way: both engines run the same steps, and boxes, opacity and colors are read at the same times. `--record` asks Chrome again.
+
 `TTY` is a checkout of tty's `nmoo/spike/display-block` branch. After changing css's exports, run `node ui/engine/gen-abi.mjs`.
 
 ## Units
@@ -64,7 +66,9 @@ Text inside `<a href>` is an OSC 8 link. The target must be an absolute URL, sin
 
 A border is a line of its own, one cell wide, at any width up to a cell. The exception is the bottom border of a box one row tall with content, or a field, and no top border: it has no row to go in, so it underlines the content in the border's color. A terminal without colored underlines draws the line in each cell's text color, so there only blank cells show the border's, as in tty. `height: 1lh; box-sizing: border-box; border-bottom: 1px solid` is a ruled field.
 
-`AccentColor` is the palette's cyan and `AccentColorText` its black.
+`AccentColor` is the palette's cyan and `AccentColorText` its black. The engine doesn't know a palette color's RGB, so a transition to or from one jumps.
+
+Until the terminal reports its background, translucent text fades toward black when it is light and toward white when it is dark, where tty paints it in full, and a fill under half opaque is left out.
 
 ## Results
 
@@ -74,7 +78,7 @@ Brotli -11, measured 2026-12-24:
 | --- | --- |
 | Published css 0.2.0 + tty 0.14.2 + html 0.3.0 | 164,191 |
 | `spike/zena-engine` | 170,543 |
-| `spike/zena-engine-trimmed` | 160,550 |
+| `spike/zena-engine-trimmed` | 160,648 |
 
 Layout, by what the engine loses when that part's functions are emptied:
 

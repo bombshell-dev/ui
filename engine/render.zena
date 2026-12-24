@@ -358,16 +358,21 @@ function known(d: i32, isFg: boolean): i32 {
 }
 
 // src composited source-over onto dst (renderer-spec §7.13). Over an unknown destination the nearer endpoint wins,
-// except a glyph, which takes src at any alpha.
+// except a glyph, which fades toward black if src is light and toward white if it is dark.
 function blend(src: i32, dst: i32, dstFg: boolean, glyph: boolean): i32 {
   if (themed(src)) return src;
   let a = (src >> 24) & 255;
   if (a == 255) return src;
   if (a == 0) return dst;
-  let d = known(dst, dstFg);
+  var d = known(dst, dstFg);
   if (d < 0) {
-    if (glyph || a >= 128) return src | (255 << 24);
-    return dst;
+    if (!glyph) {
+      if (a >= 128) return src | (255 << 24);
+      return dst;
+    }
+    // Text is taken to contrast with what is behind it.
+    let light = ((src >> 16) & 255) * 299 + ((src >> 8) & 255) * 587 + (src & 255) * 114 >= 128000;
+    d = if (light) 0 else 0xffffff;
   }
   let r = mix((src >> 16) & 255, (d >> 16) & 255, a);
   let g = mix((src >> 8) & 255, (d >> 8) & 255, a);
