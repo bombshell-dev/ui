@@ -11,16 +11,17 @@ import {
   PID_TRANSFORM, PID_TRANSLATE, PID_WIDTH,
 } from '../../css/engine/values-data.zena';
 import {
-  BF_BESIDE, BF_CLIP, BF_FLOAT, BF_FLOATS, BF_HIGH, BF_OUT, BF_OWN, BF_REL, BF_XFORM, BK_FLEX, BK_INLINE, CONTENT,
-  bAbsFirst, bAbsNext, bBB, bBL, bBR, bBT, bCB, bFA, bFB, bFirst, bFlags, bH, bIX0, bIX1, bIY0, bIY1, bKind, bMB, bML,
-  bMR, bMT, bNext, bOX, bOY, bPB, bPL, bPR, bPT, bRec, bSX, bSY, bW, bX, bY, cellH, cellW, current, damageInk, fW, fX,
-  fY, flBase, flOX, flOY, flTop, iMax, iMaxPass, iMin, iMinPass, inFlow, lCH, lCW, lDef, lFH, lFW, lPass, lX, lY,
-  nextPass, pass, setFloats, snap,
+  BF_BESIDE, BF_CLIP, BF_FLOAT, BF_FLOATS, BF_HIGH, BF_OUT, BF_OWN, BF_REL, BF_XFORM, BK_FLEX, BK_GRID, BK_INLINE,
+  CONTENT, bAbsFirst, bAbsNext, bBB, bBL, bBR, bBT, bCB, bFA, bFB, bFirst, bFlags, bH, bIX0, bIX1, bIY0, bIY1, bKind,
+  bMB, bML, bMR, bMT, bNext, bOX, bOY, bPB, bPL, bPR, bPT, bParent, bRec, bSX, bSY, bW, bX, bY, cellH, cellW, current,
+  damageInk, fBase, fGrow, fMax, fMin, fW, fX, fY, flBase, flOX, flOY, flTop, iMax, iMaxPass, iMin, iMinPass, inFlow,
+  lCH, lCW, lDef, lFH, lFW, lPass, lX, lY, nextPass, pass, setFloats, snap,
 } from './boxes.zena';
 import { noteFrags, positionLists } from './build.zena';
 import { columnsWidth, isColumns, isSpanner, layoutColumns, spanW, spans } from './columns.zena';
 import { flexReset, isColumn, layoutFlex } from './flex.zena';
 import { floatsEnd, floatsReset, floatsWidth, layoutBeside, meetsFloats, placeFloat, refloat } from './floats.zena';
+import { gridReset, gridStatic, gridWidth, layoutGrid } from './grid.zena';
 import { layoutAtom, layoutRun, runWidths } from './inline.zena';
 import {
   AUTO, KW_AUTO, KW_BORDER_BOX, KW_CENTER, KW_END, KW_FIT_CONTENT, KW_FLEX_END, KW_MATRIX, KW_MAX_CONTENT,
@@ -172,6 +173,7 @@ export function intrinsicOf(b: i32, min: boolean): f64 {
 // Box b's border-box width from its content alone, whatever its width property says.
 export function contentWidth(b: i32, min: boolean): f64 {
   if (bKind[b] == BK_INLINE) return runWidths(b, min, 0.0, -1);
+  if (bKind[b] == BK_GRID) return gridWidth(b, min) + hEdges(b);
   let row = bKind[b] == BK_FLEX && !isColumn(bRec[b]);
   let columns = isColumns(b);
   var sum = 0.0;
@@ -435,6 +437,28 @@ export function layoutAbs(a: i32, cb: i32): void {
     py = bY[cb] + bBT[cb];
     pw = max0(bW[cb] - bBL[cb] - bBR[cb]);
     ph = max0(bH[cb] - bBT[cb] - bBB[cb]);
+    if (bKind[cb] == BK_GRID && bParent[a] == cb) {
+      // The grid area its lines bound, up to the padding edge where they are auto.
+      var x1 = px + pw;
+      var y1 = py + ph;
+      if (!isAuto(fBase[a])) px = bX[cb] + fBase[a];
+      if (!isAuto(fMin[a])) py = bY[cb] + fMin[a];
+      if (!isAuto(fMax[a])) x1 = bX[cb] + fMax[a];
+      if (!isAuto(fGrow[a])) y1 = bY[cb] + fGrow[a];
+      pw = max0(x1 - px);
+      ph = max0(y1 - py);
+      bSX[a] = px;
+      bSY[a] = py;
+    }
+  }
+  // A grid aligns it in that area, or in the grid's content box when something else contains it.
+  let g = bParent[a];
+  let inGrid = g > 0 && bKind[g] == BK_GRID;
+  var sw = pw;
+  var sh = ph;
+  if (inGrid && g != cb) {
+    sw = bW[g] - hEdges(g);
+    sh = bH[g] - vEdges(g);
   }
   let r = bRec[a];
   let l = len(r, val(r, PID_LEFT), pw, AUTO);
@@ -471,7 +495,7 @@ export function layoutAbs(a: i32, cb: i32): void {
     x = px + l;
   } else if (!isAuto(rt)) {
     x = px + pw - rt - ow;
-  }
+  } else if (inGrid) x = x + gridStatic(a, g, true, sw - ow);
   var y0 = bSY[a];
   if (!isAuto(t)) y0 = py + t;
   layoutBox(a, x, y0, pw, ph, w, fh, true, cb);
@@ -487,7 +511,7 @@ export function layoutAbs(a: i32, cb: i32): void {
     else if (!mb && (al == KW_END || al == KW_FLEX_END)) y = y + free;
   } else if (isAuto(t) && !isAuto(bt)) {
     y = py + ph - bt - oh;
-  }
+  } else if (isAuto(t) && inGrid) y = y + gridStatic(a, g, false, sh - oh);
   if (y != y0) layoutBox(a, x, y, pw, ph, w, fh, true, cb);
 }
 
@@ -526,6 +550,7 @@ export function layoutBoxImpl(b: i32, x: f64, y: f64, cbW: f64, cbH: f64, forceW
   let cy = y + bMT[b] + bBT[b] + bPT[b];
   var contentH = 0.0;
   if (bKind[b] == BK_FLEX) contentH = layoutFlex(b, cx, cy, cw, ch, pch);
+  else if (bKind[b] == BK_GRID) contentH = layoutGrid(b, cx, cy, cw, ch, pch, cbH, forceH != CONTENT);
   else if (isColumns(b)) contentH = layoutColumns(b, cx, cy, cw, ch, pch);
   else {
     contentH = layoutBlock(b, cx, cy, cw, pch);
@@ -595,6 +620,7 @@ export function layout(w: f64, h: f64): void {
   nextPass();
   flexReset();
   floatsReset();
+  gridReset();
   viewW = w;
   viewH = h;
   positionLists();
@@ -633,6 +659,13 @@ export function baseline(b: i32, last: boolean): f64 {
     return fY[bFA[b]] + cellH - bY[b];
   }
   var found = AUTO;
+  if (bKind[b] == BK_GRID) {
+    let g = bFA[b];
+    if (g < 0) return AUTO;
+    found = baseline(g, false);
+    if (isAuto(found)) found = bH[g];
+    return bY[g] - bY[b] + found;
+  }
   var c = bFirst[b];
   while (c >= 0) {
     if (inFlow(c)) {

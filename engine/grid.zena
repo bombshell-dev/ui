@@ -1,0 +1,1830 @@
+// Grid layout (CSS Grid 1): puts the items on a grid of lines, sizes the tracks between them, then lays each item out
+// in its area. An axis is 0 for columns, 1 for rows.
+import { atomAddr, atomLen } from '../../css/engine/atoms.zena';
+import { KW_DENSE, KW_LAST, KW_MINMAX, KW_REPEAT, KW_SAFE, KW_SPAN } from '../../css/engine/keywords.zena';
+import { getF64, getI32, getU8 } from '../../css/engine/mem.zena';
+import { V_NUM } from '../../css/engine/values-core.zena';
+import {
+  PID_ALIGN_CONTENT, PID_ALIGN_ITEMS, PID_ALIGN_SELF, PID_GRID_AUTO_COLUMNS, PID_GRID_AUTO_FLOW, PID_GRID_AUTO_ROWS,
+  PID_GRID_COLUMN_END, PID_GRID_COLUMN_START, PID_GRID_ROW_END, PID_GRID_ROW_START, PID_GRID_TEMPLATE_AREAS,
+  PID_GRID_TEMPLATE_COLUMNS, PID_GRID_TEMPLATE_ROWS, PID_HEIGHT, PID_JUSTIFY_CONTENT, PID_JUSTIFY_ITEMS,
+  PID_JUSTIFY_SELF, PID_MARGIN_BOTTOM, PID_MARGIN_LEFT, PID_MARGIN_RIGHT, PID_MARGIN_TOP, PID_MAX_HEIGHT,
+  PID_MAX_WIDTH, PID_MIN_HEIGHT, PID_MIN_WIDTH, PID_ORDER, PID_OVERFLOW_X, PID_WIDTH,
+} from '../../css/engine/values-data.zena';
+import {
+  BF_OUT, BK_INLINE, CONTENT, MAX_BOXES, bBL, bBT, bCB, bFA, bFB, bFirst, bFlags, bH, bKind, bMB, bML, bMR, bMT,
+  bNext, bPL, bPT, bRec, bSX, bSY, bW, current, fBase, fGrow, fKH, fKW, fMax, fMin, fPass, growB, growF, growI, lCW,
+  lPass, lX, lY, mCW, mFW, mH, mPass, pass,
+} from './boxes.zena';
+import { autoCross, mainEdges } from './flex.zena';
+import {
+  availW, baseline, borderSize, clampH, clampW, edges, fitW, gapOf, hEdges, intrinsic, layoutBox, max0, move, outerH,
+  outerV, selfEnd, selfStretch, sizeW, vEdges,
+} from './layout.zena';
+import {
+  AUTO, KW_AUTO, KW_AUTO_FIT, KW_BASELINE, KW_CENTER, KW_CLIP, KW_COLUMN, KW_MAX_CONTENT, KW_MIN_CONTENT, KW_NONE,
+  KW_SELF_END, KW_SPACE_AROUND, KW_SPACE_BETWEEN, KW_SPACE_EVENLY, KW_VISIBLE, funcArgs, funcName, isAuto, isFunc,
+  isKw, kwOf, len, num, part, partCount, val,
+} from './style.zena';
+
+@intrinsic('f64.floor')
+declare function floor(x: f64): f64;
+
+@intrinsic('f64.ceil')
+declare function ceil(x: f64): f64;
+
+@intrinsic('i32.trunc_sat_f64_s')
+declare function toInt(x: f64): i32;
+
+// Limits for hostile grids: a line number, span or template past MAX_LINE is clamped to it. MAX_WORK bounds what one
+// pass spends on templates, long spans and searches for free cells; past it, items may overlap.
+let MAX_LINE: i32 = 10000;
+let MAX_WORK: i32 = 8388608;
+var work: i32 = 0;
+
+let INF: f64 = 1000000000000.0;
+
+// css's index for the `fr` unit.
+let U_FR: i32 = 63;
+
+// ---- Tracks: a stack, with a slice per axis of each grid being laid out ----
+
+// A sizing function: a length, auto, min-content, max-content or a flex factor.
+let FIXED: i32 = 0;
+let BY_AUTO: i32 = 1;
+let BY_MIN: i32 = 2;
+let BY_MAX: i32 = 3;
+let FLEX: i32 = 4;
+
+// The address of each track's size in the record (-1: auto), its minimum and maximum sizing functions, flex factor and
+// fit-content() limit, its base size and growth limit, how much a step adds to them, and where it starts.
+var gVal: FixedArray<i32> = new FixedArray<i32>(64, 0);
+var gMin: FixedArray<i32> = new FixedArray<i32>(64, 0);
+var gMax: FixedArray<i32> = new FixedArray<i32>(64, 0);
+var gFr: FixedArray<f64> = new FixedArray<f64>(64, 0.0);
+var gCap: FixedArray<f64> = new FixedArray<f64>(64, 0.0);
+var gBase: FixedArray<f64> = new FixedArray<f64>(64, 0.0);
+var gLimit: FixedArray<f64> = new FixedArray<f64>(64, 0.0);
+var gPlan: FixedArray<f64> = new FixedArray<f64>(64, 0.0);
+var gInc: FixedArray<f64> = new FixedArray<f64>(64, 0.0);
+var gPos: FixedArray<f64> = new FixedArray<f64>(64, 0.0);
+
+// Whether this step may grow the track past its limit, and the largest distance from the top of an item to the baseline
+// it shares in this row.
+var gFree: FixedArray<boolean> = new FixedArray<boolean>(64, false);
+var gUp: FixedArray<f64> = new FixedArray<f64>(64, 0.0);
+var gTop: i32 = 0;
+
+// ---- Items: a stack too ----
+
+// An item's box, its first and last line on each axis (at 2k + axis), the width it's given (AUTO: its own or its
+// area's), the distance to its baseline when it aligns on it (else AUTO), whether it spans a flexible track, and its
+// style, with the grid's alignment where it has none.
+var giBox: FixedArray<i32> = new FixedArray<i32>(64, 0);
+var giA: FixedArray<i32> = new FixedArray<i32>(128, 0);
+var giZ: FixedArray<i32> = new FixedArray<i32>(128, 0);
+var giW: FixedArray<f64> = new FixedArray<f64>(64, 0.0);
+var giUp: FixedArray<f64> = new FixedArray<f64>(64, 0.0);
+var giFlex: FixedArray<boolean> = new FixedArray<boolean>(64, false);
+var giStyle: FixedArray<i32> = new FixedArray<i32>(64, 0);
+var giTop: i32 = 0;
+
+// What trackSize() reads: minimum and maximum sizing functions with their lengths, the flex factor, the fit-content()
+// limit, and whether a percentage had no basis.
+var tkMin: i32 = 0;
+var tkMax: i32 = 0;
+var tkLeast: f64 = 0.0;
+var tkMost: f64 = 0.0;
+var tkFr: f64 = 0.0;
+var tkCap: f64 = 0.0;
+var tkPct: boolean = false;
+var tkLen: f64 = 0.0;
+
+// How often the template being read repeats its auto-fill or auto-fit tracks.
+var repeats: i32 = 1;
+
+// How a box is aligned in its space: stretched, at its start, center or end, or on its baseline; SAFE keeps it from
+// overflowing the start.
+let STRETCH: i32 = 0;
+let AT_START: i32 = 1;
+let AT_CENTER: i32 = 2;
+let AT_END: i32 = 3;
+let ON_BASE: i32 = 4;
+let SAFE: i32 = 8;
+
+// An item's style in bits: its justify-self and align-self (as above, plus 1; 0 for auto) in the lowest 8, then what
+// else it sets. Read once for a record, as the cells of a table share one.
+let HAS_LINES: i32 = 256;
+let HAS_ORDER: i32 = 512;
+let LEFT_AUTO: i32 = 1024;
+let RIGHT_AUTO: i32 = 2048;
+let TOP_AUTO: i32 = 4096;
+let BOTTOM_AUTO: i32 = 8192;
+let AUTO_W: i32 = 16384;
+let AUTO_H: i32 = 32768;
+let LIMITS_H: i32 = 65536;
+let MIN_H: i32 = 131072;
+let sKey: FixedArray<i32> = new FixedArray<i32>(16, -1);
+let sBits: FixedArray<i32> = new FixedArray<i32>(16, 0);
+
+export function gridReset(): void {
+  gTop = 0;
+  giTop = 0;
+  work = 0;
+  var i = 0;
+  while (i < 16) {
+    sKey[i] = -1;
+    i = i + 1;
+  }
+}
+
+function pushTrack(v: i32): void {
+  if (gTop >= gVal.length) {
+    let c = gTop * 2;
+    gVal = growI(gVal, c, 0);
+    gMin = growI(gMin, c, 0);
+    gMax = growI(gMax, c, 0);
+    gFr = growF(gFr, c);
+    gCap = growF(gCap, c);
+    gBase = growF(gBase, c);
+    gLimit = growF(gLimit, c);
+    gPlan = growF(gPlan, c);
+    gInc = growF(gInc, c);
+    gPos = growF(gPos, c);
+    gFree = growB(gFree, c);
+    gUp = growF(gUp, c);
+  }
+  gVal[gTop] = v;
+  gTop = gTop + 1;
+}
+
+function pushItem(box: i32): i32 {
+  if (giTop >= giBox.length) {
+    let c = giTop * 2;
+    giBox = growI(giBox, c, 0);
+    giA = growI(giA, c * 2, 0);
+    giZ = growI(giZ, c * 2, 0);
+    giW = growF(giW, c);
+    giUp = growF(giUp, c);
+    giFlex = growB(giFlex, c);
+    giStyle = growI(giStyle, c, 0);
+  }
+  giBox[giTop] = box;
+  giTop = giTop + 1;
+  return giTop - 1;
+}
+
+// ---- The explicit grid ----
+
+// What placing a grid's items works with. Nothing here lays out a box, so no other grid interrupts it. By axis: the
+// template's tracks (slices of xVal), the last explicit line, the lines auto-fit repeats between, and the bounds of the
+// grid with its implicit tracks.
+var xVal: FixedArray<i32> = new FixedArray<i32>(64, 0);
+var xn: i32 = 0;
+let xFrom: FixedArray<i32> = new FixedArray<i32>(2, 0);
+let xTo: FixedArray<i32> = new FixedArray<i32>(2, 0);
+let lines: FixedArray<i32> = new FixedArray<i32>(2, 0);
+let fitA: FixedArray<i32> = new FixedArray<i32>(2, 0);
+let fitZ: FixedArray<i32> = new FixedArray<i32>(2, 0);
+let lo: FixedArray<i32> = new FixedArray<i32>(2, 0);
+let hi: FixedArray<i32> = new FixedArray<i32>(2, 0);
+
+// Line names: their lines and atoms, in a slice for each axis; and grid-template-areas in record areaRec (-1: none).
+var nLine: FixedArray<i32> = new FixedArray<i32>(16, 0);
+var nAtom: FixedArray<i32> = new FixedArray<i32>(16, 0);
+var nn: i32 = 0;
+let nFrom: FixedArray<i32> = new FixedArray<i32>(2, 0);
+let nTo: FixedArray<i32> = new FixedArray<i32>(2, 0);
+var areas: i32 = -1;
+var areaRec: i32 = -1;
+
+// A template's tracks in list v: into xVal and the names, or when count, only their fixed sizes' sum into listSum and
+// their number into listN, for an auto-repeat to fill what they leave of avail.
+var listSum: f64 = 0.0;
+var listN: i32 = 0;
+
+function listTracks(r: i32, v: i32, axis: i32, count: boolean, avail: f64): void {
+  let n = partCount(v);
+  var i = 0;
+  while (i < n) {
+    let p = part(r, v, i);
+    if (isFunc(p) && funcName(p) == -1) {
+      if (!count) {
+        let names = part(r, funcArgs(r, p), 0);
+        var j = 0;
+        while (j < partCount(names)) {
+          if (nn >= nLine.length) {
+            nLine = growI(nLine, nn * 2, 0);
+            nAtom = growI(nAtom, nn * 2, 0);
+          }
+          nLine[nn] = xn - xFrom[axis];
+          nAtom[nn] = kwOf(part(r, names, j));
+          nn = nn + 1;
+          j = j + 1;
+        }
+      }
+    } else if (isFunc(p) && funcName(p) == KW_REPEAT) {
+      let args = funcArgs(r, p);
+      let times = kwOf(part(r, args, 0));
+      let list = part(r, args, 1);
+      if (times < 0) {
+        var k = toInt(num(part(r, args, 0), 1.0));
+        while (k > 0 && xn - xFrom[axis] < MAX_LINE && listN < MAX_LINE && work < MAX_WORK) {
+          listTracks(r, list, axis, count, avail);
+          k = k - 1;
+          work = work + 1;
+        }
+      } else if (!count) {
+        fitA[axis] = xn - xFrom[axis];
+        var k = repeats;
+        while (k > 0 && work < MAX_WORK) {
+          listTracks(r, list, axis, false, avail);
+          k = k - 1;
+          work = work + 1;
+        }
+        fitZ[axis] = fitA[axis];
+        if (times == KW_AUTO_FIT) fitZ[axis] = xn - xFrom[axis];
+      }
+    } else if (count) {
+      // Its maximum when that's a length, but no less than its minimum when that is.
+      trackSize(r, p, avail);
+      var x = 0.0;
+      if (tkMax == FIXED) x = tkMost;
+      if (tkMin == FIXED && tkLeast > x) x = tkLeast;
+      listSum = listSum + x;
+      listN = listN + 1;
+    } else if (xn - xFrom[axis] < MAX_LINE) {
+      if (xn >= xVal.length) xVal = growI(xVal, xn * 2, 0);
+      xVal[xn] = p;
+      xn = xn + 1;
+      work = work + 1;
+    }
+    i = i + 1;
+  }
+}
+
+// Sets repeats for box b's template v: as often as fits its size on this axis, or its maximum one; or as often as its
+// minimum size needs.
+function countRepeats(b: i32, v: i32, axis: i32, size: f64): void {
+  let r = bRec[b];
+  repeats = 1;
+  var auto = -1;
+  let n = partCount(v);
+  var i = 0;
+  while (i < n) {
+    let p = part(r, v, i);
+    if (isFunc(p) && funcName(p) == KW_REPEAT && kwOf(part(r, funcArgs(r, p), 0)) >= 0) auto = p;
+    i = i + 1;
+  }
+  if (auto < 0) return;
+  var room = size;
+  var least = false;
+  if (isAuto(room)) {
+    var most = PID_MAX_HEIGHT;
+    var min = PID_MIN_HEIGHT;
+    var e = vEdges(b);
+    if (axis == 0) {
+      most = PID_MAX_WIDTH;
+      min = PID_MIN_WIDTH;
+      e = hEdges(b);
+    }
+    room = borderSize(b, len(r, val(r, most), AUTO, AUTO), axis == 0);
+    if (isAuto(room)) {
+      least = true;
+      room = borderSize(b, len(r, val(r, min), AUTO, AUTO), axis == 0);
+    }
+    if (isAuto(room)) return;
+    room = max0(room - e);
+  }
+  let gap = gapOf(r, axis == 0, size);
+  listSum = 0.0;
+  listN = 0;
+  listTracks(r, v, axis, true, size);
+  room = room + gap - listSum - gap * (listN as f64);
+  listSum = 0.0;
+  listN = 0;
+  listTracks(r, part(r, funcArgs(r, auto), 1), axis, true, size);
+  var each = listSum;
+  if (each < 1.0) each = 1.0;
+  let x = room / (each + gap * (listN as f64));
+  if (least) repeats = toInt(ceil(x));
+  else repeats = toInt(floor(x));
+  if (repeats < 1) repeats = 1;
+  if (repeats > MAX_LINE) repeats = MAX_LINE;
+}
+
+// Reads grid b's template on this axis, size cells long inside (AUTO: unknown).
+function readTemplate(b: i32, axis: i32, size: f64): void {
+  let r = bRec[b];
+  var v = val(r, PID_GRID_TEMPLATE_COLUMNS);
+  if (axis == 1) v = val(r, PID_GRID_TEMPLATE_ROWS);
+  xFrom[axis] = xn;
+  nFrom[axis] = nn;
+  fitA[axis] = 0;
+  fitZ[axis] = 0;
+  if (v >= 0 && !isKw(v, KW_NONE)) {
+    countRepeats(b, v, axis, size);
+    listTracks(r, v, axis, false, size);
+  }
+  xTo[axis] = xn;
+  nTo[axis] = nn;
+  lines[axis] = xn - xFrom[axis];
+  if (areas < 0) return;
+  var n = partCount(areas);
+  if (axis == 0) {
+    let s = part(r, areas, 0);
+    n = 1;
+    var i = getI32(s + 4) - 1;
+    while (i >= 0) {
+      if (getU8(s + 8 + i) == 32) n = n + 1;
+      i = i - 1;
+    }
+  }
+  if (n > MAX_LINE) n = MAX_LINE;
+  if (n > lines[axis]) lines[axis] = n;
+}
+
+// The first (or when end, the last) line on this axis of the template area named by the n bytes at p, -1 for none.
+function areaLine(axis: i32, p: i32, n: i32, end: boolean): i32 {
+  if (areas < 0) return -1;
+  var found = -1;
+  let rows = partCount(areas);
+  var row = 0;
+  while (row < rows) {
+    let s = part(areaRec, areas, row);
+    let z = getI32(s + 4);
+    var column = 0;
+    var i = 0;
+    while (i < z) {
+      var j = 0;
+      while (i + j < z && getU8(s + 8 + i + j) != 32) j = j + 1;
+      if (j == n && sameBytes(s + 8 + i, p, n)) {
+        var at = column;
+        if (axis == 1) at = row;
+        if (!end) {
+          if (found < 0) found = at;
+        } else if (at + 1 > found) found = at + 1;
+      }
+      i = i + j + 1;
+      column = column + 1;
+    }
+    work = work + z;
+    row = row + 1;
+  }
+  return found;
+}
+
+function sameBytes(p: i32, q: i32, n: i32): boolean {
+  var i = 0;
+  while (i < n) {
+    if (getU8(p + i) != getU8(q + i)) return false;
+    i = i + 1;
+  }
+  return true;
+}
+
+let START: String = '-start';
+let END: String = '-end';
+
+// Whether the n bytes at p end with word.
+function endsWith(p: i32, n: i32, word: String): boolean {
+  let at = n - word.length;
+  if (at < 0) return false;
+  var i = 0;
+  while (i < word.length) {
+    if (getU8(p + at + i) != word.getByteAt(i)) return false;
+    i = i + 1;
+  }
+  return true;
+}
+
+// Whether line l of this axis has the name atom, or atom followed by word when that isn't empty.
+function named(axis: i32, l: i32, atom: i32, word: String): boolean {
+  let p = atomAddr(atom);
+  let n = atomLen(atom);
+  var i = nFrom[axis];
+  while (i < nTo[axis]) {
+    if (nLine[i] == l) {
+      let a = nAtom[i];
+      if (word.length == 0) {
+        if (a == atom) return true;
+      } else {
+        let m = atomLen(a);
+        if (m == n + word.length && endsWith(atomAddr(a), m, word) && sameBytes(atomAddr(a), p, n)) return true;
+      }
+    }
+    i = i + 1;
+  }
+  work = work + nTo[axis] - nFrom[axis] + 1;
+  if (word.length != 0) return false;
+  // A template area names its lines too.
+  if (endsWith(p, n, START)) return areaLine(axis, p, n - START.length, false) == l;
+  if (endsWith(p, n, END)) return areaLine(axis, p, n - END.length, true) == l;
+  return false;
+}
+
+// The n-th line named atom from line l on, in direction dir. Every line outside the explicit grid has every name.
+function seek(axis: i32, atom: i32, l: i32, dir: i32, n: i32): i32 {
+  var at = l;
+  var left = n;
+  while (true) {
+    if ((dir > 0 && at > lines[axis]) || (dir < 0 && at < 0) || work > MAX_WORK) break;
+    if (at < 0 || at > lines[axis] || named(axis, at, atom, '')) {
+      left = left - 1;
+      if (left == 0) return at;
+    }
+    at = at + dir;
+  }
+  return at + dir * (left - 1);
+}
+
+// ---- Styles ----
+
+// The alignment at pid, plus 1; 0 when it is absent or auto.
+function readAlign(r: i32, pid: i32): i32 {
+  let v = val(r, pid);
+  let n = partCount(v);
+  if (n == 0 || isKw(v, KW_AUTO)) return 0;
+  var x = 1;
+  let k = kwOf(part(r, v, n - 1));
+  let first = kwOf(part(r, v, 0));
+  if (n > 1 && first == KW_SAFE) x = 1 + SAFE;
+  // `last baseline` falls back to the end.
+  if (k == KW_CENTER) return x + AT_CENTER;
+  if (selfEnd(k) || k == KW_SELF_END || first == KW_LAST) return x + AT_END;
+  if (k == KW_BASELINE) return x + ON_BASE;
+  if (selfStretch(k)) return x;
+  return x + AT_START;
+}
+
+function styleOf(it: i32): i32 {
+  if (bKind[it] == BK_INLINE) return AUTO_W | AUTO_H;
+  let r = bRec[it];
+  let i = (r >> 4) & 15;
+  if (sKey[i] == r) return sBits[i];
+  var s = readAlign(r, PID_JUSTIFY_SELF) | (readAlign(r, PID_ALIGN_SELF) << 4);
+  if (val(r, PID_GRID_COLUMN_START) >= 0 || val(r, PID_GRID_COLUMN_END) >= 0) s = s | HAS_LINES;
+  if (val(r, PID_GRID_ROW_START) >= 0 || val(r, PID_GRID_ROW_END) >= 0) s = s | HAS_LINES;
+  if (val(r, PID_ORDER) >= 0) s = s | HAS_ORDER;
+  if (isKw(val(r, PID_MARGIN_LEFT), KW_AUTO)) s = s | LEFT_AUTO;
+  if (isKw(val(r, PID_MARGIN_RIGHT), KW_AUTO)) s = s | RIGHT_AUTO;
+  if (isKw(val(r, PID_MARGIN_TOP), KW_AUTO)) s = s | TOP_AUTO;
+  if (isKw(val(r, PID_MARGIN_BOTTOM), KW_AUTO)) s = s | BOTTOM_AUTO;
+  if (autoCross(it, false)) s = s | AUTO_W;
+  if (autoCross(it, true)) s = s | AUTO_H;
+  if (val(r, PID_MIN_HEIGHT) >= 0 || val(r, PID_MAX_HEIGHT) >= 0) s = s | LIMITS_H;
+  let mn = val(r, PID_MIN_HEIGHT);
+  if (mn >= 0 && !isKw(mn, KW_AUTO)) s = s | MIN_H;
+  sKey[i] = r;
+  sBits[i] = s;
+  return s;
+}
+
+// The style of item it of a grid that aligns its items as all says, in the same bits.
+function styleIn(it: i32, all: i32): i32 {
+  var s = styleOf(it);
+  if ((s & 15) == 0) s = s | (all & 15);
+  if ((s & 240) == 0) s = s | (all & 240);
+  return s;
+}
+
+function alignAll(r: i32): i32 {
+  var s = readAlign(r, PID_JUSTIFY_ITEMS) | (readAlign(r, PID_ALIGN_ITEMS) << 4);
+  if ((s & 15) == 0) s = s | 1;
+  if ((s & 240) == 0) s = s | 16;
+  return s;
+}
+
+// The alignment that style s gives on an axis.
+function alignOn(s: i32, axis: i32): i32 {
+  return ((s >> (axis * 4)) & 15) - 1;
+}
+
+// ---- Placement ----
+
+// A line that placement or the containing block still has to give.
+let NONE: i32 = -1000000000;
+
+// One grid-*-start or -end: its kind (0 auto, 1 a line, 2 a span), number and name (-1: none).
+var sKind: i32 = 0;
+var sNum: i32 = 0;
+var sName: i32 = -1;
+
+function readSide(r: i32, pid: i32): void {
+  let v = val(r, pid);
+  sKind = 0;
+  sNum = 0;
+  sName = -1;
+  let n = partCount(v);
+  if (n == 0 || isKw(v, KW_AUTO)) return;
+  sKind = 1;
+  var i = 0;
+  while (i < n) {
+    let p = part(r, v, i);
+    let k = kwOf(p);
+    if (k < 0) sNum = toInt(num(p, 1.0));
+    else if (k == KW_SPAN) sKind = 2;
+    else sName = k;
+    i = i + 1;
+  }
+  if (sNum > MAX_LINE) sNum = MAX_LINE;
+  if (sNum < -MAX_LINE) sNum = -MAX_LINE;
+}
+
+// The line that the side just read names, on an item's end side when end.
+function sideLine(axis: i32, end: boolean): i32 {
+  if (sName >= 0) {
+    if (sNum == 0) {
+      // A bare name is first a named area's edge.
+      var word = START;
+      if (end) word = END;
+      let a = areaLine(axis, atomAddr(sName), atomLen(sName), end);
+      if (a >= 0) return a;
+      var l = 0;
+      while (l <= lines[axis] && nTo[axis] > nFrom[axis]) {
+        if (named(axis, l, sName, word)) return l;
+        l = l + 1;
+      }
+      sNum = 1;
+    }
+    if (sNum > 0) return seek(axis, sName, 0, 1, sNum);
+    return seek(axis, sName, lines[axis], -1, -sNum);
+  }
+  if (sNum > 0) return sNum - 1;
+  return lines[axis] + sNum + 1;
+}
+
+// Sets item k's lines on this axis from its style: NONE for one it leaves open. When both are, returns true, and giZ is
+// its span.
+function readLines(k: i32, axis: i32, r: i32): boolean {
+  var from = PID_GRID_COLUMN_START;
+  var to = PID_GRID_COLUMN_END;
+  if (axis == 1) {
+    from = PID_GRID_ROW_START;
+    to = PID_GRID_ROW_END;
+  }
+  let at = k * 2 + axis;
+  giA[at] = NONE;
+  giZ[at] = 1;
+  if (val(r, from) < 0 && val(r, to) < 0) return true;
+  readSide(r, from);
+  let kind = sKind;
+  let n = sNum;
+  let name = sName;
+  var a = NONE;
+  if (kind == 1) a = sideLine(axis, false);
+  readSide(r, to);
+  var z = NONE;
+  if (sKind == 1) z = sideLine(axis, true);
+  if (a == NONE && z == NONE) {
+    var span = 1;
+    if (kind == 2) {
+      if (name < 0) span = n;
+    } else if (sKind == 2 && sName < 0) span = sNum;
+    giZ[at] = span;
+    return true;
+  }
+  if (sKind == 2) z = spanFrom(axis, a, sName, sNum, 1);
+  if (kind == 2) a = spanFrom(axis, z, name, n, -1);
+  if (a != NONE && z != NONE) {
+    if (z < a) {
+      let t = a;
+      a = z;
+      z = t;
+    } else if (z == a) z = a + 1;
+  }
+  giA[at] = a;
+  giZ[at] = z;
+  return false;
+}
+
+function spanFrom(axis: i32, l: i32, name: i32, n: i32, dir: i32): i32 {
+  var count = n;
+  if (count == 0) count = 1;
+  if (name >= 0) return seek(axis, name, l + dir, dir, count);
+  return l + dir * count;
+}
+
+// The items that auto-placement has to avoid, and when an area is taken, the lines its blocker ends at.
+var busy: FixedArray<i32> = new FixedArray<i32>(64, 0);
+var busyN: i32 = 0;
+let hitEnd: FixedArray<i32> = new FixedArray<i32>(2, 0);
+
+function addBusy(k: i32): void {
+  if (busyN >= busy.length) busy = growI(busy, busyN * 2, 0);
+  busy[busyN] = k;
+  busyN = busyN + 1;
+}
+
+// Whether an item with its first line on axis m at a and on the other axis at c, spanning n and h tracks, overlaps one.
+function taken(m: i32, a: i32, n: i32, c: i32, h: i32): boolean {
+  if (work > MAX_WORK) return false;
+  let o = 1 - m;
+  var i = 0;
+  while (i < busyN) {
+    let k = busy[i] * 2;
+    if (giA[k + m] < a + n && giZ[k + m] > a && giA[k + o] < c + h && giZ[k + o] > c) {
+      hitEnd[m] = giZ[k + m];
+      hitEnd[o] = giZ[k + o];
+      work = work + i;
+      return true;
+    }
+    i = i + 1;
+  }
+  work = work + busyN;
+  return false;
+}
+
+// Gives items [s0, s0 + n) without a place one (CSS Grid 1 §8.5), filling lines along axis m first.
+function autoPlace(s0: i32, n: i32, m: i32, dense: boolean): void {
+  let o = 1 - m;
+  let end = s0 + n;
+  busyN = 0;
+  var k = s0;
+  while (k < end) {
+    if (giA[k * 2 + m] != NONE && giA[k * 2 + o] != NONE) addBusy(k);
+    k = k + 1;
+  }
+  // Items locked to a row take its first free cells, after those of earlier ones unless dense.
+  let locked = busyN;
+  k = s0;
+  while (k < end) {
+    let i = k * 2;
+    if (giA[i + m] == NONE && giA[i + o] != NONE) {
+      let span = giZ[i + m];
+      var a = 0;
+      if (!dense) {
+        var j = locked;
+        while (j < busyN) {
+          let q = busy[j] * 2;
+          if (giA[q + o] == giA[i + o] && giZ[q + m] > a) a = giZ[q + m];
+          j = j + 1;
+        }
+        work = work + busyN - locked;
+      }
+      while (taken(m, a, span, giA[i + o], giZ[i + o] - giA[i + o])) a = hitEnd[m];
+      put(k, m, a, span);
+      addBusy(k);
+    }
+    k = k + 1;
+  }
+  k = s0;
+  while (k < end) {
+    let i = k * 2 + m;
+    if (giA[i] == NONE && giZ[i] > hi[m]) hi[m] = giZ[i];
+    k = k + 1;
+  }
+  // The rest go from a cursor on, in order. Without dense it only moves on, so only what reaches past its row is in the
+  // way. With it, no item at least as large as the last one placed from the start fits before the hint.
+  var row = 0;
+  var at = 0;
+  var hintRow = 0;
+  var hintAt = 0;
+  var hintW = 0;
+  var hintH = 0;
+  k = s0;
+  while (k < end) {
+    let i = k * 2;
+    if (giA[i + o] == NONE) {
+      let h = giZ[i + o];
+      if (giA[i + m] != NONE) {
+        let a = giA[i + m];
+        let w = giZ[i + m] - a;
+        if (dense) row = 0;
+        else if (a < at) row = row + 1;
+        while (taken(m, a, w, row, h)) row = hitEnd[o];
+        at = a + w;
+      } else {
+        let w = giZ[i + m];
+        if (dense) {
+          row = 0;
+          at = 0;
+          if (hintW > 0 && w >= hintW && h >= hintH) {
+            row = hintRow;
+            at = hintAt;
+          }
+        }
+        while (true) {
+          if (at + w > hi[m]) {
+            row = row + 1;
+            at = 0;
+          }
+          if (!taken(m, at, w, row, h)) break;
+          at = hitEnd[m];
+        }
+        put(k, m, at, w);
+        if (dense && (hintW == 0 || (w <= hintW && h <= hintH))) {
+          hintRow = row;
+          hintAt = at;
+          hintW = w;
+          hintH = h;
+        }
+        at = at + w;
+      }
+      put(k, o, row, h);
+      if (dense || h > 1) addBusy(k);
+    }
+    k = k + 1;
+  }
+}
+
+function put(k: i32, axis: i32, a: i32, span: i32): void {
+  var x = a;
+  if (x > MAX_BOXES) x = MAX_BOXES;
+  giA[k * 2 + axis] = x;
+  giZ[k * 2 + axis] = x + span;
+  if (x + span > hi[axis]) hi[axis] = x + span;
+}
+
+// Sorts items [s0, s0 + n) by order, keeping the document's among equals.
+function sortItems(s0: i32, n: i32): void {
+  var sorted = true;
+  let key = new FixedArray<i32>(n, 0);
+  var i = 0;
+  while (i < n) {
+    key[i] = orderOf(giBox[s0 + i]);
+    if (i > 0 && key[i] < key[i - 1]) sorted = false;
+    i = i + 1;
+  }
+  var width = 1;
+  while (width < n && !sorted) {
+    let from = new FixedArray<i32>(n, 0);
+    let keys = new FixedArray<i32>(n, 0);
+    i = 0;
+    while (i < n) {
+      from[i] = giBox[s0 + i];
+      keys[i] = key[i];
+      i = i + 1;
+    }
+    i = 0;
+    while (i < n) {
+      var a = i;
+      var az = i + width;
+      if (az > n) az = n;
+      var c = az;
+      var cz = az + width;
+      if (cz > n) cz = n;
+      while (i < cz) {
+        if (a < az && (c >= cz || keys[a] <= keys[c])) {
+          giBox[s0 + i] = from[a];
+          key[i] = keys[a];
+          a = a + 1;
+        } else {
+          giBox[s0 + i] = from[c];
+          key[i] = keys[c];
+          c = c + 1;
+        }
+        i = i + 1;
+      }
+    }
+    width = width * 2;
+  }
+}
+
+function orderOf(b: i32): i32 {
+  if (bKind[b] == BK_INLINE) return 0;
+  return toInt(num(val(bRec[b], PID_ORDER), 0.0));
+}
+
+// What place() made: the items' slice (the out-of-flow ones b contains after the others), and the columns' and rows'.
+var pItems: i32 = 0;
+var pOut: i32 = 0;
+var pCols: i32 = 0;
+var pRows: i32 = 0;
+
+// Places grid b's items and pushes them and its tracks, in a content box cw × ch.
+function place(b: i32, cw: f64, ch: f64): void {
+  let r = bRec[b];
+  areaRec = r;
+  areas = val(r, PID_GRID_TEMPLATE_AREAS);
+  if (isKw(areas, KW_NONE)) areas = -1;
+  xn = 0;
+  nn = 0;
+  readTemplate(b, 0, cw);
+  readTemplate(b, 1, ch);
+  let s0 = giTop;
+  var outs = 0;
+  var ordered = false;
+  var c = bFirst[b];
+  while (c >= 0) {
+    if ((bFlags[c] & BF_OUT) == 0) {
+      if ((styleOf(c) & HAS_ORDER) != 0) ordered = true;
+      pushItem(c);
+    } else if (bCB[c] == b) outs = outs + 1;
+    c = bNext[c];
+  }
+  let n = giTop - s0;
+  if (ordered) sortItems(s0, n);
+  c = bFirst[b];
+  while (c >= 0 && outs > 0) {
+    if ((bFlags[c] & BF_OUT) != 0 && bCB[c] == b) pushItem(c);
+    c = bNext[c];
+  }
+  var axis = 0;
+  while (axis < 2) {
+    lo[axis] = 0;
+    hi[axis] = lines[axis];
+    axis = axis + 1;
+  }
+  let all = alignAll(r);
+  var open = false;
+  var k = s0;
+  while (k < giTop) {
+    let s = styleIn(giBox[k], all);
+    giStyle[k] = s;
+    axis = 0;
+    while (axis < 2) {
+      let i = k * 2 + axis;
+      var free = true;
+      giA[i] = NONE;
+      giZ[i] = 1;
+      if ((s & HAS_LINES) != 0) free = readLines(k, axis, bRec[giBox[k]]);
+      if (k >= s0 + n) {
+        if (free) giZ[i] = NONE;
+      } else if (free) open = true;
+      else {
+        if (giA[i] == NONE) giA[i] = giZ[i] - 1;
+        if (giZ[i] == NONE) giZ[i] = giA[i] + 1;
+        if (giA[i] < lo[axis]) lo[axis] = giA[i];
+        if (giZ[i] > hi[axis]) hi[axis] = giZ[i];
+      }
+      axis = axis + 1;
+    }
+    k = k + 1;
+  }
+  // Lines count from the start of the implicit grid from here on.
+  axis = 0;
+  while (axis < 2) {
+    if (lo[axis] < 0) {
+      k = s0;
+      while (k < giTop) {
+        let i = k * 2 + axis;
+        if (giA[i] != NONE) giA[i] = giA[i] - lo[axis];
+        if ((k >= s0 + n || giA[i] != NONE) && giZ[i] != NONE) giZ[i] = giZ[i] - lo[axis];
+        k = k + 1;
+      }
+      hi[axis] = hi[axis] - lo[axis];
+    }
+    axis = axis + 1;
+  }
+  if (open) {
+    let flow = val(r, PID_GRID_AUTO_FLOW);
+    var m = 0;
+    var dense = false;
+    var i = 0;
+    while (i < partCount(flow)) {
+      if (isKw(part(r, flow, i), KW_COLUMN)) m = 1;
+      if (isKw(part(r, flow, i), KW_DENSE)) dense = true;
+      i = i + 1;
+    }
+    autoPlace(s0, n, m, dense);
+  }
+  // With no explicit tracks, the grid ends where its items do.
+  axis = 0;
+  while (axis < 2) {
+    if (lines[axis] == 0) {
+      hi[axis] = 0;
+      k = s0;
+      while (k < s0 + n) {
+        if (giZ[k * 2 + axis] > hi[axis]) hi[axis] = giZ[k * 2 + axis];
+        k = k + 1;
+      }
+    }
+    axis = axis + 1;
+  }
+  pCols = gTop;
+  pushTracks(r, 0, s0, n);
+  pRows = gTop;
+  pushTracks(r, 1, s0, n);
+  pItems = s0;
+  pOut = s0 + n;
+}
+
+// Pushes the tracks of an axis: the template's, with implicit ones around them. Tracks of an auto-fit repeat that hold
+// nothing of items [s0, s0 + n) are left out, and the lines renumbered without them.
+function pushTracks(r: i32, axis: i32, s0: i32, n: i32): void {
+  let first = xFrom[axis] + lo[axis];
+  let total = hi[axis];
+  let from = fitA[axis] - lo[axis];
+  let to = fitZ[axis] - lo[axis];
+  var auto = val(r, PID_GRID_AUTO_COLUMNS);
+  if (axis == 1) auto = val(r, PID_GRID_AUTO_ROWS);
+  let sizes = partCount(auto);
+  // How many items start less how many end at each line, then each line's new number.
+  var map: FixedArray<i32> = new FixedArray<i32>(0, 0);
+  var k = s0;
+  if (to > from) {
+    map = new FixedArray<i32>(total + 1, 0);
+    while (k < s0 + n) {
+      let i = k * 2 + axis;
+      map[giA[i]] = map[giA[i]] + 1;
+      map[giZ[i]] = map[giZ[i]] - 1;
+      k = k + 1;
+    }
+  }
+  var inside = 0;
+  let start = gTop;
+  var t = 0;
+  while (t < total) {
+    if (to > from) {
+      inside = inside + map[t];
+      map[t] = gTop - start;
+    }
+    if (t < from || t >= to || inside > 0) {
+      var v = -1;
+      let x = first + t;
+      if (x >= xFrom[axis] && x < xTo[axis]) v = xVal[x];
+      else if (sizes > 0) {
+        // The listed sizes repeat outwards from the template.
+        var i = (x - xTo[axis]) % sizes;
+        if (x < xFrom[axis]) i = sizes - 1 - (xFrom[axis] - 1 - x) % sizes;
+        v = part(r, auto, i);
+      }
+      pushTrack(v);
+    }
+    t = t + 1;
+  }
+  work = work + total;
+  if (to <= from) return;
+  map[total] = gTop - start;
+  k = s0;
+  while (k < giTop) {
+    let i = k * 2 + axis;
+    if (giA[i] >= 0 && giA[i] <= total) giA[i] = map[giA[i]];
+    if (giZ[i] >= 0 && giZ[i] <= total) giZ[i] = map[giZ[i]];
+    k = k + 1;
+  }
+}
+
+// ---- Track sizes ----
+
+// Reads the track size at a in record r. A percentage of an unknown basis counts as auto.
+function trackSize(r: i32, a: i32, basis: f64): void {
+  tkFr = 0.0;
+  tkCap = INF;
+  var min = a;
+  var max = a;
+  if (isFunc(a)) {
+    let args = funcArgs(r, a);
+    if (funcName(a) == KW_MINMAX) {
+      min = part(r, args, 0);
+      max = part(r, args, 1);
+    } else {
+      // fit-content()
+      tkMin = BY_AUTO;
+      tkMax = BY_MAX;
+      if (sizing(r, part(r, args, 0), basis) == FIXED) tkCap = tkLen;
+      return;
+    }
+  }
+  tkMin = sizing(r, min, basis);
+  tkLeast = tkLen;
+  if (tkMin == FLEX) tkMin = BY_AUTO;
+  tkMax = sizing(r, max, basis);
+  tkMost = tkLen;
+  if (tkMax == FLEX) tkFr = tkLen;
+}
+
+// The kind of sizing function at a, with its length or flex factor in tkLen.
+function sizing(r: i32, a: i32, basis: f64): i32 {
+  tkLen = 0.0;
+  if (a < 0) return BY_AUTO;
+  let k = kwOf(a);
+  if (k == KW_MIN_CONTENT) return BY_MIN;
+  if (k == KW_MAX_CONTENT) return BY_MAX;
+  if (k >= 0) return BY_AUTO;
+  if ((getI32(a) & 0xffff) == (V_NUM | (U_FR << 8))) {
+    tkLen = getF64(a + 8);
+    return FLEX;
+  }
+  let x = len(r, a, basis, AUTO);
+  if (isAuto(x)) {
+    tkPct = true;
+    return BY_AUTO;
+  }
+  tkLen = max0(x);
+  return FIXED;
+}
+
+function byContent(kind: i32): boolean {
+  return kind != FIXED && kind != FLEX;
+}
+
+// Outer widths of column item it, cached in its f* slots: fMin and fMax its min- and max-content widths, fBase its
+// minimum contribution when an auto minimum counts its content, and fGrow when it doesn't.
+function measureCol(it: i32): void {
+  if (current(it, fPass[it])) return;
+  var m = 0.0;
+  var least = 0.0;
+  var content = 0.0;
+  let min = intrinsic(it, true);
+  let max = intrinsic(it, false);
+  content = min;
+  if (bKind[it] != BK_INLINE) {
+    edges(it, AUTO);
+    let r = bRec[it];
+    m = bML[it] + bMR[it];
+    least = hEdges(it);
+    let w = val(r, PID_WIDTH);
+    let mn = val(r, PID_MIN_WIDTH);
+    if (kwOf(w) == KW_MIN_CONTENT || kwOf(w) == KW_MAX_CONTENT || !isAuto(len(r, w, AUTO, AUTO))) least = min;
+    else if (mn >= 0 && !isKw(mn, KW_AUTO)) {
+      let x = sizeW(it, PID_MIN_WIDTH, AUTO, AUTO);
+      if (!isAuto(x) && x > least) least = x;
+      content = least;
+    } else if (scrolls(it)) content = least;
+  }
+  fMin[it] = min + m;
+  fMax[it] = max + m;
+  fBase[it] = content + m;
+  fGrow[it] = least + m;
+  fPass[it] = pass;
+}
+
+function scrolls(it: i32): boolean {
+  let o = kwOf(val(bRec[it], PID_OVERFLOW_X));
+  return o >= 0 && o != KW_VISIBLE && o != KW_CLIP;
+}
+
+// Outer heights of item it, w wide (AUTO: its own width) in a column cw wide, cached with those in its m* slots: mH its
+// content's or specified one, fKW and fKH its minimum contributions, as fBase and fGrow for columns.
+function measureRow(it: i32, b: i32, cw: f64, w: f64): void {
+  if (current(it, mPass[it]) && mCW[it] == cw && mFW[it] == w) return;
+  if (bKind[it] == BK_INLINE) {
+    layoutBox(it, lX[it], lY[it], cw, AUTO, w, CONTENT, false, b);
+    mH[it] = bH[it];
+    fKW[it] = bH[it];
+    fKH[it] = 0.0;
+  } else {
+    let r = bRec[it];
+    edges(it, cw);
+    var h = borderSize(it, len(r, val(r, PID_HEIGHT), AUTO, AUTO), false);
+    let sized = !isAuto(h);
+    if (!sized) {
+      layoutBox(it, lX[it], lY[it], cw, AUTO, w, CONTENT, false, b);
+      h = bH[it];
+    }
+    h = clampH(it, h, AUTO);
+    let m = bMT[it] + bMB[it];
+    var least = h;
+    var content = h;
+    if (!sized) {
+      let mn = val(r, PID_MIN_HEIGHT);
+      least = clampH(it, 0.0, AUTO);
+      if ((mn >= 0 && !isKw(mn, KW_AUTO)) || scrolls(it)) content = least;
+    }
+    mH[it] = h + m;
+    fKW[it] = content + m;
+    fKH[it] = least + m;
+  }
+  mCW[it] = cw;
+  mFW[it] = w;
+  mPass[it] = pass;
+}
+
+// Item k's contribution to the tracks from t0 on: BY_AUTO its minimum one, BY_MIN and BY_MAX its smallest and largest
+// content size.
+function contribution(k: i32, axis: i32, kind: i32, t0: i32, gap: f64): f64 {
+  let it = giBox[k];
+  var least = 0.0;
+  var content = 0.0;
+  var up = 0.0;
+  if (axis == 0) {
+    if (kind == BY_MAX) return fMax[it];
+    if (kind == BY_MIN) return fMin[it];
+    least = fGrow[it];
+    content = fBase[it];
+  } else {
+    if (!isAuto(giUp[k])) up = gUp[t0 + giA[k * 2 + 1]] - giUp[k];
+    if (kind != BY_AUTO) return mH[it] + up;
+    least = fKH[it];
+    content = fKW[it];
+    // As in Chrome, a minimum height of its own leaves out what it moves down to share a baseline.
+    if ((giStyle[k] & (AUTO_H | MIN_H)) == (AUTO_H | MIN_H)) up = 0.0;
+  }
+  let a = t0 + giA[k * 2 + axis];
+  let z = t0 + giZ[k * 2 + axis];
+  var auto = false;
+  var fixed = true;
+  var most = gap * ((z - a - 1) as f64);
+  var t = a;
+  while (t < z) {
+    if (gMin[t] == BY_AUTO) auto = true;
+    if (gMax[t] == FIXED) most = most + gLimit[t];
+    else {
+      most = most + gCap[t];
+      fixed = false;
+    }
+    t = t + 1;
+  }
+  work = work + z - a;
+  if (!auto || (giFlex[k] && z - a > 1)) content = least;
+  if (fixed && content > most) content = most;
+  if (content < least) content = least;
+  return content + up;
+}
+
+// Sizes tracks [t0, tz) of an axis for items [s0, sz) (CSS Grid 1 §12.3), in avail cells less gaps (AUTO: as much as
+// they need). mode: 0 lays the grid out, 1 and 2 find its smallest and largest content size. Returns whether they
+// depend on avail beyond that: some are flexible, or a percentage had no basis.
+function sizeTracks(r: i32, axis: i32, t0: i32, tz: i32, s0: i32, sz: i32, avail: f64, gap: f64, mode: i32): boolean {
+  var flex = false;
+  var content = false;
+  tkPct = false;
+  var t = t0;
+  while (t < tz) {
+    trackSize(r, gVal[t], avail);
+    gMin[t] = tkMin;
+    gMax[t] = tkMax;
+    gFr[t] = tkFr;
+    gCap[t] = tkCap;
+    gBase[t] = 0.0;
+    gLimit[t] = INF;
+    if (tkMin == FIXED) gBase[t] = tkLeast;
+    if (tkMax == FIXED) gLimit[t] = tkMost;
+    if (gLimit[t] < gBase[t]) gLimit[t] = gBase[t];
+    if (tkMax == FLEX) flex = true;
+    if (tkMin != FIXED || tkMax != FIXED) content = true;
+    t = t + 1;
+  }
+  let relative = tkPct || flex;
+  let gaps = gapsIn(t0, tz, gap);
+  if (content) fitItems(axis, t0, s0, sz, gap, flex);
+  var free = -gaps;
+  if (!isAuto(avail)) free = avail - gaps;
+  t = t0;
+  while (t < tz) {
+    if (gLimit[t] == INF) gLimit[t] = gBase[t];
+    free = free - gBase[t];
+    t = t + 1;
+  }
+  // Tracks grow to their limits, together until each reaches its own.
+  if (mode != 1) {
+    if (isAuto(avail)) free = INF;
+    if (free > 0.0) grow(t0, tz, free);
+  }
+  if (flex && mode != 1) {
+    var fr = 0.0;
+    if (!isAuto(avail)) fr = frSize(t0, tz, avail - gaps);
+    else {
+      t = t0;
+      while (t < tz) {
+        if (gMax[t] == FLEX) {
+          var x = gBase[t];
+          if (gFr[t] > 1.0) x = x / gFr[t];
+          if (x > fr) fr = x;
+        }
+        t = t + 1;
+      }
+      var k = s0;
+      while (k < sz) {
+        if (giFlex[k]) {
+          let a = t0 + giA[k * 2 + axis];
+          let z = t0 + giZ[k * 2 + axis];
+          let x = frSize(a, z, contribution(k, axis, BY_MAX, t0, gap) - gapsIn(a, z, gap));
+          if (x > fr) fr = x;
+        }
+        k = k + 1;
+      }
+    }
+    t = t0;
+    while (t < tz) {
+      if (gFr[t] * fr > gBase[t]) gBase[t] = gFr[t] * fr;
+      t = t + 1;
+    }
+  }
+  return relative;
+}
+
+function gapsIn(a: i32, z: i32, gap: f64): f64 {
+  if (z - a < 2) return 0.0;
+  return gap * ((z - a - 1) as f64);
+}
+
+// Grows tracks [a, z) equally by space in all, none past its limit.
+function grow(a: i32, z: i32, space: f64): void {
+  var free = space;
+  while (free > 0.0) {
+    var n = 0;
+    var room = INF;
+    var t = a;
+    while (t < z) {
+      let x = gLimit[t] - gBase[t];
+      if (x > 0.0) {
+        n = n + 1;
+        if (x < room) room = x;
+      }
+      t = t + 1;
+    }
+    if (n == 0) return;
+    let share = free / (n as f64);
+    if (work > MAX_WORK || share < room) room = share;
+    work = work + z - a;
+    t = a;
+    while (t < z) {
+      if (gLimit[t] > gBase[t]) {
+        // The smallest reaches its limit exactly, so that this ends.
+        if (gLimit[t] - gBase[t] <= room) gBase[t] = gLimit[t];
+        else gBase[t] = gBase[t] + room;
+      }
+      t = t + 1;
+    }
+    if (room == share) return;
+    free = free - room * (n as f64);
+  }
+}
+
+// The size of 1fr that makes tracks [a, z) fill space (§12.7.1).
+function frSize(a: i32, z: i32, space: f64): f64 {
+  var t = a;
+  while (t < z) {
+    gFree[t] = gMax[t] == FLEX;
+    t = t + 1;
+  }
+  while (true) {
+    var left = space;
+    var sum = 0.0;
+    t = a;
+    while (t < z) {
+      if (gFree[t]) sum = sum + gFr[t];
+      else left = left - gBase[t];
+      t = t + 1;
+    }
+    if (sum < 1.0) sum = 1.0;
+    let fr = left / sum;
+    var again = false;
+    t = a;
+    while (t < z) {
+      if (gFree[t] && fr * gFr[t] < gBase[t]) {
+        gFree[t] = false;
+        again = true;
+      }
+      t = t + 1;
+    }
+    work = work + z - a;
+    if (!again || work > MAX_WORK) return max0(fr);
+  }
+  return 0.0;
+}
+
+// Sizes content-sized tracks to items [s0, sz) (§12.5): those in one track, then those spanning more, shortest spans
+// first, then those that span a flexible track, together.
+function fitItems(axis: i32, t0: i32, s0: i32, sz: i32, gap: f64, flex: boolean): void {
+  var most = 1;
+  var together = false;
+  var k = s0;
+  while (k < sz) {
+    let a = t0 + giA[k * 2 + axis];
+    let z = t0 + giZ[k * 2 + axis];
+    giFlex[k] = false;
+    if (flex) {
+      var t = a;
+      while (t < z && !giFlex[k]) {
+        if (gMax[t] == FLEX) giFlex[k] = true;
+        t = t + 1;
+      }
+      work = work + t - a;
+    }
+    if (giFlex[k]) {
+      if (z - a > 1) together = true;
+    } else if (z - a > most) most = z - a;
+    k = k + 1;
+  }
+  k = s0;
+  while (k < sz) {
+    let t = t0 + giA[k * 2 + axis];
+    if (giZ[k * 2 + axis] + t0 == t + 1 && !(giFlex[k] && together)) {
+      if (byContent(gMin[t])) {
+        let x = contribution(k, axis, gMin[t], t0, gap);
+        if (x > gBase[t]) gBase[t] = x;
+      }
+      if (byContent(gMax[t])) {
+        var kind = gMax[t];
+        if (kind == BY_AUTO) kind = BY_MAX;
+        var x = contribution(k, axis, kind, t0, gap);
+        if (x > gCap[t]) x = gCap[t];
+        if (gLimit[t] == INF || x > gLimit[t]) gLimit[t] = x;
+      }
+      if (gLimit[t] < gBase[t]) gLimit[t] = gBase[t];
+    }
+    k = k + 1;
+  }
+  var span = 1;
+  while (span < most) {
+    var next = most;
+    k = s0;
+    while (k < sz) {
+      let n = giZ[k * 2 + axis] - giA[k * 2 + axis];
+      if (!giFlex[k] && n > span && n < next) next = n;
+      k = k + 1;
+    }
+    span = next;
+    spreadSpans(axis, t0, s0, sz, gap, span);
+    work = work + (sz - s0) * 8;
+    if (work > MAX_WORK) return;
+  }
+  if (together) spreadSpans(axis, t0, s0, sz, gap, 0);
+}
+
+// Grows the tracks under the items that span span tracks, or for 0, a flexible one, in §12.5's steps: base sizes for
+// their minimum, smallest and largest content contributions, then growth limits for the last two.
+function spreadSpans(axis: i32, t0: i32, s0: i32, sz: i32, gap: f64, span: i32): void {
+  var step = 0;
+  while (step < 5) {
+    var pass2 = 0;
+    // Plan every item's share, then grow each track by the largest.
+    while (pass2 < 3) {
+      var k = s0;
+      while (k < sz) {
+        let a = t0 + giA[k * 2 + axis];
+        let z = t0 + giZ[k * 2 + axis];
+        if (giFlex[k] == (span == 0) && (span == 0 || z - a == span) && work < MAX_WORK) {
+          if (pass2 == 1) share(k, axis, t0, a, z, gap, step);
+          else {
+            var t = a;
+            while (t < z) {
+              if (pass2 == 0) {
+                gPlan[t] = -1.0;
+                if (step == 3) gFree[t] = false;
+              } else if (gPlan[t] >= 0.0) {
+                if (step < 3) {
+                  gBase[t] = gBase[t] + gPlan[t];
+                  if (gLimit[t] < gBase[t]) gLimit[t] = gBase[t];
+                } else {
+                  // A limit this step makes finite can still grow in the next.
+                  if (gLimit[t] == INF) {
+                    gLimit[t] = gBase[t];
+                    gFree[t] = step == 3;
+                  }
+                  gLimit[t] = gLimit[t] + gPlan[t];
+                }
+                gPlan[t] = -1.0;
+              }
+              t = t + 1;
+            }
+          }
+          work = work + z - a;
+        }
+        k = k + 1;
+      }
+      pass2 = pass2 + 1;
+    }
+    step = step + 1;
+  }
+}
+
+// Whether a step of spreadSpans grows track t.
+function grows(t: i32, step: i32, flexOnly: boolean): boolean {
+  if (flexOnly && gMax[t] != FLEX) return false;
+  if (step == 0) return byContent(gMin[t]);
+  if (step == 1) return gMin[t] == BY_MIN || gMin[t] == BY_MAX;
+  if (step == 2) return gMin[t] == BY_MAX;
+  if (step == 3) return byContent(gMax[t]);
+  return gMax[t] == BY_MAX || gMax[t] == BY_AUTO;
+}
+
+// Splits what item k needs beyond the size of its tracks [a, z) between the ones step grows (§12.5.1), and raises their
+// planned growth to its shares.
+function share(k: i32, axis: i32, t0: i32, a: i32, z: i32, gap: f64, step: i32): void {
+  let flexOnly = giFlex[k];
+  var n = 0;
+  var frs = 0.0;
+  var past = 0;
+  var size = gapsIn(a, z, gap);
+  var t = a;
+  while (t < z) {
+    if (step >= 3 && gLimit[t] < INF) size = size + gLimit[t];
+    else size = size + gBase[t];
+    if (grows(t, step, flexOnly)) {
+      n = n + 1;
+      frs = frs + gFr[t];
+      if (pastLimit(t, step)) past = past + 1;
+      gInc[t] = 0.0;
+    }
+    t = t + 1;
+  }
+  if (n == 0) return;
+  var kind = BY_MAX;
+  if (step == 0) kind = BY_AUTO;
+  else if (step == 1 || step == 3) kind = BY_MIN;
+  var extra = max0(contribution(k, axis, kind, t0, gap) - size);
+  if (flexOnly && frs > 0.0) {
+    t = a;
+    while (t < z) {
+      if (grows(t, step, true)) gInc[t] = extra * gFr[t] / frs;
+      t = t + 1;
+    }
+    extra = 0.0;
+  }
+  // Up to their limits first, then past them.
+  var over = false;
+  while (extra > 0.0) {
+    var open = 0;
+    var least = INF;
+    t = a;
+    while (t < z) {
+      if (grows(t, step, flexOnly)) {
+        let x = room(t, step, over, past == 0);
+        if (x > 0.0) {
+          open = open + 1;
+          if (x < least) least = x;
+        }
+      }
+      t = t + 1;
+    }
+    work = work + z - a;
+    if (open == 0) {
+      if (over || work > MAX_WORK) break;
+      over = true;
+    } else {
+      let each = extra / (open as f64);
+      if (each < least) least = each;
+      t = a;
+      while (t < z) {
+        if (grows(t, step, flexOnly) && room(t, step, over, past == 0) > 0.0) gInc[t] = gInc[t] + least;
+        t = t + 1;
+      }
+      if (least == each) break;
+      extra = extra - least * (open as f64);
+    }
+  }
+  t = a;
+  while (t < z) {
+    if (grows(t, step, flexOnly) && gInc[t] > gPlan[t]) gPlan[t] = gInc[t];
+    t = t + 1;
+  }
+}
+
+// Whether track t is among the first to grow past its limit: one with a content-sized maximum.
+function pastLimit(t: i32, step: i32): boolean {
+  if (step == 2) return gMax[t] == BY_MAX || gMax[t] == BY_AUTO;
+  return byContent(gMax[t]);
+}
+
+// How much more this item may add to track t: up to its limit, or when over, past it (any track when none is among the
+// first to).
+function room(t: i32, step: i32, over: boolean, any: boolean): f64 {
+  var x = INF;
+  if (step < 3) {
+    if (over) {
+      if (any || pastLimit(t, step)) return INF;
+      return 0.0;
+    }
+    if (gLimit[t] < INF) x = gLimit[t] - gBase[t] - gInc[t];
+  } else {
+    if (!over && gLimit[t] < INF && !gFree[t]) return 0.0;
+    if (gCap[t] < INF) {
+      x = gCap[t] - gInc[t] - gBase[t];
+      if (gLimit[t] < INF) x = x + gBase[t] - gLimit[t];
+    }
+  }
+  // Nothing worth another round.
+  if (x < 0.0001) return 0.0;
+  return x;
+}
+
+// Shares out the space tracks [t0, tz) leave of avail (AUTO: none) by the content alignment at pid, and sets where each
+// starts, from start on. Returns their length with the gaps.
+function alignTracks(r: i32, pid: i32, t0: i32, tz: i32, avail: f64, gap: f64, start: f64): f64 {
+  let n = (tz - t0) as f64;
+  var size = gapsIn(t0, tz, gap);
+  var autos = 0;
+  var t = t0;
+  while (t < tz) {
+    size = size + gBase[t];
+    if (gMax[t] == BY_AUTO) autos = autos + 1;
+    t = t + 1;
+  }
+  var free = 0.0;
+  if (!isAuto(avail)) free = avail - size;
+  let k = kwOf(val(r, pid));
+  let a = readAlign(r, pid) - 1;
+  var lead = 0.0;
+  var between = gap;
+  if (a <= STRETCH) {
+    if (autos > 0 && free > 0.0) {
+      t = t0;
+      while (t < tz) {
+        if (gMax[t] == BY_AUTO) gBase[t] = gBase[t] + free / (autos as f64);
+        t = t + 1;
+      }
+    }
+  } else if (free < 0.0 && (a & SAFE) != 0) lead = 0.0;
+  else if ((a & 7) == AT_CENTER) lead = free * 0.5;
+  else if ((a & 7) == AT_END) lead = free;
+  else if (free > 0.0) {
+    if (k == KW_SPACE_BETWEEN && tz - t0 > 1) between = gap + free / (n - 1.0);
+    else if (k == KW_SPACE_AROUND) {
+      lead = free / (n * 2.0);
+      between = gap + free / n;
+    } else if (k == KW_SPACE_EVENLY) {
+      lead = free / (n + 1.0);
+      between = gap + lead;
+    }
+  }
+  var x = start + lead;
+  t = t0;
+  while (t < tz) {
+    gPos[t] = x;
+    x = x + gBase[t] + between;
+    t = t + 1;
+  }
+  return size;
+}
+
+// ---- Items in their areas ----
+
+// Where alignment k puts what leaves free of its space.
+function offset(k: i32, free: f64): f64 {
+  if (free < 0.0 && (k & SAFE) != 0) return 0.0;
+  if ((k & 7) == AT_CENTER) return free * 0.5;
+  if ((k & 7) == AT_END) return free;
+  return 0.0;
+}
+
+// The same for an item whose margin at the start or the end is auto: those take the free space first.
+function placeIn(k: i32, start: boolean, end: boolean, free: f64): f64 {
+  if (!start && !end) return offset(k, free);
+  if (free <= 0.0 || !start) return 0.0;
+  if (!end) return free;
+  return free * 0.5;
+}
+
+// Whether item k's height is a percentage of rows that their content sizes. Without text it then has no baseline.
+function cyclic(k: i32, r: i32, r0: i32, avail: f64): boolean {
+  if ((giStyle[k] & AUTO_H) != 0) return false;
+  let ir = bRec[giBox[k]];
+  if (!isAuto(len(ir, val(ir, PID_HEIGHT), AUTO, AUTO))) return false;
+  return contentSized(r, r0 + giA[k * 2 + 1], r0 + giZ[k * 2 + 1], avail);
+}
+
+// Lays grid b out in its content box, cw wide and ch tall (AUTO: as its rows are, within its minimum and maximum
+// heights against cbH when limited) at (cx, cy). Its rows are first sized to pch, which is AUTO when ch comes from the
+// content too. Returns the content height.
+export function layoutGrid(b: i32, cx: f64, cy: f64, cw: f64, ch: f64, pch: f64, cbH: f64, limited: boolean): f64 {
+  place(b, cw, pch);
+  let r = bRec[b];
+  let s0 = pItems;
+  let sz = pOut;
+  let end = giTop;
+  let c0 = pCols;
+  let r0 = pRows;
+  let rz = gTop;
+  sizeCols(b, cw, 0);
+  let gap = gapOf(r, true, cw);
+  alignTracks(r, PID_JUSTIFY_CONTENT, c0, r0, cw, gap, cx);
+  // Heights at the widths the columns give.
+  var based = false;
+  var k = s0;
+  while (k < sz) {
+    let it = giBox[k];
+    let w = areaSize(k, 0, c0);
+    giW[k] = AUTO;
+    let s = giStyle[k];
+    if ((s & AUTO_W) != 0 && (alignOn(s, 0) != STRETCH || (s & (LEFT_AUTO | RIGHT_AUTO)) != 0)) {
+      if (bKind[it] == BK_INLINE) giW[k] = fitW(it, w, w);
+      else {
+        edges(it, w);
+        giW[k] = clampW(it, fitW(it, w, availW(it, w)), w);
+      }
+    }
+    giUp[k] = AUTO;
+    if ((alignOn(s, 1) & 7) == ON_BASE && (s & (TOP_AUTO | BOTTOM_AUTO)) == 0) {
+      measureRow(it, b, w, giW[k]);
+      // One with a height of its own wasn't laid out to measure it.
+      if (!current(it, lPass[it])) layoutBox(it, lX[it], lY[it], w, AUTO, giW[k], AUTO, true, b);
+      based = true;
+      giUp[k] = itemBase(it);
+      if (isAuto(giUp[k]) && !cyclic(k, r, r0, pch)) giUp[k] = mH[it] - bMB[it];
+    }
+    k = k + 1;
+  }
+  if (based) shareBase(s0, sz, r0, rz);
+  var rows = pch;
+  var rgap = gapOf(r, false, pch);
+  let relative = sizeRows(b, c0, r0, rz, s0, sz, rows, rgap);
+  if (isAuto(pch)) {
+    rows = lengthOf(r0, rz, rgap);
+    if (!isAuto(ch)) rows = ch;
+    else if (limited) rows = max0(clampH(b, rows + vEdges(b), cbH) - vEdges(b));
+    // Percentages count against the height the rows came to, and flexible ones fill it.
+    if (relative || !isAuto(ch)) sizeRows(b, c0, r0, rz, s0, sz, rows, rgap);
+    rgap = gapOf(r, false, rows);
+  }
+  alignTracks(r, PID_ALIGN_CONTENT, r0, rz, rows, rgap, cy);
+  if (based) {
+    // Heights that count against the rows are known now, and with them where the text in those items is.
+    k = s0;
+    while (k < sz) {
+      if (!isAuto(giUp[k]) && cyclic(k, r, r0, pch)) {
+        giUp[k] = AUTO;
+        layoutItem(k, b, c0, r0);
+        giUp[k] = itemBase(giBox[k]);
+      }
+      k = k + 1;
+    }
+    shareBase(s0, sz, r0, rz);
+  }
+  k = s0;
+  while (k < sz) {
+    layoutItem(k, b, c0, r0);
+    k = k + 1;
+  }
+  noteBaseline(b, s0, sz);
+  var c = bFirst[b];
+  while (c >= 0) {
+    if ((bFlags[c] & BF_OUT) != 0) {
+      bSX[c] = cx;
+      bSY[c] = cy;
+    }
+    c = bNext[c];
+  }
+  let x = cx - bBL[b] - bPL[b];
+  let y = cy - bBT[b] - bPT[b];
+  while (k < end) {
+    let a = giBox[k];
+    fBase[a] = lineAt(giA[k * 2], c0, r0, false, x);
+    fMax[a] = lineAt(giZ[k * 2], c0, r0, true, x);
+    fMin[a] = lineAt(giA[k * 2 + 1], r0, rz, false, y);
+    fGrow[a] = lineAt(giZ[k * 2 + 1], r0, rz, true, y);
+    k = k + 1;
+  }
+  giTop = s0;
+  gTop = c0;
+  return rows;
+}
+
+// Puts the lowest baseline of the items [s0, sz) that start in each row in gUp.
+function shareBase(s0: i32, sz: i32, r0: i32, rz: i32): void {
+  var t = r0;
+  while (t < rz) {
+    gUp[t] = -INF;
+    t = t + 1;
+  }
+  var k = s0;
+  while (k < sz) {
+    let row = r0 + giA[k * 2 + 1];
+    if (!isAuto(giUp[k]) && giUp[k] > gUp[row]) gUp[row] = giUp[k];
+    k = k + 1;
+  }
+}
+
+// Where line l of tracks [t0, tz) is, less from: the start of the track after it, or when end, the end of the one
+// before. AUTO when the grid has no such line.
+function lineAt(l: i32, t0: i32, tz: i32, end: boolean, from: f64): f64 {
+  let n = tz - t0;
+  if (l < 0 || l > n || n == 0) return AUTO;
+  if ((end && l > 0) || l == n) return gPos[t0 + l - 1] + gBase[t0 + l - 1] - from;
+  return gPos[t0 + l] - from;
+}
+
+// The size of item k's area on an axis whose tracks start at t0.
+function areaSize(k: i32, axis: i32, t0: i32): f64 {
+  let a = t0 + giA[k * 2 + axis];
+  let z = t0 + giZ[k * 2 + axis] - 1;
+  return exact(gPos[z] + gBase[z]) - exact(gPos[a]);
+}
+
+function lengthOf(t0: i32, tz: i32, gap: f64): f64 {
+  var x = gapsIn(t0, tz, gap);
+  var t = t0;
+  while (t < tz) {
+    x = x + gBase[t];
+    t = t + 1;
+  }
+  return x;
+}
+
+// Sizes the columns place() just pushed for grid b.
+function sizeCols(b: i32, cw: f64, mode: i32): void {
+  let s0 = pItems;
+  let sz = pOut;
+  let c0 = pCols;
+  let cz = pRows;
+  var k = s0;
+  if (contentSized(bRec[b], c0, cz, cw)) {
+    while (k < sz) {
+      measureCol(giBox[k]);
+      k = k + 1;
+    }
+  }
+  sizeTracks(bRec[b], 0, c0, cz, s0, sz, cw, gapOf(bRec[b], true, cw), mode);
+}
+
+// Whether any of tracks [t0, tz) may be sized by its items, when the axis is avail long.
+function contentSized(r: i32, t0: i32, tz: i32, avail: f64): boolean {
+  var t = t0;
+  while (t < tz) {
+    trackSize(r, gVal[t], avail);
+    if (tkMin != FIXED || tkMax != FIXED) return true;
+    t = t + 1;
+  }
+  return false;
+}
+
+function sizeRows(b: i32, c0: i32, r0: i32, rz: i32, s0: i32, sz: i32, avail: f64, gap: f64): boolean {
+  var k = s0;
+  if (contentSized(bRec[b], r0, rz, avail)) {
+    while (k < sz) {
+      measureRow(giBox[k], b, areaSize(k, 0, c0), giW[k]);
+      k = k + 1;
+    }
+  }
+  return sizeTracks(bRec[b], 1, r0, rz, s0, sz, avail, gap, 0);
+}
+
+// The distance from the top of item it's margin box to its first baseline, AUTO when it has none.
+function itemBase(it: i32): f64 {
+  let x = baseline(it, false);
+  if (bKind[it] == BK_INLINE || isAuto(x)) return x;
+  return bMT[it] + x;
+}
+
+// x on a fraction that adds exactly, so that a box moved there rounds to the same cell as one laid out there, and the
+// text a track was sized to still fits.
+function exact(x: f64): f64 {
+  return floor(x * 1048576.0 + 0.5) / 1048576.0;
+}
+
+// Lays out item k in its area.
+function layoutItem(k: i32, b: i32, c0: i32, r0: i32): void {
+  let it = giBox[k];
+  let x = exact(gPos[c0 + giA[k * 2]]);
+  let y = exact(gPos[r0 + giA[k * 2 + 1]]);
+  let w = areaSize(k, 0, c0);
+  let h = areaSize(k, 1, r0);
+  let s = giStyle[k];
+  let al = alignOn(s, 1);
+  let top = (s & TOP_AUTO) != 0;
+  let bottom = (s & BOTTOM_AUTO) != 0;
+  if (bKind[it] != BK_INLINE && !(current(it, lPass[it]) && lCW[it] == w)) edges(it, w);
+  var fh = AUTO;
+  var definite = true;
+  if ((s & AUTO_H) != 0) {
+    if (al == STRETCH && !top && !bottom) {
+      fh = h - outerV(it);
+      if ((s & LIMITS_H) != 0) fh = clampH(it, fh, h);
+      else if (fh < mainEdges(it, false)) fh = mainEdges(it, false);
+    } else if ((s & LIMITS_H) == 0) {
+      // Its content's height, which percentages inside don't count against.
+      measureRow(it, b, w, giW[k]);
+      fh = mH[it] - outerV(it);
+      definite = false;
+    }
+  }
+  var atX = x;
+  var atY = y;
+  if (lPass[it] != 0) {
+    atX = lX[it];
+    atY = lY[it];
+  }
+  layoutBox(it, atX, atY, w, h, giW[k], fh, definite, b);
+  var dy = placeIn(al, top, bottom, h - bH[it] - outerV(it));
+  if (!isAuto(giUp[k])) dy = gUp[r0 + giA[k * 2 + 1]] - giUp[k];
+  let dx = placeIn(alignOn(s, 0), (s & LEFT_AUTO) != 0, (s & RIGHT_AUTO) != 0, w - bW[it] - outerH(it));
+  move(it, exact(x + dx) - lX[it], exact(y + dy) - lY[it]);
+}
+
+// Notes in bFA, which only runs use otherwise, the item grid b takes its baseline from: in the first row with items,
+// one that aligns on its baseline, else the first.
+function noteBaseline(b: i32, s0: i32, sz: i32): void {
+  bFA[b] = -1;
+  var best = -1;
+  var k = s0;
+  while (k < sz) {
+    if (best < 0 || before(k, best)) best = k;
+    k = k + 1;
+  }
+  if (best >= 0) bFA[b] = giBox[best];
+  bFB[b] = bFA[b];
+}
+
+function before(k: i32, j: i32): boolean {
+  if (giA[k * 2 + 1] != giA[j * 2 + 1]) return giA[k * 2 + 1] < giA[j * 2 + 1];
+  if (isAuto(giUp[k]) != isAuto(giUp[j])) return isAuto(giUp[j]);
+  return giA[k * 2] < giA[j * 2];
+}
+
+// Grid b's smallest or largest content width.
+export function gridWidth(b: i32, min: boolean): f64 {
+  let s0 = giTop;
+  let c0 = gTop;
+  edges(b, AUTO);
+  place(b, AUTO, AUTO);
+  let r0 = pRows;
+  var mode = 2;
+  if (min) mode = 1;
+  sizeCols(b, AUTO, mode);
+  let w = lengthOf(c0, r0, gapOf(bRec[b], true, AUTO));
+  giTop = s0;
+  gTop = c0;
+  return w;
+}
+
+// Where alignment puts an out-of-flow child of grid b that both insets on an axis leave alone, with free cells around
+// it.
+export function gridStatic(a: i32, b: i32, horizontal: boolean, free: f64): f64 {
+  let s = styleIn(a, alignAll(bRec[b]));
+  if (horizontal) return offset(alignOn(s, 0), free);
+  return offset(alignOn(s, 1), free);
+}

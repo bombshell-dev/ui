@@ -14,8 +14,6 @@ export const gaps = new Set([
 	'order',
 	'align-items baseline',
 	'absolute child static position uses alignment',
-	'fixed and fr tracks',
-	'repeat() with gap',
 	'sticky, already past its inset',
 	'scale',
 	'table',
