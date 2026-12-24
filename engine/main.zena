@@ -187,8 +187,23 @@ let UA: String =
   'b, strong, th, h1, h2, h3, h4, h5, h6 { font-weight: bold } ' +
   'i, em { font-style: italic } ' +
   'u, ins { text-decoration-line: underline } ' +
-  's, del { text-decoration-line: line-through } ' +
-  'pre { white-space: pre } ';
+  's, strike, del { text-decoration-line: line-through } ' +
+  'pre { white-space: pre } ' +
+  'a:any-link { cursor: pointer; text-decoration-line: underline } ' +
+  // Form controls are filled cells rather than bordered boxes, so that they stay one row tall.
+  'input, textarea, select, button { display: inline-block; padding: 0 1ch; background-color: rgb(255 255 255 / 0.08) } ' +
+  'input, textarea { width: 20ch; height: 1lh; overflow: clip; white-space: nowrap; cursor: text } ' +
+  'textarea { height: 2lh; white-space: pre-wrap } ' +
+  'input:hover, textarea:hover, select:hover { background-color: rgb(255 255 255 / 0.16) } ' +
+  'input:focus, textarea:focus, select:focus-visible { background-color: rgb(255 255 255 / 0.2) } ' +
+  'select, option, input:is([type=checkbox i], [type=radio i]) { cursor: pointer } ' +
+  'input:is([type=checkbox i], [type=radio i]) { width: 1ch; padding: 0; background-color: transparent } ' +
+  'button, input:is([type=button i], [type=submit i], [type=reset i]) { width: auto; text-align: center; cursor: pointer; ' +
+  'background-color: -ansi-cyan; color: -ansi-black } ' +
+  'button:hover, input:is([type=button i], [type=submit i], [type=reset i]):hover { background-color: -ansi-bright-cyan } ' +
+  'button:focus-visible { background-color: -ansi-white } ' +
+  'input[type=hidden i] { display: none } ' +
+  ':disabled { cursor: not-allowed } ';
 
 function addUserAgentSheet(): void {
   cssInbuf(UA.length);
