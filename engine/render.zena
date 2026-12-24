@@ -33,6 +33,7 @@ import {
 } from './boxes.zena';
 import { controlKind, isField } from './controls.zena';
 import { caretCell, caretNode, caretRun, caretX, caretY, display, inlineLevel, ownerBox } from './build.zena';
+import { colorFader, fades, FADE_OPACITY } from './fading.zena';
 import { isFloating } from './floats.zena';
 import { styleParent } from './generated.zena';
 import { captionHeight, collapsed, collapses } from './table.zena';
@@ -589,6 +590,18 @@ function edge(x: i32, y: i32, side: i32, cov: f64, color: i32): void {
 var curLine: i32 = 0;
 var curLink: i32 = 0;
 
+// Whether what is being painted fades: then it takes 16 levels a channel.
+var curFades: boolean = false;
+
+function level(v: i32): i32 {
+  return toInt(((v + 8) as f64) / 17.0) * 17;
+}
+
+function stepped(c: i32): i32 {
+  if (!curFades || themed(c)) return c;
+  return (255 << 24) | (level((c >> 16) & 255) << 16) | (level((c >> 8) & 255) << 8) | level(c & 255);
+}
+
 function put(x: i32, y: i32, c: i32, color: i32, attrs: i32): void {
   if (x < cx0 || x >= cx1 || y < cy0 || y >= cy1) return;
   let i = y * width + x;
@@ -597,10 +610,10 @@ function put(x: i32, y: i32, c: i32, color: i32, attrs: i32): void {
   ch[i] = c;
   mkN[i] = 0;
   bg[i] = p;
-  fg[i] = blend(color, p, false, true);
+  fg[i] = stepped(blend(color, p, false, true));
   at[i] = attrs;
   ul[i] = 0;
-  if (curLine != 0) ul[i] = blend(curLine, p, false, true);
+  if (curLine != 0) ul[i] = stepped(blend(curLine, p, false, true));
   lk[i] = curLink;
   if (hitOn) own[i] = curOwner;
 }
@@ -990,6 +1003,7 @@ function paintRun(b: i32, o: f64): void {
   var bright = DEFAULT;
   var attrs = 0;
   var hid = false;
+  let around = curFades;
   while (f < bFB[b]) {
     var x = cellX(fX[f]) - shift;
     let y = cellY(fY[f]);
@@ -1013,6 +1027,9 @@ function paintRun(b: i32, o: f64): void {
         hitOn = kwOf(val(rec, PID_POINTER_EVENTS)) != KW_NONE;
         let c = colorOf(rec, PID_COLOR, CANVASTEXT);
         color = fade(asFg(c), o, true);
+        let fader = colorFader(node);
+        // Text inside with a color of its own keeps it.
+        curFades = around || fader >= 0 && colorOf(recordOf(fader), PID_COLOR, CANVASTEXT) == c;
         if (curBlur > 0.0) bright = fade(asFg(c), o * 2.0, true);
         attrs = attrsOf(rec) | linesOn(node);
         curLine = 0;
@@ -1057,6 +1074,7 @@ function paintRun(b: i32, o: f64): void {
   }
   curLine = 0;
   curLink = 0;
+  curFades = around;
 }
 
 // Whether any of box b's ink falls in the clip.
@@ -1224,7 +1242,11 @@ function paintBox(b: i32, o: f64): void {
   var op = o;
   if (r >= 0) op = o * num(val(r, PID_OPACITY), 1.0);
   let blur = curBlur;
-  if (r >= 0) curBlur = blur + blurOf(r);
+  let around = curFades;
+  if (r >= 0) {
+    curBlur = blur + blurOf(r);
+    if (fades(bStyle[b], FADE_OPACITY)) curFades = true;
+  }
   curOwner = bStyle[b];
   hitOn = r < 0 || kwOf(val(r, PID_POINTER_EVENTS)) != KW_NONE;
   let z = bFB[b];
@@ -1282,6 +1304,7 @@ function paintBox(b: i32, o: f64): void {
   if (layer < 2 && underlined(b)) underline(b, op);
   if (sc) paintLayer(b, false);
   curBlur = blur;
+  curFades = around;
 }
 
 // The positioned boxes of stacking context s: those below its in-flow content (negative z-index) or above it.
@@ -1328,18 +1351,22 @@ function paintPositioned(p: i32): void {
   }
   if (cx0 < cx1 && cy0 < cy1 && inView(p)) {
     let blur = curBlur;
+    let around = curFades;
     curBlur = 0.0;
+    curFades = false;
     var o = 1.0;
     var a = bParent[p];
     while (a > 0) {
       if (bRec[a] >= 0 && bKind[a] != BK_INLINE) {
         o = o * num(val(bRec[a], PID_OPACITY), 1.0);
         curBlur = curBlur + blurOf(bRec[a]);
+        if (fades(bStyle[a], FADE_OPACITY)) curFades = true;
       }
       a = bParent[a];
     }
     paintBox(p, o);
     curBlur = blur;
+    curFades = around;
   }
   cx0 = sx0;
   cy0 = sy0;
