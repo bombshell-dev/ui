@@ -62,14 +62,45 @@ Brotli -11, measured 2026-12-23:
 | --- | --- |
 | Published css 0.2.0 + tty 0.14.2 + html 0.3.0 | 164,191 |
 | `spike/zena-engine` | 170,543 |
-| `spike/zena-engine-trimmed` at Zena `-O s` | 130,931 |
-| `spike/zena-engine-trimmed` at Zena `-O 1` | 126,833 |
-| The same without animations | 113,759 |
-| The same without the HTML parser | 106,911 |
-| The same without either | 95,007 |
+| `spike/zena-engine-trimmed` | 157,329 |
 
-The last three were stubbed in source and only built, not tested. They and the `-O s` build predate the flex fixes, which add 1,069 bytes.
+Layout, by what the engine loses when that part's functions are emptied:
 
-126 of the 138 tty tests pass. Of the rest, 9 need tty's own `border.bg`, 2 differ because CSS breaks at zero-width spaces, and 1 checks Clay's clip depth limit.
+| Part | Bytes |
+| --- | --- |
+| Grid | 6,827 |
+| Tables | 5,213 |
+| Columns | 2,741 |
+| Floats | 1,291 |
+| `text-wrap: balance` and `pretty` | 572 |
+| All five | 16,341 |
+| All layout, with building boxes | 33,908 |
+| All layout but those five | 17,567 |
+| Clay in tty 0.14.2, at `-O2` as tty ships it | 20,199 |
+| Clay in tty 0.14.2, at `-Oz` | 13,053 |
+
+Layout time in ms, medians on an Apple M1, 120 by 40 cells:
+
+| | Engine | Clay |
+| --- | --- | --- |
+| 200 rows of 4 cells, first frame | 1.51 | 0.69 |
+| One cell's text changes | 0.06 | 0.31 |
+| The width changes | 0.63 | 0.38 |
+| 40 paragraphs, first frame | 0.49 | 0.19 |
+| One paragraph's text changes | 0.02 | 0.03 |
+| The width changes | 0.20 | 0.08 |
+
+Clay lays everything out again each frame. The engine's first frame and width changes leave out style, its text changes include it, and all include building boxes.
+
+The same rows, as one flex container each, one grid, or one table (`test/bench-modes.ts`):
+
+| | Text changes | Width changes |
+| --- | --- | --- |
+| Flex rows | 0.03 | 0.99 |
+| Grid | 0.14 | 0.33 |
+| Table, fixed | 0.20 | 0.81 |
+| Table, automatic | 0.44 | 0.91 |
+
+127 of the 138 tty tests pass. Of the rest, 9 need tty's own `border.bg`, 1 wants a run of wide characters kept whole where CSS breaks it, and 1 checks Clay's clip depth limit.
 
 Not implemented: images, counters and quotes in `content`, `::marker`, animated pseudo-elements, input parsing, terminal detection, kitty graphics, hyperlinks, underline styles and thin borders. The `gaps` lists in `test/chrome/*.cases.ts` name the box layout CSS that differs from Chrome, such as subgrid and splitting tables between columns.
