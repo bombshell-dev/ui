@@ -22,14 +22,16 @@ const TIERS: Record<string, number> = { truecolor: 0, '256': 1, '16': 2 };
 const wasmDefault = new URL(process.env.ENGINE_WASM ?? '../build/engine.wasm', import.meta.url).pathname;
 const hosts = new Map<string, any>();
 
-export async function createEngine(w: number, h: number, wasm = wasmDefault): Promise<Engine> {
+/** cell is a cell's size in CSS px. Most tests keep 1px to a cell, so their numbers read as cells. */
+export async function createEngine(w: number, h: number, wasm = wasmDefault, [cw, ch] = [1, 1]): Promise<Engine> {
 	let mod = hosts.get(wasm);
 	if (!mod) {
 		mod = await import(`${hostDir(wasm)}/index.ts`);
 		hosts.set(wasm, mod);
 	}
-	const doc = new mod.StyleDocument({ environment: { width: w, height: h } });
+	const doc = new mod.StyleDocument({ environment: { width: w * cw, height: h * ch } });
 	const x = (globalThis as any).__mergedEngine;
+	x.cellSize(cw, ch);
 	let width = w;
 	let height = h;
 	if (x.viewport(w, h) < 0) throw new RangeError(`viewport ${w}x${h} is outside the engine's limits`);
@@ -89,7 +91,7 @@ export async function createEngine(w: number, h: number, wasm = wasmDefault): Pr
 			if (x.viewport(nw, nh) < 0) throw new RangeError(`viewport ${nw}x${nh} is outside the engine's limits`);
 			width = nw;
 			height = nh;
-			doc.setEnvironment({ width: nw, height: nh });
+			doc.setEnvironment({ width: nw * cw, height: nh * ch });
 		},
 	};
 	return engine;

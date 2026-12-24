@@ -13,8 +13,8 @@ import {
 import {
   BF_CLIP, BF_OUT, BF_REL, BF_XFORM, BK_FLEX, BK_INLINE, CONTENT, bAbsFirst, bAbsNext, bBB, bBL, bBR, bBT, bCB, bFA,
   bFB, bFirst, bFlags, bH, bIX0, bIX1, bIY0, bIY1, bKind, bMB, bML, bMR, bMT, bNext, bOX, bOY, bPB, bPL, bPR, bPT,
-  bRec, bSX, bSY, bW, bX, bY, current, damageInk, fW, fX, fY, iMax, iMaxPass, iMin, iMinPass, inFlow, lCH, lCW, lDef,
-  lFH, lFW, lPass, lX, lY, nextPass, pass, snap,
+  bRec, bSX, bSY, bW, bX, bY, cellH, cellW, current, damageInk, fW, fX, fY, iMax, iMaxPass, iMin, iMinPass, inFlow,
+  lCH, lCW, lDef, lFH, lFW, lPass, lX, lY, nextPass, pass, snap,
 } from './boxes.zena';
 import { noteFrags, positionLists } from './build.zena';
 import { flexReset, isColumn, layoutFlex } from './flex.zena';
@@ -39,14 +39,20 @@ export function edges(b: i32, cbW: f64): void {
   bPR[b] = zero(len(r, val(r, PID_PADDING_RIGHT), cbW, 0.0));
   bPB[b] = zero(len(r, val(r, PID_PADDING_BOTTOM), cbW, 0.0));
   bPL[b] = zero(len(r, val(r, PID_PADDING_LEFT), cbW, 0.0));
-  bBT[b] = zero(len(r, val(r, PID_BORDER_TOP_WIDTH), AUTO, 0.0));
-  bBR[b] = zero(len(r, val(r, PID_BORDER_RIGHT_WIDTH), AUTO, 0.0));
-  bBB[b] = zero(len(r, val(r, PID_BORDER_BOTTOM_WIDTH), AUTO, 0.0));
-  bBL[b] = zero(len(r, val(r, PID_BORDER_LEFT_WIDTH), AUTO, 0.0));
+  bBT[b] = borderPx(len(r, val(r, PID_BORDER_TOP_WIDTH), AUTO, 0.0), cellH);
+  bBR[b] = borderPx(len(r, val(r, PID_BORDER_RIGHT_WIDTH), AUTO, 0.0), cellW);
+  bBB[b] = borderPx(len(r, val(r, PID_BORDER_BOTTOM_WIDTH), AUTO, 0.0), cellH);
+  bBL[b] = borderPx(len(r, val(r, PID_BORDER_LEFT_WIDTH), AUTO, 0.0), cellW);
   bMT[b] = zero(len(r, val(r, PID_MARGIN_TOP), cbW, 0.0));
   bMR[b] = zero(len(r, val(r, PID_MARGIN_RIGHT), cbW, 0.0));
   bMB[b] = zero(len(r, val(r, PID_MARGIN_BOTTOM), cbW, 0.0));
   bML[b] = zero(len(r, val(r, PID_MARGIN_LEFT), cbW, 0.0));
+}
+
+// A border's width: one that shows takes at least a whole cell, since a line is drawn in cells.
+function borderPx(w: f64, cell: f64): f64 {
+  if (w > 0.0 && w < cell) return cell;
+  return zero(w);
 }
 
 export function zero(x: f64): f64 {
@@ -581,8 +587,8 @@ export function layout(w: f64, h: f64): void {
 export function baseline(b: i32, last: boolean): f64 {
   if (bKind[b] == BK_INLINE) {
     if (bFB[b] <= bFA[b]) return AUTO;
-    if (last) return fY[bFB[b] - 1] + 1.0 - bY[b];
-    return fY[bFA[b]] + 1.0 - bY[b];
+    if (last) return fY[bFB[b] - 1] + cellH - bY[b];
+    return fY[bFA[b]] + cellH - bY[b];
   }
   var found = AUTO;
   var c = bFirst[b];

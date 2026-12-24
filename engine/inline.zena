@@ -5,7 +5,8 @@ import {
 } from '../../css/engine/values-data.zena';
 import {
   ATOM, BF_CLIP, BF_ELLIPSIS, BK_BLOCK, bA, bB, bFA, bFB, bFCap, bFirst, bFlags, bH, bKind, bMB, bML, bMR, bMT, bNext,
-  bRec, bSX, bSY, bW, cpNode, cpV, cpW, fA, fB, fW, fX, fY, fragCount, inFlow, lX, lY, pushFrag, truncFrags,
+  bRec, bSX, bSY, bW, cellH, cellW, cpNode, cpV, cpW, fA, fB, fW, fX, fY, fragCount, inFlow, lX, lY, pushFrag,
+  truncFrags,
 } from './boxes.zena';
 import { availW, baseline, clampW, edges, fitW, intrinsic, layoutBox, move, sizeW, zero } from './layout.zena';
 import {
@@ -43,7 +44,7 @@ export function runWidths(b: i32, min: boolean): f64 {
     if (isAtom(i)) {
       if (inFlow(v - ATOM)) cur = cur + atomWidth(v - ATOM, min);
     } else if (v != 32 || !min || !wraps(i)) {
-      cur = cur + (cpW[i] as f64);
+      cur = cur + (cpW[i] as f64) * cellW;
     }
     i = i + 1;
   }
@@ -58,7 +59,7 @@ function hanging(b: i32, min: boolean): f64 {
   while (e >= bA[b] && isAtom(e) && !inFlow(cpV[e] - ATOM)) e = e - 1;
   if (e < bA[b] || cpV[e] != 32 || (min && wraps(e))) return 0.0;
   if (kwOf(val(recordOf(cpNode[e]), PID_WHITE_SPACE_COLLAPSE)) == KW_PRESERVE) return 0.0;
-  return cpW[e] as f64;
+  return (cpW[e] as f64) * cellW;
 }
 
 export function isAtom(i: i32): boolean {
@@ -73,7 +74,7 @@ function atomWidth(a: i32, min: boolean): f64 {
 
 // The width code point i takes on its line. An atomic box's was set when the run laid it out.
 export function advance(i: i32): f64 {
-  if (!isAtom(i)) return cpW[i] as f64;
+  if (!isAtom(i)) return (cpW[i] as f64) * cellW;
   let a = cpV[i] - ATOM;
   if (!inFlow(a)) return 0.0;
   return bW[a] + bML[a] + bMR[a];
@@ -107,8 +108,8 @@ function atomBase(a: i32): f64 {
 // How far atomic box a's baseline sits above its line's, by vertical-align (a shorthand).
 function atomRise(a: i32): f64 {
   let h = bMT[a] + bH[a] + bMB[a];
-  var rise = zero(len(bRec[a], val(bRec[a], PID_BASELINE_SHIFT), 1.0, 0.0));
-  if (isKw(val(bRec[a], PID_ALIGNMENT_BASELINE), KW_MIDDLE)) rise = rise + h * 0.5 + 0.5 - atomBase(a);
+  var rise = zero(len(bRec[a], val(bRec[a], PID_BASELINE_SHIFT), cellH, 0.0));
+  if (isKw(val(bRec[a], PID_ALIGNMENT_BASELINE), KW_MIDDLE)) rise = rise + h * 0.5 + cellH * 0.5 - atomBase(a);
   return rise;
 }
 
@@ -161,10 +162,10 @@ export function layoutRun(b: i32, x: f64, y: f64, w: f64, cbH: f64, owner: i32):
     var t = stop;
     while (t > i && cpV[t - 1] == 32) {
       t = t - 1;
-      used = used - 1.0;
+      used = used - cellW;
     }
     var lx = x;
-    if (shift > 0.0 && used < w) lx = x + floor((w - used) * shift);
+    if (shift > 0.0 && used < w) lx = x + (w - used) * shift;
     top = top + placeLine(b, i, t, lx, top);
     i = stop;
     if (forced) i = i + 1;
@@ -197,10 +198,10 @@ export function layoutRun(b: i32, x: f64, y: f64, w: f64, cbH: f64, owner: i32):
 function placeLine(b: i32, i: i32, t: i32, x: f64, y: f64): f64 {
   if (bFirst[b] < 0) {
     pushFrag(i, t, x, y, textWidth(i, t));
-    return 1.0;
+    return cellH;
   }
   // Above and below the baseline: first the text and boxes aligned on it, then boxes on the line's top or bottom.
-  var above = 1.0;
+  var above = cellH;
   var below = 0.0;
   var k = i;
   while (k < t) {
@@ -241,11 +242,11 @@ function placeLine(b: i32, i: i32, t: i32, x: f64, y: f64): f64 {
   k = i;
   while (k < t) {
     if (isAtom(k)) {
-      if (k > from) pushFrag(from, k, lx - textWidth(from, k), base - 1.0, textWidth(from, k));
+      if (k > from) pushFrag(from, k, lx - textWidth(from, k), base - cellH, textWidth(from, k));
       from = k + 1;
       let a = cpV[k] - ATOM;
       if (inFlow(a)) {
-        pushFrag(k, k + 1, lx, base - 1.0, advance(k));
+        pushFrag(k, k + 1, lx, base - cellH, advance(k));
         var ay = base - atomBase(a) - atomRise(a);
         if (onEdge(a)) {
           ay = y;
@@ -260,7 +261,7 @@ function placeLine(b: i32, i: i32, t: i32, x: f64, y: f64): f64 {
     lx = lx + advance(k);
     k = k + 1;
   }
-  if (t > from || fragCount == first) pushFrag(from, t, lx - textWidth(from, t), base - 1.0, textWidth(from, t));
+  if (t > from || fragCount == first) pushFrag(from, t, lx - textWidth(from, t), base - cellH, textWidth(from, t));
   return above + below;
 }
 
@@ -274,7 +275,7 @@ function textWidth(i: i32, t: i32): f64 {
   var w = 0.0;
   var k = i;
   while (k < t) {
-    w = w + (cpW[k] as f64);
+    w = w + (cpW[k] as f64) * cellW;
     k = k + 1;
   }
   return w;

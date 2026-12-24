@@ -13,7 +13,6 @@ export const gaps = new Set([
 	'wrap',
 	'wrap with align-content',
 	'order',
-	'align center on a half cell',
 	'align-items baseline',
 	'absolute child static position uses alignment',
 	'fixed and fr tracks',

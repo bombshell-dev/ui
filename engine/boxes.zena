@@ -399,15 +399,28 @@ export function pushCp(v: i32, w: i32, node: i32): void {
 // Offsets hash by value: a translation's numbers sit behind list and function references.
 export let OFFSETS: FixedArray<i32> = [PID_TOP, PID_RIGHT, PID_BOTTOM, PID_LEFT, PID_TRANSLATE, PID_TRANSFORM];
 
-// The first cell whose center lies at or past edge x (renderer-spec §7.11): a box [a, b) covers cells cell(a) up to
-// cell(b), taking a center on its top or left edge but not on its bottom or right one.
-export function cell(x: f64): i32 {
-  return toInt(ceil(x - 0.5));
+// A cell's size in CSS px. Layout is in px, fractions included: only paint, damage, hits and the caret are in cells.
+export var cellW: f64 = 8.0;
+export var cellH: f64 = 16.0;
+
+export function setCellSize(w: f64, h: f64): void {
+  cellW = w;
+  cellH = h;
+}
+
+// The first cell whose center lies at or past edge x (renderer-spec §7.11): a box [a, b) covers cells cellX(a) up to
+// cellX(b), taking a center on its top or left edge but not on its bottom or right one.
+export function cellX(x: f64): i32 {
+  return toInt(ceil(x / cellW - 0.5));
+}
+
+export function cellY(y: f64): i32 {
+  return toInt(ceil(y / cellH - 0.5));
 }
 
 export function damageInk(b: i32): void {
   if (lPass[b] == 0) return;
-  damage(toInt(floor(bIX0[b])), toInt(floor(bIY0[b])), toInt(ceil(bIX1[b])), toInt(ceil(bIY1[b])));
+  damage(toInt(floor(bIX0[b] / cellW)), toInt(floor(bIY0[b] / cellH)), toInt(ceil(bIX1[b] / cellW)), toInt(ceil(bIY1[b] / cellH)));
 }
 
 export function damageBox(b: i32): void {

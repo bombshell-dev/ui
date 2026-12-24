@@ -21,9 +21,9 @@ import {
 import {
   ATOM, BF_CLIP, BF_ELLIPSIS, BF_FIXED, BF_FLAT, BF_OUT, BF_POS, BF_REL, BF_XFORM, BK_BLOCK, BK_FLEX, BK_GRID,
   BK_INLINE, MAX_DEPTH, OFFSETS, bA, bAbsFirst, bAbsLast, bAbsNext, bB, bBL, bBT, bCB, bFA, bFB, bFirst, bFlags,
-  bKind, bLast, bNext, bNode, bPL, bPT, bParent, bRec, bScFirst, bScNext, bStyle, bX, bY, bZ, boxCount, cell, cpCount,
-  cpNode, cpV, cpW, damageInk, ensureNode, fA, fB, fW, fX, fY, fragCount, inFlow, newBox, nodeBox, nodeDisp, nodeHash,
-  nodeOff, nodePaint, nodeStruct, pass, pushCp, rPass, truncBoxes, truncCps, truncFrags,
+  bKind, bLast, bNext, bNode, bPL, bPT, bParent, bRec, bScFirst, bScNext, bStyle, bX, bY, bZ, boxCount, cellH, cellW,
+  cellX, cellY, cpCount, cpNode, cpV, cpW, damageInk, ensureNode, fA, fB, fW, fX, fY, fragCount, inFlow, newBox,
+  nodeBox, nodeDisp, nodeHash, nodeOff, nodePaint, nodeStruct, pass, pushCp, rPass, truncBoxes, truncCps, truncFrags,
 } from './boxes.zena';
 import { damageAll } from './damage.zena';
 import { cpWidth, utf8Decode, utf8Next } from './render/width.zena';
@@ -518,32 +518,32 @@ export function caretCell(): boolean {
     var ty = 0.0;
     while (f < bFB[r]) {
       if (caretCp < fA[f]) {
-        caretX = cell(fX[f]);
-        caretY = cell(fY[f]);
+        caretX = cellX(fX[f]);
+        caretY = cellY(fY[f]);
         return true;
       }
       var x = fX[f];
       var i = fA[f];
       while (i < fB[f] && i < caretCp) {
-        x = x + (cpW[i] as f64);
+        x = x + (cpW[i] as f64) * cellW;
         i = i + 1;
       }
       if (caretCp < fB[f]) {
-        caretX = cell(x);
-        caretY = cell(fY[f]);
+        caretX = cellX(x);
+        caretY = cellY(fY[f]);
         return true;
       }
       tx = x;
       ty = fY[f];
       f = f + 1;
     }
-    caretX = cell(tx);
-    caretY = cell(ty);
+    caretX = cellX(tx);
+    caretY = cellY(ty);
     return true;
   }
   let b = ownerBox(parentOf(caretNode));
-  caretX = cell(bX[b] + bBL[b] + bPL[b]);
-  caretY = cell(bY[b] + bBT[b] + bPT[b]);
+  caretX = cellX(bX[b] + bBL[b] + bPL[b]);
+  caretY = cellY(bY[b] + bBT[b] + bPT[b]);
   return true;
 }
 
@@ -576,13 +576,13 @@ export function inlineBounds(n: i32): boolean {
         var x = fX[f];
         var i = fA[f];
         while (i < fB[f]) {
-          var w = cpW[i] as f64;
+          var w = (cpW[i] as f64) * cellW;
           if (cpV[i] >= ATOM) w = fW[f];
           if (w > 0.0 && within(cpNode[i], n, stop)) {
             if (!found || x < ibX0) ibX0 = x;
             if (!found || x + w > ibX1) ibX1 = x + w;
             if (!found || fY[f] < ibY0) ibY0 = fY[f];
-            if (!found || fY[f] + 1.0 > ibY1) ibY1 = fY[f] + 1.0;
+            if (!found || fY[f] + cellH > ibY1) ibY1 = fY[f] + cellH;
             found = true;
           }
           x = x + w;

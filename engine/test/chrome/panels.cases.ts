@@ -13,7 +13,6 @@ export const cases: Case[] = [
 	at('padding and gap in a row', '<div id=p class="row line" style="padding:1px 2px;gap:3px"><div id=a>one</div><div id=b>two</div><div id=c>three</div></div>'),
 	at('padding and gap in a column', '<div id=p class="col line" style="padding:1px 2px;gap:2px"><div id=a>one</div><div id=b>two</div><div id=c>three</div></div>'),
 	at('mixed units', '<div id=p class=row style="width:50%;padding:1px 2em;gap:.5em"><div id=a style="width:calc(25% + 2em)">one</div><div id=b style="flex:1;height:50vh">two</div></div>'),
-	at('ch is the width of a cell', '<div id=p class=row><div id=a style="width:4ch">one</div><div id=b>two</div></div>'),
 	at('wrapped text', `<div id=p class="row line" style="width:24px"><div id=a>${long}</div></div>`),
 	at('wrapped text beside a fixed column', `<div id=p class="row line" style="width:30px"><div id=a style="width:8px;flex-shrink:0">label</div><div id=b>${long}</div></div>`),
 	at('newlines in pre-line text', '<div id=p class=col><div id=a style="white-space:pre-line">one\ntwo\nthree</div><div id=b>after</div></div>'),
@@ -26,5 +25,3 @@ export const cases: Case[] = [
 	at('header, scrolling body and footer', `<div id=p class=col style="height:12px"><div id=a>head</div><div id=b style="flex:1;overflow:hidden"><div id=c style="height:30px">x</div></div><div id=d class=line>foot</div></div>`),
 	at('sidebar and main', `<div id=p class=row style="height:10px"><div id=a style="width:16px;border-right:1px solid">nav</div><div id=b style="flex:1;padding:0 1px">${long} ${long}</div></div>`),
 ];
-
-export const gaps = new Set(['ch is the width of a cell']);

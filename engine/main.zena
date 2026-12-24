@@ -28,7 +28,7 @@ import {
   build, restyle, retext, contentBox, needsCompaction, inlineBounds, ibX0, ibY0, ibX1, ibY1, setCaret, caretNode,
 } from './build.zena';
 import { layout } from './layout.zena';
-import { nodeBox, bX, bY, bW, bH, boxCount, damageBox, refreshRecords } from './boxes.zena';
+import { nodeBox, bX, bY, bW, bH, boxCount, damageBox, refreshRecords, cellW, cellH, setCellSize } from './boxes.zena';
 import { damageAll, damageClear, damaged } from './damage.zena';
 import { cpWidth } from './render/width.zena';
 import { resizeCells, paint, diff, outAddr, setRow, caretAt as renderCaretAt, marksAt, markAt, marksExceeded, clearMarksExceeded, invalidate, setTier, cellAt, fgAt, bgAt, attrAt, hitAt, setPointer, setPointerShapes, pointerShape, setTheme, setSync, setTitle } from './render.zena';
@@ -365,7 +365,7 @@ function advanceTo(state: i32): void {
   refreshRecords();
   if (state <= LC_BUILD_CLEAN) return;
   if ((dirtyOf(0) & D_LAYOUT) != 0) {
-    layout(vw as f64, vh as f64);
+    layout((vw as f64) * cellW, (vh as f64) * cellH);
     clearDown(D_LAYOUT);
     submitted = false;
   }
@@ -419,6 +419,16 @@ export function viewport(w: i32, h: i32): i32 {
   vw = w;
   vh = h;
   resizeCells(w, h);
+  markDirty(0, D_LAYOUT);
+  damageAll();
+  return 0;
+}
+
+// Sets the size of a cell in CSS px, 8 by 16 at first (bombshell-dev/tty#201). Whoever calls it gives css's environment
+// the same viewport in px.
+export function cellSize(w: f64, h: f64): i32 {
+  if (!(w > 0.0 && h > 0.0)) return -2;
+  setCellSize(w, h);
   markDirty(0, D_LAYOUT);
   damageAll();
   return 0;
@@ -518,7 +528,7 @@ export function colorTier(t: i32): i32 {
   return 0;
 }
 
-// Node n's border box after advance(LC_LAYOUT_CLEAN), in cells: for an inline element, the union of the cells its
+// Node n's border box after advance(LC_LAYOUT_CLEAN), in CSS px: for an inline element, the union of the cells its
 // content takes on every line; NaN when it has neither.
 function noBox(n: i32): boolean {
   return n < 0 || n >= nodeBox.length || nodeBox[n] < 0;

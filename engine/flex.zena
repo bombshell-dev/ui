@@ -345,7 +345,7 @@ export function layoutFlex(b: i32, cx: f64, cy: f64, cw: f64, ch: f64, pch: f64)
       var left = lineCross - bW[it] - outerH(it);
       if (row) left = lineCross - bH[it] - outerV(it);
       var d = 0.0;
-      if (left > 0.0 && ca == 3) d = floor(left * 0.5);
+      if (left > 0.0 && ca == 3) d = left * 0.5;
       else if (left > 0.0 && ca == 1) d = left;
       if (row) move(it, 0.0, d);
       else move(it, d, 0.0);
@@ -354,14 +354,14 @@ export function layoutFlex(b: i32, cx: f64, cy: f64, cw: f64, ch: f64, pch: f64)
       var dy = 0.0;
       var fh = AUTO;
       if (al == KW_STRETCH && isAuto(crossSize) && autoCross(it, row)) fh = stretchH(it, lineCross, pch);
-      else if (al == KW_CENTER) dy = floor((lineCross - oc) * 0.5);
+      else if (al == KW_CENTER) dy = (lineCross - oc) * 0.5;
       else if (al == KW_FLEX_END || al == KW_END) dy = lineCross - oc;
       if (!isAuto(fh)) layoutBox(it, bX[it] - bOX[it] - bML[it], cy, cw, pch, bW[it], fh, true, b);
       else move(it, 0.0, dy);
     } else {
       let oc = bW[it] + outerH(it);
       var dx = 0.0;
-      if (al == KW_CENTER) dx = floor((lineCross - oc) * 0.5);
+      if (al == KW_CENTER) dx = (lineCross - oc) * 0.5;
       else if (al == KW_FLEX_END || al == KW_END || al == KW_RIGHT) dx = lineCross - oc;
       move(it, dx, 0.0);
     }

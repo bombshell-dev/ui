@@ -1,5 +1,5 @@
-// A font for Chrome that measures like a terminal: at 1px, ASCII advances one cell and wide characters two, with an
-// ascent of one cell and no descent. Its glyphs are blank but for a
+// A font for Chrome that measures like a terminal whose cells are `ratio` as wide as tall: at a cell's height, ASCII
+// advances one cell and wide characters two, with an ascent of one cell and no descent. Its glyphs are blank but for a
 // full-height x, which sets the x-height that vertical-align: middle uses to one cell.
 const GROUPS: [from: number, to: number, cells: number][] = [
 	[0x20, 0x7e, 1], [0xa0, 0x2ff, 1], [0x2000, 0x206f, 1], [0x2190, 0x25ff, 1], [0x3000, 0x30ff, 2],
@@ -7,8 +7,8 @@ const GROUPS: [from: number, to: number, cells: number][] = [
 ];
 const EM = 1024;
 
-export function cellFont(): string {
-	const adv = [EM, ...GROUPS.flatMap(([a, z, w]) => Array.from({ length: z - a + 1 }, () => w * EM))];
+export function cellFont(ratio = 1): string {
+	const adv = [EM, ...GROUPS.flatMap(([a, z, w]) => Array.from({ length: z - a + 1 }, () => w * EM * ratio))];
 	const n = adv.length;
 	const u16 = (...v: number[]) => Buffer.from(v.flatMap((x) => [(x >> 8) & 255, x & 255]));
 	const u32 = (...v: number[]) => Buffer.concat(v.map((x) => { const b = Buffer.alloc(4); b.writeUInt32BE(x >>> 0); return b; }));

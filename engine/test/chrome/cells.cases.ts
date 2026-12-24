@@ -1,0 +1,27 @@
+// A cell of 8 by 16 px, as the engine has it by default: the cases of other groups with every length times 8, which makes
+// it one column across and half a row down. Borders are given in whole cells, the least the engine makes them.
+import * as atoms from './atoms.cases.ts';
+import * as base from './base.cases.ts';
+import type { Case, Cell } from './case.ts';
+import * as panels from './panels.cases.ts';
+import * as valign from './valign.cases.ts';
+
+export const cell: Cell = [8, 16];
+const lengths = (s: string): string => s
+	.replace(/border(-right)?:1px solid/g, (_, side) => side ? 'border-right:8px solid' : 'border:solid;border-width:16px 8px')
+	.replace(/([\d.]+)px/g, (m, n, at, all) => /border[a-z-]*:[^;]*$/.test(all.slice(0, at)) ? m : `${Number(n) * 8}px`);
+const scale = ([group, name, css, html]: Case): Case => [group, name, lengths(css), html.replace(/style="([^"]*)"/g, (_, s) => `style="${lengths(s)}"`)];
+
+export const cases: Case[] = [
+	...[base, atoms, valign, panels].flatMap((g) => g.cases).map(scale),
+	['units', 'ch and em', '#p{padding:1em 2ch;gap:1em}#p,#q{display:flex}#a{width:10ch;height:2em}', '<div id=p><div id=a>a</div><div id=b>b</div></div>'],
+	['units', 'fractions of a cell', '#p{display:flex;padding:4px 3px;gap:5px}#a{width:21px;height:9px}', '<div id=p><div id=a>a</div><div id=b>bcd</div></div>'],
+	['units', 'line of text in a box of odd height', '#p{display:flex;align-items:center;height:57px}', '<div id=p><div id=a>abc</div></div>'],
+];
+// The second needs line-height.
+export const gaps = new Set([...base.gaps, 'inline-flex shrinks to fit']);
+
+export const generated = (count: number, seed = 1): Case[] => {
+	const third = Math.ceil(count / 3);
+	return [base, atoms, valign].flatMap((g) => g.generated(third, seed)).slice(0, count).map(scale);
+};

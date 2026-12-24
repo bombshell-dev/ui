@@ -19,7 +19,7 @@ import { recordOf, val, kwOf, num, len, colorOf, DEFAULT, CANVAS, CANVASTEXT, PA
 import {
   boxCount, bKind, bRec, bFirst, bNext, bFlags, bX, bY, bW, bH, bBT, bBR, bBB, bBL, bFA, bFB, fA, fB, fX, fY, fW, ATOM, cpV,
   cpW, cpNode, bIX0, bIY0, bIX1, bIY1, BK_INLINE, BF_CLIP, BF_ELLIPSIS, BF_POS, BF_OUT, BF_FIXED, bParent, bNode,
-  bScFirst, bScNext, bZ, bCB,
+  bScFirst, bScNext, bZ, bCB, cellH, cellW, cellX, cellY,
 } from './boxes.zena';
 import { caretCell, caretX, caretY } from './build.zena';
 import { damageIsAll, damageCount, dx0, dy0, dx1, dy1 } from './damage.zena';
@@ -224,8 +224,7 @@ var dry1: i32 = 0;
 // The right edge of the overflow clip alone, without the damage rectangle: where an ellipsis goes.
 var ex1: i32 = 0;
 
-// The first cell whose center lies at or past edge x (renderer-spec §7.11): a box [a, b) covers cells cell(a) up to
-// cell(b), taking a center on its top or left edge but not on its bottom or right one.
+// The cell-center rule for an edge already in cells; boxes.zena's cellX and cellY take px.
 function cell(x: f64): i32 {
   return toInt(ceil(x - 0.5));
 }
@@ -397,7 +396,7 @@ function fill(x0: i32, y0: i32, x1: i32, y1: i32, color: i32): void {
   }
 }
 
-// A background at fractional cell edges: whole cells inside, eighth blocks along each edge, corners left as they are.
+// A background whose edges, given in cells, can be fractional: whole cells inside, eighth blocks along each edge, corners left as they are.
 function fillSmooth(l: f64, t: f64, r: f64, b: f64, color: i32): void {
   if (color == 0) return;
   var x0 = hi(l);
@@ -619,8 +618,8 @@ function paintRun(b: i32, o: f64): void {
   let stop = bNode[bParent[b]];
   var f = bFA[b];
   while (f < bFB[b]) {
-    var x = cell(fX[f]);
-    let y = cell(fY[f]);
+    var x = cellX(fX[f]);
+    let y = cellY(fY[f]);
     var i = fA[f];
     let e = fB[f];
     var lastNode = -2;
@@ -648,7 +647,7 @@ function paintRun(b: i32, o: f64): void {
       if (cpV[i] >= ATOM) {
         var k = inkBgN - 1;
         while (k >= 0) {
-          fill(x, y, cell(fX[f] + fW[f]), y + 1, inkBg[k]);
+          fill(x, y, cellX(fX[f] + fW[f]), y + 1, inkBg[k]);
           k = k - 1;
         }
       } else if (w == 0 && base >= 0) attachMark(base, cpV[i]);
@@ -683,10 +682,10 @@ function paintBox(b: i32, o: f64): void {
   let r = bRec[b];
   var op = o;
   if (r >= 0) op = o * num(val(r, PID_OPACITY), 1.0);
-  let x0 = cell(bX[b]);
-  let y0 = cell(bY[b]);
-  let x1 = cell(bX[b] + bW[b]);
-  let y1 = cell(bY[b] + bH[b]);
+  let x0 = cellX(bX[b]);
+  let y0 = cellY(bY[b]);
+  let x1 = cellX(bX[b] + bW[b]);
+  let y1 = cellY(bY[b] + bH[b]);
   curOwner = bNode[b];
   hitOn = r < 0 || kwOf(val(r, PID_POINTER_EVENTS)) != KW_NONE;
   claim(x0, y0, x1, y1);
@@ -694,7 +693,7 @@ function paintBox(b: i32, o: f64): void {
     let cur = colorOf(r, PID_COLOR, CANVASTEXT);
     var bgc = colorOf(r, PID_BACKGROUND_COLOR, cur);
     if (bgc == DEFAULT) bgc = 0;
-    fillSmooth(bX[b], bY[b], bX[b] + bW[b], bY[b] + bH[b], fade(asBg(bgc), op, false));
+    fillSmooth(bX[b] / cellW, bY[b] / cellH, (bX[b] + bW[b]) / cellW, (bY[b] + bH[b]) / cellH, fade(asBg(bgc), op, false));
     borders(b, x0, y0, x1, y1, cur, op);
   }
   let sx0 = cx0;
@@ -703,10 +702,10 @@ function paintBox(b: i32, o: f64): void {
   let sy1 = cy1;
   let se1 = ex1;
   if ((bFlags[b] & BF_CLIP) != 0) {
-    let px0 = cell(bX[b] + bBL[b]);
-    let py0 = cell(bY[b] + bBT[b]);
-    let px1 = cell(bX[b] + bW[b] - bBR[b]);
-    let py1 = cell(bY[b] + bH[b] - bBB[b]);
+    let px0 = cellX(bX[b] + bBL[b]);
+    let py0 = cellY(bY[b] + bBT[b]);
+    let px1 = cellX(bX[b] + bW[b] - bBR[b]);
+    let py1 = cellY(bY[b] + bH[b] - bBB[b]);
     if (px0 > cx0) cx0 = px0;
     if (py0 > cy0) cy0 = py0;
     if (px1 < cx1) cx1 = px1;
@@ -718,7 +717,7 @@ function paintBox(b: i32, o: f64): void {
   if (cx0 < cx1 && cy0 < cy1) {
     var c = bFirst[b];
     while (c >= 0) {
-      if ((bFlags[c] & BF_POS) == 0 && hi(bIX1[c]) > cx0 && lo(bIX0[c]) < cx1 && hi(bIY1[c]) > cy0 && lo(bIY0[c]) < cy1) {
+      if ((bFlags[c] & BF_POS) == 0 && hi(bIX1[c] / cellW) > cx0 && lo(bIX0[c] / cellW) < cx1 && hi(bIY1[c] / cellH) > cy0 && lo(bIY0[c] / cellH) < cy1) {
         paintBox(c, op);
       }
       c = bNext[c];
@@ -759,10 +758,10 @@ function paintPositioned(p: i32): void {
   if ((f & BF_OUT) != 0) q = bCB[p];
   while (q > 0) {
     if ((bFlags[q] & BF_CLIP) != 0) {
-      let px0 = cell(bX[q] + bBL[q]);
-      let py0 = cell(bY[q] + bBT[q]);
-      let px1 = cell(bX[q] + bW[q] - bBR[q]);
-      let py1 = cell(bY[q] + bH[q] - bBB[q]);
+      let px0 = cellX(bX[q] + bBL[q]);
+      let py0 = cellY(bY[q] + bBT[q]);
+      let px1 = cellX(bX[q] + bW[q] - bBR[q]);
+      let py1 = cellY(bY[q] + bH[q] - bBB[q]);
       if (px0 > cx0) cx0 = px0;
       if (py0 > cy0) cy0 = py0;
       if (px1 < cx1) cx1 = px1;
