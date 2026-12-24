@@ -51,6 +51,15 @@ export let BF_FLOATS: i32 = 1024;
 export let BF_BESIDE: i32 = 2048;
 export let BF_HIGH: i32 = 4096;
 
+// How an element shows its content (controls.zena).
+export let CK_NONE: i32 = 0; // as its children
+export let CK_LINE: i32 = 1; // its value, on one line
+export let CK_SECRET: i32 = 2; // one bullet for each code point of its value
+export let CK_AREA: i32 = 3; // its value
+export let CK_MARK: i32 = 4; // ::checkmark
+export let CK_SELECT: i32 = 5; // its selected option's text, then ::picker-icon
+export let CK_EMPTY: i32 = 6; // nothing
+
 // A code point past Unicode stands for a box in a run's text, a child of the run: ATOM + the box. An inline-block (or
 // other inline-level container) takes its margin box's width; an out-of-flow box takes none and marks its place.
 export let ATOM: i32 = 0x110000;

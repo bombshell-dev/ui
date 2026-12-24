@@ -1,0 +1,109 @@
+// What form controls show: the text of their value, which no node holds, and which of their parts they make
+// (::placeholder, ::checkmark, ::picker-icon; the user-agent stylesheet gives those their content). The text is styled
+// by the control itself. generated.zena puts value and parts in order.
+import {
+  IT_CHECKBOX, IT_COLOR, IT_FILE, IT_HIDDEN, IT_IMAGE, IT_PASSWORD, IT_RADIO, IT_RANGE, controlValue, following,
+  inputType, isA, isInput, isMultiple, nextOption, placeholderApplies, selectOf, selectedOption, valN, valP,
+} from '../../css/engine/match-dom.zena';
+import { getU8 } from '../../css/engine/mem.zena';
+import { HA_OPTGROUP, HA_OPTION, HA_SELECT, HA_TEXTAREA } from '../../css/engine/source-atoms.zena';
+import { NK_ELEMENT, NK_TEXT, kindOf } from '../../css/engine/source.zena';
+import { CK_AREA, CK_EMPTY, CK_LINE, CK_MARK, CK_NONE, CK_SECRET, CK_SELECT, cpCount, cpW } from './boxes.zena';
+import {
+  addBlank, addChars, addLine, addText, caretIn, dropText, markText, mix, openRun, trimSpace,
+} from './build.zena';
+
+// How element n shows its content: a CK_* (boxes.zena).
+export function controlKind(n: i32): i32 {
+  if (n < 0 || kindOf(n) != NK_ELEMENT) return CK_NONE;
+  if (isInput(n)) {
+    let t = inputType(n);
+    if (t == IT_PASSWORD) return CK_SECRET;
+    if (t == IT_CHECKBOX || t == IT_RADIO) return CK_MARK;
+    if (t == IT_HIDDEN || t == IT_FILE || t == IT_IMAGE || t == IT_RANGE || t == IT_COLOR) return CK_EMPTY;
+    return CK_LINE;
+  }
+  if (isA(n, HA_TEXTAREA)) return CK_AREA;
+  if (isA(n, HA_SELECT) && !isMultiple(n)) return CK_SELECT;
+  return CK_NONE;
+}
+
+// Whether element n is a control whose value is typed into it.
+export function isField(n: i32): boolean {
+  let k = controlKind(n);
+  return k == CK_LINE || k == CK_SECRET || k == CK_AREA;
+}
+
+// Whether control n shows its placeholder rather than its value.
+export function showsPlaceholder(n: i32): boolean {
+  if (!placeholderApplies(n)) return false;
+  controlValue(n);
+  return valN == 0;
+}
+
+// Whether n is an option or optgroup that makes no box, as its select shows the selected option's text itself.
+export function isListed(n: i32): boolean {
+  return (isA(n, HA_OPTION) || isA(n, HA_OPTGROUP)) && selectOf(n) >= 0 && controlKind(selectOf(n)) == CK_SELECT;
+}
+
+// Hash h with text field n's value mixed in.
+export function withValue(n: i32, h0: i32): i32 {
+  var h = h0;
+  controlValue(n);
+  var i = 0;
+  while (i < valN) {
+    h = mix(h, getU8(valP + i));
+    i = i + 1;
+  }
+  return h;
+}
+
+// Adds what control n, whose record is rec, shows of its value to box parent.
+export function addValue(parent: i32, n: i32, rec: i32): void {
+  let kind = controlKind(n);
+  if (kind == CK_SELECT) {
+    addSelected(parent, n, rec);
+    return;
+  }
+  controlValue(n);
+  if (kind == CK_AREA) {
+    addChars(parent, valP, valN, caretIn(n), n, rec);
+  } else {
+    addLine(parent, valP, valN, kind == CK_SECRET, n);
+  }
+}
+
+// Adds the selected option's text, padded to the width of the widest.
+function addSelected(parent: i32, n: i32, rec: i32): void {
+  openRun(parent);
+  markText();
+  var widest = 0;
+  var o = nextOption(n, -1);
+  while (o >= 0) {
+    let w = addOption(parent, o, n, rec);
+    if (w > widest) widest = w;
+    dropText();
+    o = nextOption(n, o);
+  }
+  o = selectedOption(n);
+  var w = 0;
+  if (o >= 0) w = addOption(parent, o, n, rec);
+  addBlank(widest - w, n);
+}
+
+// Adds option o's text, and returns its width in cells.
+function addOption(parent: i32, o: i32, n: i32, rec: i32): i32 {
+  var i = cpCount;
+  var t = following(o, o);
+  while (t >= 0) {
+    if (kindOf(t) == NK_TEXT) addText(parent, t, n, rec);
+    t = following(t, o);
+  }
+  trimSpace(i);
+  var w = 0;
+  while (i < cpCount) {
+    w = w + cpW[i];
+    i = i + 1;
+  }
+  return w;
+}

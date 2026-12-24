@@ -20,8 +20,9 @@ import { recordOf, val, kwOf, num, len, colorOf, DEFAULT, CANVAS, CANVASTEXT, PA
 import {
   boxCount, bKind, bRec, bFirst, bNext, bFlags, bX, bY, bW, bH, bBT, bBR, bBB, bBL, bFA, bFB, fA, fB, fX, fY, fW, ATOM, cpV,
   cpW, cpNode, bIX0, bIY0, bIX1, bIY1, BK_INLINE, BF_CLIP, BF_ELLIPSIS, BF_POS, BF_OUT, BF_FIXED, BF_FLOAT, BF_FLOATS, BF_OWN, bParent, bNode,
-  bScFirst, bScNext, bZ, bCB, cellH, cellW, cellX, cellY,
+  bScFirst, bScNext, bZ, bCB, bPT, bPR, bPB, bPL, cellH, cellW, cellX, cellY,
 } from './boxes.zena';
+import { isField } from './controls.zena';
 import { styleParent } from './generated.zena';
 import { caretCell, caretX, caretY } from './build.zena';
 import { damageIsAll, damageCount, dx0, dy0, dx1, dy1 } from './damage.zena';
@@ -775,10 +776,12 @@ function paintBox(b: i32, o: f64): void {
   let sy1 = cy1;
   let se1 = ex1;
   if ((bFlags[b] & BF_CLIP) != 0) {
-    let px0 = cellX(bX[b] + bBL[b]);
-    let py0 = cellY(bY[b] + bBT[b]);
-    let px1 = cellX(bX[b] + bW[b] - bBR[b]);
-    let py1 = cellY(bY[b] + bH[b] - bBB[b]);
+    // A text field cuts its value off at its padding, not over it.
+    let pad = if (isField(bNode[b])) 1.0 else 0.0;
+    let px0 = cellX(bX[b] + bBL[b] + pad * bPL[b]);
+    let py0 = cellY(bY[b] + bBT[b] + pad * bPT[b]);
+    let px1 = cellX(bX[b] + bW[b] - bBR[b] - pad * bPR[b]);
+    let py1 = cellY(bY[b] + bH[b] - bBB[b] - pad * bPB[b]);
     if (px0 > cx0) cx0 = px0;
     if (py0 > cy0) cy0 = py0;
     if (px1 < cx1) cx1 = px1;

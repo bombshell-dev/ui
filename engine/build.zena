@@ -26,13 +26,14 @@ import {
 } from '../../css/engine/values-data.zena';
 import {
   ATOM, BF_CLIP, BF_ELLIPSIS, BF_FIXED, BF_FLAT, BF_FLOAT, BF_OUT, BF_OWN, BF_POS, BF_REL, BF_XFORM, BK_BLOCK,
-  BK_FLEX, BK_GRID, BK_INLINE, MAX_DEPTH, OFFSETS, bA, bAbsFirst, bAbsLast, bAbsNext, bB, bBL, bBT, bCB, bFA, bFB,
-  bFirst, bFlags, bKind, bLast, bNext, bNode, bPL, bPT, bParent, bRec, bScFirst, bScNext, bStyle, bX, bY, bZ,
+  BK_FLEX, BK_GRID, BK_INLINE, CK_NONE, MAX_DEPTH, OFFSETS, bA, bAbsFirst, bAbsLast, bAbsNext, bB, bBL, bBT, bCB, bFA,
+  bFB, bFirst, bFlags, bKind, bLast, bNext, bNode, bPL, bPT, bParent, bRec, bScFirst, bScNext, bStyle, bX, bY, bZ,
   boxCount, cellH, cellW, cellX, cellY, cpCount, cpNode, cpV, cpW, damageInk, ensureNode, fA, fB, fW, fX, fY,
   fragCount, inFlow, newBox, nodeBox, nodeDisp, nodeHash, nodeOff, nodePaint, nodeStruct, pass, pushCp, rPass,
   truncBoxes, truncCps, truncFrags,
 } from './boxes.zena';
 import { isColumns } from './columns.zena';
+import { addValue, controlKind } from './controls.zena';
 import { damageAll } from './damage.zena';
 import { isFloating, noteFloat } from './floats.zena';
 import { addContent, firstIn, nextIn, styleParent, withPseudoPaint, withPseudos } from './generated.zena';
@@ -240,7 +241,7 @@ export function see(node: i32, rec: i32, d: i32): void {
   nodeDisp[node] = d;
   nodeHash[node] = withPseudos(node, layoutHash(rec));
   nodePaint[node] = withPseudoPaint(node, paintHash(rec));
-  nodeStruct[node] = structHash(rec);
+  nodeStruct[node] = structHash(rec) * 8 + controlKind(node);
   nodeOff[node] = offsetHash(rec);
 }
 
@@ -330,6 +331,75 @@ export function addChars(parent: i32, at: i32, size: i32, marked: boolean, style
     caretRun = run;
   }
   if (marked && caretCp > cpCount) caretCp = cpCount;
+  bB[run] = cpCount;
+}
+
+// Adds a form control's value, the size bytes of UTF-8 at at, as one line: without its newlines, and with a bullet for
+// each code point if secret. The caret may be on the control itself, node n.
+export function addLine(parent: i32, at: i32, size: i32, secret: boolean, n: i32): void {
+  openRun(parent);
+  let end = at + size;
+  var p = at;
+  var k = 0;
+  while (p <= end) {
+    if (caretNode == n && (k == caretOff || p == end && k < caretOff)) {
+      caretCp = cpCount;
+      caretRun = run;
+    }
+    if (p == end) break;
+    k = k + 1;
+    var cp = utf8Decode(p, end);
+    p = p + utf8Next(p, end);
+    if (cp != 10 && cp != 13) {
+      if (secret) cp = 0x2022;
+      var w = cpWidth(cp);
+      if (w < 0) w = 1;
+      pushCp(cp, w, n);
+      lastSpace = false;
+      runInk = true;
+    }
+  }
+  bB[run] = cpCount;
+}
+
+// Whether the caret is on form control n or, in a textarea, on the text node its value comes from.
+export function caretIn(n: i32): boolean {
+  return caretNode == n || (caretNode > 0 && parentOf(caretNode) == n);
+}
+
+// The open run's end, lastSpace and runInk at the last markText.
+var markCp: i32 = 0;
+var markSpace: boolean = false;
+var markInk: boolean = false;
+
+export function markText(): void {
+  markCp = cpCount;
+  markSpace = lastSpace;
+  markInk = runInk;
+}
+
+// Drops the text added to the open run since markText.
+export function dropText(): void {
+  truncCps(markCp);
+  bB[run] = cpCount;
+  lastSpace = markSpace;
+  runInk = markInk;
+}
+
+// Drops the collapsible space that ends the open run's text, if it is at code point at or after.
+export function trimSpace(at: i32): void {
+  if (cpCount > at && lastSpace && cpV[cpCount - 1] == 32) truncCps(cpCount - 1);
+}
+
+// Adds n cells of no-break space to the open run, styled by node.
+export function addBlank(n: i32, node: i32): void {
+  var i = 0;
+  while (i < n) {
+    pushCp(0xa0, 1, node);
+    lastSpace = false;
+    runInk = true;
+    i = i + 1;
+  }
   bB[run] = cpCount;
 }
 
@@ -438,7 +508,9 @@ export function buildChildren(parent: i32, node: i32, rec: i32): void {
   var c = firstIn(node);
   while (c != -1) {
     let k = if (c < 0) NK_ELEMENT else kindOf(c);
-    if (k == NK_TEXT) {
+    if (c == node) {
+      addValue(parent, node, rec);
+    } else if (k == NK_TEXT) {
       addText(parent, c, node, rec);
     } else if (k == NK_ELEMENT && buildDepth >= MAX_DEPTH) {
       if (c >= 0) buildFlat(parent, c);
@@ -579,7 +651,7 @@ export function caretCell(): boolean {
     caretY = cellY(ty);
     return true;
   }
-  let b = ownerBox(parentOf(caretNode));
+  let b = ownerBox(caretNode);
   caretX = cellX(bX[b] + bBL[b] + bPL[b]);
   caretY = cellY(bY[b] + bBT[b] + bPT[b]);
   return true;
@@ -647,17 +719,17 @@ export function restyle(n: i32): i32 {
   let r = recordOf(n);
   let d = display(r);
   if (nodeDisp[n] == -2) {
-    // Never built: under a display: none ancestor nothing shows; anywhere else it's new.
+    // Never built: under a display: none ancestor or in a form control nothing shows; anywhere else it's new.
     var p = parentOf(n);
     while (p > 0) {
-      if (p < nodeDisp.length && nodeDisp[p] == KW_NONE) return -1;
+      if (p < nodeDisp.length && nodeDisp[p] == KW_NONE || controlKind(p) != CK_NONE) return -1;
       p = parentOf(p);
     }
     return 1;
   }
   if (d != nodeDisp[n]) return 1;
   if (d == KW_NONE) return -1;
-  let sh = structHash(r);
+  let sh = structHash(r) * 8 + controlKind(n);
   if (sh != nodeStruct[n]) {
     nodeStruct[n] = sh;
     return 1;
@@ -685,9 +757,9 @@ export function restyle(n: i32): i32 {
   return 2;
 }
 
-// Text node t's data changed: the box holding it rebuilds its runs.
+// The text of node t changed, a text node or what a form control shows: the box holding it rebuilds its runs.
 export function retext(t: i32): void {
-  rebuildChildren(ownerBox(parentOf(t)));
+  rebuildChildren(ownerBox(t));
 }
 
 // Makes the position lists from the box tree: each out-of-flow box joins its containing block's (the nearest

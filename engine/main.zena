@@ -19,6 +19,7 @@ import { cascadeReset, cascadeUpdate } from '../../css/engine/cascade.zena';
 import { sheetAdd as cssSheetAdd } from '../../css/engine/cascade-sheets.zena';
 import { animSetTime, effectCount, effectLive, effectsOn, effectNextOn, logCount } from '../../css/engine/anim-store.zena';
 import { animRemoveReplaced } from '../../css/engine/cascade-anim.zena';
+import { hasParts } from '../../css/engine/match-dom.zena';
 import { setU8 } from '../../css/engine/mem.zena';
 import { regBase } from '../../css/engine/region.zena';
 import { IN_BASE, R_MOUT } from '../../css/engine/layout.zena';
@@ -27,8 +28,11 @@ import { styleInit, styleBegin } from './style.zena';
 import {
   build, restyle, retext, contentBox, needsCompaction, inlineBounds, ibX0, ibY0, ibX1, ibY1, setCaret, caretNode,
 } from './build.zena';
+import { isListed } from './controls.zena';
 import { layout } from './layout.zena';
-import { nodeBox, bX, bY, bW, bH, boxCount, damageBox, refreshRecords, cellW, cellH, setCellSize } from './boxes.zena';
+import {
+  nodeBox, bX, bY, bW, bH, boxCount, damageBox, refreshRecords, cellW, cellH, setCellSize,
+} from './boxes.zena';
 import { damageAll, damageClear, damaged } from './damage.zena';
 import { cpWidth } from './render/width.zena';
 import { resizeCells, paint, diff, outAddr, setRow, caretAt as renderCaretAt, marksAt, markAt, marksExceeded, clearMarksExceeded, invalidate, setTier, cellAt, fgAt, bgAt, attrAt, hitAt, setPointer, setPointerShapes, pointerShape, setTheme, setSync, setTitle } from './render.zena';
@@ -192,15 +196,25 @@ let UA: String =
   'a:any-link { cursor: pointer; text-decoration-line: underline } ' +
   // Form controls are filled cells rather than bordered boxes, so that they stay one row tall.
   'input, textarea, select, button { display: inline-block; padding: 0 1ch; background-color: rgb(255 255 255 / 0.08) } ' +
-  'input, textarea { width: 20ch; height: 1lh; overflow: clip; white-space: nowrap; cursor: text } ' +
-  'textarea { height: 2lh; white-space: pre-wrap } ' +
+  'input, textarea { width: attr(size ch, 20ch); height: 1lh; overflow: clip; white-space: pre; cursor: text } ' +
+  'textarea { width: attr(cols ch, 20ch); height: attr(rows lh, 2lh); white-space: pre-wrap } ' +
+  'input::placeholder, textarea::placeholder { display: block; content: attr(placeholder); opacity: 0.5 } ' +
+  'select:not([multiple]) { display: inline-flex; justify-content: space-between; gap: 1ch } ' +
+  'select::picker-icon { content: "▾" } ' +
   'input:hover, textarea:hover, select:hover { background-color: rgb(255 255 255 / 0.16) } ' +
   'input:focus, textarea:focus, select:focus-visible { background-color: rgb(255 255 255 / 0.2) } ' +
   'select, option, input:is([type=checkbox i], [type=radio i]) { cursor: pointer } ' +
   'input:is([type=checkbox i], [type=radio i]) { width: 1ch; padding: 0; background-color: transparent } ' +
+  'input[type=checkbox i]::checkmark { content: "□" } ' +
+  'input[type=checkbox i]:checked::checkmark { content: "■" } ' +
+  'input[type=radio i]::checkmark { content: "○" } ' +
+  'input[type=radio i]:checked::checkmark { content: "●" } ' +
+  'input:checked::checkmark { color: -ansi-cyan } ' +
   'button, input:is([type=button i], [type=submit i], [type=reset i]) { width: auto; text-align: center; cursor: pointer; ' +
   'background-color: -ansi-cyan; color: -ansi-black } ' +
   'button:hover, input:is([type=button i], [type=submit i], [type=reset i]):hover { background-color: -ansi-bright-cyan } ' +
+  'input[type=submit i]:not([value])::before { content: "Submit" } ' +
+  'input[type=reset i]:not([value])::before { content: "Reset" } ' +
   'button:focus-visible { background-color: -ansi-white } ' +
   'input[type=hidden i] { display: none } ' +
   ':disabled { cursor: not-allowed } ';
@@ -269,8 +283,9 @@ export function advance(state: i32): i32 {
   };
 }
 
-// Text nodes whose data changed since the last frame. css marks them (and their parent) D_STYLE, and only a changed
-// record survives the cascade as D_BUILD, so they're collected before it runs.
+// Text nodes whose data changed since the last frame, form controls and options whose value may have. css marks them
+// (and a text's parent) D_STYLE, and only a changed record survives the cascade as D_BUILD, so they're collected before
+// it runs.
 var texts: FixedArray<i32> = new FixedArray<i32>(16, 0);
 var textCount: i32 = 0;
 // Nodes marked D_PAINT this frame, which paint clears.
@@ -301,7 +316,7 @@ function collectTexts(): void {
   var n = firstChild(0);
   while (n >= 0) {
     let d = dirtyOf(n);
-    if ((d & D_STYLE) != 0 && kindOf(n) == NK_TEXT) {
+    if ((d & D_STYLE) != 0 && (kindOf(n) == NK_TEXT || kindOf(n) == NK_ELEMENT && (hasParts(n) || isListed(n)))) {
       texts = push(texts, textCount, n);
       textCount = textCount + 1;
     }
@@ -317,6 +332,19 @@ function collectTexts(): void {
   }
 }
 
+// Applies element n's restyle to its boxes. Returns whether a full build is due instead.
+function applyRestyle(n: i32): boolean {
+  let r = restyle(n);
+  if (r == 1) return true;
+  if (r == 0) {
+    damageBox(contentBox(n));
+    markDirty(n, D_PAINT);
+    painted = push(painted, paintedCount, n);
+    paintedCount = paintedCount + 1;
+  }
+  return false;
+}
+
 // Applies every restyled element (each carries D_BUILD, which ancestors carry too) and every changed text to the
 // boxes. Returns whether a full build is due instead.
 function applyChanges(): boolean {
@@ -324,16 +352,7 @@ function applyChanges(): boolean {
   while (true) {
     var down = -1;
     if ((dirtyOf(n) & D_BUILD) != 0) {
-      if (n != 0 && kindOf(n) == NK_ELEMENT) {
-        let r = restyle(n);
-        if (r == 1) return true;
-        if (r == 0) {
-          damageBox(contentBox(n));
-          markDirty(n, D_PAINT);
-          painted = push(painted, paintedCount, n);
-          paintedCount = paintedCount + 1;
-        }
-      }
+      if (n != 0 && kindOf(n) == NK_ELEMENT && applyRestyle(n)) return true;
       down = firstChild(n);
     }
     if (down >= 0) {
@@ -346,7 +365,9 @@ function applyChanges(): boolean {
   }
   var i = 0;
   while (i < textCount) {
-    retext(texts[i]);
+    let t = texts[i];
+    if (!hasParts(t)) retext(t);
+    else if (applyRestyle(t)) return true;
     i = i + 1;
   }
   return false;
