@@ -19,23 +19,37 @@ import {
 	HTMLHtmlElement,
 	HTMLInputElement,
 	HTMLLabelElement,
+	HTMLOptGroupElement,
+	HTMLOptionElement,
+	HTMLParagraphElement,
+	HTMLSelectElement,
 	HTMLSpanElement,
+	HTMLTemplateElement,
 	HTMLTitleElement,
 	HTMLUnknownElement,
 	InputEvent,
 	Node,
+	ProcessingInstruction,
 	Text,
 	XMLDocument,
 } from './src/dom.ts';
-import { NamedNodeMap } from './src/named-node-map.ts';
-import { HTMLCollection } from './src/html-collection.ts';
-import { StyleDeclaration } from './src/style.ts';
-import { dispatch } from './src/events.ts';
-import { Window } from './src/window.ts';
-import { DOMStringMap } from './src/dom-string-map.ts';
-import { createNativeDispatch } from './src/dispatch.ts';
-import { RenderApi } from './src/render.ts';
-import { fps } from './src/frame-clock.ts';
+import { NamedNodeMap } from './src/dom/attributes/named-node-map.ts';
+import { HTMLCollection } from './src/dom/html-collection.ts';
+import { StyleDeclaration } from './src/css/style.ts';
+import { dispatch } from './src/events/event-target.ts';
+import { Window } from './src/window/window.ts';
+import { DOMStringMap } from './src/dom/attributes/dom-string-map.ts';
+import { DOMTokenList } from './src/dom/attributes/dom-token-list.ts';
+import { DOMParser } from './src/parsing/dom-parser.ts';
+import { createNativeDispatch } from './src/events/native-dispatch.ts';
+import { MouseEvent, PointerEvent, UIEvent, WheelEvent } from './src/events/ui-events.ts';
+import { RenderApi } from './src/terminal/render.ts';
+import { MutationObserver, MutationRecord } from './src/dom/mutation-observer.ts';
+import { fps } from './src/terminal/frame-clock.ts';
+import { NodeFilter, TreeWalker } from './src/dom/traversal.ts';
+
+// Cases that load a document from a file need an iframe.
+const notLoadedFromFile = /^(?!.*(?:from a file|from file|loading a HTML file))/;
 
 const config: WPTConfig<Document> = {
 	createWindow(scope) {
@@ -70,7 +84,9 @@ const config: WPTConfig<Document> = {
 		DocumentFragment,
 		DocumentType,
 		DOMException: globalThis.DOMException,
+		DOMParser,
 		DOMStringMap,
+		DOMTokenList,
 		Element,
 		Event: globalThis.Event,
 		EventTarget: globalThis.EventTarget,
@@ -83,14 +99,28 @@ const config: WPTConfig<Document> = {
 		HTMLHtmlElement,
 		HTMLInputElement,
 		HTMLLabelElement,
+		HTMLOptGroupElement,
+		HTMLOptionElement,
+		HTMLParagraphElement,
+		HTMLSelectElement,
 		HTMLSpanElement,
+		HTMLTemplateElement,
 		HTMLTitleElement,
 		HTMLUnknownElement,
 		InputEvent,
 		KeyboardEvent,
+		MouseEvent,
+		MutationObserver,
+		MutationRecord,
 		NamedNodeMap,
 		Node,
+		NodeFilter,
+		PointerEvent,
+		ProcessingInstruction,
 		Text,
+		TreeWalker,
+		UIEvent,
+		WheelEvent,
 		Window,
 		XMLDocument,
 	},
@@ -114,7 +144,12 @@ const config: WPTConfig<Document> = {
 			"KeyboardEvent.getModifierState('Shift') reflects shiftKey in isolation",
 			"KeyboardEvent.getModifierState('Alt') reflects altKey in isolation",
 			"KeyboardEvent.getModifierState('Meta') reflects metaKey in isolation",
-			// Other cases require AltGraph/CapsLock modifiers or MouseEvent.
+			'MouseEvent.getModifierState() returns false for every modifier when none are set',
+			"MouseEvent.getModifierState('Control') reflects ctrlKey in isolation",
+			"MouseEvent.getModifierState('Shift') reflects shiftKey in isolation",
+			"MouseEvent.getModifierState('Alt') reflects altKey in isolation",
+			"MouseEvent.getModifierState('Meta') reflects metaKey in isolation",
+			// Other cases require AltGraph/CapsLock modifiers.
 		],
 		'dom/events/KeyEvent-initKeyEvent.html': [
 			"KeyboardEvent.initKeyEvent shouldn't be defined (created by constructor)",
@@ -122,8 +157,8 @@ const config: WPTConfig<Document> = {
 			// The legacy construction case requires KeyboardEvent factory support.
 		],
 		'dom/events/Event-timestamp-high-resolution.html': [
-			'Constructed KeyboardEvent timestamp should be high resolution and have the same time origin as performance.now()',
-			// Other event constructors are not exposed by this fixture.
+			/^Constructed (?:KeyboardEvent|MouseEvent|WheelEvent) timestamp /,
+			// FocusEvent is not exposed by this fixture.
 		],
 		'css/selectors/child-indexed-pseudo-class.html': [
 			/^Expected (?:HTML|DIV) element (?!.*\(n\))/,
@@ -138,13 +173,171 @@ const config: WPTConfig<Document> = {
 			// Wildcard namespace selectors and webkitMatchesSelector remain unsupported.
 		],
 		'dom/nodes/ParentNode-querySelector-matches.html': true,
+		'dom/traversal/NodeFilter-constants.html': true,
+		'dom/traversal/TreeWalker-acceptNode-filter.html': true,
+		'dom/traversal/TreeWalker-basic.html': true,
+		'dom/traversal/TreeWalker-currentNode.html': true,
+		'dom/traversal/TreeWalker-nextNode-detached-currentNode.window.js': true,
+		'dom/traversal/TreeWalker-previousNodeLastChildReject.html': true,
+		'dom/traversal/TreeWalker-previousSiblingLastChildSkip.html': true,
+		'dom/traversal/TreeWalker-traversal-reject.html': true,
+		'dom/traversal/TreeWalker-traversal-skip-most.html': true,
+		'dom/traversal/TreeWalker-traversal-skip.html': true,
+		'dom/traversal/TreeWalker-walking-outside-a-tree.html': true,
+		'dom/traversal/TreeWalker.html': true,
 		'html/syntax/parsing/the-end.html': ['DOMContentLoaded', 'load'],
+		'domparsing/DOMParser-parseFromString-html.html': [
+			'Parsing of id attribute',
+			'contentType',
+			'Location value',
+			'DOMParser parses HTML tag soup with no problems',
+			'DOMParser should handle the content of <noembed> as raw text',
+			'DOMParser throws on an invalid enum value',
+			'script is found synchronously even when there is a css import',
+			'must be parsed with scripting disabled, so noscript works',
+			// The compatMode cases need quirks mode.
+		],
+		'html/semantics/grouping-content/the-p-element/grouping-p.html': true,
+		'dom/nodes/MutationObserver-callback-tricky.html': true,
+		'dom/nodes/MutationObserver-characterData.html': [
+			'characterData Text.data: simple mutation without oldValue',
+			'characterData Text.data: simple mutation',
+			'characterData/characterDataOldValue alone Text.data: simple mutation',
+			// Other cases need CharacterData editing methods, pre-insertion validation, XML documents, or transient observers.
+		],
+		'dom/nodes/MutationObserver-childList.html': [
+			'childList Node.nodeValue: no mutation',
+			'childList Node.textContent: replace content mutation',
+			'childList Node.textContent: no previous content mutation',
+			'childList Node.textContent: textContent no mutation',
+			'childList Node.textContent: empty string mutation',
+			'childList Node.insertBefore: addition mutation',
+			'childList Node.insertBefore: removal mutation',
+			'childList Node.insertBefore: removal and addition mutations',
+			'childList Node.insertBefore: fragment addition mutations',
+			'childList Node.insertBefore: fragment removal mutations',
+			'childList Node.insertBefore: last child addition mutation',
+			'childList Node.appendChild: addition mutation',
+			'childList Node.appendChild: removal mutation',
+			'childList Node.appendChild: removal and addition mutations',
+			'childList Node.appendChild: fragment addition mutations',
+			'childList Node.appendChild: fragment removal mutations',
+			'childList Node.appendChild: addition outside document tree mutation',
+			'childList Node.replaceChild: replacement mutation',
+			'childList Node.replaceChild: removal mutation',
+			'childList Node.replaceChild: internal replacement mutation',
+			'childList Node.replaceChild: self internal replacement mutation',
+			'childList ParentNode.replaceChildren: move an existing child',
+			'childList ParentNode.replaceChildren: self replacement of only child',
+			'childList Node.removeChild: removal mutation',
+			// Other cases need Node.normalize() or Range.
+		],
+		'dom/nodes/MutationObserver-disconnect.html': true,
+		'dom/nodes/MutationObserver-document.html': [
+			'setup test',
+			// Other cases need CharacterData editing methods, pre-insertion validation, XML documents, or transient observers.
+		],
+		'dom/nodes/MutationObserver-overlapping-registrations.html': true,
+		'dom/nodes/MutationObserver-sanity.html': true,
+		'dom/nodes/MutationObserver-takeRecords.html': [
+			'unreachabled test',
+			'No more records present',
+			// Other cases need CharacterData editing methods, pre-insertion validation, XML documents, or transient observers.
+		],
+		'dom/nodes/ChildNode-after.html': true,
+		'dom/nodes/ChildNode-before.html': true,
+		'dom/nodes/ChildNode-replaceWith.html': true,
+		'dom/nodes/Node-replaceChild.html': [
+			"Should check whether 'child' is a child of 'parent' before checking whether 'node' is of a type that can have a parent.",
+			"Should check whether 'child' is a child of 'parent' before checking whether 'node' is of a type that can have a parent of the type that 'parent' is.",
+			"Should check whether 'child' is a child of 'parent' before checking whether 'node' can be inserted into the document given the kids the document has right now.",
+			"If child's parent is not the context node, a NotFoundError exception should be thrown",
+			'Replacing a node with its next sibling should work (2 children)',
+			'Replacing a node with its next sibling should work (4 children)',
+			'Replacing a node with itself should not move the node',
+			'If the context node is a document, inserting a new doctype should work.',
+			'Replacing the document element with a DocumentFragment containing a single element should work.',
+			'Replacing the document element with a DocumentFragment containing a single element and comments should work.',
+			'Replacing the document element with a single element should work.',
+			'replaceChild should work in the presence of mutation events.',
+			'Replacing an element with a DocumentFragment should allow a child of the DocumentFragment to be found by Id.',
+			// Other cases need CharacterData editing methods, pre-insertion validation, XML documents, or transient observers.
+		],
+		'dom/nodes/ParentNode-prepend.html': [
+			'If node is a host-including inclusive ancestor of parent, then throw a HierarchyRequestError DOMException.',
+			'Element.prepend() without any argument, on a parent having no child.',
+			'Element.prepend() with null as an argument, on a parent having no child.',
+			'Element.prepend() with undefined as an argument, on a parent having no child.',
+			'Element.prepend() with only text as an argument, on a parent having no child.',
+			'Element.prepend() with only one element as an argument, on a parent having no child.',
+			'Element.prepend() with null as an argument, on a parent having a child.',
+			'Element.prepend() with one element and text as argument, on a parent having a child.',
+			'DocumentFragment.prepend() without any argument, on a parent having no child.',
+			'DocumentFragment.prepend() with null as an argument, on a parent having no child.',
+			'DocumentFragment.prepend() with undefined as an argument, on a parent having no child.',
+			'DocumentFragment.prepend() with only text as an argument, on a parent having no child.',
+			'DocumentFragment.prepend() with only one element as an argument, on a parent having no child.',
+			'DocumentFragment.prepend() with null as an argument, on a parent having a child.',
+			'DocumentFragment.prepend() with one element and text as argument, on a parent having a child.',
+			// Other cases need CharacterData editing methods, pre-insertion validation, XML documents, or transient observers.
+		],
+		'dom/nodes/ParentNode-replaceChildren.html': [
+			'If node is a host-including inclusive ancestor of parent, then throw a HierarchyRequestError DOMException.',
+			'Element.replaceChildren() without any argument, on a parent having no child.',
+			'Element.replaceChildren() with null as an argument, on a parent having no child.',
+			'Element.replaceChildren() with undefined as an argument, on a parent having no child.',
+			'Element.replaceChildren() with only text as an argument, on a parent having no child.',
+			'Element.replaceChildren() with only one element as an argument, on a parent having no child.',
+			'Element.replaceChildren() without any argument, on a parent having a child.',
+			'Element.replaceChildren() with null as an argument, on a parent having a child.',
+			'Element.replaceChildren() with one element and text as argument, on a parent having a child.',
+			'Element.replaceChildren() should move nodes in the right order',
+			'DocumentFragment.replaceChildren() without any argument, on a parent having no child.',
+			'DocumentFragment.replaceChildren() with null as an argument, on a parent having no child.',
+			'DocumentFragment.replaceChildren() with undefined as an argument, on a parent having no child.',
+			'DocumentFragment.replaceChildren() with only text as an argument, on a parent having no child.',
+			'DocumentFragment.replaceChildren() with only one element as an argument, on a parent having no child.',
+			'DocumentFragment.replaceChildren() without any argument, on a parent having a child.',
+			'DocumentFragment.replaceChildren() with null as an argument, on a parent having a child.',
+			'DocumentFragment.replaceChildren() with one element and text as argument, on a parent having a child.',
+			'DocumentFragment.replaceChildren() should move nodes in the right order',
+			'Document.replaceChildren() with an element, replacing an existing doctype and element.',
+			'Document.replaceChildren() with a DocumentFragment containing a single element, replacing an existing doctype and element.',
+			'Document.replaceChildren() with a doctype, replacing an existing doctype and element.',
+			'Document.replaceChildren() without any argument, removing an existing doctype and element.',
+			'There should be a MutationRecord for the node removed from another parent node.',
+			'There should be MutationRecords for the nodes removed from another parent node.',
+			// Other cases need CharacterData editing methods, pre-insertion validation, XML documents, or transient observers.
+		],
+		'dom/nodes/prepend-on-Document.html': [
+			'Document.prepend() without any argument, on a Document having no child.',
+			'Document.prepend() with only one element as an argument, on a Document having no child.',
+			// Other cases need CharacterData editing methods, pre-insertion validation, XML documents, or transient observers.
+		],
+		'domparsing/domparser-spurious-attributes.html': true,
+		'dom/nodes/Document-contentType/contentType/createDocument.html': true,
+		'dom/nodes/Document-contentType/contentType/createHTMLDocument.html': true,
+		'domparsing/DOMParser-parseFromString-xml-scripting-support-disabled.html': [
+			/^parseFromString as HTML,/,
+			// The others need an XML parser.
+		],
+		'domparsing/style_attribute_html.html': [
+			'Parsing of initial style attribute',
+			'Parsing of invalid style attribute',
+			'Parsing of style attribute',
+			// background-color is not a supported style property.
+		],
+		'domparsing/svg-template.html': true,
+		'dom/nodes/ParentNode-querySelector-dupe-id.html': true,
+		'dom/nodes/Element-classlist.html': true,
+		'html/syntax/parsing/newline-normalization-cr-then-lf.html': true,
 		'html/browsers/the-window-object/Document-defaultView.html': [
 			'Document in a browsing context',
 			'Document created with the Document constructor',
 			'Document created with createDocument',
 			'Document created with createHTMLDocument',
-			// DOMParser remains unsupported.
+			'Document created with HTML DOMParser',
+			// The XML DOMParser case needs an XML parser.
 		],
 		'uievents/constructors/inputevent-constructor.html': true,
 		'uievents/keyboard/keydown-input-events.html': true,
@@ -174,6 +367,58 @@ const config: WPTConfig<Document> = {
 		],
 		// selection/textcontrols/selectionchange.html also needs cloneNode() and textarea selection.
 		'html/semantics/forms/textfieldselection/selection-not-application.html': true,
+		'html/semantics/forms/the-select-element/select-value.html': [
+			'options',
+			'optgroups',
+			'no options',
+			// Options nested in other select descendants remain unsupported.
+		],
+		'html/semantics/forms/form-control-infrastructure/form.html': [
+			/^(?:button|fieldset|input|select|textarea)\.form$/,
+			/^label(?:-form|-form-form2|-with-control|-for|-for-control-form-in-form|-for-control-form|-in-table)?\.form$/,
+			// object and output are not implemented, and the parser's form element pointer is not modelled.
+		],
+		'html/semantics/forms/form-control-infrastructure/form_attribute.html': [
+			/^\[(?:BUTTON|FIELDSET|INPUT|SELECT|TEXTAREA)\] /,
+			// object and output are not implemented, and nextElementSibling is missing.
+		],
+		'html/semantics/forms/form-control-infrastructure/association.window.js': true,
+		'html/semantics/forms/resetting-a-form/reset-event.html': true,
+		'html/semantics/forms/resetting-a-form/reset-form.html': [
+			/^Resetting <(?:input|select)> by calling the reset\(\) method$/,
+			// textarea values, output, and reset buttons remain unsupported.
+		],
+		'html/semantics/forms/the-form-element/form-attribute-form-owner.html': [
+			'The form attribute only matches null-namespace ID attributes',
+			// object and output are not implemented, and shadow roots are not supported.
+		],
+		'html/semantics/selectors/pseudo-classes/checked-after-clone.html': true,
+		'html/semantics/selectors/pseudo-classes/checked-002.html': true,
+		'html/semantics/forms/the-select-element/selected-index.html': true,
+		'html/semantics/forms/the-select-element/select-ask-for-reset.html': true,
+		'html/semantics/forms/the-select-element/select-selectedOptions.html': [
+			'.selectedOptions with no selected option',
+			'.selectedOptions with one selected option',
+			".selectedOptions using the 'multiple' attribute with no selected options",
+			".selectedOptions using the 'multiple' attribute with two selected options",
+			".selectedOptions without the 'multiple' attribute but more than one selected option should return the last one",
+			'.selectedOptions should return `HTMLCollection` instance',
+			'.selectedOptions should always return the same value - [SameObject]',
+			'.selectedOptions should return the same object after selection changes - [SameObject]',
+			// Option() remains unsupported.
+		],
+		'html/semantics/forms/the-select-element/select-named-getter.html': true,
+		'html/semantics/forms/the-select-element/select-remove.html': true,
+		'html/semantics/forms/the-select-element/select-multiple.html': true,
+		'html/semantics/forms/the-select-element/select-selectedOptions-and-selected.html': true,
+		'html/semantics/forms/the-select-element/inserted-or-removed.html': true,
+		'html/semantics/forms/the-option-element/option-value.html': true,
+		'html/semantics/forms/the-option-element/option-text-spaces.html': true,
+		'html/semantics/forms/the-option-element/option-text-setter.html': true,
+		'html/semantics/forms/the-option-element/option-label.html': true,
+		'html/semantics/forms/the-option-element/option-selected.html': true,
+		'html/semantics/forms/the-option-element/option-index.html': true,
+		'html/semantics/forms/the-option-element/option-text-label.html': true,
 		'html/semantics/forms/textfieldselection/textfieldselection-setSelectionRange.html': [
 			/^input /,
 			'test of input.setSelectionRange',
@@ -242,15 +487,17 @@ const config: WPTConfig<Document> = {
 		],
 		'html/syntax/serializing-html-fragments/initial-linefeed-pre.html': true,
 		'html/syntax/serializing-html-fragments/escaping.html': [
+			'DOMParser.parseFromString',
+			'template.innerHTML',
 			'document.implementation.createHTMLDocument and innerHTML',
-			// The others need DOMParser, insertAdjacentHTML, document.write, ranges, XMLHttpRequest,
-			// template contents, or a scripting-enabled document.
+			// The others need insertAdjacentHTML, document.write, ranges, XMLHttpRequest, or a
+			// scripting-enabled document.
 		],
 		'html/syntax/serializing-html-fragments/outerHTML.html': true,
 		'html/syntax/serializing-html-fragments/processing-instructions.html': [
 			'PI with empty data',
 			'PI with non-empty data',
-			// Adopting a PI from an XML document requires DOMParser.
+			// Adopting a PI from an XML document requires an XML parser.
 		],
 		'html/syntax/serializing-html-fragments/serializing-lt-gt.html': true,
 		'html/syntax/serializing-html-fragments/serializing.html': [
@@ -258,6 +505,78 @@ const config: WPTConfig<Document> = {
 			// Case 25 expects a scripting-enabled document. @clack/ui documents never run script, so
 			// <noscript> text is escaped, as the escaping.html createHTMLDocument case expects.
 		],
+		'html/semantics/scripting-1/the-template-element/additions-to-the-steps-to-clone-a-node/template-clone-children.html': true,
+		'html/semantics/scripting-1/the-template-element/additions-to-the-steps-to-clone-a-node/templates-copy-document-owner.html':
+			[
+				'ownerDocument of cloned template content is set to template content owner. Test cloning with children',
+				'ownerDocument of cloned template content is set to template content owner. Test cloning without children',
+				'ownerDocument of cloned template content is set to template content owner. Test cloneNode() with no arguments (false by default)',
+				'ownerDocument of cloned template content is set to template content owner. Test cloning nested template',
+				// The other case loads a document in an iframe.
+			],
+		'html/semantics/scripting-1/the-template-element/definitions/template-contents-owner-test-001.html': true,
+		'html/semantics/scripting-1/the-template-element/definitions/template-contents.html': [
+			'The template contents must be a DocumentFragment (non empty template containing div which is an Element instance)',
+			// The others check Symbol.toStringTag, which @clack/ui interfaces don't define, or load
+			// documents in iframes.
+		],
+		'html/semantics/scripting-1/the-template-element/innerhtml-on-templates/innerhtml.html': [
+			'innerHTML of template element replaces all referenced by the content attribute',
+			'innerHTML of template element replaces all referenced by the content attribute. Test empty HTML string',
+			'innerHTML of template element replaces all referenced by the content attribute. Test nested template',
+			// The others load documents in iframes.
+		],
+		'html/semantics/scripting-1/the-template-element/serializing-html-templates/outerhtml.html': true,
+		'html/semantics/scripting-1/the-template-element/template-element/content-attribute.html': [
+			'Content attribute of template element is read-only. Test empty template',
+			'Content attribute of template element is read-only. Test not empty template populated by appendchild()',
+			'Content attribute of template element is read-only. Test not empty template populated by innerHTML',
+			"Content attribute of template element is read-only. Test that custom content attribute named 'content' doesn't make content IDL attribute writable",
+			"Content attribute of template element is read-only. Test that custom content attribute named 'content' doesn't affect content IDL attribute",
+			// The others load documents in iframes.
+		],
+		'html/semantics/scripting-1/the-template-element/template-element/node-document-changes.html': [
+			"Changing of template element's node document. Test that ownerDocument of an empty template and its content changes",
+			"Changing of template element's node document. Test that ownerDocument of a not empty template and its content changes",
+			"Changing of template element's node document. Test that ownerDocument of nested template and its content changes",
+			// The others load documents in iframes.
+		],
+		'html/semantics/scripting-1/the-template-element/template-element/template-as-a-descendant.html': true,
+		'html/semantics/scripting-1/the-template-element/template-element/template-content-node-document.html':
+			[
+				'Node document of the template content attribute must be template contents owner. Nested template element created by createElement',
+				'Node document of the template content attribute must be template contents owner. Nested template element created by innerHTML',
+				// The others load documents in iframes.
+			],
+		'html/semantics/scripting-1/the-template-element/template-element/template-content.html': true,
+		'html/syntax/parsing/template/additions-to-foster-parenting/template-is-a-foster-parent-element.html': true,
+		'html/syntax/parsing/template/additions-to-foster-parenting/template-is-not-a-foster-parent-element.html': true,
+		'html/syntax/parsing/template/additions-to-the-in-body-insertion-mode/generating-of-implied-end-tags.html':
+			[notLoadedFromFile],
+		'html/syntax/parsing/template/additions-to-the-in-body-insertion-mode/ignore-body-token.html': [
+			notLoadedFromFile,
+		],
+		'html/syntax/parsing/template/additions-to-the-in-body-insertion-mode/ignore-frameset-token.html':
+			[notLoadedFromFile],
+		'html/syntax/parsing/template/additions-to-the-in-body-insertion-mode/ignore-head-token.html': [
+			notLoadedFromFile,
+		],
+		'html/syntax/parsing/template/additions-to-the-in-body-insertion-mode/ignore-html-token.html': [
+			notLoadedFromFile,
+		],
+		'html/syntax/parsing/template/additions-to-the-in-body-insertion-mode/start-tag-body.html': true,
+		'html/syntax/parsing/template/additions-to-the-in-body-insertion-mode/template-end-tag-without-start-one.html':
+			[notLoadedFromFile],
+		'html/syntax/parsing/template/additions-to-the-in-head-insertion-mode/generating-of-implied-end-tags.html':
+			[notLoadedFromFile],
+		'html/syntax/parsing/template/additions-to-the-in-head-insertion-mode/template-end-tag-without-start-one.html':
+			[notLoadedFromFile],
+		'html/syntax/parsing/template/appending-to-a-template/template-child-nodes.html': [
+			notLoadedFromFile,
+		],
+		// The clearing-the-stack-back-to-a-given-context cases, start-tag-html.html, end-tag-frameset.html,
+		// and end-tag-table.html remain unsupported. template-owner-document.html creates an iframe
+		// document outside a test.
 		'html/dom/elements/global-attributes/id-name.html': true,
 		'html/dom/elements/global-attributes/id-attribute.html': [
 			'After setting id via id attribute, getElementById find the element by the new id.',
@@ -314,6 +633,101 @@ const config: WPTConfig<Document> = {
 			// Reverse directions require terminal layout support.
 		],
 		'css/css-flexbox/parsing/flex-direction-invalid.html': true,
+		'css/css-text-decor/parsing/text-decoration-color-invalid.html': true,
+		'css/css-text-decor/parsing/text-decoration-color-valid.html': true,
+		'css/css-text-decor/parsing/text-decoration-invalid.html': true,
+		'css/css-text-decor/parsing/text-decoration-line-invalid.html': true,
+		'css/css-text-decor/parsing/text-decoration-line-valid.html': [
+			'e.style[\'text-decoration-line\'] = "none" should set the property value',
+			'e.style[\'text-decoration-line\'] = "underline" should set the property value',
+			'e.style[\'text-decoration-line\'] = "overline" should set the property value',
+			'e.style[\'text-decoration-line\'] = "line-through" should set the property value',
+			'e.style[\'text-decoration-line\'] = "blink" should set the property value',
+			'e.style[\'text-decoration-line\'] = "underline overline" should set the property value',
+			'e.style[\'text-decoration-line\'] = "overline underline" should set the property value',
+			'e.style[\'text-decoration-line\'] = "underline line-through" should set the property value',
+			'e.style[\'text-decoration-line\'] = "line-through underline" should set the property value',
+			'e.style[\'text-decoration-line\'] = "underline blink" should set the property value',
+			'e.style[\'text-decoration-line\'] = "blink underline" should set the property value',
+			'e.style[\'text-decoration-line\'] = "overline line-through" should set the property value',
+			'e.style[\'text-decoration-line\'] = "line-through overline" should set the property value',
+			'e.style[\'text-decoration-line\'] = "overline blink" should set the property value',
+			'e.style[\'text-decoration-line\'] = "blink overline" should set the property value',
+			'e.style[\'text-decoration-line\'] = "line-through blink" should set the property value',
+			'e.style[\'text-decoration-line\'] = "blink line-through" should set the property value',
+			'e.style[\'text-decoration-line\'] = "underline overline line-through" should set the property value',
+			'e.style[\'text-decoration-line\'] = "underline line-through overline" should set the property value',
+			'e.style[\'text-decoration-line\'] = "overline underline line-through" should set the property value',
+			'e.style[\'text-decoration-line\'] = "overline line-through underline" should set the property value',
+			'e.style[\'text-decoration-line\'] = "line-through underline overline" should set the property value',
+			'e.style[\'text-decoration-line\'] = "line-through overline underline" should set the property value',
+			'e.style[\'text-decoration-line\'] = "underline overline blink" should set the property value',
+			'e.style[\'text-decoration-line\'] = "underline blink overline" should set the property value',
+			'e.style[\'text-decoration-line\'] = "overline underline blink" should set the property value',
+			'e.style[\'text-decoration-line\'] = "overline blink underline" should set the property value',
+			'e.style[\'text-decoration-line\'] = "blink underline overline" should set the property value',
+			'e.style[\'text-decoration-line\'] = "blink overline underline" should set the property value',
+			'e.style[\'text-decoration-line\'] = "underline line-through blink" should set the property value',
+			'e.style[\'text-decoration-line\'] = "underline blink line-through" should set the property value',
+			'e.style[\'text-decoration-line\'] = "line-through underline blink" should set the property value',
+			'e.style[\'text-decoration-line\'] = "line-through blink underline" should set the property value',
+			'e.style[\'text-decoration-line\'] = "blink underline line-through" should set the property value',
+			'e.style[\'text-decoration-line\'] = "blink line-through underline" should set the property value',
+			'e.style[\'text-decoration-line\'] = "overline line-through blink" should set the property value',
+			'e.style[\'text-decoration-line\'] = "overline blink line-through" should set the property value',
+			'e.style[\'text-decoration-line\'] = "line-through overline blink" should set the property value',
+			'e.style[\'text-decoration-line\'] = "line-through blink overline" should set the property value',
+			'e.style[\'text-decoration-line\'] = "blink overline line-through" should set the property value',
+			'e.style[\'text-decoration-line\'] = "blink line-through overline" should set the property value',
+			'e.style[\'text-decoration-line\'] = "underline overline line-through blink" should set the property value',
+			'e.style[\'text-decoration-line\'] = "underline overline blink line-through" should set the property value',
+			'e.style[\'text-decoration-line\'] = "underline line-through overline blink" should set the property value',
+			'e.style[\'text-decoration-line\'] = "underline line-through blink overline" should set the property value',
+			'e.style[\'text-decoration-line\'] = "underline blink overline line-through" should set the property value',
+			'e.style[\'text-decoration-line\'] = "underline blink line-through overline" should set the property value',
+			'e.style[\'text-decoration-line\'] = "overline underline line-through blink" should set the property value',
+			'e.style[\'text-decoration-line\'] = "overline underline blink line-through" should set the property value',
+			'e.style[\'text-decoration-line\'] = "overline line-through underline blink" should set the property value',
+			'e.style[\'text-decoration-line\'] = "overline line-through blink underline" should set the property value',
+			'e.style[\'text-decoration-line\'] = "overline blink underline line-through" should set the property value',
+			'e.style[\'text-decoration-line\'] = "overline blink line-through underline" should set the property value',
+			'e.style[\'text-decoration-line\'] = "line-through underline overline blink" should set the property value',
+			'e.style[\'text-decoration-line\'] = "line-through underline blink overline" should set the property value',
+			'e.style[\'text-decoration-line\'] = "line-through overline underline blink" should set the property value',
+			'e.style[\'text-decoration-line\'] = "line-through overline blink underline" should set the property value',
+			'e.style[\'text-decoration-line\'] = "line-through blink underline overline" should set the property value',
+			'e.style[\'text-decoration-line\'] = "line-through blink overline underline" should set the property value',
+			'e.style[\'text-decoration-line\'] = "blink underline overline line-through" should set the property value',
+			'e.style[\'text-decoration-line\'] = "blink underline line-through overline" should set the property value',
+			'e.style[\'text-decoration-line\'] = "blink overline underline line-through" should set the property value',
+			'e.style[\'text-decoration-line\'] = "blink overline line-through underline" should set the property value',
+			'e.style[\'text-decoration-line\'] = "blink line-through underline overline" should set the property value',
+			'e.style[\'text-decoration-line\'] = "blink line-through overline underline" should set the property value',
+			// spelling-error and grammar-error are not supported.
+		],
+		'css/css-text-decor/parsing/text-decoration-style-invalid.html': true,
+		'css/css-text-decor/parsing/text-decoration-style-valid.html': true,
+		'css/css-text-decor/parsing/text-decoration-valid.html': [
+			'e.style[\'text-decoration\'] = "none" should set the property value',
+			'e.style[\'text-decoration\'] = "line-through" should set the property value',
+			'e.style[\'text-decoration\'] = "solid" should set the property value',
+			'e.style[\'text-decoration\'] = "currentcolor" should set the property value',
+			'e.style[\'text-decoration\'] = "auto" should set the property value',
+			'e.style[\'text-decoration\'] = "double overline underline" should set the property value',
+			'e.style[\'text-decoration\'] = "underline overline line-through red" should set the property value',
+			'e.style[\'text-decoration\'] = "underline overline line-through blink" should set the property value',
+			'e.style[\'text-decoration\'] = "underline overline line-through blink red" should set the property value',
+			'e.style[\'text-decoration\'] = "rgba(10, 20, 30, 0.4) dotted" should set the property value',
+			'e.style[\'text-decoration\'] = "underline dashed green" should set the property value',
+			'e.style[\'text-decoration\'] = "underline auto" should set the property value',
+			// A thickness is accepted but not kept, so it does not serialize.
+		],
+		'css/css-text-decor/parsing/text-decoration-shorthand.html': [
+			'e.style[\'text-decoration\'] = "overline from-font dotted green" should set text-decoration-color',
+			'e.style[\'text-decoration\'] = "overline from-font dotted green" should set text-decoration-line',
+			'e.style[\'text-decoration\'] = "overline from-font dotted green" should set text-decoration-style',
+			// text-decoration-thickness is not a longhand yet, and CSS.supports() is missing.
+		],
 		'css/cssom/cssstyledeclaration-properties.html': true,
 		'css/cssom/cssstyledeclaration-csstext.html': [
 			'uppercase property',
@@ -346,10 +760,14 @@ const config: WPTConfig<Document> = {
 		],
 		'dom/events/Event-initEvent.html': true,
 		'dom/events/Event-propagation.html': true,
+		'pointerevents/pointerevent_constructor.html': [
+			/^(?!getCoalescedEvents in event$|getPredictedEvents\(\)\[\d\]\.offset[XY]$)/,
+			// getCoalescedEvents() is exposed as in a secure context, and offsetX/Y need layout.
+		],
 		'dom/events/Event-returnValue.html': true,
 		'dom/events/Event-subclasses-constructors.html': [
-			/^(?:Event|SubclassedEvent) constructor /,
-			// Other event classes and inherited UIEvent properties remain unsupported.
+			/^(?:Event|SubclassedEvent|UIEvent|MouseEvent|WheelEvent) constructor /,
+			// FocusEvent and CompositionEvent aren't exposed, and KeyboardEvent doesn't inherit UIEvent yet.
 		],
 		'dom/events/Event-type-empty.html': true,
 		'dom/events/Event-type.html': true,
@@ -362,8 +780,8 @@ const config: WPTConfig<Document> = {
 		'dom/events/window-composed-path.html': true,
 		'dom/events/non-cancelable-when-passive/generic-events-stay-cancelable.html': true,
 		'dom/events/non-cancelable-when-passive/synthetic-events-cancelable.html': [
-			/ with interface Event is not cancelable$/,
-			// WheelEvent and TouchEvent constructors remain unsupported.
+			/ with interface (?:Event|WheelEvent) is not cancelable$/,
+			// The TouchEvent constructor remains unsupported.
 		],
 		'uievents/focusevents/blur-relatedTarget.html': true,
 		'dom/events/Event-constructors.any.js': true,
@@ -495,13 +913,54 @@ const config: WPTConfig<Document> = {
 			'querySelectorAll comma separated',
 			'querySelector with :scope > child should not match descendants',
 			'querySelectorAll with :scope > child should only match direct children',
-			// Remaining cases require DOMParser.
+			// Remaining cases parse XML with DOMParser.
 		],
 		'dom/nodes/ParentNode-querySelector-argument-stringification.html': true,
 		'dom/nodes/ParentNode-querySelector-attribute-change.html': true,
 		'dom/nodes/ParentNode-querySelector-case-insensitive.html': true,
 		'dom/nodes/ParentNode-querySelector-empty-attribute-value.html': true,
 		'dom/nodes/ParentNode-querySelector-innerHTML.html': true,
+		'dom/nodes/adoption.window.js': [
+			/^(?!.* and ShadowRoot$)/,
+			// The ShadowRoot cases need attachShadow.
+		],
+		'dom/nodes/Document-adoptNode.html': true,
+		'dom/nodes/Document-adoptNode-DocumentFragment-with-host.window.js': [
+			/^(?!adoptNode\(\) shadow root)/,
+			// The shadow root case needs attachShadow.
+		],
+		'dom/nodes/Document-importNode.html': true,
+		'dom/nodes/Element-tagName-adopt.html': true,
+		'dom/nodes/Node-cloneNode.html': [
+			/^(?!createElement\((a|area|audio|base|br|canvas|caption|col|colgroup|data|datalist|dialog|del|dir|dl|embed|fieldset|font|form|frame|frameset|h[1-6]|hr|iframe|img|ins|legend|li|link|map|meta|meter|object|ol|optgroup|option|output|param|pre|progress|q|script|select|source|style|table|tbody|td|textarea|th|time|tr|track|ul|video)\)$|implementation\.createDocument$)/,
+			// The excluded createElement cases expect element interfaces that @clack/ui doesn't expose,
+			// and the createDocument case reads charset, URL, and compatMode.
+		],
+		'dom/nodes/Node-cloneNode-document-with-doctype.html': true,
+		'dom/nodes/Node-cloneNode-parser-created-names.html': true,
+		'dom/nodes/Node-cloneNode-svg.html': true,
+		'dom/nodes/Node-cloneNode-XMLDocument.html': true,
+		'dom/nodes/Node-mutation-adoptNode.html': true,
+		'dom/events/Event-dispatch-bubbles-false.html': true,
+		'dom/events/Event-dispatch-bubbles-true.html': true,
+		'dom/nodes/Document-createProcessingInstruction.html': [
+			/^(?!Should throw an INVALID_CHARACTER_ERR )/,
+			// ProcessingInstruction target validation remains unsupported.
+		],
+		'dom/nodes/ParentNode-append.html': [
+			/\.append\(\)|ancestor of parent/,
+			// The other pre-insertion validity checks remain unsupported.
+		],
+		'dom/nodes/append-on-Document.html': [
+			'Document.append() without any argument, on a Document having no child.',
+			'Document.append() with only one element as an argument, on a Document having no child.',
+			// The others need pre-insertion validity checks.
+		],
+		'html/browsers/the-window-object/named-access-on-the-window-object/scoped-to-associated-document.html': true,
+		'html/syntax/serializing-html-fragments/template.html': [
+			'HTML fragment serialization algorithm should be applied to the template content',
+			// The other case needs insertAdjacentHTML.
+		],
 		'dom/nodes/ParentNode-querySelector-invalid-comment-like.html': true,
 		'dom/nodes/ParentNode-querySelector-is-nested-pseudo-class.html': true,
 		'dom/nodes/ParentNode-querySelector-orphan-scope.html': true,
@@ -543,8 +1002,8 @@ const config: WPTConfig<Document> = {
 		'focus/focus-double-sync-calls.html': [
 			'Element.focus() in focus listener when focus has moved away',
 		],
-		// inert/inert-node-is-unfocusable.html requires testdriver click setup:
-		// real layout, hit testing, and an input backend are not available yet.
+		'inert/dynamic-inert-on-focused-element.html': true,
+		'inert/inert-node-is-unfocusable.html': true,
 		'inert/nested-inert-unfocusable.html': true,
 		'inert/inert-canvas-fallback-content.html': [
 			/^\s*(?:normal|inert) `/,
@@ -633,6 +1092,8 @@ const config: WPTConfig<Document> = {
 		'dom/nodes/DOMImplementation-createHTMLDocument.html': [
 			/^createHTMLDocument test [0-7]:/,
 			'Missing title argument',
+			'createHTMLDocument(): document location getter is null',
+			// The others read characterSet and URL, which @clack/ui documents don't track.
 		],
 		'dom/nodes/Document-createAttribute.html': [
 			/^(?!XML document\.createAttribute\("(?:X|invalid\^Name|TITLE)"\)$)/,
@@ -810,7 +1271,8 @@ const config: WPTConfig<Document> = {
 			/^(?!(?:\.x:has\(\.d \.e\) matches expected elements|\.y:has\(\.g \.h\) matches expected elements)$)/,
 			// Two descendant-combinator :has() arguments still fail.
 		],
-		'css/selectors/i18n/lang-pseudo-class-disconnected.html': true,
+		// @bomb.sh/css 0.2.0 doesn't ship :lang(), so lang-pseudo-class-disconnected.html and
+		// selectors-4/lang-singleton-subtag-matching.html are left out until it does.
 		'css/selectors/is-where-basic.html': [
 			/^(?!(?::is\(\) matches expected elements)$)/,
 			// The :is() matching case still fails.
@@ -828,10 +1290,6 @@ const config: WPTConfig<Document> = {
 		'css/selectors/query/query-is.html': true,
 		'css/selectors/query/query-where.html': true,
 		'css/selectors/selector-after-font-family.html': true,
-		'css/selectors/selectors-4/lang-singleton-subtag-matching.html': [
-			/^(?!(?::lang\(fr\) does not match lang="fr-ninechars" \(subtag exceeds 8-char limit\))$)/,
-			// The subtag length limit is not enforced.
-		],
 		'dom/collections/HTMLCollection-as-prototype.html': true,
 		'dom/collections/HTMLCollection-delete.html': [
 			/^(?!(?:Strict name)$)/,
@@ -855,10 +1313,7 @@ const config: WPTConfig<Document> = {
 		'dom/nodes/Attr-prefix.html': true,
 		'dom/nodes/DOMImplementation-createDocumentType.html': true,
 		'dom/nodes/Document-createEvent-touchevent.window.js': true,
-		'dom/nodes/Document-doctype.html': [
-			'Window document with doctype',
-			// The Document constructor case remains unsupported.
-		],
+		'dom/nodes/Document-doctype.html': true,
 		'dom/nodes/Document-implementation.html': [
 			'Getting implementation off different documents',
 			// DOMImplementation is not cached per document.
@@ -872,14 +1327,14 @@ const config: WPTConfig<Document> = {
 		'dom/nodes/Element-childElement-null.html': true,
 		'dom/nodes/Element-matches-active-pseudo-class.html': true,
 		'dom/nodes/Element-tagName.html': [
-			/^(?!(?:tagName should be updated when changing ownerDocument \(createDocument without prefix\)|tagName should be updated when changing ownerDocument \(createDocument with prefix\))$)/,
-			// Adopting into an XML document does not update tagName.
+			/^(?!tagName should be updated when changing ownerDocument$)/,
+			// That case parses XML with DOMParser.
 		],
 		'dom/nodes/Node-childNodes-cache.html': true,
 		'dom/nodes/Node-properties.html': [
-			/^(?!.*\.(?:previousElementSibling|nextElementSibling|className|compatMode|characterSet|contentType|inputEncoding|charset|wholeText)$)(?!(?:foreignDoc|xmlDoc)\.(?:URL|documentURI)$)(?!(?:detachedXml|xml)Element\.(?:namespaceURI|tagName|nodeName)$)(?!xmlDoctype\.ownerDocument$)/,
+			/^(?!.*\.(?:previousElementSibling|nextElementSibling|className|compatMode|characterSet|inputEncoding|charset|wholeText)$)(?!(?:foreignDoc|xmlDoc)\.(?:URL|documentURI)$)(?!(?:detachedXml|xml)Element\.namespaceURI$)(?!xmlDoctype\.ownerDocument$)/,
 			// Element sibling traversal, className, wholeText, document metadata, and XML document element
-			// names remain unsupported.
+			// namespaces remain unsupported.
 		],
 		'dom/nodes/Node-removeChild.html': [
 			/^(?!.* from a frame document )(?!Passing a value that is not a Node )/,
@@ -948,6 +1403,14 @@ const config: WPTConfig<Document> = {
 		'html/syntax/parsing/the-end.html': ['pageshow', 'order'],
 		// Waits on an iframe load the fixture cannot deliver.
 		'dom/nodes/Node-parentNode.html': ['Removed iframe'],
+		// CSS transitions and animations never run, and real clicks need test_driver input.
+		'dom/events/Event-dispatch-on-disabled-elements.html': [
+			'CSS Animation animationstart, animationiteration, animationend fire on disabled form elements',
+			'CSS Transitions transitionrun, transitionstart, transitionend events fire on disabled form elements',
+			'CSS Transitions transitioncancel event fires on disabled form elements',
+			"CSS Animation's animationcancel event fires on disabled form elements",
+			'Real clicks on disabled elements must not dispatch events.',
+		],
 	},
 };
 

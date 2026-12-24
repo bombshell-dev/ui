@@ -1,24 +1,35 @@
 import type { SyncTestTerminalOptions } from '@termless/test';
-import { createUI, type UI } from '../src/ui.ts';
+import { createUI, type UI } from '../src/terminal/ui.ts';
 import { createTestTerminal, type TestTerminal } from './terminal.ts';
 
 export interface TestUI extends AsyncDisposable {
 	terminal: TestTerminal;
 	document: UI['document'];
+	window: UI['window'];
+	applyShims: UI['applyShims'];
+}
+
+export interface TestUIOptions extends SyncTestTerminalOptions {
+	/** Pin the viewport columns instead of following the terminal. */
+	width?: number;
+	/** Pin the viewport rows instead of following the terminal. */
+	height?: number;
+	mouse?: boolean;
 }
 
 /** A running UI and its terminal, owned and disposed together. */
-export async function createTestUI(options: SyncTestTerminalOptions = {}): Promise<TestUI> {
-	const { cols = 80, rows = 24 } = options;
-	const terminal = createTestTerminal({ ...options, cols, rows });
+export async function createTestUI(options: TestUIOptions = {}): Promise<TestUI> {
+	const { cols = 80, rows = 24, width, height, mouse, ...rest } = options;
+	const terminal = createTestTerminal({ ...rest, cols, rows });
 	const controller = new AbortController();
 
 	try {
 		const ui = await createUI({
 			input: terminal.input,
 			output: terminal.output,
-			width: cols,
-			height: rows,
+			width,
+			height,
+			mouse,
 			signal: controller.signal,
 		});
 		const running = ui.main();
@@ -28,6 +39,8 @@ export async function createTestUI(options: SyncTestTerminalOptions = {}): Promi
 		return {
 			terminal,
 			document: ui.document,
+			window: ui.window,
+			applyShims: ui.applyShims,
 			async [Symbol.asyncDispose]() {
 				controller.abort();
 				try {
