@@ -80,7 +80,7 @@ Brotli -11, measured 2026-12-24:
 | --- | --- |
 | Published css 0.2.0 + tty 0.14.2 + html 0.3.0 | 164,191 |
 | `spike/zena-engine` | 170,543 |
-| `spike/zena-engine-trimmed` | 160,648 |
+| `spike/zena-engine-trimmed` | 160,995 |
 
 Layout, by what the engine loses when that part's functions are emptied:
 
@@ -169,7 +169,7 @@ The engine reads the tree that ui#228 already keeps in css for selectors, so the
 
 ### Tests
 
-All of ui's tests pass with tty, which skips those that need the engine. With `UI_ENGINE=1`, 23 of 422 fail. 16 are in `style-rendering.test.ts` and spell out the old layout, as do the basic example's, two that click at positions the old layout gave, and one about unchanged siblings. The other three also fail with `UI_ENGINE=flex`:
+All of ui's tests pass with tty, which skips those that need the engine. With `UI_ENGINE=1`, 23 of 423 fail. 16 are in `style-rendering.test.ts` and spell out the old layout, as do the basic example's, two that click at positions the old layout gave, and one about unchanged siblings. The other three also fail with `UI_ENGINE=flex`:
 
 | Test | Why |
 | --- | --- |
@@ -201,7 +201,7 @@ pnpm --dir examples/preact start     # Node 24 or later, after engine/build.sh
 
 `examples/preact` is the form demo from `8facfca`, laid out by a stylesheet. It no longer pads labels to a width, tracks hover and focus in state, mixes translucent colors by hand or steps its fades from JavaScript. The stylesheet is `src/app.css`.
 
-It also adds what the original did not have: a meter that grows in eighths of a cell, tasks that slide, fade and open their row as a filter adds or removes them, an undo notice that slides over the page, and an event pane that hides in a narrow terminal.
+It also adds what the original did not have: a meter that grows in eighths of a cell, tasks that slide, fade and open their row as a filter shows or hides them, an undo notice that slides over the page, and an event pane that hides in a narrow terminal. All of its motion is transitions: `@starting-style` gives what something new comes from, and `display` with `allow-discrete` keeps it on screen until it has left. The app marks what leaves `inert`, which also takes it out of the focus order; ui doesn't yet skip elements that are only `display: none`.
 
 ### Not connected
 

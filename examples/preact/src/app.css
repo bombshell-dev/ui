@@ -25,6 +25,19 @@ h1 {
 .empty {
 	color: var(--subtle);
 }
+/* Waits for the last tasks to leave. */
+.empty {
+	height: 1lh;
+	overflow: hidden;
+	transition:
+		opacity 250ms ease-out 300ms,
+		height 1ms 300ms;
+
+	@starting-style {
+		height: 0;
+		opacity: 0;
+	}
+}
 
 .summary {
 	display: flex;
@@ -112,41 +125,28 @@ ul {
 	height: 1lh;
 	overflow: hidden;
 	cursor: pointer;
-	animation:
-		enter 250ms ease-out backwards,
-		open 1ms backwards;
-	animation-delay: var(--delay);
-}
-.leaving {
-	animation:
-		leave 200ms ease-out forwards,
-		close 1ms forwards;
-	animation-delay: var(--delay), calc(var(--delay) + 200ms);
-}
+	transition:
+		opacity 250ms ease-out var(--delay),
+		translate 250ms ease-out var(--delay),
+		height 1ms var(--delay);
 
-/* Tasks come in from the side of the tab just picked and leave by the other. Rows can only move by
-   whole cells, so each opens or closes at once, in its turn. */
-@keyframes enter {
-	from {
+	/* Where a new task, or one the filter brings back, comes from: the side of the tab just picked.
+	   Rows can only move by whole cells, so its row opens at once, in its turn. */
+	@starting-style {
+		height: 0;
 		opacity: 0;
 		translate: var(--from) 0;
 	}
 }
-@keyframes leave {
-	to {
-		opacity: 0;
-		translate: calc(var(--from) * -1) 0;
-	}
-}
-@keyframes open {
-	from {
-		height: 0;
-	}
-}
-@keyframes close {
-	to {
-		height: 0;
-	}
+/* One the filter takes away leaves by the other side, then gives up its row. */
+.task[inert] {
+	display: none;
+	opacity: 0;
+	translate: calc(var(--from) * -1) 0;
+	transition:
+		opacity 200ms ease-out var(--delay),
+		translate 200ms ease-out var(--delay),
+		display 200ms allow-discrete var(--delay);
 }
 .task:hover span {
 	font-weight: bold;
@@ -181,11 +181,11 @@ output {
 	white-space: pre;
 }
 .event {
-	animation: fade 600ms ease-in forwards;
-}
-@keyframes fade {
-	to {
-		opacity: 0;
+	opacity: 0;
+	transition: opacity 600ms ease-in;
+
+	@starting-style {
+		opacity: 1;
 	}
 }
 
@@ -195,7 +195,18 @@ output {
 	right: 2ch;
 	bottom: 1lh;
 	background-color: Canvas;
-	animation: notice 4s ease-out forwards;
+	transition:
+		opacity 240ms ease-out,
+		translate 240ms ease-out,
+		display 240ms allow-discrete;
+
+	@starting-style {
+		translate: 0 2lh;
+	}
+}
+.notice[inert] {
+	display: none;
+	opacity: 0;
 }
 .notice > div {
 	display: flex;
@@ -216,28 +227,11 @@ output {
 	width: 8ch;
 }
 .notice .meter div {
-	animation: drain 4s linear forwards;
-}
-@keyframes notice {
-	from {
-		translate: 0 2lh;
-	}
-	6% {
-		translate: 0 0;
-	}
-	94% {
-		opacity: 1;
-	}
-	to {
-		opacity: 0;
-	}
-}
-@keyframes drain {
-	from {
+	width: 0;
+	transition: width 4s linear;
+
+	@starting-style {
 		width: 100%;
-	}
-	to {
-		width: 0;
 	}
 }
 

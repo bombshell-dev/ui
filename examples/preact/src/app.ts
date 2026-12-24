@@ -32,6 +32,7 @@ export function App({ tasks: initialTasks = [] }: AppProps) {
 	const app = useRef<Element>(null);
 	const nextEntry = useRef(0);
 	const [finished, setFinished] = useState<Task | null>(null);
+	const [undoable, setUndoable] = useState(false);
 	const shown = useRef(tasks);
 	const draftInput = useRef<HTMLInputElement>(null);
 	const tabs = useRef<Partial<Record<Filter, HTMLButtonElement | null>>>({});
@@ -107,52 +108,35 @@ export function App({ tasks: initialTasks = [] }: AppProps) {
 		);
 		if (task) {
 			setFinished(task);
+			setUndoable(true);
 		}
 	}, [tasks]);
 	useEffect(() => {
-		if (!finished) {
+		if (!undoable) {
 			return;
 		}
-		const timer = setTimeout(() => setFinished(null), NOTICE_LIFETIME);
+		const timer = setTimeout(() => setUndoable(false), NOTICE_LIFETIME);
 		return () => clearTimeout(timer);
-	}, [finished]);
+	}, [finished, undoable]);
 
 	const remaining = tasks.filter((task) => !task.done).length;
 	// Newest first, with finished tasks sinking to the bottom.
 	const sorted = tasks.toSorted((a, b) => Number(a.done) - Number(b.done) || b.id - a.id);
 	const visible = sorted.filter((task) => matches(task, filter)).map((task) => task.id);
 
-	// What the last render showed. A task it had and this one doesn't stays until its `leave` animation ends.
-	const [view, setView] = useState<View>({
-		filter,
-		visible,
-		entering: visible,
-		leaving: [],
-		from: 0,
-	});
+	// What the last render showed, for the side the tasks that changed since come from, and their turns.
+	const [view, setView] = useState<View>({ filter, visible, from: 0, turns: turnsOf(visible) });
 	if (view.filter !== filter || String(view.visible) !== String(visible)) {
-		const shown = [...view.visible, ...view.leaving];
 		setView({
 			filter,
 			visible,
-			entering: visible.filter((id) => !view.visible.includes(id)),
-			leaving: shown.filter((id) => !visible.includes(id)),
 			from: Math.sign(FILTERS.indexOf(filter) - FILTERS.indexOf(view.filter)),
+			turns: new Map([
+				...turnsOf(visible.filter((id) => !view.visible.includes(id))),
+				...turnsOf(view.visible.filter((id) => !visible.includes(id))),
+			]),
 		});
 	}
-	useEffect(() => {
-		if (view.leaving.length === 0) {
-			return;
-		}
-		const timer = setTimeout(
-			() => setView((current) => ({ ...current, leaving: [] })),
-			LEAVE_LIFETIME + view.leaving.length * STAGGER,
-		);
-		return () => clearTimeout(timer);
-	}, [view]);
-	const rows = sorted.filter(({ id }) => visible.includes(id) || view.leaving.includes(id));
-	/** A task's turn among the ones that come or go with it. */
-	const turn = (id: number) => Math.max(view.entering.indexOf(id), view.leaving.indexOf(id), 0);
 
 	function add() {
 		const text = draft.trim();
@@ -174,7 +158,7 @@ export function App({ tasks: initialTasks = [] }: AppProps) {
 				task.id === id ? { ...task, done: false, completesOn: undefined } : task,
 			),
 		);
-		setFinished(null);
+		setUndoable(false);
 	}
 
 	function selectFilter(next: Filter) {
@@ -260,29 +244,27 @@ export function App({ tasks: initialTasks = [] }: AppProps) {
 			h(
 				'ul',
 				{ style: `--from: ${view.from * 4}ch` },
-				rows.length === 0
-					? h('li', { class: 'empty' }, 'nothing here')
-					: rows.map((task) =>
-							h(
-								'li',
-								{
-									key: task.id,
-									class: ['task', task.done && 'done', view.leaving.includes(task.id) && 'leaving']
-										.filter(Boolean)
-										.join(' '),
-									style: `--delay: ${turn(task.id) * STAGGER}ms`,
-									// Clicking a checkbox does not toggle it yet, so the whole row does.
-									onClick: () => toggle(task.id),
-								},
-								h('input', {
-									type: 'checkbox',
-									name: `task-${task.id}`,
-									checked: task.done,
-									onChange: () => toggle(task.id),
-								}),
-								h('span', {}, task.text),
-							),
-						),
+				...sorted.map((task) =>
+					h(
+						'li',
+						{
+							key: task.id,
+							class: task.done ? 'task done' : 'task',
+							style: `--delay: ${(view.turns.get(task.id) ?? 0) * STAGGER}ms`,
+							inert: !visible.includes(task.id),
+							// Clicking a checkbox does not toggle it yet, so the whole row does.
+							onClick: () => toggle(task.id),
+						},
+						h('input', {
+							type: 'checkbox',
+							name: `task-${task.id}`,
+							checked: task.done,
+							onChange: () => toggle(task.id),
+						}),
+						h('span', {}, task.text),
+					),
+				),
+				visible.length === 0 && h('li', { key: 'empty', class: 'empty' }, 'nothing here'),
 			),
 		),
 		h(
@@ -300,7 +282,7 @@ export function App({ tasks: initialTasks = [] }: AppProps) {
 		finished &&
 			h(
 				'div',
-				{ key: finished.id, class: 'notice' },
+				{ key: finished.id, class: 'notice', inert: !undoable },
 				h(
 					'div',
 					{},
@@ -319,14 +301,12 @@ interface LogEntry {
 
 /** How many events the log keeps, newest first. */
 const LOG_LIMIT = 8;
-/** How long, in milliseconds, an event stays in the log: a little longer than its `fade` animation. */
+/** How long, in milliseconds, an event stays in the log: a little longer than it takes to fade. */
 const LOG_LIFETIME = 700;
 
-/** How long, in milliseconds, a finished task can be undone: as long as its `notice` animation. */
+/** How long, in milliseconds, a finished task can be undone: as long as the notice's meter takes to run out. */
 const NOTICE_LIFETIME = 4000;
 
-/** How long, in milliseconds, a task takes to leave: as long as its `leave` animation. */
-const LEAVE_LIFETIME = 200;
 /** How much later, in milliseconds, each task comes or goes than the one before it. */
 const STAGGER = 40;
 
@@ -334,11 +314,14 @@ interface View {
 	filter: Filter;
 	/** The ids the filter shows, in order. */
 	visible: readonly number[];
-	/** The ones the last change added, and the ones it took away. */
-	entering: readonly number[];
-	leaving: readonly number[];
 	/** The side new tasks come in from: 1 for the right, -1 for the left, 0 for neither. */
 	from: number;
+	/** Each task the last change added or took away, and how many go before it. */
+	turns: ReadonlyMap<number, number>;
+}
+
+function turnsOf(ids: readonly number[]): Map<number, number> {
+	return new Map(ids.map((id, turn) => [id, turn]));
 }
 
 function matches(task: Task, filter: Filter): boolean {

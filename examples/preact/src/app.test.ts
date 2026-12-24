@@ -346,12 +346,21 @@ describe.runIf(process.env.UI_ENGINE)('preact example', () => {
 		};
 		/** Where a held task and a changing one have been, from now until `end` holds. */
 		const watch = async (end: () => boolean) => {
-			const seen = { held: new Set<number>(), changing: new Set<number>() };
+			const seen = {
+				held: new Set<number>(),
+				changing: new Set<number>(),
+				shades: new Set<number>(),
+			};
 			await expect
 				.poll(
 					() => {
 						seen.held.add(column('demo @clack/ui'));
 						seen.changing.add(column('render with preact'));
+						const row = ui.lines().findIndex((line) => line.includes('render with preact'));
+						const fg = row < 0 ? null : ui.cell(row, column('render with preact')).fg;
+						if (fg && typeof fg === 'object') {
+							seen.shades.add(fg.r);
+						}
 						return end();
 					},
 					{ interval: 5, timeout: 3000 },
@@ -366,6 +375,8 @@ describe.runIf(process.env.UI_ENGINE)('preact example', () => {
 		const left = await watch(() => column('render with preact') === -1);
 		expect([...left.held]).toEqual([6]);
 		expect([...left.changing].some((x) => x >= 0 && x < 6)).toBe(true);
+		// They fade as they go.
+		expect(Math.min(...left.shades)).toBeLessThan(64);
 		await expect.poll(() => ui.lines().slice(6, 10).filter(Boolean).length).toBe(2);
 
 		// Back to an earlier one, they come in from there.
@@ -373,6 +384,24 @@ describe.runIf(process.env.UI_ENGINE)('preact example', () => {
 		const back = await watch(() => column('render with preact') === 6);
 		expect([...back.held]).toEqual([6]);
 		expect([...back.changing].some((x) => x >= 0 && x < 6)).toBe(true);
+		expect(Math.min(...back.shades)).toBeLessThan(64);
+	});
+
+	it('skips the tasks a filter hides when tabbing', async () => {
+		await using ui = await setup();
+		await expect.poll(ui.lines).toContain('      ■ render with preact');
+		click(ui, [21, 4]);
+		await expect.poll(() => ui.lines().slice(6, 10).filter(Boolean).length).toBe(2);
+		const names = [];
+		for (let i = 0; i < 3; i++) {
+			ui.terminal.press('Tab');
+			const before = names.at(-1) ?? 'filter';
+			const name = () => ui.document.activeElement?.getAttribute('name');
+			await expect.poll(name).not.toBe(before);
+			names.push(name());
+		}
+		// The two finished tasks, the notice's button.
+		expect(names.map((name) => name?.replace(/\d+/, ''))).toEqual(['task-', 'task-', 'undo']);
 	});
 
 	it('offers to undo a finished task', async () => {
