@@ -5,7 +5,7 @@
 // --record asks Chrome again, which changing the cases or the times needs. It takes CHROME as record.ts does.
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { createEngine } from '../engine.ts';
 import { cellFont } from './font.ts';
@@ -22,11 +22,13 @@ interface Case { name: string; css: string; html: string; times: number[]; steps
 const IN = '@keyframes in{from{opacity:0;translate:var(--from) 0}}.t{width:fit-content;animation:in 250ms ease-out backwards;animation-delay:calc(var(--index)*40ms)}';
 const LIST = (from: string) => `<div style="--from:${from}">${[0, 1, 2, 3].map((i) => `<div id=t${i} class=t style="--index:${i}">task ${i}</div>`).join('')}</div>`;
 
-// The Preact form's own stylesheet, on its list with a held task and three changing ones.
-const FORM = readFileSync(new URL('../../../examples/preact/src/app.css', import.meta.url), 'utf8');
+// The Preact form's own stylesheet, on its list with a held task and three changing ones. A branch without the form
+// leaves its cases out.
+const sheet = new URL('../../../examples/preact/src/app.css', import.meta.url);
+const FORM = existsSync(sheet) ? readFileSync(sheet, 'utf8') : null;
 const form = (state: string) => `<main><div class=app><div id=u style="grid-column:2;--from:4ch">${[0, 1, 2, 3].map((i) => `<div id=t${i} class="task${i ? state : ''}" style="--delay:${Math.max(0, i - 1) * 40}ms"><span id=s${i}>task ${i}</span></div>`).join('')}</div></div></main>`;
 
-const cases: Case[] = [
+const all: (Omit<Case, 'css'> & { css: string | null })[] = [
 	{ name: 'a staggered list slides in from the right', css: IN, html: LIST('4ch'), times: [0, 30, 60, 125, 200, 300, 370, 500] },
 	{ name: 'and from the left', css: IN, html: LIST('-4ch'), times: [0, 100, 200, 400] },
 	{ name: 'a task moved down the list does not start again', css: IN, html: LIST('4ch'), times: [600, 700, 716, 760, 900], steps: [{ at: 700, set: { t0: 't late' } }] },
@@ -44,10 +46,11 @@ const cases: Case[] = [
 	{ name: 'the form: a finished task fades', css: FORM, html: form(''), times: [500, 516, 600, 700, 900], steps: [{ at: 500, set: { t2: 'task done' } }] },
 	{ name: 'a color to transparent', css: '#b{background-color:rgb(255 255 255);transition:background-color 200ms linear}#b.h{background-color:transparent}', html: '<div id=b>x</div>', times: [16, 66, 116, 300], steps: [{ at: 16, set: { b: 'h' } }] },
 ];
+const cases = all.filter((c): c is Case => c.css !== null);
 cases[2]!.css += '.late{animation-delay:120ms}';
 
 type Read = Record<string, (number | string)[]>;
-const signature = createHash('sha256').update(JSON.stringify([BASE, PROPS, cases])).digest('hex').slice(0, 16);
+const signature = (c: Case) => createHash('sha256').update(JSON.stringify([BASE, PROPS, c])).digest('hex').slice(0, 16);
 const file = new URL('./animation.json', import.meta.url);
 
 /** Every time of a case, in order: steps first, then reads. */
@@ -155,22 +158,25 @@ function same(prop: string, a: number | string, b: number | string): boolean {
 }
 
 if (process.argv.includes('--record')) {
-	writeFileSync(file, `[\n"${signature}",\n${record().map((r) => JSON.stringify(r)).join(',\n')}\n]\n`);
+	const reads = record();
+	writeFileSync(file, `{\n${cases.map((c, i) => `${JSON.stringify(c.name)}: ${JSON.stringify([signature(c), reads[i]])}`).join(',\n')}\n}\n`);
 	console.log(`${cases.length} cases recorded`);
 }
-const [recordedFrom, ...want] = JSON.parse(readFileSync(file, 'utf8')) as [string, ...Read[][]];
+const recorded = JSON.parse(readFileSync(file, 'utf8')) as Record<string, [from: string, reads: Read[]]>;
 let failed = 0;
-if (recordedFrom !== signature) {
-	console.log('FAIL recorded from other cases: run it with --record');
-	failed++;
-} else {
-	for (const [i, c] of cases.entries()) {
-		const got = await run(c);
-		const diff = c.times.toSorted((a, b) => a - b).flatMap((at, t) => Object.entries(want[i]![t]!).flatMap(([id, w]) =>
-			['x', 'y', 'w', 'h', ...PROPS].flatMap((prop, k) => (same(prop, got[t]![id]![k]!, w[k]!) ? [] : [`${at}ms ${id} ${prop}: ours ${got[t]![id]![k]} chrome ${w[k]}`]))));
-		if (diff.length) failed++;
-		console.log(diff.length ? `FAIL ${c.name}\n     ${diff.slice(0, 12).join('\n     ')}` : `ok   ${c.name}`);
+for (const c of cases) {
+	const [from, want] = recorded[c.name] ?? ['', []];
+	if (from !== signature(c)) {
+		console.log(`FAIL ${c.name}: recorded from another case. Run it with --record`);
+		failed++;
+		continue;
 	}
+	const got = await run(c);
+	const diff = c.times.toSorted((a, b) => a - b).flatMap((at, t) => Object.entries(want[t]!).flatMap(([id, w]) =>
+		['x', 'y', 'w', 'h', ...PROPS].flatMap((prop, k) => (same(prop, got[t]![id]![k]!, w[k]!) ? [] : [`${at}ms ${id} ${prop}: ours ${got[t]![id]![k]} chrome ${w[k]}`]))));
+	if (diff.length) failed++;
+	console.log(diff.length ? `FAIL ${c.name}\n     ${diff.slice(0, 12).join('\n     ')}` : `ok   ${c.name}`);
 }
+if (cases.length < all.length) console.log(`${all.length - cases.length} skipped: examples/preact is not here`);
 console.log(failed ? `${failed} failed` : 'all ok');
 process.exit(failed ? 1 : 0);
