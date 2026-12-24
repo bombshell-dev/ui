@@ -18,7 +18,6 @@ import { hasUserAgentState } from './element-state.ts';
 import { inclusiveDescendants } from './traverse.ts';
 import { HTML_NS } from './namespaces.ts';
 import { registerSteps } from './steps.ts';
-import { StyleDeclaration } from '../css/style.ts';
 
 /** Where a node sits in a document's copy: the copy, and the node's id in its store. */
 interface Entry {
@@ -173,21 +172,23 @@ export class Mirror {
 	}
 }
 
-/**
- * The inline style to draw `element` with. `element.style` doesn't write the attribute, and it drops what it can't
- * parse, so the attribute's own text is used for as long as they agree.
- */
+/** The documents whose elements take any CSS, not only the subset tty draws. */
+const browserStyled = new WeakSet<Document>();
+
+/** Lets the inline styles of `document`'s elements hold any CSS. */
+export function takeAnyCss(document: Document): void {
+	browserStyled.add(document);
+}
+
+/** The `style` attribute of an element that takes any CSS, or null for one that takes ui's subset. */
+export function browserStyleOf(element: Element): string | null {
+	return browserStyled.has(element.ownerDocument) ? (element.getAttribute('style') ?? '') : null;
+}
+
+/** The inline style to draw `element` with. `element.style` doesn't write the attribute. */
 function styleText(element: Element): string | null {
-	const attribute = element.getAttribute('style');
-	const { cssText } = element.style;
-	if (attribute !== null) {
-		const parsed = new StyleDeclaration();
-		parsed.cssText = attribute;
-		if (parsed.cssText === cssText) {
-			return attribute;
-		}
-	}
-	return cssText === '' ? null : cssText;
+	const text = element.style.source ?? element.style.cssText;
+	return text === '' ? null : text;
 }
 
 /** Writes an element's inline style to its copy. */

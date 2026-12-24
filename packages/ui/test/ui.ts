@@ -21,7 +21,16 @@ export interface TestUIOptions extends SyncTestTerminalOptions {
 
 /** A running UI and its terminal, owned and disposed together. */
 export async function createTestUI(options: TestUIOptions = {}): Promise<TestUI> {
-	const { cols = 80, rows = 24, width, height, mouse, renderer, layout, ...rest } = options;
+	const {
+		cols = 80,
+		rows = 24,
+		width,
+		height,
+		mouse,
+		renderer,
+		layout = process.env.UI_ENGINE === 'flex' ? 'flex' : undefined,
+		...rest
+	} = options;
 	const terminal = createTestTerminal({ ...rest, cols, rows });
 	const controller = new AbortController();
 

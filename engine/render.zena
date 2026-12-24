@@ -21,6 +21,7 @@ import { recordOf, val, kwOf, num, len, colorOf, DEFAULT, CANVAS, CANVASTEXT, PA
   KW_COLLAPSE, KW_DASHED, KW_DOTTED, KW_DOUBLE, KW_FIXED, KW_HIDDEN, KW_OVERLINE, KW_WAVY, part, partCount } from './style.zena';
 import { attrValueAddr, attrValueLen, qOf } from '../../css/engine/source.zena';
 import { findAttr } from '../../css/engine/match-dom.zena';
+import { A_BODY } from '../../html/engine/atoms.zena';
 import { HA_A, HA_HREF } from '../../css/engine/source-atoms.zena';
 import { grown, linkByte, linkLen, linkTo, sweepLinks } from './links.zena';
 import {
@@ -975,6 +976,42 @@ function paintTable(b: i32, o: f64): void {
   paintArea(b, x, y, w, h, x0, y0, x1, y1, true, true, o);
 }
 
+// The root element's box while body's background is painted over it instead of body's own box, as in a browser: -1 for
+// none. And that background.
+var canvasRoot: i32 = -1;
+var canvasBody: i32 = -1;
+var canvasColor: i32 = 0;
+
+function backgroundOf(b: i32): i32 {
+  let r = bRec[b];
+  if (r < 0) return 0;
+  let c = colorOf(r, PID_BACKGROUND_COLOR, colorOf(r, PID_COLOR, CANVASTEXT));
+  if (c == DEFAULT) return 0;
+  return c;
+}
+
+// Finds whose background the root shows, and whether that changed since the last call.
+export function canvasChanged(): boolean {
+  let was = canvasColor;
+  let from = canvasBody;
+  canvasRoot = -1;
+  canvasBody = -1;
+  canvasColor = 0;
+  if (boxCount > 0) {
+    let root = bFirst[0];
+    if (root >= 0 && bNode[root] > 0 && backgroundOf(root) == 0) {
+      var b = bFirst[root];
+      while (b >= 0 && (bNode[b] <= 0 || qOf(bNode[b]) != A_BODY)) b = bNext[b];
+      if (b >= 0) {
+        canvasRoot = root;
+        canvasBody = b;
+        canvasColor = backgroundOf(b);
+      }
+    }
+  }
+  return was != canvasColor || (from != canvasBody && canvasColor != 0);
+}
+
 // Paints box b's background over a rectangle of px, and its borders just inside one of cells.
 function paintArea(b: i32, x: f64, y: f64, w: f64, h: f64, x0: i32, y0: i32, x1: i32, y1: i32, starts: boolean,
   ends: boolean, o: f64): void {
@@ -983,8 +1020,9 @@ function paintArea(b: i32, x: f64, y: f64, w: f64, h: f64, x0: i32, y0: i32, x1:
   claim(x0, y0, x1, y1);
   if (r < 0) return;
   let cur = colorOf(r, PID_COLOR, CANVASTEXT);
-  var bgc = colorOf(r, PID_BACKGROUND_COLOR, cur);
-  if (bgc == DEFAULT) bgc = 0;
+  var bgc = backgroundOf(b);
+  if (b == canvasRoot) bgc = canvasColor;
+  else if (b == canvasBody) bgc = 0;
   fillSmooth(x / cellW, y / cellH, (x + w) / cellW, (y + h) / cellH, fade(asBg(bgc), o, false));
   if (collapsed(b)) sharedBorders(b, x0, y0, x1, y1, cur, o);
   else if (bKind[b] != BK_TABLE || !collapses(b)) borders(b, x0, y0, x1, y1, starts, ends, cur, o);

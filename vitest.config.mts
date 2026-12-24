@@ -5,7 +5,7 @@ import { configDefaults, defineConfig } from 'vitest/config';
 const toolsRequire = createRequire(import.meta.resolve('@bomb.sh/tools/package.json'));
 const ansiSerializer = toolsRequire.resolve('vitest-ansi-serializer');
 
-/** `UI_ENGINE=1` draws with the merged engine in place of tty. */
+/** `UI_ENGINE=1` draws with the merged engine in place of tty, and `UI_ENGINE=flex` with tty's layout model. */
 const alias = process.env.UI_ENGINE
 	? { '@bomb.sh/css': new URL('./engine/build/host/index.ts', import.meta.url).pathname }
 	: {};

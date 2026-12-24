@@ -2,6 +2,7 @@
 /* oxlint-disable bombshell-dev/no-generic-error -- Web IDL requires TypeError for missing arguments. */
 import { parse, type names, type ParseResult } from 'hueful';
 import { asciiLowercase } from '../dom/ascii.ts';
+import { InlineStyle } from './inline-style.ts';
 
 /**
  * The terminal's own colors, which follow its theme: `canvas` and `canvastext` name its
@@ -166,8 +167,57 @@ export class StyleDeclaration {
 	#values: Partial<StyleValues> = {};
 	#important = new Set<keyof StyleValues>();
 	#changed: () => void;
-	constructor(changed: () => void = () => {}) {
+	#browserStyle: () => string | null;
+	#inline: InlineStyle | undefined;
+
+	/** `browserStyle` gives the `style` attribute of an element that takes any CSS, and null for one that takes ui's subset. */
+	constructor(changed: () => void = () => {}, browserStyle: () => string | null = () => null) {
 		this.#changed = changed;
+		this.#browserStyle = browserStyle;
+	}
+
+	/** The declarations of an element that takes any CSS. */
+	#any(): InlineStyle | undefined {
+		if (this.#inline === undefined) {
+			const attribute = this.#browserStyle();
+			if (attribute === null) {
+				return undefined;
+			}
+			// What an element declared before it took any CSS is kept: its attribute, unless they disagree by now.
+			const subset = new StyleDeclaration();
+			subset.cssText = attribute;
+			const { cssText } = this;
+			this.#inline = new InlineStyle(subset.cssText === cssText ? attribute : cssText);
+		}
+		return this.#inline;
+	}
+
+	/** The text to draw an element with that takes any CSS. */
+	get source(): string | undefined {
+		if (this.#inline === undefined && this.#browserStyle() === '' && this.cssText === '') {
+			return '';
+		}
+		return this.#any()?.source;
+	}
+
+	/** Gives every property in `names` that has no accessor one under both of its names. */
+	static defineProperties(names: readonly string[]): void {
+		for (const name of names) {
+			const camel = name.replace(/-([a-z])/g, (_, letter: string) => letter.toUpperCase());
+			for (const key of new Set([camel, name])) {
+				if (key !== '' && !(key in StyleDeclaration.prototype)) {
+					Object.defineProperty(StyleDeclaration.prototype, key, {
+						get(this: StyleDeclaration) {
+							return this.getPropertyValue(name);
+						},
+						set(this: StyleDeclaration, value: string | null) {
+							this.setProperty(name, value);
+						},
+						configurable: true,
+					});
+				}
+			}
+		}
 	}
 
 	get values(): Readonly<Partial<StyleValues>> {
@@ -179,6 +229,10 @@ export class StyleDeclaration {
 			throw new TypeError('getPropertyValue requires a property name');
 		}
 		const name = asciiLowercase(`${property}`);
+		const any = this.#any();
+		if (any) {
+			return any.get(propertyName(`${property}`));
+		}
 		if (name === 'text-decoration') {
 			return this.textDecoration;
 		}
@@ -191,6 +245,10 @@ export class StyleDeclaration {
 			throw new TypeError('getPropertyPriority requires a property name');
 		}
 		const name = asciiLowercase(`${property}`);
+		const any = this.#any();
+		if (any) {
+			return any.isImportant(propertyName(`${property}`)) ? 'important' : '';
+		}
 		if (name === 'text-decoration') {
 			return TEXT_DECORATION.every((key) => this.#important.has(key)) ? 'important' : '';
 		}
@@ -199,6 +257,9 @@ export class StyleDeclaration {
 	}
 
 	get cssText(): string {
+		if (this.#inline) {
+			return this.#inline.cssText;
+		}
 		return Object.entries(this.#values)
 			.map(([key, { representation }]) => {
 				const important = this.#important.has(key as keyof StyleValues) ? ' !important' : '';
@@ -208,6 +269,12 @@ export class StyleDeclaration {
 	}
 
 	set cssText(text: string) {
+		const any = this.#any();
+		if (any) {
+			any.replace(`${text}`);
+			this.#changed();
+			return;
+		}
 		const declarations = `${text}`.split(';');
 		this.#values = {};
 		this.#important.clear();
@@ -225,6 +292,18 @@ export class StyleDeclaration {
 		const normalValue = value === null ? '' : `${value}`;
 		const normalPriority = priority === null ? '' : asciiLowercase(`${priority}`);
 		if (normalValue !== '' && normalPriority !== '' && normalPriority !== 'important') {
+			return;
+		}
+		const any = this.#any();
+		if (any) {
+			if (
+				any.set(propertyName(name), {
+					value: normalValue,
+					important: normalPriority === 'important',
+				})
+			) {
+				this.#changed();
+			}
 			return;
 		}
 		if (asciiLowercase(name) === 'text-decoration') {
@@ -272,6 +351,10 @@ export class StyleDeclaration {
 
 	/** The `text-decoration` shorthand: a line, style, and color in any order, each optional. */
 	set textDecoration(value: string) {
+		if (this.#any()) {
+			this.setProperty('text-decoration', value);
+			return;
+		}
 		if (this.#storeTextDecoration(`${value}`, false)) {
 			this.#changed();
 		}
@@ -279,6 +362,10 @@ export class StyleDeclaration {
 
 	/** Serializes the shorthand only when every longhand is set, leaving out initial values. */
 	get textDecoration(): string {
+		const any = this.#any();
+		if (any) {
+			return any.get('text-decoration');
+		}
 		const line = this.#values.textDecorationLine;
 		const style = this.#values.textDecorationStyle;
 		const color = this.#values.textDecorationColor;
@@ -337,6 +424,10 @@ export class StyleDeclaration {
 	}
 
 	#setProperty<K extends keyof StyleValues>(key: K, input: unknown, important = false): void {
+		if (this.#any()) {
+			this.setProperty(dashedNames[key], input as string | null);
+			return;
+		}
 		if (this.#store(key, input, important)) {
 			this.#changed();
 		}
@@ -377,6 +468,10 @@ export class StyleDeclaration {
 	}
 
 	#getProperty<K extends keyof StyleValues>(property: K): StyleValues[K]['representation'] | '' {
+		const any = this.#any();
+		if (any) {
+			return any.get(dashedNames[property]) as StyleValues[K]['representation'];
+		}
 		return this.#values[property]?.representation ?? '';
 	}
 }
@@ -395,6 +490,11 @@ export interface StyleDeclaration extends StyleProperties {}
 const dashedNames = Object.fromEntries(
 	Object.entries(propertyNames).map(([dashed, key]) => [key, dashed]),
 ) as Record<keyof StyleValues, keyof typeof propertyNames>;
+
+/** A property's name as css spells it: a custom property's is kept as written. */
+function propertyName(property: string): string {
+	return property.startsWith('--') ? property : asciiLowercase(property);
+}
 
 function styleProperty(property: string): keyof StyleValues | undefined {
 	const name = asciiLowercase(property);

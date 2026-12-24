@@ -1,5 +1,6 @@
 // Writes build/host: @bomb.sh/css's JS host (css/src) on the merged engine, plus engineOf(), which gives a
-// StyleDocument's engine. It stands in for @bomb.sh/css, so ui's copy of a document's tree is the one that's drawn.
+// StyleDocument's engine, and sharedProperties(), which names
+// the properties. It stands in for @bomb.sh/css, so ui's copy of a document's tree is the one that's drawn.
 import { cpSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 
 const out = new URL('./build/host/', import.meta.url);
@@ -33,3 +34,4 @@ export function engineOf(document: StyleDocument): Exports {
 class Sheet implements`,
 );
 edit('index.ts', 'export {\n\tStyleDocument,', 'export {\n\tengineOf,\n\tStyleDocument,');
+edit('index.ts', 'export { parseStyleAttribute,', 'export { sharedProperties, parseStyleAttribute,');

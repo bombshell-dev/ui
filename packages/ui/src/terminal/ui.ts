@@ -82,7 +82,7 @@ export interface UIOptions {
 	mouse?: boolean;
 	/** Defaults to the merged engine when it is there. */
 	renderer?: 'tty' | 'engine';
-	/** How the merged engine lays the document out. Defaults to `flex`. tty has only that model. */
+	/** How the merged engine lays the document out. Defaults to `css`. tty has only `flex`. */
 	layout?: LayoutModel;
 }
 
@@ -94,7 +94,7 @@ export async function createUI(options: UIOptions): Promise<UI> {
 		clock = asap(),
 		mouse = true,
 		renderer,
-		layout: model = 'flex',
+		layout: model = 'css',
 	} = options;
 	let { width, height } = viewport(options);
 

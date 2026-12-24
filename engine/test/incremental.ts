@@ -47,6 +47,7 @@ function print(ansi: string, w: number, h: number): string {
 }
 const e = await createEngine(W, H);
 e.doc.addStyleSheet(`
+body { height: 100% }
 .app { display: flex; flex-direction: column; height: 100% }
 .header { display: flex; background-color: rgb(30 30 40) }
 .spinner { animation: spin 800ms linear infinite; width: 2px }

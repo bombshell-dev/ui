@@ -179,5 +179,22 @@ for (const o of ['auto', 'scroll', 'hidden', 'clip']) check(`overflow: ${o} cuts
 }
 check('a sticky footer', rows(await page('<body><div id=a><p>1</p><p>2</p><p>3</p><p id=f>foot</p></div>', '#a{height:3px;overflow:auto}#f{position:sticky;bottom:0;background-color:black}')), ['1', '2', 'foot']);
 
+{
+	const bg = (e: Page) => [e.x.cellBg(0, 0), e.x.cellBg(23, 3)].map((c) => (c >>> 0).toString(16));
+	const hue = (style: string) => `<body style="${style}"><p>a`;
+	check('body is as tall as its content, so what follows it shows', rows(await page('<body><p>a</p>', 'html::after{content:"b"}')), ['a', 'b']);
+	check("body's background covers the screen", bg(await page(hue('background-color:rgb(0 0 255)'))), ['ff0000ff', 'ff0000ff']);
+	check('unless the root has one', bg(await page(hue('background-color:rgb(0 0 255)'), 'html{background-color:rgb(255 0 0)}')), ['ff0000ff', 'ffff0000']);
+	const e = await page(hue('background-color:rgb(0 0 255 / 0.5)'));
+	check('a translucent one is painted once', bg(e)[0], bg(e)[1]);
+	const root = e.x.nodeFirst(0);
+	check('an empty cell belongs to the root', e.x.hit(23, 3), root);
+	let body = e.x.nodeFirst(root);
+	while (e.x.nodeNext(body) > 0) body = e.x.nodeNext(body);
+	e.doc.tree.setAttribute(body, { namespace: null, prefix: null, localName: 'style', value: 'background-color:rgb(0 255 0)' });
+	e.frame(16);
+	check('and repainted there when it changes', bg(e), ['ff00ff00', 'ff00ff00']);
+}
+
 console.log(failed ? `${failed} failed` : 'all ok');
 if (failed) process.exitCode = 1;

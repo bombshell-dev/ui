@@ -1,8 +1,9 @@
 /* oxlint-disable bombshell-dev/exported-function-async -- Rendering is synchronous. */
 import * as css from '@bomb.sh/css';
 import type { InputEvent, TerminalInfo } from '@bomb.sh/tty';
-import { mirrorOf } from '../dom/selectors.ts';
+import { mirrorOf, takeAnyCss } from '../dom/selectors.ts';
 import type { Document, Element } from '../dom.ts';
+import { StyleDeclaration } from '../css/style.ts';
 import { stylesheet } from '../css/user-agent.css.ts';
 
 /** What the merged engine exports beside `@bomb.sh/css`'s own functions. */
@@ -24,11 +25,17 @@ interface Engine {
 	styledUnderlines(on: number): number;
 }
 
+interface Host {
+	engineOf(style: css.StyleDocument): Engine;
+	sharedProperties(): { readonly names: readonly string[] };
+}
+
 /**
- * How a document is laid out. `flex` is ui's own model: every box is a flex row as wide as its content, and 1px is one
- * cell. `css` is a browser's: elements have their usual display, and a cell is 8 by 16px.
+ * How a document is laid out. `css` is a browser's model: elements have their usual display, and a cell is 8 by 16px.
+ * `flex` is the model ui has on tty, to compare the two renderers: every box is a flex row as wide as its content, and
+ * 1px is one cell.
  */
-export type LayoutModel = 'flex' | 'css';
+export type LayoutModel = 'css' | 'flex';
 
 const FLEX_MODEL = `
 	* { display: flex; align-items: flex-start; border-width: 1px; font-size: 1px; line-height: 1px }
@@ -69,10 +76,12 @@ export function createEngineTerm(
 	document: Document,
 	{ width, height, terminfo, model }: EngineTermOptions,
 ): EngineTerm | undefined {
-	const engineOf = (css as { engineOf?(style: css.StyleDocument): Engine }).engineOf;
-	if (engineOf === undefined) {
+	const { engineOf, sharedProperties } = css as Partial<Host>;
+	if (engineOf === undefined || sharedProperties === undefined) {
 		return undefined;
 	}
+	takeAnyCss(document);
+	StyleDeclaration.defineProperties(sharedProperties().names);
 	const mirror = mirrorOf(document);
 	const engine = engineOf(mirror.style);
 	const cell = model === 'css' ? { width: 8, height: 16 } : { width: 1, height: 1 };
