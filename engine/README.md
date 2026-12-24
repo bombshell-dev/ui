@@ -54,7 +54,7 @@ Backgrounds at a fraction of a cell are drawn in eighths by `fillSmooth`, whethe
 
 ## Form controls
 
-The user-agent stylesheet in `main.zena` styles them, `::placeholder`, `::checkmark` and `::picker-icon` included, so an author stylesheet can restyle any part. A control shows its live value (`tree.setValue`, or `storeSetValue` over the ABI) or else the one in the document. Put `caret` on the control itself; in a textarea its text node works too. A value longer than its field is cut off: fields don't scroll.
+The user-agent stylesheet in `main.zena` styles them, `::placeholder`, `::checkmark` and `::picker-icon` included, so an author stylesheet can restyle any part. A control shows its live value (`tree.setValue`, or `storeSetValue` over the ABI) or else the one in the document. Put `caret` on the control itself; in a textarea its text node works too. A one-line field scrolls to keep the caret in view, and shows its value from the start without one. A textarea doesn't scroll, so a longer value is cut off.
 
 ## Lines and links
 
@@ -74,7 +74,7 @@ Brotli -11, measured 2026-12-24:
 | --- | --- |
 | Published css 0.2.0 + tty 0.14.2 + html 0.3.0 | 164,191 |
 | `spike/zena-engine` | 170,543 |
-| `spike/zena-engine-trimmed` | 160,410 |
+| `spike/zena-engine-trimmed` | 160,706 |
 
 Layout, by what the engine loses when that part's functions are emptied:
 
