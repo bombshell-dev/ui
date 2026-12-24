@@ -255,6 +255,8 @@ export var KW_CURRENTCOLOR: i32 = 0;
 export var KW_TRANSPARENT: i32 = 0;
 export var KW_CANVAS: i32 = 0;
 export var KW_CANVASTEXT: i32 = 0;
+var KW_ACCENTCOLOR: i32 = 0;
+var KW_ACCENTCOLORTEXT: i32 = 0;
 export var KW_CONTENT: i32 = 0;
 export var KW_MAX_CONTENT: i32 = 0;
 export var KW_MIN_CONTENT: i32 = 0;
@@ -380,6 +382,8 @@ export function styleInit(): void {
   KW_TRANSPARENT = kw('transparent');
   KW_CANVAS = kw('canvas');
   KW_CANVASTEXT = kw('canvastext');
+  KW_ACCENTCOLOR = kw('accentcolor');
+  KW_ACCENTCOLORTEXT = kw('accentcolortext');
   KW_CONTENT = kw('content');
   KW_MAX_CONTENT = kw('max-content');
   KW_MIN_CONTENT = kw('min-content');
@@ -470,6 +474,9 @@ export function colorAt(a: i32, current: i32): i32 {
     if (w == KW_TRANSPARENT) return 0;
     if (w == KW_CANVAS) return CANVAS;
     if (w == KW_CANVASTEXT) return CANVASTEXT;
+    // The palette's cyan, and the black that reads on it.
+    if (w == KW_ACCENTCOLOR) return PALETTE | 6;
+    if (w == KW_ACCENTCOLORTEXT) return PALETTE;
     let n = strIndex(ANSI_NAMES, atomAddr(w), atomLen(w));
     if (n >= 0) return PALETTE | n;
   }

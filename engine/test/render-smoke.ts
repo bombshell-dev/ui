@@ -7,6 +7,7 @@ e.parse(`<div class=app>
   <div class=status>ok</div>
 </div>`);
 e.doc.addStyleSheet(`
+body { height: 100% }
 .app { display: flex; flex-direction: column; height: 100% }
 .header { background-color: rgb(30 30 40); padding: 0 1px }
 .main { display: flex; flex: 1 }

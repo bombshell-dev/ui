@@ -28,6 +28,7 @@ const CSS = `
 .app.ember { --accent: rgb(255 140 80) }
 .app.moss { --accent: rgb(120 210 130) }
 .app.orchid { --accent: rgb(210 130 255) }
+body { height: 100% }
 .app { display: flex; flex-direction: column; height: 100% }
 
 .header, .status { display: flex; padding: 0 1ch; background-color: var(--panel) }

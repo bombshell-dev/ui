@@ -37,7 +37,7 @@ import {
 } from './boxes.zena';
 import { damageAll, damageClear, damaged } from './damage.zena';
 import { cpWidth } from './render/width.zena';
-import { resizeCells, paint, diff, outAddr, setRow, caretAt as renderCaretAt, marksAt, markAt, marksExceeded, clearMarksExceeded, hrefRejected, lineAt, linkAt, invalidate, setTier, setStyledUnderlines, cellAt, fgAt, bgAt, attrAt, hitAt, setPointer, setPointerShapes, pointerShape, setTheme, setSync, setTitle } from './render.zena';
+import { canvasChanged, resizeCells, paint, diff, outAddr, setRow, caretAt as renderCaretAt, marksAt, markAt, marksExceeded, clearMarksExceeded, hrefRejected, lineAt, linkAt, invalidate, setTier, setStyledUnderlines, cellAt, fgAt, bgAt, attrAt, hitAt, setPointer, setPointerShapes, pointerShape, setTheme, setSync, setTitle } from './render.zena';
 import { replayLog } from './replay.zena';
 import { inbuf as cssInbuf } from '../../css/engine/input.zena';
 import { envDefaults } from '../../css/engine/conditions.zena';
@@ -203,7 +203,7 @@ let UA: String =
   'colgroup { display: table-column-group } thead, tbody, tfoot { vertical-align: middle } ' +
   'tr, td, th { vertical-align: inherit } caption, th { text-align: center } ' +
   'head, script, style, template, title, meta, link, base, noscript { display: none } ' +
-  'html, body { height: 100% } ' +
+  'html { height: 100% } ' +
   'html { line-height: 1em } ' +
   'b, strong, th, h1, h2, h3, h4, h5, h6 { font-weight: bold } ' +
   'i, em { font-style: italic } ' +
@@ -226,7 +226,7 @@ let UA: String =
   'input[type=checkbox i]:checked::checkmark { content: "■" } ' +
   'input[type=radio i]::checkmark { content: "○" } ' +
   'input[type=radio i]:checked::checkmark { content: "●" } ' +
-  'input:checked::checkmark { color: -ansi-cyan } ' +
+  'input:checked::checkmark { color: AccentColor } ' +
   'button, input:is([type=button i], [type=submit i], [type=reset i]) { width: auto; text-align: center; cursor: pointer; ' +
   'background-color: -ansi-cyan; color: -ansi-black } ' +
   'button:hover, input:is([type=button i], [type=submit i], [type=reset i]):hover { background-color: -ansi-bright-cyan } ' +
@@ -425,6 +425,7 @@ function advanceTo(state: i32): void {
     clearDown(D_LAYOUT);
     submitted = false;
   }
+  if (canvasChanged()) damageAll();
   if (damaged()) markDirty(0, D_PAINT);
   if (state <= LC_LAYOUT_CLEAN) return;
   if ((dirtyOf(0) & D_PAINT) != 0) {

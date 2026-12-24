@@ -25,6 +25,7 @@ const TTY_SRC = process.env.TTY_SRC;
 
 const CSS = `
 :root { --fg: rgb(220 220 220); --accent: rgb(80 160 255); --pad: 1px; color: var(--fg) }
+body { height: 100% }
 .app { display: flex; flex-direction: column; width: 100%; height: 100% }
 .header, .status { display: flex; padding: 0 var(--pad); background-color: rgb(30 30 40); font-weight: bold }
 .main { display: flex; flex: 1; overflow: hidden }
