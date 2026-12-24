@@ -60,10 +60,24 @@ export function setInputModality(document: Document, modality: 'keyboard' | 'poi
 	}
 }
 
+/**
+ * Input types that take typed text, as text fields do in browsers. `email` and `number` have no
+ * selection API but still take text.
+ */
+const TEXT_FIELD_TYPES: ReadonlySet<string> = new Set([
+	'text',
+	'search',
+	'tel',
+	'url',
+	'password',
+	'email',
+	'number',
+]);
+
 /** Whether `element` takes typed text, so focus is indicated however it was focused. */
 function acceptsTextInput(element: Element): boolean {
 	return (
-		(element instanceof HTMLInputElement && element.selectionStart !== null) ||
+		(element instanceof HTMLInputElement && TEXT_FIELD_TYPES.has(element.type)) ||
 		element instanceof HTMLTextAreaElement ||
 		(element instanceof HTMLElement && isEditable(element))
 	);

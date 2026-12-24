@@ -89,6 +89,16 @@ describe('selectors', () => {
 		expect(document.querySelector(':focus-visible')).toBe(null);
 		input.focus();
 		expect(document.querySelector(':focus-visible')).toBe(input);
+		for (const type of ['email', 'number']) {
+			input.type = type;
+			(button as HTMLElement).focus();
+			input.focus();
+			expect(document.querySelector(':focus-visible')).toBe(input);
+		}
+		input.type = 'checkbox';
+		(button as HTMLElement).focus();
+		input.focus();
+		expect(document.querySelector(':focus-visible')).toBe(null);
 		(button as HTMLElement).focus();
 		expect(document.querySelector(':focus-visible')).toBe(null);
 		// The keyboard indicates the focus already in place.
