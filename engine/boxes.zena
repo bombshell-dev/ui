@@ -1,0 +1,431 @@
+// The box tree's storage, shared by build, layout and paint: boxes, their caches, the code points of their text and the
+// line fragments layout breaks it into. Zena imports functions across a cycle but not values, so everything the other
+// modules read lives here, and they change the counts through the functions below.
+import { ST_MEMORY, fail } from '../../css/engine/region.zena';
+import { D_LAYOUT, dirtyOf } from '../../css/engine/source.zena';
+import {
+  PID_BOTTOM, PID_LEFT, PID_RIGHT, PID_TOP, PID_TRANSFORM, PID_TRANSLATE,
+} from '../../css/engine/values-data.zena';
+import { damage } from './damage.zena';
+import { recordOf } from './style.zena';
+
+@intrinsic('f64.floor')
+declare function floor(x: f64): f64;
+
+@intrinsic('f64.ceil')
+declare function ceil(x: f64): f64;
+
+@intrinsic('i32.trunc_sat_f64_s')
+declare function toInt(x: f64): i32;
+
+export let BK_BLOCK: i32 = 1;
+export let BK_FLEX: i32 = 2;
+export let BK_INLINE: i32 = 3;
+
+export let BF_CLIP: i32 = 1;
+export let BF_ELLIPSIS: i32 = 2;
+
+// Out of flow (absolute or fixed); positioned or transformed (it paints in its stacking context's layer); fixed;
+// offset by its insets (relative, sticky); translated.
+export let BF_OUT: i32 = 4;
+export let BF_POS: i32 = 8;
+export let BF_FIXED: i32 = 16;
+export let BF_REL: i32 = 32;
+export let BF_XFORM: i32 = 64;
+
+// Made from an element nested past MAX_DEPTH: its content was built into the box it flattened into, not into it.
+export let BF_FLAT: i32 = 128;
+
+// Limits that keep a hostile document from exhausting the stack or the GC heap. Elements nested deeper than
+// MAX_DEPTH in the document build flattened: each block-level one becomes an empty box, and every descendant's box and
+// text goes into the box at the limit, in document order, so build, layout and paint never recurse past it. Past
+// MAX_BOXES boxes, MAX_CPS code points or MAX_FRAGS line fragments, a frame fails with ST_MEMORY instead of growing.
+export let MAX_DEPTH: i32 = 512;
+export let MAX_BOXES: i32 = 524288;
+export let MAX_CPS: i32 = 16777216;
+export let MAX_FRAGS: i32 = 4194304;
+
+export var boxCount: i32 = 0;
+export var bcap: i32 = 0;
+
+export var bNode: FixedArray<i32> = new FixedArray<i32>(0, 0);
+
+// The node whose record styles the box: its own, or for an anonymous run its container's.
+export var bStyle: FixedArray<i32> = new FixedArray<i32>(0, 0);
+export var bKind: FixedArray<i32> = new FixedArray<i32>(0, 0);
+export var bRec: FixedArray<i32> = new FixedArray<i32>(0, 0);
+export var bParent: FixedArray<i32> = new FixedArray<i32>(0, 0);
+
+// z-index (0 for auto); the visual offset layout applied after placing the box (relative insets and translations).
+export var bZ: FixedArray<i32> = new FixedArray<i32>(0, 0);
+export var bOX: FixedArray<f64> = new FixedArray<f64>(0, 0.0);
+export var bOY: FixedArray<f64> = new FixedArray<f64>(0, 0.0);
+
+// Out-of-flow boxes by containing block (box 0: the viewport), in tree order, laid out after it; positioned boxes by
+// stacking context, in z order, painted in its layers. positionLists() makes both after the tree changes.
+export var bCB: FixedArray<i32> = new FixedArray<i32>(0, 0);
+
+// An out-of-flow box's static position: where its margin box would start in flow, as its parent's layout found it.
+export var bSX: FixedArray<f64> = new FixedArray<f64>(0, 0.0);
+export var bSY: FixedArray<f64> = new FixedArray<f64>(0, 0.0);
+export var bAbsFirst: FixedArray<i32> = new FixedArray<i32>(0, -1);
+export var bAbsNext: FixedArray<i32> = new FixedArray<i32>(0, -1);
+export var bAbsLast: FixedArray<i32> = new FixedArray<i32>(0, -1);
+export var bScFirst: FixedArray<i32> = new FixedArray<i32>(0, -1);
+export var bScNext: FixedArray<i32> = new FixedArray<i32>(0, -1);
+export var bFirst: FixedArray<i32> = new FixedArray<i32>(0, 0);
+export var bNext: FixedArray<i32> = new FixedArray<i32>(0, 0);
+export var bLast: FixedArray<i32> = new FixedArray<i32>(0, 0);
+export var bFlags: FixedArray<i32> = new FixedArray<i32>(0, 0);
+
+// Inline runs: their code points [bA, bB), then after layout their fragments [bFA, bFB) in a slot of bFCap.
+export var bA: FixedArray<i32> = new FixedArray<i32>(0, 0);
+export var bB: FixedArray<i32> = new FixedArray<i32>(0, 0);
+export var bFA: FixedArray<i32> = new FixedArray<i32>(0, 0);
+export var bFB: FixedArray<i32> = new FixedArray<i32>(0, 0);
+export var bFCap: FixedArray<i32> = new FixedArray<i32>(0, 0);
+
+// Border boxes, and the resolved edges paint reads (padding and border, top right bottom left).
+export var bX: FixedArray<f64> = new FixedArray<f64>(0, 0.0);
+export var bY: FixedArray<f64> = new FixedArray<f64>(0, 0.0);
+export var bW: FixedArray<f64> = new FixedArray<f64>(0, 0.0);
+export var bH: FixedArray<f64> = new FixedArray<f64>(0, 0.0);
+export var bBT: FixedArray<f64> = new FixedArray<f64>(0, 0.0);
+export var bBR: FixedArray<f64> = new FixedArray<f64>(0, 0.0);
+export var bBB: FixedArray<f64> = new FixedArray<f64>(0, 0.0);
+export var bBL: FixedArray<f64> = new FixedArray<f64>(0, 0.0);
+export var bPT: FixedArray<f64> = new FixedArray<f64>(0, 0.0);
+export var bPR: FixedArray<f64> = new FixedArray<f64>(0, 0.0);
+export var bPB: FixedArray<f64> = new FixedArray<f64>(0, 0.0);
+export var bPL: FixedArray<f64> = new FixedArray<f64>(0, 0.0);
+export var bMT: FixedArray<f64> = new FixedArray<f64>(0, 0.0);
+export var bMR: FixedArray<f64> = new FixedArray<f64>(0, 0.0);
+export var bMB: FixedArray<f64> = new FixedArray<f64>(0, 0.0);
+export var bML: FixedArray<f64> = new FixedArray<f64>(0, 0.0);
+
+// Ink: the cells a box and its descendants paint (its own border box when it clips).
+export var bIX0: FixedArray<f64> = new FixedArray<f64>(0, 0.0);
+export var bIY0: FixedArray<f64> = new FixedArray<f64>(0, 0.0);
+export var bIX1: FixedArray<f64> = new FixedArray<f64>(0, 0.0);
+export var bIY1: FixedArray<f64> = new FixedArray<f64>(0, 0.0);
+
+// The layout cache: the inputs of the box's last layout (margin-box origin, containing block, forced size), and the
+// pass that made it (0: never laid out).
+export var lX: FixedArray<f64> = new FixedArray<f64>(0, 0.0);
+export var lY: FixedArray<f64> = new FixedArray<f64>(0, 0.0);
+export var lCW: FixedArray<f64> = new FixedArray<f64>(0, 0.0);
+export var lCH: FixedArray<f64> = new FixedArray<f64>(0, 0.0);
+export var lFW: FixedArray<f64> = new FixedArray<f64>(0, 0.0);
+export var lFH: FixedArray<f64> = new FixedArray<f64>(0, 0.0);
+export var lDef: FixedArray<boolean> = new FixedArray<boolean>(0, false);
+export var lPass: FixedArray<i32> = new FixedArray<i32>(0, 0);
+
+// The measure cache for a column flex item's base size: its containing width and forced width, and the height.
+export var mCW: FixedArray<f64> = new FixedArray<f64>(0, 0.0);
+export var mFW: FixedArray<f64> = new FixedArray<f64>(0, 0.0);
+export var mH: FixedArray<f64> = new FixedArray<f64>(0, 0.0);
+export var mPass: FixedArray<i32> = new FixedArray<i32>(0, 0);
+
+// Intrinsic widths, and the pass each was computed in.
+export var iMax: FixedArray<f64> = new FixedArray<f64>(0, 0.0);
+export var iMin: FixedArray<f64> = new FixedArray<f64>(0, 0.0);
+export var iMaxPass: FixedArray<i32> = new FixedArray<i32>(0, 0);
+export var iMinPass: FixedArray<i32> = new FixedArray<i32>(0, 0);
+
+// A flex item's base size, minimum (PENDING until something needs it) and maximum main size, grow and shrink, for the
+// containing sizes in fKW and fKH.
+export var fBase: FixedArray<f64> = new FixedArray<f64>(0, 0.0);
+export var fMin: FixedArray<f64> = new FixedArray<f64>(0, 0.0);
+export var fMax: FixedArray<f64> = new FixedArray<f64>(0, 0.0);
+export var fGrow: FixedArray<f64> = new FixedArray<f64>(0, 0.0);
+export var fShrink: FixedArray<f64> = new FixedArray<f64>(0, 0.0);
+export var fKW: FixedArray<f64> = new FixedArray<f64>(0, 0.0);
+export var fKH: FixedArray<f64> = new FixedArray<f64>(0, 0.0);
+export var fPass: FixedArray<i32> = new FixedArray<i32>(0, 0);
+
+// The pass that rebuilt the box's children, so one pass rebuilds a box once.
+export var rPass: FixedArray<i32> = new FixedArray<i32>(0, 0);
+
+// Per store node id: its box (-1 for none), its display keyword and the hash of its layout properties, as of the last
+// build that saw it (-2: never seen).
+export var nodeBox: FixedArray<i32> = new FixedArray<i32>(0, -1);
+export var nodeDisp: FixedArray<i32> = new FixedArray<i32>(0, -2);
+export var nodeHash: FixedArray<i32> = new FixedArray<i32>(0, 0);
+export var nodePaint: FixedArray<i32> = new FixedArray<i32>(0, 0);
+
+// And the hash of what makes it positioned (position, z-index, whether it is transformed), and of its offsets.
+export var nodeStruct: FixedArray<i32> = new FixedArray<i32>(0, 0);
+export var nodeOff: FixedArray<i32> = new FixedArray<i32>(0, 0);
+
+// The current layout pass; caches made in it are current even for dirty boxes.
+export var pass: i32 = 0;
+
+export function growI(a: FixedArray<i32>, n: i32, fill: i32): FixedArray<i32> {
+  let b = new FixedArray<i32>(n, fill);
+  var i = 0;
+  while (i < a.length) {
+    b[i] = a[i];
+    i = i + 1;
+  }
+  return b;
+}
+
+export function growF(a: FixedArray<f64>, n: i32): FixedArray<f64> {
+  let b = new FixedArray<f64>(n, 0.0);
+  var i = 0;
+  while (i < a.length) {
+    b[i] = a[i];
+    i = i + 1;
+  }
+  return b;
+}
+
+export function growB(a: FixedArray<boolean>, n: i32): FixedArray<boolean> {
+  let b = new FixedArray<boolean>(n, false);
+  var i = 0;
+  while (i < a.length) {
+    b[i] = a[i];
+    i = i + 1;
+  }
+  return b;
+}
+
+export function ensureBoxes(n: i32): void {
+  if (n <= bcap) return;
+  if (n > MAX_BOXES) fail(ST_MEMORY);
+  var c = bcap * 2;
+  if (c < 256) c = 256;
+  while (c < n) c = c * 2;
+  bNode = growI(bNode, c, 0);
+  bStyle = growI(bStyle, c, 0);
+  bKind = growI(bKind, c, 0);
+  bRec = growI(bRec, c, -1);
+  bParent = growI(bParent, c, -1);
+  bFirst = growI(bFirst, c, -1);
+  bNext = growI(bNext, c, -1);
+  bLast = growI(bLast, c, -1);
+  bFlags = growI(bFlags, c, 0);
+  bA = growI(bA, c, 0);
+  bB = growI(bB, c, 0);
+  bFA = growI(bFA, c, 0);
+  bFB = growI(bFB, c, 0);
+  bFCap = growI(bFCap, c, 0);
+  bX = growF(bX, c);
+  bY = growF(bY, c);
+  bW = growF(bW, c);
+  bH = growF(bH, c);
+  bBT = growF(bBT, c);
+  bBR = growF(bBR, c);
+  bBB = growF(bBB, c);
+  bBL = growF(bBL, c);
+  bPT = growF(bPT, c);
+  bPR = growF(bPR, c);
+  bPB = growF(bPB, c);
+  bPL = growF(bPL, c);
+  bMT = growF(bMT, c);
+  bMR = growF(bMR, c);
+  bMB = growF(bMB, c);
+  bML = growF(bML, c);
+  bIX0 = growF(bIX0, c);
+  bIY0 = growF(bIY0, c);
+  bIX1 = growF(bIX1, c);
+  bIY1 = growF(bIY1, c);
+  lX = growF(lX, c);
+  lY = growF(lY, c);
+  lCW = growF(lCW, c);
+  lCH = growF(lCH, c);
+  lFW = growF(lFW, c);
+  lFH = growF(lFH, c);
+  lPass = growI(lPass, c, 0);
+  lDef = growB(lDef, c);
+  mCW = growF(mCW, c);
+  mFW = growF(mFW, c);
+  mH = growF(mH, c);
+  mPass = growI(mPass, c, 0);
+  iMax = growF(iMax, c);
+  iMin = growF(iMin, c);
+  iMaxPass = growI(iMaxPass, c, 0);
+  iMinPass = growI(iMinPass, c, 0);
+  fBase = growF(fBase, c);
+  fMin = growF(fMin, c);
+  fMax = growF(fMax, c);
+  fGrow = growF(fGrow, c);
+  fShrink = growF(fShrink, c);
+  fKW = growF(fKW, c);
+  fKH = growF(fKH, c);
+  fPass = growI(fPass, c, 0);
+  rPass = growI(rPass, c, 0);
+  bZ = growI(bZ, c, 0);
+  bOX = growF(bOX, c);
+  bOY = growF(bOY, c);
+  bCB = growI(bCB, c, 0);
+  bSX = growF(bSX, c);
+  bSY = growF(bSY, c);
+  bAbsFirst = growI(bAbsFirst, c, -1);
+  bAbsNext = growI(bAbsNext, c, -1);
+  bAbsLast = growI(bAbsLast, c, -1);
+  bScFirst = growI(bScFirst, c, -1);
+  bScNext = growI(bScNext, c, -1);
+  bcap = c;
+}
+
+export function ensureNode(n: i32): void {
+  if (n < nodeBox.length) return;
+  let c = (n + 1) * 2;
+  nodeBox = growI(nodeBox, c, -1);
+  nodeDisp = growI(nodeDisp, c, -2);
+  nodeHash = growI(nodeHash, c, 0);
+  nodePaint = growI(nodePaint, c, 0);
+  nodeStruct = growI(nodeStruct, c, 0);
+  nodeOff = growI(nodeOff, c, 0);
+}
+
+export function newBox(parent: i32, kind: i32, node: i32, style: i32, rec: i32): i32 {
+  ensureBoxes(boxCount + 1);
+  let b = boxCount;
+  boxCount = boxCount + 1;
+  bNode[b] = node;
+  bStyle[b] = style;
+  bKind[b] = kind;
+  bRec[b] = rec;
+  bParent[b] = parent;
+  bFirst[b] = -1;
+  bNext[b] = -1;
+  bLast[b] = -1;
+  bFlags[b] = 0;
+  bZ[b] = 0;
+  bOX[b] = 0.0;
+  bOY[b] = 0.0;
+  bAbsFirst[b] = -1;
+  bScFirst[b] = -1;
+  bFCap[b] = 0;
+  bFA[b] = 0;
+  bFB[b] = 0;
+  lPass[b] = 0;
+  mPass[b] = 0;
+  iMaxPass[b] = 0;
+  iMinPass[b] = 0;
+  fPass[b] = 0;
+  rPass[b] = 0;
+  if (parent >= 0) {
+    if (bLast[parent] < 0) bFirst[parent] = b;
+    else bNext[bLast[parent]] = b;
+    bLast[parent] = b;
+  }
+  if (node >= 0) {
+    ensureNode(node);
+    nodeBox[node] = b;
+  }
+  return b;
+}
+
+// Whether box b's layout may have changed since its caches were made: its styling node carries D_LAYOUT (which
+// propagates to ancestors, so a box whose descendant changed is dirty too).
+export function dirty(b: i32): boolean {
+  return (dirtyOf(bStyle[b]) & D_LAYOUT) != 0;
+}
+
+export function current(b: i32, made: i32): boolean {
+  return made != 0 && (made == pass || !dirty(b));
+}
+
+// Records move when nodes restyle: every box reads its record again after the cascade.
+export function refreshRecords(): void {
+  var b = 0;
+  while (b < boxCount) {
+    bRec[b] = recordOf(bStyle[b]);
+    b = b + 1;
+  }
+}
+
+export var fragCount: i32 = 0;
+export var fcap: i32 = 0;
+export var fA: FixedArray<i32> = new FixedArray<i32>(0, 0);
+export var fB: FixedArray<i32> = new FixedArray<i32>(0, 0);
+export var fX: FixedArray<f64> = new FixedArray<f64>(0, 0.0);
+export var fY: FixedArray<f64> = new FixedArray<f64>(0, 0.0);
+
+// Each fragment's width in cells, for ink.
+export var fW: FixedArray<f64> = new FixedArray<f64>(0, 0.0);
+
+export var cpCount: i32 = 0;
+export var ccap: i32 = 0;
+export var cpV: FixedArray<i32> = new FixedArray<i32>(0, 0);
+export var cpW: FixedArray<i32> = new FixedArray<i32>(0, 0);
+
+// The element whose record styles each code point: the text's parent.
+export var cpNode: FixedArray<i32> = new FixedArray<i32>(0, 0);
+
+export function pushCp(v: i32, w: i32, node: i32): void {
+  if (cpCount >= ccap) {
+    if (cpCount >= MAX_CPS) fail(ST_MEMORY);
+    var c = ccap * 2;
+    if (c < 1024) c = 1024;
+    cpV = growI(cpV, c, 0);
+    cpW = growI(cpW, c, 0);
+    cpNode = growI(cpNode, c, 0);
+    ccap = c;
+  }
+  cpV[cpCount] = v;
+  cpW[cpCount] = w;
+  cpNode[cpCount] = node;
+  cpCount = cpCount + 1;
+}
+
+// Offsets hash by value: a translation's numbers sit behind list and function references.
+export let OFFSETS: FixedArray<i32> = [PID_TOP, PID_RIGHT, PID_BOTTOM, PID_LEFT, PID_TRANSLATE, PID_TRANSFORM];
+
+// The first cell whose center lies at or past edge x (renderer-spec §7.11): a box [a, b) covers cells cell(a) up to
+// cell(b), taking a center on its top or left edge but not on its bottom or right one.
+export function cell(x: f64): i32 {
+  return toInt(ceil(x - 0.5));
+}
+
+export function damageInk(b: i32): void {
+  if (lPass[b] == 0) return;
+  damage(toInt(floor(bIX0[b])), toInt(floor(bIY0[b])), toInt(ceil(bIX1[b])), toInt(ceil(bIY1[b])));
+}
+
+export function damageBox(b: i32): void {
+  damageInk(b);
+}
+
+export function pushFrag(a: i32, z: i32, x: f64, y: f64, w: f64): void {
+  if (fragCount >= fcap) {
+    if (fragCount >= MAX_FRAGS) fail(ST_MEMORY);
+    var c = fcap * 2;
+    if (c < 256) c = 256;
+    fA = growI(fA, c, 0);
+    fB = growI(fB, c, 0);
+    fX = growF(fX, c);
+    fY = growF(fY, c);
+    fW = growF(fW, c);
+    fcap = c;
+  }
+  fA[fragCount] = a;
+  fB[fragCount] = z;
+  fX[fragCount] = x;
+  fY[fragCount] = y;
+  fW[fragCount] = w;
+  fragCount = fragCount + 1;
+}
+
+// What layout passes as a forced height to ask a box for its content's height.
+export let CONTENT: f64 = -1.0;
+
+// Drop everything past the first n boxes, code points or fragments.
+export function truncBoxes(n: i32): void {
+  boxCount = n;
+}
+
+export function truncCps(n: i32): void {
+  cpCount = n;
+}
+
+export function truncFrags(n: i32): void {
+  fragCount = n;
+}
+
+export function nextPass(): void {
+  pass = pass + 1;
+}

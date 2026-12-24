@@ -1,0 +1,118 @@
+// Inline layout: breaks a run's code points into lines and places them as fragments.
+import { PID_TEXT_ALIGN_ALL, PID_TEXT_OVERFLOW, PID_TEXT_WRAP_MODE } from '../../css/engine/values-data.zena';
+import {
+  BF_CLIP, BF_ELLIPSIS, bA, bB, bFA, bFB, bFCap, bFlags, bRec, cpNode, cpV, cpW, fA, fB, fW, fX, fY, fragCount,
+  pushFrag, truncFrags,
+} from './boxes.zena';
+import { KW_CENTER, KW_ELLIPSIS, KW_END, KW_NOWRAP, KW_RIGHT, isKw, kwOf, recordOf, val } from './style.zena';
+
+@intrinsic('f64.floor')
+declare function floor(x: f64): f64;
+
+// Whether the space at code point i is a break opportunity: its element's text-wrap-mode, which a nowrap inline box
+// sets for its own content.
+export function breaksAt(i: i32): boolean {
+  return !isKw(val(recordOf(cpNode[i]), PID_TEXT_WRAP_MODE), KW_NOWRAP);
+}
+
+export function runWidths(b: i32, min: boolean): f64 {
+  var best = 0.0;
+  var cur = 0.0;
+  var i = bA[b];
+  while (i < bB[b]) {
+    let v = cpV[i];
+    if (v == 10) {
+      if (cur > best) best = cur;
+      cur = 0.0;
+    } else if (v == 32 && min && breaksAt(i)) {
+      if (cur > best) best = cur;
+      cur = 0.0;
+    } else {
+      cur = cur + (cpW[i] as f64);
+    }
+    i = i + 1;
+  }
+  if (cur > best) best = cur;
+  return best;
+}
+
+// Lines of run b in width w at (x, y): greedy breaks at spaces (none when nowrap), forced breaks at preserved
+// newlines, leading spaces of a wrapped line dropped. Returns the line count. The fragments go back into the run's
+// slot when they fit it.
+export function layoutRun(b: i32, x: f64, y: f64, w: f64, owner: i32): f64 {
+  let rec = bRec[b];
+  let align = kwOf(val(rec, PID_TEXT_ALIGN_ALL));
+  var shift = 0.0;
+  if (align == KW_RIGHT || align == KW_END) shift = 1.0;
+  else if (align == KW_CENTER) shift = 0.5;
+  bFlags[b] = bFlags[b] & (BF_ELLIPSIS ^ -1);
+  if (owner >= 0 && (bFlags[owner] & BF_CLIP) != 0 && isKw(val(bRec[owner], PID_TEXT_OVERFLOW), KW_ELLIPSIS)) {
+    bFlags[b] = bFlags[b] | BF_ELLIPSIS;
+  }
+  let start = fragCount;
+  var lines = 0.0;
+  var i = bA[b];
+  let end = bB[b];
+  while (i < end) {
+    while (i < end && cpV[i] == 32 && lines > 0.0) i = i + 1;
+    var j = i;
+    var lw = 0.0;
+    var brk = -1;
+    var brkW = 0.0;
+    var forced = false;
+    while (j < end) {
+      let v = cpV[j];
+      if (v == 10) {
+        forced = true;
+        break;
+      }
+      let cw = cpW[j] as f64;
+      if (v == 32 && breaksAt(j)) {
+        brk = j;
+        brkW = lw;
+      } else if (v != 32 && lw + cw > w && brk > i) {
+        break;
+      }
+      lw = lw + cw;
+      j = j + 1;
+    }
+    var stop = j;
+    var used = lw;
+    if (j < end && !forced && brk > i) {
+      stop = brk;
+      used = brkW;
+    }
+    var t = stop;
+    while (t > i && cpV[t - 1] == 32) {
+      t = t - 1;
+      used = used - 1.0;
+    }
+    var lx = x;
+    if (shift > 0.0 && used < w) lx = x + floor((w - used) * shift);
+    pushFrag(i, t, lx, y + lines, used);
+    lines = lines + 1.0;
+    i = stop;
+    if (forced) i = i + 1;
+  }
+  let n = fragCount - start;
+  if (bFCap[b] >= n && bFCap[b] > 0) {
+    var k = 0;
+    while (k < n) {
+      let s = start + k;
+      let d = bFA[b] + k;
+      fA[d] = fA[s];
+      fB[d] = fB[s];
+      fX[d] = fX[s];
+      fY[d] = fY[s];
+      fW[d] = fW[s];
+      k = k + 1;
+    }
+    truncFrags(start);
+    bFB[b] = bFA[b] + n;
+  } else {
+    bFA[b] = start;
+    bFB[b] = fragCount;
+    bFCap[b] = n;
+  }
+  return lines;
+}

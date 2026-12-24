@@ -19,8 +19,9 @@ import { recordOf, val, kwOf, num, len, colorOf, DEFAULT, CANVAS, CANVASTEXT, PA
 import {
   boxCount, bKind, bRec, bFirst, bNext, bFlags, bX, bY, bW, bH, bBT, bBR, bBB, bBL, bFA, bFB, fA, fB, fX, fY, cpV,
   cpW, cpNode, bIX0, bIY0, bIX1, bIY1, BK_INLINE, BF_CLIP, BF_ELLIPSIS, BF_POS, BF_OUT, BF_FIXED, bParent, bNode,
-  bScFirst, bScNext, bZ, bCB, caretCell, caretX, caretY,
-} from './layout.zena';
+  bScFirst, bScNext, bZ, bCB,
+} from './boxes.zena';
+import { caretCell, caretX, caretY } from './build.zena';
 import { damageIsAll, damageCount, dx0, dy0, dx1, dy1 } from './damage.zena';
 import { map256, map16 } from './render/palette.zena';
 

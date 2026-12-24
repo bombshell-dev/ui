@@ -25,9 +25,10 @@ import { IN_BASE, R_MOUT } from '../../css/engine/layout.zena';
 import { setSystemColor } from '../../css/engine/values-color-compute.zena';
 import { styleInit, styleBegin } from './style.zena';
 import {
-  build, layout, nodeBox, bX, bY, bW, bH, boxCount, restyle, retext, contentBox, damageBox, refreshRecords,
-  needsCompaction, inlineBounds, ibX0, ibY0, ibX1, ibY1, setCaret, caretNode,
-} from './layout.zena';
+  build, restyle, retext, contentBox, needsCompaction, inlineBounds, ibX0, ibY0, ibX1, ibY1, setCaret, caretNode,
+} from './build.zena';
+import { layout } from './layout.zena';
+import { nodeBox, bX, bY, bW, bH, boxCount, damageBox, refreshRecords } from './boxes.zena';
 import { damageAll, damageClear, damaged } from './damage.zena';
 import { cpWidth } from './render/width.zena';
 import { resizeCells, paint, diff, outAddr, setRow, caretAt as renderCaretAt, marksAt, markAt, marksExceeded, clearMarksExceeded, invalidate, setTier, cellAt, fgAt, bgAt, attrAt, hitAt, setPointer, setPointerShapes, pointerShape, setTheme, setSync, setTitle } from './render.zena';
