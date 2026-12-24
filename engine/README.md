@@ -205,7 +205,7 @@ pnpm --dir examples/preact start     # Node 24 or later, after engine/build.sh
 
 `examples/preact` is the form demo from `8facfca`, laid out by a stylesheet. It no longer pads labels to a width, tracks hover and focus in state, mixes translucent colors by hand or steps its fades from JavaScript. The stylesheet is `src/app.css`.
 
-It also adds what the original did not have: a meter that grows in eighths of a cell, tasks that slide, fade and open their row as a filter shows or hides them, an undo notice that dithers in over the page, text that comes apart as it leaves and together as it enters, and an event pane that hides in a narrow terminal. All of its motion is transitions: `@starting-style` gives what something new comes from, and `display` with `allow-discrete` keeps it on screen until it has left. The app marks what leaves `inert`, which also takes it out of the focus order; ui doesn't yet skip elements that are only `display: none`.
+It also adds what the original did not have: a meter that grows in eighths of a cell, tasks that slide in one after another as noise that settles into words, and out again, as a filter shows or hides them, an undo notice that dithers in over the page, text that comes apart as it leaves and together as it enters, and an event pane that hides in a narrow terminal. All of its motion is transitions: `@starting-style` gives what something new comes from, and `display` with `allow-discrete` keeps it on screen until it has left. The app marks what leaves `inert`, which also takes it out of the focus order; ui doesn't yet skip elements that are only `display: none`.
 
 ### Not connected
 

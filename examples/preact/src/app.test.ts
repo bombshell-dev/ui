@@ -390,7 +390,7 @@ describe.runIf(process.env.UI_ENGINE)('preact example', () => {
 		const left = await pick([14, 4], -1);
 		expect([...left.held]).toEqual([6]);
 		expect(left.torn).toBe(true);
-		expect([...left.changing].filter((x) => x >= 0).toSorted()).toEqual([5, 6]);
+		expect([...left.changing].filter((x) => x >= 0).toSorted()).toEqual([3, 4, 5, 6]);
 		expect(Math.min(...left.shades)).toBeLessThan(64);
 		await expect.poll(() => ui.lines().slice(6, 10).filter(Boolean).length).toBe(2);
 
@@ -398,8 +398,44 @@ describe.runIf(process.env.UI_ENGINE)('preact example', () => {
 		const back = await pick([8, 4], 6);
 		expect([...back.held]).toEqual([6]);
 		expect(back.torn).toBe(true);
-		expect([...back.changing].filter((x) => x >= 0).toSorted()).toEqual([5, 6]);
+		expect([...back.changing].filter((x) => x >= 0).toSorted()).toEqual([3, 4, 5, 6]);
 		expect(Math.min(...back.shades)).toBeLessThan(64);
+	});
+
+	it('brings tasks in one after another, noise first and words last', async () => {
+		using clock = stepping();
+		await using ui = await setup(props, clock);
+		await expect.poll(ui.lines).toContain('      ■ render with preact');
+		click(ui, [21, 4]);
+		await expect.poll(() => ui.lines()[8]).toBe('');
+
+		const tasks = ['□ demo @clack/ui', '□ type into an input'];
+		/** For each task, the frame it shows up in, its box lands in, and its words are whole in. */
+		const frames = tasks.map(() => [-1, -1, -1]);
+		let frame = 0;
+		clock.look = () => {
+			frame++;
+			tasks.forEach((task, i) => {
+				const line = ui.lines()[6 + i]!;
+				const reached = [
+					line.trim() !== '' && !line.includes('■'),
+					line[6] === '□',
+					line.includes(task),
+				];
+				reached.forEach((yes, k) => {
+					if (yes && frames[i]![k] === -1) {
+						frames[i]![k] = frame;
+					}
+				});
+			});
+		};
+		click(ui, [8, 4]);
+		await expect.poll(() => ui.lines()[7]).toBe(`      ${tasks[1]}`);
+		for (const [shown, landed, whole] of frames) {
+			expect(landed! - shown!).toBeGreaterThan(5);
+			expect(whole! - landed!).toBeGreaterThan(3);
+		}
+		expect(frames[1]![0]! - frames[0]![0]!).toBeGreaterThan(1);
 	});
 
 	it('fades every task out before the rows close up, all at once', async () => {

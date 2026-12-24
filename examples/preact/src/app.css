@@ -134,10 +134,10 @@ ul {
 	height: 1lh;
 	overflow: hidden;
 	cursor: pointer;
+	--start: calc(var(--gone) + var(--delay));
 	transition:
-		opacity 240ms var(--out-quad) calc(var(--gone) + var(--delay)),
-		filter 360ms var(--out-quad) calc(var(--gone) + var(--delay)),
-		translate 240ms var(--out-quart) calc(var(--gone) + var(--delay)),
+		opacity 200ms var(--out-quad) var(--start),
+		translate 320ms var(--out-quad) var(--start),
 		height 0s var(--gone),
 		order 0s var(--gone);
 
@@ -146,29 +146,46 @@ ul {
 	@starting-style {
 		height: 0;
 		opacity: 0;
-		filter: blur(1ch);
-		translate: var(--from) 0;
+		translate: calc(var(--from) * 3) 0;
 	}
 }
-/* One the filter takes away leaves by the other side: it breaks up, dims, and takes its one
-   cell late. Its row stays until the last one is gone. */
+/* A task arrives as noise. Its box settles while it slides, and its words once it has landed. */
+.task input {
+	transition: filter 200ms var(--out-quad) var(--start);
+
+	@starting-style {
+		filter: blur(1ch);
+	}
+}
+.task span {
+	transition:
+		color 300ms var(--out-quad),
+		filter 440ms var(--in-out-quad) var(--start);
+
+	@starting-style {
+		filter: blur(1ch);
+	}
+}
+/* One the filter takes away leaves by the other side: its words go to noise first, and it dims as
+   it slides. Its row stays until the last one is gone. */
 .task[inert] {
 	display: none;
 	opacity: 0;
-	filter: blur(1ch);
-	translate: calc(var(--from) * -1) 0;
+	translate: calc(var(--from) * -3) 0;
 	transition:
 		opacity 240ms var(--in-out-quad) var(--delay),
-		filter 240ms var(--out-quad) var(--delay),
-		translate 240ms var(--in-quad) var(--delay),
+		translate 240ms var(--in-out-quad) var(--delay),
 		display var(--gone) allow-discrete,
 		order 0s var(--gone);
+
+	input,
+	span {
+		filter: blur(1ch);
+		transition: filter 160ms var(--out-quad) var(--delay);
+	}
 }
 .task:hover span {
 	font-weight: bold;
-}
-.task span {
-	transition: color 300ms var(--out-quad);
 }
 /* Finished tasks sink to the bottom. Moving the element would make it new, and skip its exit. */
 .done {
