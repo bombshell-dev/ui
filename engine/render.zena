@@ -19,7 +19,7 @@ import { PID_POINTER_EVENTS } from '../../css/engine/values-data.zena';
 import { recordOf, val, kwOf, num, len, colorOf, DEFAULT, CANVAS, CANVASTEXT, PALETTE, KW_BOLD, KW_BOLDER, KW_ITALIC, KW_UNDERLINE, KW_LINE_THROUGH } from './style.zena';
 import {
   boxCount, bKind, bRec, bFirst, bNext, bFlags, bX, bY, bW, bH, bBT, bBR, bBB, bBL, bFA, bFB, fA, fB, fX, fY, fW, ATOM, cpV,
-  cpW, cpNode, bIX0, bIY0, bIX1, bIY1, BK_INLINE, BF_CLIP, BF_ELLIPSIS, BF_POS, BF_OUT, BF_FIXED, bParent, bNode,
+  cpW, cpNode, bIX0, bIY0, bIX1, bIY1, BK_INLINE, BF_CLIP, BF_ELLIPSIS, BF_POS, BF_OUT, BF_FIXED, BF_FLOAT, BF_FLOATS, BF_OWN, bParent, bNode,
   bScFirst, bScNext, bZ, bCB, cellH, cellW, cellX, cellY,
 } from './boxes.zena';
 import { caretCell, caretX, caretY } from './build.zena';
@@ -710,14 +710,35 @@ function paintRules(b: i32, o: f64): void {
   }
 }
 
+// What paintBox paints of a box: all of it, or where floats are inside, first its blocks (1), then its floats (2), then
+// its lines (3), so floats cover the backgrounds of blocks beside them.
+var layer: i32 = 0;
+
+// Paints box b's children whose ink the clip shows. A box with its own formatting context paints whole, in one layer.
+function paintChildren(b: i32, o: f64): void {
+  let l = layer;
+  var c = bFirst[b];
+  while (c >= 0) {
+    let f = bFlags[c];
+    if ((f & BF_POS) == 0 && inView(c)) {
+      var at = l;
+      if (l != 0 && (f & BF_OWN) != 0) {
+        at = 1;
+        if (bKind[b] == BK_INLINE) at = 3;
+        if ((f & BF_FLOAT) != 0) at = 2;
+        layer = 0;
+      }
+      if (at == l) paintBox(c, o);
+      layer = l;
+    }
+    c = bNext[c];
+  }
+}
+
 function paintBox(b: i32, o: f64): void {
   if (bKind[b] == BK_INLINE) {
-    paintRun(b, o);
-    var a = bFirst[b];
-    while (a >= 0) {
-      if ((bFlags[a] & BF_POS) == 0) paintBox(a, o);
-      a = bNext[a];
-    }
+    if (layer == 0 || layer == 3) paintRun(b, o);
+    if (bFirst[b] >= 0) paintChildren(b, o);
     return;
   }
   let r = bRec[b];
@@ -727,7 +748,8 @@ function paintBox(b: i32, o: f64): void {
   hitOn = r < 0 || kwOf(val(r, PID_POINTER_EVENTS)) != KW_NONE;
   let z = bFB[b];
   var f = bFA[b];
-  if (z > f && fA[f] == 0) {
+  if (layer > 1) f = z;
+  else if (z > f && fA[f] == 0) {
     while (f < z) {
       paintPiece(b, fX[f], fY[f], fW[z], fW[f], f == bFA[b], f == z - 1, op);
       f = f + 1;
@@ -755,12 +777,13 @@ function paintBox(b: i32, o: f64): void {
   let sc = b == 0 || (bFlags[b] & BF_POS) != 0;
   if (sc) paintLayer(b, true);
   if (cx0 < cx1 && cy0 < cy1) {
-    var c = bFirst[b];
-    while (c >= 0) {
-      if ((bFlags[c] & BF_POS) == 0 && inView(c)) {
-        paintBox(c, op);
+    if (layer != 0 || (bFlags[b] & BF_FLOATS) == 0) paintChildren(b, op);
+    else {
+      while (layer < 3) {
+        layer = layer + 1;
+        paintChildren(b, op);
       }
-      c = bNext[c];
+      layer = 0;
     }
   }
   cx0 = sx0;

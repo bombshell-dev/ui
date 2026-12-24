@@ -43,6 +43,13 @@ export let BF_XFORM: i32 = 64;
 export let BF_FLAT: i32 = 128;
 export let BF_FLOAT: i32 = 256;
 
+// Floats: the box keeps its own to itself and clear of others (it establishes a formatting context); it has some
+// inside, in the context it is part of or makes; its last layout came near one from outside; or it reaches above its top.
+export let BF_OWN: i32 = 512;
+export let BF_FLOATS: i32 = 1024;
+export let BF_BESIDE: i32 = 2048;
+export let BF_HIGH: i32 = 4096;
+
 // A code point past Unicode stands for a box in a run's text, a child of the run: ATOM + the box. An inline-block (or
 // other inline-level container) takes its margin box's width; an out-of-flow box takes none and marks its place.
 export let ATOM: i32 = 0x110000;
@@ -478,4 +485,36 @@ export function nextPass(): void {
 // Whether box b takes part in its container's flow: neither positioned out of it nor floated.
 export function inFlow(b: i32): boolean {
   return (bFlags[b] & (BF_OUT | BF_FLOAT)) == 0;
+}
+
+// Floats: the slice [flBase, flTop) of floats.zena's stack that the current formatting context has, and how far relative
+// positioning has shifted the block being laid out from its place in the flow, which is what floats keep clear of.
+export var flBase: i32 = 0;
+export var flTop: i32 = 0;
+export var flOX: f64 = 0.0;
+export var flOY: f64 = 0.0;
+
+export function setFloats(base: i32, top: i32, ox: f64, oy: f64): void {
+  flBase = base;
+  flTop = top;
+  flOX = ox;
+  flOY = oy;
+}
+
+// The room findRoom() found between floats: its left and right edges, the next y down where a float ends, and the y
+// where the next float below starts.
+export var flL: f64 = 0.0;
+export var flR: f64 = 0.0;
+export var flNext: f64 = 0.0;
+export var flLimit: f64 = 0.0;
+
+// The most places a search for room beside floats tries, and the difference in size that rounding makes.
+export let MAX_TRIES: i32 = 256;
+export let SLACK: f64 = 0.01;
+
+export function setRoom(l: f64, r: f64, next: f64, limit: f64): void {
+  flL = l;
+  flR = r;
+  flNext = next;
+  flLimit = limit;
 }

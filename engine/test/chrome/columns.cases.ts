@@ -17,8 +17,23 @@ export const gaps = new Set([
 	'overflow: clip',
 	'nested columns taller than a column',
 	'absolute box against a split box',
+	// Floats don't split, and their height doesn't count toward their column's.
+	'taller than the text',
+	'taller than a column',
+	'before a spanner',
 ]);
+const float = '#f{float:left;width:3px;height:2px}';
 const hand: Case[] = [
+	['float', 'at the start', `${two}${float}`, `<div id=p><div id=f></div><div id=a>${lines(7)}</div></div>`],
+	['float', 'in the second column', `${fill}${float}`, `<div id=p><div id=a>${lines(5)}</div><div id=f></div><div id=b>${lines(3)}</div></div>`],
+	['float', 'on the right', `${two}${float}#f{float:right}`, `<div id=p><div id=a>${lines(3)}</div><div id=f></div><div id=b>${lines(5)}</div></div>`],
+	['float', 'in the middle of a line', `${two}${float}`, `<div id=p><div id=a>x0\nx1 <span id=f></span>x2\nx3\nx4\nx5</div></div>`],
+	['float', 'taller than the text', `${two}${float}#f{height:4px}`, '<div id=p><div id=f></div><div id=a>x</div></div>'],
+	['float', 'taller than a column', `${fill}${float}#f{height:6px}`, `<div id=p><div id=f></div><div id=a>${lines(6)}</div></div>`],
+	['float', 'before the columns', `${two}${float}`, `<div id=f></div><div id=p><div id=a>${lines(6)}</div></div>`],
+	['float', 'columns that float', `${two}#p{float:left}`, `<div id=p><div id=a>${lines(6)}</div></div><div id=b>y</div>`],
+	['float', 'before a spanner', `${two}${float}#s{column-span:all}`, `<div id=p><div id=a>${lines(2)}</div><div id=f></div><div id=s>s</div><div id=b>${lines(4)}</div></div>`],
+	['float', 'max-content', `#p{width:max-content;columns:2}${float}`, '<div id=p><div id=f></div><div id=a>abc def</div></div>'],
 	['columns', 'count', '#p{column-count:3}', `<div id=p><div id=a>${lines(9)}</div></div>`],
 	['columns', 'width', '#p{column-width:14px}', `<div id=p><div id=a>${lines(9)}</div></div>`],
 	['columns', 'width wider than the box', '#p{width:20px;column-width:30px}', `<div id=p><div id=a>${lines(3)}</div></div>`],

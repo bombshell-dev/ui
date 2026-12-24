@@ -1,0 +1,327 @@
+// Floats (CSS 2.1 §9.5): where they go, and the room they leave beside them. The floats of a formatting context form a
+// slice of a stack, in document order, so nested contexts each see only their own.
+import { PID_CLEAR, PID_FLOAT, PID_WIDTH } from '../../css/engine/values-data.zena';
+import {
+  BF_FLOAT, BF_FLOATS, BF_HIGH, BF_OUT, BF_OWN, BK_INLINE, MAX_TRIES, SLACK, bFirst, bFlags, bH, bKind, bML, bMR, bMT,
+  bNext, bOX, bOY, bParent, bRec, bW, flBase, flL, flLimit, flNext, flOX, flOY, flR, flTop, growB, growF, inFlow, lX,
+  lY, setFloats, setRoom,
+} from './boxes.zena';
+import { atomWidth, runWidths } from './inline.zena';
+import { availW, clampW, edges, layoutBox, max0, move, outerH, outerV, sizeW } from './layout.zena';
+import { AUTO, KW_BOTH, KW_INLINE_END, KW_INLINE_START, KW_LEFT, KW_RIGHT, isAuto, kwOf, val } from './style.zena';
+
+@intrinsic('f64.floor')
+declare function floor(x: f64): f64;
+
+@intrinsic('f64.max')
+declare function max(a: f64, b: f64): f64;
+
+@intrinsic('f64.min')
+declare function min(a: f64, b: f64): f64;
+
+// Each float's side (right: true), inner edge and vertical extent, margins included; then of it and every earlier float
+// in its context, the lowest top and the lowest bottom on each side.
+var flRight: FixedArray<boolean> = new FixedArray<boolean>(16, false);
+var flEdge: FixedArray<f64> = new FixedArray<f64>(16, 0.0);
+var flY0: FixedArray<f64> = new FixedArray<f64>(16, 0.0);
+var flY1: FixedArray<f64> = new FixedArray<f64>(16, 0.0);
+var flLast: FixedArray<f64> = new FixedArray<f64>(16, 0.0);
+var flEndL: FixedArray<f64> = new FixedArray<f64>(16, 0.0);
+var flEndR: FixedArray<f64> = new FixedArray<f64>(16, 0.0);
+
+let FAR: f64 = 1000000000000.0;
+
+// The most floats a search looks back over, against a document made of floats.
+let MAX_LIVE: i32 = 2048;
+
+// Layouts of boxes beside floats that didn't fit, inside another one that may not: they multiply with depth.
+let MAX_RETRIES: i32 = 1000;
+var retries: i32 = 0;
+var trying: i32 = 0;
+
+// The next place down to look for room, after n tries: below every float for the last.
+export function nextRoom(n: i32): f64 {
+  if (n >= MAX_TRIES) return floatsEnd();
+  return flNext;
+}
+
+// Forgets the floats from top on.
+export function dropFloats(top: i32): void {
+  setFloats(flBase, top, flOX, flOY);
+}
+
+export function floatsReset(): void {
+  setFloats(0, 0, 0.0, 0.0);
+  retries = 0;
+  trying = 0;
+}
+
+function endOf(i: i32): f64 {
+  return max(flEndL[i], flEndR[i]);
+}
+
+// The bottom of the context's lowest float.
+export function floatsEnd(): f64 {
+  if (flTop == flBase) return -FAR;
+  return endOf(flTop - 1) + flOY;
+}
+
+// Whether block b, with its margin box's top at y, comes near any of the first n floats on the stack. One that reaches
+// above its own top may, however low it is.
+export function meetsFloats(b: i32, y: f64, n: i32): boolean {
+  return n > flBase && (max(endOf(n - 1), flLast[n - 1]) > y - flOY || (bFlags[b] & BF_HIGH) != 0);
+}
+
+export function isFloating(k: i32): boolean {
+  return k == KW_LEFT || k == KW_RIGHT || k == KW_INLINE_START || k == KW_INLINE_END;
+}
+
+function onRight(k: i32): boolean {
+  return k == KW_RIGHT || k == KW_INLINE_END;
+}
+
+// Marks every box around float b, up to the one whose context it joins.
+export function noteFloat(b: i32): void {
+  var p = bParent[b];
+  while (p >= 0) {
+    bFlags[p] = bFlags[p] | BF_FLOATS;
+    if ((bFlags[p] & BF_OWN) != 0) return;
+    p = bParent[p];
+  }
+}
+
+// The bottom of the floats box b clears.
+function cleared(b: i32): f64 {
+  var y = -FAR;
+  if (flTop == flBase) return y;
+  if (clears(b, false)) y = flEndL[flTop - 1];
+  if (clears(b, true)) y = max(y, flEndR[flTop - 1]);
+  return y + flOY;
+}
+
+// The room between x0 and x1 that floats leave from y down to and including to, into flL and flR; the next y down where
+// a float ends, into flNext; and where the next float below to starts, into flLimit.
+export function findRoom(y: f64, to: f64, x0: f64, x1: f64): void {
+  var l = -FAR;
+  var r = FAR;
+  var next = FAR;
+  var limit = FAR;
+  let t = y - flOY + 0.000001;
+  let e = to - flOY + 0.000001;
+  var i = flTop - 1;
+  let least = i - MAX_LIVE;
+  while (i >= flBase && i > least && endOf(i) > t) {
+    if (flY1[i] > t) {
+      next = min(next, flY1[i]);
+      if (flY0[i] > e) limit = min(limit, flY0[i]);
+      else if (flRight[i]) r = min(r, flEdge[i]);
+      else l = max(l, flEdge[i]);
+    }
+    i = i - 1;
+  }
+  // As in Chrome, floats outside x0 to x1 leave it an empty room rather than none, unless another float ends it.
+  let empty = l <= r && limit == FAR;
+  l = max(l + flOX, x0);
+  r = min(r + flOX, x1);
+  if (empty) r = max(l, r);
+  setRoom(l, r, next + flOY, limit + flOY);
+}
+
+// Adds float a, laid out and in place, to the context.
+function pushFloat(a: i32): void {
+  let n = flTop;
+  if (n >= flEdge.length) {
+    let c = n * 2;
+    flRight = growB(flRight, c);
+    flEdge = growF(flEdge, c);
+    flY0 = growF(flY0, c);
+    flY1 = growF(flY1, c);
+    flLast = growF(flLast, c);
+    flEndL = growF(flEndL, c);
+    flEndR = growF(flEndR, c);
+  }
+  let right = onRight(kwOf(val(bRec[a], PID_FLOAT)));
+  let y0 = lY[a] - flOY;
+  let y1 = y0 + bH[a] + outerV(a);
+  // Its inner edge is where Chrome has it, which rounds widths down to 64ths.
+  let w = floor((bW[a] + outerH(a)) * 64.0) / 64.0;
+  var x = lX[a] - flOX;
+  if (right) x = x + bW[a] + outerH(a) - w;
+  else x = x + w;
+  var last = y0;
+  var endL = -FAR;
+  var endR = -FAR;
+  if (n > flBase) {
+    last = max(last, flLast[n - 1]);
+    endL = flEndL[n - 1];
+    endR = flEndR[n - 1];
+  }
+  if (right) endR = max(endR, y1);
+  else endL = max(endL, y1);
+  flRight[n] = right;
+  flEdge[n] = x;
+  flY0[n] = y0;
+  flY1[n] = y1;
+  // One without width is only there to be cleared.
+  if (w <= 0.0) flY1[n] = y0;
+  flLast[n] = last;
+  flEndL[n] = endL;
+  flEndR[n] = endR;
+  setFloats(flBase, n + 1, flOX, flOY);
+}
+
+// Adds the floats that block b, reused from an earlier layout, holds in the current context.
+export function refloat(b: i32): void {
+  if ((bFlags[b] & BF_FLOATS) == 0) return;
+  let ox = flOX;
+  let oy = flOY;
+  setFloats(flBase, flTop, ox + bOX[b], oy + bOY[b]);
+  var c = bFirst[b];
+  while (c >= 0) {
+    if ((bFlags[c] & BF_FLOAT) != 0) pushFloat(c);
+    else if ((bFlags[c] & BF_OWN) == 0) refloat(c);
+    c = bNext[c];
+  }
+  setFloats(flBase, flTop, ox, oy);
+}
+
+// Moves float a, already laid out, to its place between x0 and x1: no higher than y or any earlier float, as high as it
+// fits, and then as far to its side.
+export function placeFloat(a: i32, x0: f64, x1: f64, y: f64): void {
+  let w = bW[a] + outerH(a);
+  var top = y;
+  if (flTop > flBase) top = max(max(y, flLast[flTop - 1] + flOY), cleared(a));
+  var n = 0;
+  findRoom(top, top, x0, x1);
+  while (n < MAX_TRIES && w > flR - flL + SLACK && (flL > x0 || flR < x1)) {
+    n = n + 1;
+    top = nextRoom(n);
+    findRoom(top, top, x0, x1);
+  }
+  var x = flL;
+  if (onRight(kwOf(val(bRec[a], PID_FLOAT)))) x = flR - w;
+  move(a, x - lX[a], top - lY[a]);
+  pushFloat(a);
+}
+
+// Whether float a, already laid out, can go on the line at y, where text leaves it a width of avail.
+export function fitsLine(a: i32, y: f64, avail: f64): boolean {
+  if (bW[a] + outerH(a) > avail) return false;
+  return flTop == flBase || (flLast[flTop - 1] + flOY <= y && cleared(a) <= y);
+}
+
+// Lays out block b's in-flow child c beside or below the floats before it. y is where its margin box would start
+// without them; returns where it does. A box with its own context keeps clear of floats, in the room they leave.
+export function layoutBeside(b: i32, c: i32, cx: f64, y: f64, cw: f64, ch: f64): f64 {
+  var top = y;
+  if (bKind[c] != BK_INLINE) {
+    edges(c, cw);
+    top = max(y, cleared(c) - bMT[c]);
+  }
+  if ((bFlags[c] & BF_OWN) == 0) {
+    layoutBox(c, cx, top, cw, ch, AUTO, AUTO, true, b);
+    return top;
+  }
+  // Its margins are its distance from the container's edges, so floats may cover them.
+  let ml = bML[c];
+  let mt = bMT[c];
+  let x0 = cx + max0(ml);
+  let x1 = cx + cw - max0(bMR[c]);
+  let spec = sizeW(c, PID_WIDTH, cw, availW(c, cw));
+  var to = top + mt;
+  var n = 0;
+  while (true) {
+    findRoom(top + mt, to, cx, cx + cw);
+    var x = max(flL, x0);
+    let right = flR;
+    let limit = flLimit;
+    var w = AUTO;
+    if (flL == cx && right == cx + cw) x = cx + ml;
+    else {
+      w = spec;
+      if (isAuto(w)) w = max0(min(right, x1) - x);
+      w = clampW(c, w, cw);
+    }
+    n = n + 1;
+    if (n > MAX_TRIES || isAuto(w) || x + w <= right + SLACK) {
+      let unsure = limit < FAR * 0.5;
+      if (unsure) trying = trying + 1;
+      layoutBox(c, x - ml, top, cw, ch, w, AUTO, true, b);
+      if (unsure) trying = trying - 1;
+      if (top + mt + bH[c] <= limit + SLACK) return top;
+      if (trying > 0) retries = retries + 1;
+      if (n > MAX_TRIES || retries > MAX_RETRIES) return top;
+      to = limit;
+    } else {
+      to = nextRoom(n);
+      top = to - mt;
+    }
+  }
+}
+
+// The width that floats f wide and a box's margin m take on one side of it: they overlap.
+function inset(f: f64, m: f64): f64 {
+  if (m > 0.0) return max(f, m);
+  return f + m;
+}
+
+// Whether float b starts a new row of floats in the widest line of text, after float last (or -1).
+export function newRow(b: i32, last: i32): boolean {
+  return last >= 0 && clears(b, onRight(kwOf(val(bRec[last], PID_FLOAT))));
+}
+
+// Whether block b has text and no other in-flow child.
+function onlyText(b: i32): boolean {
+  var text = false;
+  var c = bFirst[b];
+  while (c >= 0) {
+    if (bKind[c] == BK_INLINE) text = true;
+    else if (inFlow(c)) return false;
+    c = bNext[c];
+  }
+  return text;
+}
+
+// Whether box b clears floats on the side of the right (or left) edge.
+function clears(b: i32, right: boolean): boolean {
+  let k = kwOf(val(bRec[b], PID_CLEAR));
+  return k == KW_BOTH || (isFloating(k) && onRight(k) == right);
+}
+
+// The width of block b's content, which has floats: they add up beside what follows them, but when min each has a line
+// to itself.
+export function floatsWidth(b: i32, min: boolean): f64 {
+  let text = onlyText(b);
+  var last = -1;
+  var best = 0.0;
+  var l = 0.0;
+  var r = 0.0;
+  var c = bFirst[b];
+  while (c >= 0) {
+    var w = 0.0;
+    let f = bFlags[c];
+    if (bKind[c] == BK_INLINE) {
+      w = runWidths(c, min, l + r, last);
+      l = 0.0;
+      r = 0.0;
+    } else if ((f & BF_OUT) == 0) {
+      w = atomWidth(c, min);
+      if (if (text) newRow(c, last) else clears(c, false)) l = 0.0;
+      if (if (text) newRow(c, last) else clears(c, true)) r = 0.0;
+      if ((f & BF_FLOAT) != 0) last = c;
+      else last = -1;
+      if (!min && (f & BF_FLOAT) != 0) {
+        if (onRight(kwOf(val(bRec[c], PID_FLOAT)))) r = r + w;
+        else l = l + w;
+        w = l + r;
+      } else if (!min) {
+        if ((f & BF_OWN) != 0) w = w - bML[c] - bMR[c] + inset(l, bML[c]) + inset(r, bMR[c]);
+        l = 0.0;
+        r = 0.0;
+      }
+    }
+    best = max(best, w);
+    c = bNext[c];
+  }
+  return best;
+}

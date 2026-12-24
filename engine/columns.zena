@@ -11,10 +11,11 @@ import {
   PID_MAX_HEIGHT, PID_ORPHANS, PID_WIDOWS,
 } from '../../css/engine/values-data.zena';
 import {
-  ATOM, BF_CLIP, BK_BLOCK, BK_INLINE, bA, bB, bBB, bBT, bFA, bFB, bFCap, bFirst, bFlags, bH, bKind, bLast, bMB, bMT,
-  bNext, bOY, bPB, bPT, bParent, bRec, bSY, bStyle, bW, bX, bY, cellH, cpV, damageInk, fA, fB, fW, fX, fY, fragCount,
-  growF, growI, inFlow, lCH, lCW, lX, lY, pushFrag,
+  ATOM, BF_CLIP, BF_FLOAT, BK_BLOCK, BK_INLINE, bA, bB, bBB, bBT, bFA, bFB, bFCap, bFirst, bFlags, bH, bKind, bLast,
+  bMB, bMT, bNext, bOY, bPB, bPT, bParent, bRec, bSY, bStyle, bW, bX, bY, cellH, cpV, damageInk, fA, fB, fW, fX, fY,
+  fragCount, growF, growI, inFlow, lCH, lCW, lX, lY, pushFrag,
 } from './boxes.zena';
+import { floatsEnd } from './floats.zena';
 import { isAtom } from './inline.zena';
 import { contentBoxSizing, ink, layoutBlock, max0, move, outerV, vEdges } from './layout.zena';
 import {
@@ -24,6 +25,9 @@ import {
 
 @intrinsic('f64.floor')
 declare function floor(x: f64): f64;
+
+@intrinsic('f64.max')
+declare function max(a: f64, b: f64): f64;
 
 @intrinsic('i32.trunc_sat_f64_s')
 declare function toInt(x: f64): i32;
@@ -226,7 +230,9 @@ function list(b: i32, from: f64): f64 {
   var c = bFirst[b];
   while (c >= 0) {
     if (!inFlow(c)) {
-      push(OUT, c, 0, 0, bSY[c], bSY[c]);
+      var at = bSY[c];
+      if ((bFlags[c] & BF_FLOAT) != 0) at = bY[c] - bOY[c] - bMT[c];
+      push(OUT, c, 0, 0, at, at);
     } else if (spans(c)) {
       push(SPAN, c, 0, 0, y, y);
       prev = -1;
@@ -462,7 +468,7 @@ export function layoutColumns(b: i32, cx: f64, cy: f64, cw: f64, ch: f64, pch: f
   usedColumns(b, cw);
   steps = 0;
   skew = 0.0;
-  let end = list(b, cy);
+  let end = max(list(b, cy), floatsEnd());
   push(SPAN, -1, 0, 0, end, end);
   spanW = outer;
   let auto = isKw(val(r, PID_COLUMN_FILL), KW_AUTO);

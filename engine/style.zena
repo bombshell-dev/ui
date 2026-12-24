@@ -225,6 +225,11 @@ export var KW_TRANSLATEX: i32 = 0;
 export var KW_TRANSLATEY: i32 = 0;
 export var KW_TRANSLATE3D: i32 = 0;
 export var KW_MATRIX: i32 = 0;
+export var KW_INLINE_START: i32 = 0;
+export var KW_INLINE_END: i32 = 0;
+export var KW_BOTH: i32 = 0;
+export var KW_FLOW_ROOT: i32 = 0;
+export var KW_VISIBLE: i32 = 0;
 
 // Pointer shapes: the kitty names, which are the CSS cursor keywords, space-separated; index 0 is default.
 export let SHAPES: String = 'default none context-menu help pointer progress wait cell crosshair text vertical-text alias copy move no-drop not-allowed grab grabbing e-resize n-resize ne-resize nw-resize s-resize se-resize sw-resize w-resize ew-resize ns-resize nesw-resize nwse-resize zoom-in zoom-out';
@@ -309,6 +314,11 @@ export function styleInit(): void {
   KW_TRANSLATEY = kw('translatey');
   KW_TRANSLATE3D = kw('translate3d');
   KW_MATRIX = kw('matrix');
+  KW_INLINE_START = kw('inline-start');
+  KW_INLINE_END = kw('inline-end');
+  KW_BOTH = kw('both');
+  KW_FLOW_ROOT = kw('flow-root');
+  KW_VISIBLE = kw('visible');
   var i = 0;
   shapeCount = 0;
   while (i < SHAPES.length) {

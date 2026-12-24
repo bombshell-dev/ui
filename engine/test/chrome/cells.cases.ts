@@ -4,6 +4,7 @@ import * as atoms from './atoms.cases.ts';
 import * as base from './base.cases.ts';
 import type { Case, Cell } from './case.ts';
 import * as columns from './columns.cases.ts';
+import * as floats from './floats.cases.ts';
 import * as panels from './panels.cases.ts';
 import * as valign from './valign.cases.ts';
 
@@ -14,21 +15,21 @@ const lengths = (s: string): string => s
 const scale = ([group, name, css, html]: Case): Case => [group, name, lengths(css), html.replace(/style="([^"]*)"/g, (_, s) => `style="${lengths(s)}"`)];
 
 export const cases: Case[] = [
-	...[base, atoms, valign, columns, panels].flatMap((g) => g.cases).map(scale),
+	...[base, atoms, valign, columns, floats, panels].flatMap((g) => g.cases).map(scale),
 	['units', 'ch and em', '#p{padding:1em 2ch;gap:1em}#p,#q{display:flex}#a{width:10ch;height:2em}', '<div id=p><div id=a>a</div><div id=b>b</div></div>'],
 	['units', 'fractions of a cell', '#p{display:flex;padding:4px 3px;gap:5px}#a{width:21px;height:9px}', '<div id=p><div id=a>a</div><div id=b>bcd</div></div>'],
 	['units', 'line of text in a box of odd height', '#p{display:flex;align-items:center;height:57px}', '<div id=p><div id=a>abc</div></div>'],
 ];
 const matches = new Set(['break-after, then the padding of its parent']);
 export const gaps = new Set([
-	...[...base.gaps, ...columns.gaps].filter((n) => !matches.has(n)),
+	...[...base.gaps, ...columns.gaps, ...floats.gaps].filter((n) => !matches.has(n)),
 	'break-before: avoid',
 	// Needs line-height.
 	'inline-flex shrinks to fit',
 ]);
 
 export const generated = (count: number, seed = 1): Case[] => {
-	const groups = [base, atoms, valign, columns];
+	const groups = [base, atoms, valign, columns, floats];
 	const each = Math.ceil(count / groups.length);
 	return groups.flatMap((g) => g.generated(each, seed)).slice(0, count).map(scale);
 };

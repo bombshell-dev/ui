@@ -11,28 +11,31 @@ import {
   PID_ALIGNMENT_BASELINE, PID_ALIGN_ITEMS, PID_ALIGN_SELF, PID_BACKGROUND_COLOR, PID_BASELINE_SHIFT,
   PID_BORDER_BOTTOM_COLOR, PID_BORDER_BOTTOM_WIDTH, PID_BORDER_LEFT_COLOR, PID_BORDER_LEFT_WIDTH,
   PID_BORDER_RIGHT_COLOR, PID_BORDER_RIGHT_WIDTH, PID_BORDER_TOP_COLOR, PID_BORDER_TOP_WIDTH, PID_BOX_SIZING,
-  PID_BREAK_AFTER, PID_BREAK_BEFORE, PID_BREAK_INSIDE, PID_COLOR, PID_COLUMN_COUNT, PID_COLUMN_FILL, PID_COLUMN_GAP,
-  PID_COLUMN_RULE_COLOR, PID_COLUMN_RULE_STYLE, PID_COLUMN_RULE_WIDTH, PID_COLUMN_SPAN, PID_COLUMN_WIDTH, PID_DISPLAY,
-  PID_FLEX_BASIS, PID_FLEX_DIRECTION, PID_FLEX_GROW, PID_FLEX_SHRINK, PID_FONT_SIZE, PID_FONT_STYLE, PID_FONT_WEIGHT,
-  PID_HEIGHT, PID_JUSTIFY_CONTENT, PID_MARGIN_BOTTOM, PID_MARGIN_LEFT, PID_MARGIN_RIGHT, PID_MARGIN_TOP,
-  PID_MAX_HEIGHT, PID_MAX_WIDTH, PID_MIN_HEIGHT, PID_MIN_WIDTH, PID_OPACITY, PID_ORPHANS, PID_OVERFLOW_X,
-  PID_PADDING_BOTTOM, PID_PADDING_LEFT, PID_PADDING_RIGHT, PID_PADDING_TOP, PID_POSITION, PID_ROW_GAP,
-  PID_TEXT_ALIGN_ALL, PID_TEXT_DECORATION_LINE, PID_TEXT_OVERFLOW, PID_TEXT_WRAP_MODE, PID_TRANSFORM, PID_TRANSLATE,
-  PID_WHITE_SPACE_COLLAPSE, PID_WIDOWS, PID_WIDTH, PID_Z_INDEX,
+  PID_BREAK_AFTER, PID_BREAK_BEFORE, PID_BREAK_INSIDE, PID_CLEAR, PID_COLOR, PID_COLUMN_COUNT, PID_COLUMN_FILL,
+  PID_COLUMN_GAP, PID_COLUMN_RULE_COLOR, PID_COLUMN_RULE_STYLE, PID_COLUMN_RULE_WIDTH, PID_COLUMN_SPAN,
+  PID_COLUMN_WIDTH, PID_DISPLAY, PID_FLEX_BASIS, PID_FLEX_DIRECTION, PID_FLEX_GROW, PID_FLEX_SHRINK, PID_FLOAT,
+  PID_FONT_SIZE, PID_FONT_STYLE, PID_FONT_WEIGHT, PID_HEIGHT, PID_JUSTIFY_CONTENT, PID_MARGIN_BOTTOM, PID_MARGIN_LEFT,
+  PID_MARGIN_RIGHT, PID_MARGIN_TOP, PID_MAX_HEIGHT, PID_MAX_WIDTH, PID_MIN_HEIGHT, PID_MIN_WIDTH, PID_OPACITY,
+  PID_ORPHANS, PID_OVERFLOW_X, PID_PADDING_BOTTOM, PID_PADDING_LEFT, PID_PADDING_RIGHT, PID_PADDING_TOP, PID_POSITION,
+  PID_ROW_GAP, PID_TEXT_ALIGN_ALL, PID_TEXT_DECORATION_LINE, PID_TEXT_OVERFLOW, PID_TEXT_WRAP_MODE, PID_TRANSFORM,
+  PID_TRANSLATE, PID_WHITE_SPACE_COLLAPSE, PID_WIDOWS, PID_WIDTH, PID_Z_INDEX,
 } from '../../css/engine/values-data.zena';
 import {
-  ATOM, BF_CLIP, BF_ELLIPSIS, BF_FIXED, BF_FLAT, BF_OUT, BF_POS, BF_REL, BF_XFORM, BK_BLOCK, BK_FLEX, BK_GRID,
-  BK_INLINE, MAX_DEPTH, OFFSETS, bA, bAbsFirst, bAbsLast, bAbsNext, bB, bBL, bBT, bCB, bFA, bFB, bFirst, bFlags,
-  bKind, bLast, bNext, bNode, bPL, bPT, bParent, bRec, bScFirst, bScNext, bStyle, bX, bY, bZ, boxCount, cellH, cellW,
-  cellX, cellY, cpCount, cpNode, cpV, cpW, damageInk, ensureNode, fA, fB, fW, fX, fY, fragCount, inFlow, newBox,
-  nodeBox, nodeDisp, nodeHash, nodeOff, nodePaint, nodeStruct, pass, pushCp, rPass, truncBoxes, truncCps, truncFrags,
+  ATOM, BF_CLIP, BF_ELLIPSIS, BF_FIXED, BF_FLAT, BF_FLOAT, BF_OUT, BF_OWN, BF_POS, BF_REL, BF_XFORM, BK_BLOCK,
+  BK_FLEX, BK_GRID, BK_INLINE, MAX_DEPTH, OFFSETS, bA, bAbsFirst, bAbsLast, bAbsNext, bB, bBL, bBT, bCB, bFA, bFB,
+  bFirst, bFlags, bKind, bLast, bNext, bNode, bPL, bPT, bParent, bRec, bScFirst, bScNext, bStyle, bX, bY, bZ,
+  boxCount, cellH, cellW, cellX, cellY, cpCount, cpNode, cpV, cpW, damageInk, ensureNode, fA, fB, fW, fX, fY,
+  fragCount, inFlow, newBox, nodeBox, nodeDisp, nodeHash, nodeOff, nodePaint, nodeStruct, pass, pushCp, rPass,
+  truncBoxes, truncCps, truncFrags,
 } from './boxes.zena';
+import { isColumns } from './columns.zena';
 import { damageAll } from './damage.zena';
+import { isFloating, noteFloat } from './floats.zena';
 import { cpWidth, utf8Decode, utf8Next } from './render/width.zena';
 import {
-  KW_ABSOLUTE, KW_CLIP, KW_CONTENTS, KW_FIXED, KW_FLEX, KW_HIDDEN, KW_INLINE, KW_INLINE_BLOCK, KW_INLINE_FLEX,
-  KW_INLINE_GRID, KW_INLINE_TABLE, KW_NONE, KW_PRESERVE, KW_PRESERVE_BREAKS, KW_RELATIVE, KW_STICKY, funcArgs, isFunc,
-  isKw, kwOf, nested, nestedAt, num, recordOf, val,
+  KW_ABSOLUTE, KW_CLIP, KW_CONTENTS, KW_FIXED, KW_FLEX, KW_FLOW_ROOT, KW_HIDDEN, KW_INLINE, KW_INLINE_BLOCK,
+  KW_INLINE_FLEX, KW_INLINE_GRID, KW_INLINE_TABLE, KW_NONE, KW_PRESERVE, KW_PRESERVE_BREAKS, KW_RELATIVE, KW_STICKY,
+  KW_VISIBLE, funcArgs, isFunc, isKw, kwOf, nested, nestedAt, num, recordOf, val,
 } from './style.zena';
 
 @intrinsic('i32.trunc_sat_f64_s')
@@ -86,7 +89,7 @@ export let HASHED: FixedArray<i32> = [
   PID_BOX_SIZING, PID_FLEX_DIRECTION, PID_FLEX_GROW, PID_FLEX_SHRINK, PID_FLEX_BASIS, PID_ROW_GAP, PID_COLUMN_GAP,
   PID_JUSTIFY_CONTENT, PID_ALIGN_ITEMS, PID_ALIGN_SELF, PID_OVERFLOW_X, PID_WHITE_SPACE_COLLAPSE, PID_TEXT_WRAP_MODE,
   PID_TEXT_ALIGN_ALL, PID_TEXT_OVERFLOW,
-  PID_BASELINE_SHIFT, PID_ALIGNMENT_BASELINE,
+  PID_BASELINE_SHIFT, PID_ALIGNMENT_BASELINE, PID_CLEAR,
   PID_COLUMN_COUNT, PID_COLUMN_WIDTH, PID_COLUMN_FILL, PID_COLUMN_SPAN, PID_COLUMN_RULE_STYLE, PID_COLUMN_RULE_WIDTH,
   PID_BREAK_BEFORE, PID_BREAK_AFTER, PID_BREAK_INSIDE, PID_ORPHANS, PID_WIDOWS,
   PID_FONT_SIZE,
@@ -168,7 +171,13 @@ export function structHash(rec: i32): i32 {
   var h = kwOf(val(rec, PID_POSITION));
   h = h * 31 + toInt(num(val(rec, PID_Z_INDEX), 0.0));
   if (transformed(rec)) h = h * 31 + 1;
+  h = h * 31 + kwOf(val(rec, PID_FLOAT));
   return h;
+}
+
+// Whether a box styled by record r floats in box parent.
+function floats(parent: i32, r: i32): boolean {
+  return parent > 0 && !blockifies(parent) && isFloating(kwOf(val(r, PID_FLOAT)));
 }
 
 // Box b's flags from its record, keeping the ellipsis layout found.
@@ -181,7 +190,12 @@ export function styleFlags(b: i32, r: i32): void {
   else if (p == KW_FIXED) f = f | BF_OUT | BF_POS | BF_FIXED;
   else if (p == KW_RELATIVE || p == KW_STICKY) f = f | BF_POS | BF_REL;
   if (transformed(r)) f = f | BF_POS | BF_XFORM;
+  let pa = bParent[b];
+  if ((f & BF_OUT) == 0 && floats(pa, r)) f = f | BF_FLOAT;
+  if ((f & (BF_OUT | BF_FLOAT)) != 0 || pa == 0 || bKind[b] != BK_BLOCK || bKind[pa] != BK_BLOCK ||
+    display(r) == KW_FLOW_ROOT || isColumns(b) || (ox >= 0 && ox != KW_VISIBLE && ox != KW_CLIP)) f = f | BF_OWN;
   bFlags[b] = f;
+  if ((f & BF_FLOAT) != 0) noteFloat(b);
   bZ[b] = toInt(num(val(r, PID_Z_INDEX), 0.0));
   if ((f & BF_POS) != 0) absDirty = true;
 }
@@ -415,7 +429,7 @@ export function buildChildren(parent: i32, node: i32, rec: i32): void {
       let d = display(r);
       see(c, r, d);
       let pk = kwOf(val(r, PID_POSITION));
-      let out = pk == KW_ABSOLUTE || pk == KW_FIXED;
+      let out = pk == KW_ABSOLUTE || pk == KW_FIXED || floats(parent, r);
       if (d == KW_NONE) {
         // generates no box
       } else if (d == KW_CONTENTS) {

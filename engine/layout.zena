@@ -11,15 +11,17 @@ import {
   PID_TRANSFORM, PID_TRANSLATE, PID_WIDTH,
 } from '../../css/engine/values-data.zena';
 import {
-  BF_CLIP, BF_OUT, BF_REL, BF_XFORM, BK_FLEX, BK_INLINE, CONTENT, bAbsFirst, bAbsNext, bBB, bBL, bBR, bBT, bCB, bFA,
-  bFB, bFirst, bFlags, bH, bIX0, bIX1, bIY0, bIY1, bKind, bMB, bML, bMR, bMT, bNext, bOX, bOY, bPB, bPL, bPR, bPT,
-  bRec, bSX, bSY, bW, bX, bY, cellH, cellW, current, damageInk, fW, fX, fY, iMax, iMaxPass, iMin, iMinPass, inFlow,
-  lCH, lCW, lDef, lFH, lFW, lPass, lX, lY, nextPass, pass, snap,
+  BF_BESIDE, BF_CLIP, BF_FLOAT, BF_FLOATS, BF_HIGH, BF_OUT, BF_OWN, BF_REL, BF_XFORM, BK_FLEX, BK_INLINE, CONTENT,
+  bAbsFirst, bAbsNext, bBB, bBL, bBR, bBT, bCB, bFA, bFB, bFirst, bFlags, bH, bIX0, bIX1, bIY0, bIY1, bKind, bMB, bML,
+  bMR, bMT, bNext, bOX, bOY, bPB, bPL, bPR, bPT, bRec, bSX, bSY, bW, bX, bY, cellH, cellW, current, damageInk, fW, fX,
+  fY, flBase, flOX, flOY, flTop, iMax, iMaxPass, iMin, iMinPass, inFlow, lCH, lCW, lDef, lFH, lFW, lPass, lX, lY,
+  nextPass, pass, setFloats, snap,
 } from './boxes.zena';
 import { noteFrags, positionLists } from './build.zena';
 import { columnsWidth, isColumns, isSpanner, layoutColumns, spanW, spans } from './columns.zena';
 import { flexReset, isColumn, layoutFlex } from './flex.zena';
-import { layoutRun, runWidths } from './inline.zena';
+import { floatsEnd, floatsReset, floatsWidth, layoutBeside, meetsFloats, placeFloat, refloat } from './floats.zena';
+import { layoutAtom, layoutRun, runWidths } from './inline.zena';
 import {
   AUTO, KW_AUTO, KW_BORDER_BOX, KW_CENTER, KW_END, KW_FIT_CONTENT, KW_FLEX_END, KW_MATRIX, KW_MAX_CONTENT,
   KW_MIN_CONTENT, KW_NONE, KW_NORMAL, KW_RIGHT, KW_STRETCH, KW_TRANSLATE, KW_TRANSLATE3D, KW_TRANSLATEX,
@@ -160,7 +162,7 @@ export function intrinsic(b: i32, min: boolean): f64 {
 }
 
 export function intrinsicOf(b: i32, min: boolean): f64 {
-  if (bKind[b] == BK_INLINE) return runWidths(b, min);
+  if (bKind[b] == BK_INLINE) return runWidths(b, min, 0.0, -1);
   edges(b, AUTO);
   let spec = sizeW(b, PID_WIDTH, AUTO, AUTO);
   if (!isAuto(spec)) return clampW(b, spec, AUTO);
@@ -169,7 +171,7 @@ export function intrinsicOf(b: i32, min: boolean): f64 {
 
 // Box b's border-box width from its content alone, whatever its width property says.
 export function contentWidth(b: i32, min: boolean): f64 {
-  if (bKind[b] == BK_INLINE) return runWidths(b, min);
+  if (bKind[b] == BK_INLINE) return runWidths(b, min, 0.0, -1);
   let row = bKind[b] == BK_FLEX && !isColumn(bRec[b]);
   let columns = isColumns(b);
   var sum = 0.0;
@@ -177,6 +179,10 @@ export function contentWidth(b: i32, min: boolean): f64 {
   var span = 0.0;
   var n = 0;
   var c = bFirst[b];
+  if (!row && (bFlags[b] & BF_FLOATS) != 0) {
+    best = floatsWidth(b, min);
+    c = -1;
+  }
   while (c >= 0) {
     if ((bFlags[c] & BF_OUT) == 0) {
       var w = intrinsic(c, min);
@@ -276,13 +282,15 @@ export function ink(b: i32): void {
 // Lays out box b with its margin box's top left at (atX, atY) in a containing block cbW wide and cbH tall (AUTO:
 // indefinite). forceW and forceH, when not AUTO, are the border-box size a flex container gives it; a forceH of CONTENT
 // asks for its content's height, whatever its height properties say. Percentage heights inside resolve against a forced
-// height only when it is definite. A box whose last
-// layout had the same inputs and that isn't dirty only moves.
+// height only when it is definite. A box whose last layout had the same inputs and that isn't dirty only moves, unless
+// floats outside it came near it then or do now.
 export function layoutBox(b: i32, atX: f64, atY: f64, cbW: f64, cbH: f64, forceW: f64, forceH: f64, definite: boolean, owner: i32): void {
   let x = snap(atX);
   let y = snap(atY);
   let made = lPass[b];
-  if (current(b, made) && lCW[b] == cbW && lCH[b] == cbH && lFW[b] == forceW && lFH[b] == forceH && lDef[b] == definite) {
+  let own = (bFlags[b] & BF_OWN) != 0;
+  if (current(b, made) && lCW[b] == cbW && lCH[b] == cbH && lFW[b] == forceW && lFH[b] == forceH && lDef[b] == definite &&
+    (own || ((bFlags[b] & BF_BESIDE) == 0 && !meetsFloats(b, y, flTop)))) {
     offsetOf(b, cbW, cbH);
     let dx = x + oX - lX[b] - bOX[b];
     let dy = y + oY - lY[b] - bOY[b];
@@ -295,6 +303,7 @@ export function layoutBox(b: i32, atX: f64, atY: f64, cbW: f64, cbH: f64, forceW
     lY[b] = y;
     bOX[b] = oX;
     bOY[b] = oY;
+    if (!own) refloat(b);
     return;
   }
   let ox = bX[b];
@@ -307,7 +316,18 @@ export function layoutBox(b: i32, atX: f64, atY: f64, cbW: f64, cbH: f64, forceW
   offsetOf(b, cbW, cbH);
   let px = oX;
   let py = oY;
+  let base = flBase;
+  let floats = flTop;
+  let fx = flOX;
+  let fy = flOY;
+  if (own) setFloats(floats, floats, 0.0, 0.0);
+  else if (px != 0.0 || py != 0.0) setFloats(base, floats, fx + px, fy + py);
   layoutBoxImpl(b, x + px, y + py, cbW, cbH, forceW, forceH, definite, owner);
+  // Its floats stay behind for the boxes after it, unless it keeps them to itself.
+  if (own) setFloats(base, floats, fx, fy);
+  else setFloats(base, flTop, fx, fy);
+  bFlags[b] = bFlags[b] & (BF_BESIDE ^ -1);
+  if (!own && meetsFloats(b, y, floats)) bFlags[b] = bFlags[b] | BF_BESIDE;
   layoutOutOfFlow(b);
   offsetOf(b, cbW, cbH);
   if (oX != px || oY != py) translate(b, oX - px, oY - py);
@@ -507,7 +527,11 @@ export function layoutBoxImpl(b: i32, x: f64, y: f64, cbW: f64, cbH: f64, forceW
   var contentH = 0.0;
   if (bKind[b] == BK_FLEX) contentH = layoutFlex(b, cx, cy, cw, ch, pch);
   else if (isColumns(b)) contentH = layoutColumns(b, cx, cy, cw, ch, pch);
-  else contentH = layoutBlock(b, cx, cy, cw, pch);
+  else {
+    contentH = layoutBlock(b, cx, cy, cw, pch);
+    // It grows to hold the floats of its own context.
+    if ((bFlags[b] & BF_OWN) != 0 && floatsEnd() - cy > contentH) contentH = floatsEnd() - cy;
+  }
   if (isAuto(h)) {
     h = contentH + vEdges(b);
     if (forceH != CONTENT) {
@@ -529,20 +553,28 @@ export function max0(x: f64): f64 {
 
 export function layoutBlock(b: i32, cx: f64, cy: f64, cw: f64, ch: f64): f64 {
   var y = cy;
+  var high = bMT[b] < 0.0;
   var c = bFirst[b];
   while (c >= 0) {
-    if ((bFlags[c] & BF_OUT) == 0) {
+    if (inFlow(c)) {
       if (spans(c)) layoutBox(c, cx, y, spanW, ch, AUTO, AUTO, true, b);
       else {
-        layoutBox(c, cx, y, cw, ch, AUTO, AUTO, true, b);
+        if (flTop > flBase) y = layoutBeside(b, c, cx, y, cw, ch);
+        else layoutBox(c, cx, y, cw, ch, AUTO, AUTO, true, b);
         y = y + bH[c] + outerV(c);
+        if (y < cy || (bFlags[c] & BF_HIGH) != 0 || (bKind[c] != BK_INLINE && bMT[c] < 0.0)) high = true;
       }
+    } else if ((bFlags[c] & BF_FLOAT) != 0) {
+      layoutAtom(b, c, cw, ch);
+      placeFloat(c, cx, cx + cw, y);
     } else {
       bSX[c] = cx;
       bSY[c] = y;
     }
     c = bNext[c];
   }
+  bFlags[b] = bFlags[b] & (BF_HIGH ^ -1);
+  if (high) bFlags[b] = bFlags[b] | BF_HIGH;
   return y - cy;
 }
 
@@ -562,6 +594,7 @@ export function outerH(c: i32): f64 {
 export function layout(w: f64, h: f64): void {
   nextPass();
   flexReset();
+  floatsReset();
   viewW = w;
   viewH = h;
   positionLists();

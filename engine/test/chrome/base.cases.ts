@@ -9,7 +9,6 @@ export const gaps = new Set([
 	'justify-self in block',
 	'align-content in block',
 	'aspect-ratio',
-	'float left and right',
 	'wrap',
 	'wrap with align-content',
 	'order',

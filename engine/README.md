@@ -44,7 +44,7 @@ Backgrounds at a fraction of a cell are drawn in eighths by `fillSmooth`, whethe
 ## Map
 
 - `main.zena`: exports and the frame lifecycle (style, build, layout, paint).
-- `style.zena`, `build.zena`, `boxes.zena`, `layout.zena`, `inline.zena`, `flex.zena`, `columns.zena`, `damage.zena`, `render.zena`: computed values to boxes, layout, damage tracking, and cells to terminal bytes.
+- `style.zena`, `build.zena`, `boxes.zena`, `layout.zena`, `inline.zena`, `flex.zena`, `floats.zena`, `columns.zena`, `damage.zena`, `render.zena`: computed values to boxes, layout, damage tracking, and cells to terminal bytes.
 - `replay.zena`: copies the HTML parser's output into css's tree store.
 - `gen-abi.mjs`: re-exports css's ABI, so css's TypeScript host runs on this engine unchanged.
 - `../tty-shim/`: tty's `createTerm()` on this engine.
