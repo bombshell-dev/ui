@@ -251,7 +251,7 @@ export function App({ tasks: initialTasks = [] }: AppProps) {
 			),
 			h(
 				'ul',
-				{ style: `--from: ${view.from * 2}ch; --gone: ${view.gone}ms` },
+				{ style: `--from: ${view.from * 3}ch; --gone: ${view.gone}ms` },
 				...tasks.toReversed().map((task) =>
 					h(
 						'li',
