@@ -318,7 +318,7 @@ const NOTICE_LIFETIME = 4000;
 /** How much later, in milliseconds, each task comes or goes than the one before it. */
 const STAGGER = 20;
 /** How long, in milliseconds, a task takes to leave: as long as its transition. */
-const LEAVE_TIME = 160;
+const LEAVE_TIME = 240;
 
 interface View {
 	filter: Filter;

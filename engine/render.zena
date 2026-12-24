@@ -13,10 +13,12 @@ import {
   PID_OPACITY, PID_FLOAT, PID_POSITION, PID_TEXT_DECORATION_COLOR, PID_TEXT_DECORATION_STYLE, PID_VISIBILITY,
   PID_BORDER_TOP_LEFT_RADIUS, PID_BORDER_TOP_RIGHT_RADIUS, PID_BORDER_BOTTOM_LEFT_RADIUS, PID_BORDER_BOTTOM_RIGHT_RADIUS,
 } from '../../css/engine/values-data.zena';
+import { KW_BLUR } from '../../css/engine/keywords.zena';
+import { funcArgs, funcName, isFunc } from './style.zena';
 import { SHAPES, shapeAtom, shapeAt, shapeLen, shapeCount } from './style.zena';
 import { PID_CURSOR } from '../../css/engine/values-data.zena';
 import { KW_NONE } from './style.zena';
-import { PID_POINTER_EVENTS } from '../../css/engine/values-data.zena';
+import { PID_FILTER, PID_POINTER_EVENTS } from '../../css/engine/values-data.zena';
 import { recordOf, val, kwOf, num, len, colorOf, DEFAULT, CANVAS, CANVASTEXT, PALETTE, KW_BOLD, KW_BOLDER, KW_ITALIC, KW_UNDERLINE, KW_LINE_THROUGH, KW_ABSOLUTE,
   KW_COLLAPSE, KW_DASHED, KW_DOTTED, KW_DOUBLE, KW_FIXED, KW_HIDDEN, KW_OVERLINE, KW_WAVY, part, partCount } from './style.zena';
 import { attrValueAddr, attrValueLen, qOf } from '../../css/engine/source.zena';
@@ -396,6 +398,16 @@ function paperOf(i: i32): i32 {
   return bg[i];
 }
 
+// The color behind text in cell i: a shade's two mixed, where they are known.
+function paperUnder(i: i32): i32 {
+  let p = paperOf(i);
+  if ((at[i] & A_SLIVER) == 0 || ch[i] < 0x2591 || ch[i] > 0x2593) return p;
+  let g = known(glyphOf(i), false);
+  let k = known(p, false);
+  if (g < 0 || k < 0) return p;
+  return over(((ch[i] - 0x2590) * 64 << 24) | g, (255 << 24) | k);
+}
+
 // Cell i as block c of background color g on background color p. A glyph can't be drawn in the default background
 // without its RGB, so that case swaps to reverse video.
 function sliver(i: i32, c: i32, g: i32, p: i32, flags: i32): void {
@@ -464,9 +476,16 @@ function fill(x0: i32, y0: i32, x1: i32, y1: i32, color: i32): void {
   }
 }
 
+// How blurred what is being painted is, in cells: the blur() radii of its box and those around it.
+var curBlur: f64 = 0.0;
+
 // A background whose edges, given in cells, can be fractional: whole cells inside, eighth blocks along each edge, corners left as they are.
 function fillSmooth(l: f64, t: f64, r: f64, b: f64, color: i32): void {
   if (color == 0) return;
+  if (curBlur > 0.0) {
+    fillBlurred(l, t, r, b, color);
+    return;
+  }
   var x0 = hi(l);
   var x1 = lo(r);
   var lf = (x0 as f64) - l;
@@ -499,6 +518,40 @@ function fillSmooth(l: f64, t: f64, r: f64, b: f64, color: i32): void {
   while (y < y1 && y < cy1) {
     if (lf > 0.0) edge(x0 - 1, y, 0, lf, color);
     if (rf > 0.0) edge(x1, y, 1, rf, color);
+    y = y + 1;
+  }
+}
+
+// Where the cells of a 4 by 4 block round up, in 16ths.
+let BAYER: FixedArray<i32> = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5];
+
+// How much of a blurred edge a cell shows whose center is d inside it.
+function soft(d: f64, radius: f64): f64 {
+  let c = 0.5 + d / (2.0 * radius);
+  if (c >= 1.0) return 1.0;
+  if (c <= 0.0) return 0.0;
+  return c;
+}
+
+// A background under blur(): its edges fade over the radius, as shades in an ordered dither. A blur also reaches out as
+// far as in, but this stays in the box, whose cells are the ones that repaint with it.
+function fillBlurred(l: f64, t: f64, r: f64, b: f64, color: i32): void {
+  let ry = curBlur * cellW / cellH;
+  var y = most(cell(t), cy0);
+  while (y < cell(b) && y < cy1) {
+    let down = soft((y as f64) + 0.5 - t, ry) * soft(b - (y as f64) - 0.5, ry);
+    var x = most(cell(l), cx0);
+    while (x < cell(r) && x < cx1) {
+      let cov = down * soft((x as f64) + 0.5 - l, curBlur) * soft(r - (x as f64) - 0.5, curBlur);
+      let level = toInt(cov * 4.0 + ((BAYER[(y & 3) * 4 + (x & 3)] as f64) + 0.5) / 16.0);
+      let i = y * width + x;
+      if (level >= 4) fill(x, y, x + 1, y + 1, color);
+      else if (ch[i] != 32 && (at[i] & A_SLIVER) == 0 && !themed(color) && ((color >> 24) & 255) < 255) {
+        // The glyph beneath a translucent background stays, tinted as much.
+        fill(x, y, x + 1, y + 1, fade(color, cov, false));
+      } else if (level > 0) sliver(i, 0x2590 + level, over(color, paperOf(i)), paperOf(i), 0);
+      x = x + 1;
+    }
     y = y + 1;
   }
 }
@@ -540,7 +593,7 @@ function put(x: i32, y: i32, c: i32, color: i32, attrs: i32): void {
   if (x < cx0 || x >= cx1 || y < cy0 || y >= cy1) return;
   let i = y * width + x;
   if (color == 0) return;
-  let p = paperOf(i);
+  let p = paperUnder(i);
   ch[i] = c;
   mkN[i] = 0;
   bg[i] = p;
@@ -884,6 +937,48 @@ function paintSpan(f: i32, o: f64): void {
 var scrollNode: i32 = -1;
 var scrollCols: i32 = 0;
 
+function blurOf(r: i32): f64 {
+  let v = val(r, PID_FILTER);
+  var sum = 0.0;
+  var k = partCount(v) - 1;
+  while (k >= 0) {
+    let f = part(r, v, k);
+    if (isFunc(f) && funcName(f) == KW_BLUR) sum = sum + len(r, part(r, funcArgs(r, f), 0), 0.0, 0.0) / cellW;
+    k = k - 1;
+  }
+  return sum;
+}
+
+// A cell can't blur, so blurred text comes apart: ever more of its glyphs, all of them from a radius of one cell on,
+// are pieces of glyphs or other letters of their run. Which ones depends on the radius alone, so equal styles paint
+// alike, and an animated one flickers.
+let PIECES: FixedArray<i32> = [
+  0x2596, 0x2597, 0x2598, 0x259d, 0x259a, 0x259e, 0x2581, 0x2594, 0x2582, 0x2500, 0x2550, 0x254c, 0x2574, 0x2576, 0x2561,
+  0x255e,
+];
+// The noise of the last glyph torn() replaced.
+var tornBy: i32 = 0;
+
+// Noise for n, from 0 up.
+function scatter(n: i32): i32 {
+  var h = (n + 1) * 0x5bd1e995;
+  h = (h ^ (h >>> 15)) * 0x27d4eb2d;
+  return (h ^ (h >>> 13)) & 0x7fffffff;
+}
+
+// What code point i of the run from s to e in row y shows in place of itself.
+function torn(i: i32, s: i32, e: i32, y: i32): i32 {
+  let seed = scatter(scatter(i - s) + y * 64 + e - s);
+  let blur = if (curBlur < 1.0) curBlur else 1.0;
+  if (blur < ((seed & 255) as f64) / 256.0) return cpV[i];
+  tornBy = scatter(seed + toInt(blur * 10.0));
+  if (((tornBy & 255) as f64) / 256.0 >= blur) {
+    let j = s + (tornBy >>> 8) % (e - s);
+    if (cpV[j] > 32 && cpV[j] < ATOM && cpV[j] != SHY && (cpW[j] & CP_CELLS) == 1) return cpV[j];
+  }
+  return PIECES[(tornBy >>> 8) & 15];
+}
+
 function paintRun(b: i32, o: f64): void {
   let shift = if (b == caretRun) scrollCols else 0;
   let ellipsis = (bFlags[b] & BF_ELLIPSIS) != 0;
@@ -892,6 +987,7 @@ function paintRun(b: i32, o: f64): void {
   var cutY = -1;
   var lastNode = -2;
   var color = DEFAULT;
+  var bright = DEFAULT;
   var attrs = 0;
   var hid = false;
   while (f < bFB[b]) {
@@ -917,6 +1013,7 @@ function paintRun(b: i32, o: f64): void {
         hitOn = kwOf(val(rec, PID_POINTER_EVENTS)) != KW_NONE;
         let c = colorOf(rec, PID_COLOR, CANVASTEXT);
         color = fade(asFg(c), o, true);
+        if (curBlur > 0.0) bright = fade(asFg(c), o * 2.0, true);
         attrs = attrsOf(rec) | linesOn(node);
         curLine = 0;
         if ((attrs & A_UNDERLINE) != 0) curLine = fade(lineColor(node, c), o, true);
@@ -940,6 +1037,10 @@ function paintRun(b: i32, o: f64): void {
         if (w == 2) {
           put(x, y, v, color, attrs | A_WIDE);
           put(x + 1, y, 32, color, attrs | A_WIDE_TAIL);
+        } else if (curBlur > 0.0 && v > 32) {
+          let g = torn(i, fA[f], e, y);
+          if (g != v) base = -1;
+          put(x, y, g, if (g != v && (tornBy >>> 16 & 3) == 0) bright else color, attrs);
         } else put(x, y, v, color, attrs);
       }
       x = x + w;
@@ -1122,6 +1223,8 @@ function paintBox(b: i32, o: f64): void {
   let r = bRec[b];
   var op = o;
   if (r >= 0) op = o * num(val(r, PID_OPACITY), 1.0);
+  let blur = curBlur;
+  if (r >= 0) curBlur = blur + blurOf(r);
   curOwner = bStyle[b];
   hitOn = r < 0 || kwOf(val(r, PID_POINTER_EVENTS)) != KW_NONE;
   let z = bFB[b];
@@ -1178,6 +1281,7 @@ function paintBox(b: i32, o: f64): void {
   ex1 = se1;
   if (layer < 2 && underlined(b)) underline(b, op);
   if (sc) paintLayer(b, false);
+  curBlur = blur;
 }
 
 // The positioned boxes of stacking context s: those below its in-flow content (negative z-index) or above it.
@@ -1190,7 +1294,8 @@ function paintLayer(s: i32, below: boolean): void {
 }
 
 // Paints positioned box p in its own clip: the damage rectangle within every clipping box from its containing block
-// up (from its parent for one in flow; none for a fixed box or one in the viewport), faded by its ancestors' opacity.
+// up (from its parent for one in flow; none for a fixed box or one in the viewport), faded by its ancestors' opacity
+// and blurred by their filters.
 function paintPositioned(p: i32): void {
   let sx0 = cx0;
   let sy0 = cy0;
@@ -1222,13 +1327,19 @@ function paintPositioned(p: i32): void {
     q = bParent[q];
   }
   if (cx0 < cx1 && cy0 < cy1 && inView(p)) {
+    let blur = curBlur;
+    curBlur = 0.0;
     var o = 1.0;
     var a = bParent[p];
     while (a > 0) {
-      if (bRec[a] >= 0 && bKind[a] != BK_INLINE) o = o * num(val(bRec[a], PID_OPACITY), 1.0);
+      if (bRec[a] >= 0 && bKind[a] != BK_INLINE) {
+        o = o * num(val(bRec[a], PID_OPACITY), 1.0);
+        curBlur = curBlur + blurOf(bRec[a]);
+      }
       a = bParent[a];
     }
     paintBox(p, o);
+    curBlur = blur;
   }
   cx0 = sx0;
   cy0 = sy0;

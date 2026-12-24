@@ -36,11 +36,13 @@ h1 {
 	overflow: hidden;
 	transition:
 		opacity 240ms var(--out-quad) var(--gone),
+		filter 360ms var(--out-quad) var(--gone),
 		height 0s var(--gone);
 
 	@starting-style {
 		height: 0;
 		opacity: 0;
+		filter: blur(1ch);
 	}
 }
 
@@ -134,6 +136,7 @@ ul {
 	cursor: pointer;
 	transition:
 		opacity 240ms var(--out-quad) calc(var(--gone) + var(--delay)),
+		filter 360ms var(--out-quad) calc(var(--gone) + var(--delay)),
 		translate 240ms var(--out-quart) calc(var(--gone) + var(--delay)),
 		height 0s var(--gone),
 		order 0s var(--gone);
@@ -143,18 +146,21 @@ ul {
 	@starting-style {
 		height: 0;
 		opacity: 0;
+		filter: blur(1ch);
 		translate: var(--from) 0;
 	}
 }
-/* One the filter takes away leaves by the other side: it dims first, and takes its one cell late.
-   Its row stays until the last one is gone. */
+/* One the filter takes away leaves by the other side: it breaks up, dims, and takes its one
+   cell late. Its row stays until the last one is gone. */
 .task[inert] {
 	display: none;
 	opacity: 0;
+	filter: blur(1ch);
 	translate: calc(var(--from) * -1) 0;
 	transition:
-		opacity 160ms var(--in-out-quad) var(--delay),
-		translate 160ms var(--in-quad) var(--delay),
+		opacity 240ms var(--in-out-quad) var(--delay),
+		filter 240ms var(--out-quad) var(--delay),
+		translate 240ms var(--in-quad) var(--delay),
 		display var(--gone) allow-discrete,
 		order 0s var(--gone);
 }
@@ -194,10 +200,14 @@ output {
 }
 .event {
 	opacity: 0;
-	transition: opacity 600ms var(--in-quad);
+	filter: blur(1ch);
+	transition:
+		opacity 600ms var(--in-quad),
+		filter 200ms var(--in-quad) 400ms;
 
 	@starting-style {
 		opacity: 1;
+		filter: none;
 	}
 }
 
@@ -207,23 +217,28 @@ output {
 	right: 2ch;
 	bottom: 1lh;
 	background-color: Canvas;
-	transition: translate 240ms var(--out-quart);
+	transition:
+		translate 240ms var(--out-quart),
+		filter 480ms var(--out-quad);
 
 	@starting-style {
+		filter: blur(4ch);
 		translate: 0 2lh;
 	}
 }
 .notice[inert] {
 	display: none;
 	opacity: 0;
+	filter: blur(4ch);
 	transition:
-		opacity 160ms var(--in-out-quad),
-		display 160ms allow-discrete;
+		opacity 320ms var(--in-out-quad),
+		filter 320ms var(--out-quad),
+		display 320ms allow-discrete;
 }
 .notice > div {
 	display: flex;
-	gap: 2ch;
-	padding-left: 1ch;
+	gap: 3ch;
+	padding: 1lh 3ch;
 	background-color: var(--surface);
 }
 .notice button {

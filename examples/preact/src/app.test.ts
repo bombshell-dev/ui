@@ -362,13 +362,20 @@ describe.runIf(process.env.UI_ENGINE)('preact example', () => {
 		};
 		/** Where a held task and a changing one are in each frame of picking a tab. */
 		const pick = async (tab: readonly [number, number], end: number) => {
-			const seen = { held: new Set<number>(), changing: new Set<number>(), shades: [255] };
+			const seen = {
+				held: new Set<number>(),
+				changing: new Set<number>(),
+				shades: [255],
+				torn: false,
+			};
 			clock.look = () => {
 				seen.held.add(column('demo @clack/ui'));
-				const x = column('render with preact');
+				// Its text comes apart on the way, so it goes by its row.
+				const line = ui.lines()[9]!;
+				const x = line.search(/\S/);
 				seen.changing.add(x);
-				const row = ui.lines().findIndex((line) => line.includes('render with preact'));
-				const fg = x < 0 ? null : ui.cell(row, x).fg;
+				seen.torn ||= /[▁-▟─-╿]/.test(line);
+				const fg = x < 0 ? null : ui.cell(9, x).fg;
 				if (fg && typeof fg === 'object') {
 					seen.shades.push(fg.r);
 				}
@@ -382,6 +389,7 @@ describe.runIf(process.env.UI_ENGINE)('preact example', () => {
 		// To a later tab, tasks leave by the left, fading as they go.
 		const left = await pick([14, 4], -1);
 		expect([...left.held]).toEqual([6]);
+		expect(left.torn).toBe(true);
 		expect([...left.changing].filter((x) => x >= 0).toSorted()).toEqual([5, 6]);
 		expect(Math.min(...left.shades)).toBeLessThan(64);
 		await expect.poll(() => ui.lines().slice(6, 10).filter(Boolean).length).toBe(2);
@@ -389,6 +397,7 @@ describe.runIf(process.env.UI_ENGINE)('preact example', () => {
 		// Back to an earlier one, they come in from there.
 		const back = await pick([8, 4], 6);
 		expect([...back.held]).toEqual([6]);
+		expect(back.torn).toBe(true);
 		expect([...back.changing].filter((x) => x >= 0).toSorted()).toEqual([5, 6]);
 		expect(Math.min(...back.shades)).toBeLessThan(64);
 	});
@@ -400,23 +409,27 @@ describe.runIf(process.env.UI_ENGINE)('preact example', () => {
 		await expect.poll(() => row('render with preact')).toBe(9);
 
 		// Picking a tab also finishes the task that asks for it, which reorders the list.
-		const leaving = ['demo @clack/ui', 'type into an input'];
-		const dimmest = new Map(leaving.map((text) => [text, 255]));
+		const leaving = [row('demo @clack/ui'), row('type into an input')];
+		const dimmest = new Map(leaving.map((y) => [y, 255]));
 		let rows = [row('render with preact')];
 		clock.look = () => {
 			rows.push(row('render with preact'));
-			for (const text of leaving) {
-				const fg = row(text) < 0 ? null : ui.cell(row(text), 9).fg;
-				if (fg && typeof fg === 'object') {
-					dimmest.set(text, Math.min(dimmest.get(text)!, fg.r));
+			for (const y of leaving) {
+				// The brightest cell of the row: some pieces are brighter than the rest.
+				const shades = [...ui.lines()[y]!].flatMap((c, x) => {
+					const fg = c === ' ' ? null : ui.cell(y, x).fg;
+					return fg && typeof fg === 'object' ? [fg.r] : [];
+				});
+				if (shades.length > 0) {
+					dimmest.set(y, Math.min(dimmest.get(y)!, Math.max(...shades)));
 				}
 			}
 		};
 		click(ui, [21, 4]);
 		await expect.poll(() => row('render with preact')).toBe(7);
 		expect([...new Set(rows)]).toEqual([9, 7]);
-		for (const text of leaving) {
-			expect(dimmest.get(text), text).toBeLessThan(16);
+		for (const y of leaving) {
+			expect(dimmest.get(y), `row ${y}`).toBeLessThan(32);
 		}
 
 		rows = [row('render with preact')];
@@ -449,6 +462,7 @@ describe.runIf(process.env.UI_ENGINE)('preact example', () => {
 
 		click(ui, [8, 6]);
 		await expect.poll(ui.lines).toContain('      ■ demo @clack/ui');
+		await expect.poll(screen).toMatch(/[░▒▓]{3}/);
 		await expect.poll(screen).toContain('undo');
 		// The notice slides up into place before it can be clicked there.
 		const at = () => {
@@ -456,11 +470,12 @@ describe.runIf(process.env.UI_ENGINE)('preact example', () => {
 			const y = rows.findIndex((line) => line.includes('undo'));
 			return [y < 0 ? -1 : rows[y]!.indexOf('undo'), y];
 		};
-		await expect.poll(at).toEqual([expect.any(Number), 14]);
+		await expect.poll(at).toEqual([expect.any(Number), 13]);
 		const [x, y] = at();
 		click(ui, [x! - PAD_X, y! - PAD_Y]);
 		await expect.poll(ui.lines).toContain('      □ demo @clack/ui');
 		await expect.poll(screen).not.toContain('undo');
+		await expect.poll(screen).not.toMatch(/[░▒▓]/);
 	});
 
 	it('takes the line off a finished task under the pointer and keeps it faded', async () => {

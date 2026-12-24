@@ -13,7 +13,7 @@ import { cellFont } from './font.ts';
 const CELL = [8, 16] as const;
 const [W, H] = [80, 24];
 const BASE = `html,body{display:block;margin:0;padding:0}div{display:block}html{width:${W * CELL[0]}px;height:${H * CELL[1]}px;font:${CELL[1]}px/1 cells;color:rgb(0 0 0)}`;
-const PROPS = ['opacity', 'color', 'background-color'];
+const PROPS = ['opacity', 'color', 'background-color', 'filter'];
 
 /** Sets class attributes by id, sets or removes inert, or moves an element before another, `at` ms after the start, before that time is read. */
 interface Step { at: number; set?: Record<string, string>; inert?: Record<string, boolean>; move?: [id: string, before: string] }
@@ -43,10 +43,11 @@ const all: (Omit<Case, 'css'> & { css: string | null })[] = [
 	{ name: 'the notice slides up, waits and fades', css: '@keyframes n{from{translate:0 2lh}6%{translate:0 0}94%{opacity:1}to{opacity:0}}@keyframes d{from{width:100%}to{width:0}}#n{position:fixed;right:2ch;bottom:1lh;width:20ch;height:1lh;animation:n 4s ease-out forwards}#d{height:1lh;animation:d 4s linear forwards}', html: '<div id=n><div id=d></div></div>', times: [0, 60, 120, 240, 1000, 3000, 3800, 3900, 4000, 4100] },
 	{ name: 'a meter grows', css: '#a{width:160px}#b{width:25%;height:16px;transition:width 450ms ease-out}#b.h{width:50%}', html: '<div id=a><div id=b></div></div>', times: [0, 116, 200, 350, 460, 600], steps: [{ at: 16, set: { b: 'h' } }] },
 	{ name: 'a transition reversed half way', css: '#b{color:rgb(255 255 255/.5);transition:color 300ms}#b.h{color:rgb(255 255 255)}', html: '<div id=b>x</div>', times: [100, 166, 200, 250, 400], steps: [{ at: 16, set: { b: 'h' } }, { at: 166, set: { b: '' } }] },
+	{ name: 'blur() from none, to it, and turned back', css: '.t{filter:none;transition:filter 200ms linear}.t.b{filter:blur(8px)}@starting-style{.t{filter:blur(4px)}}', html: '<div id=a class=t>x</div>', times: [0, 50, 200, 350, 400, 420, 500, 700], steps: [{ at: 300, set: { a: 't b' } }, { at: 400, set: { a: 't' } }] },
 	{ name: 'the form: tasks come in', css: FORM, html: LIST_FORM, times: [0, 20, 60, 100, 200, 300, 400] },
 	{ name: 'the form: three tasks leave around one that stays, and two come back', css: FORM, html: LIST_FORM, times: [500, 516, 560, 650, 720, 760, 800, 900, 1000, 1300], steps: [{ at: 500, set: { t2: 'task done' }, inert: { t1: true, t2: true, t3: true } }, { at: 900, inert: { t1: false, t3: false } }] },
 	{ name: 'the form: tasks turn back half way out', css: FORM, html: LIST_FORM, times: [500, 560, 600, 640, 900], steps: [{ at: 500, inert: { t1: true, t2: true } }, { at: 560, inert: { t1: false, t2: false } }] },
-	{ name: 'the form: rows hold until the last task is gone, and new ones open then', css: FORM && `${FORM}.list{display:flex;flex-direction:column}.gone{--gone:200ms!important}`, html: LIST_FORM, times: [400, 500, 600, 640, 699, 700, 716, 760, 900], steps: [{ at: 400, inert: { t0: true } }, { at: 500, set: { u: 'list gone', t2: 'task done' }, inert: { t0: false, t1: true, t2: true, t3: true } }] },
+	{ name: 'the form: rows hold until the last task is gone, and new ones open then', css: FORM && `${FORM}.list{display:flex;flex-direction:column}.gone{--gone:280ms!important}`, html: LIST_FORM, times: [400, 500, 600, 640, 700, 779, 780, 796, 840, 1000], steps: [{ at: 400, inert: { t0: true } }, { at: 500, set: { u: 'list gone', t2: 'task done' }, inert: { t0: false, t1: true, t2: true, t3: true } }] },
 	{ name: 'the form: the notice comes and goes', css: FORM, html: '<main><div id=n class=notice><div><span>x</span><div class=meter><div id=m></div></div></div></div></main>', times: [0, 60, 240, 1000, 4000, 4100, 4300], steps: [{ at: 4000, inert: { n: true } }] },
 	{ name: 'the form: a finished task fades', css: FORM, html: LIST_FORM, times: [500, 516, 600, 700, 900], steps: [{ at: 500, set: { t2: 'task done' } }] },
 	{ name: '@starting-style: staggered, and nested', css: '.t{width:80px;opacity:1;transition:opacity 200ms ease-out var(--d),translate 200ms ease-out var(--d),width 200ms;@starting-style{opacity:0;translate:4ch 0;width:0}}', html: [0, 1, 2].map((i) => `<div id=t${i} class=t style="--d:${i * 40}ms">x</div>`).join(''), times: [0, 20, 100, 200, 260, 400] },
