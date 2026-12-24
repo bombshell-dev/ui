@@ -1,6 +1,6 @@
 /* oxlint-disable bombshell-dev/exported-function-async -- DOM apis are synchronous. */
 
-import { SelectorError, State, StyleDocument } from '@bomb.sh/css';
+import { SelectorError, State, StyleDocument, type StyleSheet } from '@bomb.sh/css';
 import {
 	attributesOf,
 	type CharacterData,
@@ -11,6 +11,7 @@ import {
 	Element,
 	getActiveElement,
 	HTMLDocument,
+	HTMLInputElement,
 	type Node,
 	ProcessingInstruction,
 } from '../dom.ts';
@@ -49,6 +50,9 @@ export class Mirror {
 	readonly #nodes: WeakRef<Node>[] = [];
 	/** Fragments have no store node of their own, so each one is a template's contents. Their hosts, by fragment id. */
 	readonly #fragmentHosts = new Map<number, number>();
+	/** Whether a `style` element was ever copied. */
+	#hasStyles = false;
+	#sheets: { element: Element; text: string; sheet: StyleSheet }[] = [];
 
 	constructor(document: Document) {
 		this.style.tree.setXml(!(document instanceof HTMLDocument));
@@ -100,6 +104,34 @@ export class Mirror {
 		this.#fragmentHosts.delete(id);
 	}
 
+	/** Brings the page's style sheets up to date with the document's `style` elements. */
+	syncStyleSheets(): void {
+		if (!this.#hasStyles) {
+			return;
+		}
+		const elements = this.style.querySelectorAll(0, 'style').map((id) => this.nodeOf(id));
+		if (
+			elements.length === this.#sheets.length &&
+			this.#sheets.every(({ element }, index) => element === elements[index])
+		) {
+			for (const entry of this.#sheets) {
+				const text = entry.element.textContent;
+				if (text !== entry.text) {
+					entry.text = text;
+					this.style.replaceStyleSheet(entry.sheet, text);
+				}
+			}
+			return;
+		}
+		for (const { sheet } of this.#sheets) {
+			this.style.removeStyleSheet(sheet);
+		}
+		this.#sheets = elements.map((element) => {
+			const text = element.textContent;
+			return { element, text, sheet: this.style.addStyleSheet(text) };
+		});
+	}
+
 	/** Copies `node` and its subtree into the store, detached. Iterative, since trees can be deeper than the stack. */
 	#copy(node: Node): number {
 		const focusPath = focusPathOf(node);
@@ -149,6 +181,10 @@ export class Mirror {
 			}
 			id = tree.createElement(node.localName, node.namespaceURI, attributes);
 			tree.setState(id, stateOf(node, focusPath.has(node)));
+			if (node instanceof HTMLInputElement) {
+				tree.setValue(id, node.value);
+			}
+			this.#hasStyles ||= node.localName === 'style';
 		} else if (node instanceof DocumentFragment) {
 			const host = tree.createElement('template', HTML_NS, []);
 			id = tree.templateContents(host);

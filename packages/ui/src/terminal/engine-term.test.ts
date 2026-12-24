@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { Element } from '../dom.ts';
+import type { Element, HTMLInputElement } from '../dom.ts';
 import { createTestUI } from '../../test/ui.ts';
 
 const lines = (ui: Awaited<ReturnType<typeof createTestUI>>) => () =>
@@ -84,5 +84,40 @@ describe.runIf(process.env.UI_ENGINE)('merged engine', () => {
 		document.body!.append((template as unknown as { content: Element }).content);
 		await expect.poll(lines(ui)).toEqual(['a  b', '']);
 		expect(styleOf(document.body!.firstElementChild!).display).toBe('grid');
+	});
+
+	it('takes its style sheets from style elements, in tree order', async () => {
+		await using ui = await createTestUI({ cols: 6, rows: 2, layout: 'css' });
+		const { document } = ui;
+		document.head!.innerHTML = '<style>p::before { content: "a" }</style>';
+		document.body!.innerHTML = '<p></p>';
+		await expect.poll(lines(ui)).toEqual(['a', '']);
+		const last = document.createElement('style');
+		last.textContent = 'p::before { content: "b" }';
+		document.head!.append(last);
+		await expect.poll(lines(ui)).toEqual(['b', '']);
+		document.head!.prepend(last);
+		await expect.poll(lines(ui)).toEqual(['a', '']);
+		last.nextSibling!.textContent = 'p::before { content: "c" }';
+		await expect.poll(lines(ui)).toEqual(['c', '']);
+		(last.nextSibling as Element).remove();
+		await expect.poll(lines(ui)).toEqual(['b', '']);
+	});
+
+	it('shows what a field holds, with the caret in it', async () => {
+		await using ui = await createTestUI({ cols: 30, rows: 2, layout: 'css' });
+		const input = ui.document.createElement('input') as HTMLInputElement;
+		input.value = 'one';
+		ui.document.body!.append(input);
+		await expect.poll(lines(ui)).toEqual([' one', '']);
+		input.focus();
+		ui.terminal.type(' 日x');
+		await expect.poll(lines(ui)).toEqual([' one 日 x', '']);
+		await expect.poll(() => ui.terminal.cursor).toMatchObject({ x: 8, y: 0, visible: true });
+		input.setSelectionRange(1, 1);
+		ui.terminal.type('n');
+		await expect.poll(() => ui.terminal.cursor).toMatchObject({ x: 3, y: 0 });
+		input.blur();
+		await expect.poll(() => ui.terminal.cursor.visible).toBe(false);
 	});
 });

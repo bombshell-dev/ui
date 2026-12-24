@@ -34,4 +34,8 @@ export function engineOf(document: StyleDocument): Exports {
 class Sheet implements`,
 );
 edit('index.ts', 'export {\n\tStyleDocument,', 'export {\n\tengineOf,\n\tStyleDocument,');
-edit('index.ts', 'export { parseStyleAttribute,', 'export { sharedProperties, parseStyleAttribute,');
+edit(
+	'index.ts',
+	'export { parseStyleAttribute,',
+	'export { sharedProperties, parseStyleAttribute,',
+);

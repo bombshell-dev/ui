@@ -2,7 +2,13 @@
 import * as css from '@bomb.sh/css';
 import type { InputEvent, TerminalInfo } from '@bomb.sh/tty';
 import { mirrorOf, takeAnyCss } from '../dom/selectors.ts';
-import type { Document, Element } from '../dom.ts';
+import {
+	type Document,
+	type Element,
+	getActiveElement,
+	HTMLInputElement,
+	type Node,
+} from '../dom.ts';
 import { StyleDeclaration } from '../css/style.ts';
 import { stylesheet } from '../css/user-agent.css.ts';
 
@@ -17,6 +23,7 @@ interface Engine {
 	animRunning(): number;
 	hit(x: number, y: number): number;
 	pointer(x: number, y: number): void;
+	caret(node: number, offset: number): number;
 	theme(which: 0 | 1, rgb: number): number;
 	title(address: number, length: number): number;
 	colorTier(tier: number): number;
@@ -54,8 +61,10 @@ const TIERS = { truecolor: 0, '256': 1, '16': 2 } as const;
 const STATUS = ['', 'out of memory', 'input too large', 'unsupported', 'invalid selector'];
 
 export interface EngineTerm {
-	/** The bytes that bring the terminal up to date with the document. */
-	render(title: string | null): Uint8Array;
+	/** The bytes that bring the terminal up to date with the document, given the nodes that changed. */
+	render(title: string | null, changes?: ReadonlySet<Node>): Uint8Array;
+	/** Moves the pointer, whose shape follows the cell it is over. */
+	pointer(position: { x: number; y: number }): void;
 	readonly animating: boolean;
 	/** Whether a frame has been rendered. */
 	readonly drawn: boolean;
@@ -94,6 +103,7 @@ export function createEngineTerm(
 	const { capabilities } = terminfo;
 	engine.colorTier(capabilities.trueColor ? 0 : capabilities.colors >= 256 ? 1 : 2);
 	engine.syncOutput(Number(capabilities.syncOutput));
+	engine.pointerShapes(Number(capabilities.pointerShape));
 	engine.styledUnderlines(Number(capabilities.styledUnderline));
 
 	const resize = (size: { width: number; height: number }): void => {
@@ -113,7 +123,23 @@ export function createEngineTerm(
 		get drawn() {
 			return drawn;
 		},
-		render(title) {
+		pointer({ x, y }) {
+			engine.pointer(x, y);
+		},
+		render(title, changes = new Set()) {
+			for (const node of changes) {
+				if (node instanceof HTMLInputElement) {
+					mirror.style.tree.setValue(mirror.idOf(node), node.value);
+				}
+			}
+			mirror.syncStyleSheets();
+			const active = getActiveElement(document);
+			const caret = active instanceof HTMLInputElement ? caretOf(active) : null;
+			if (caret === null) {
+				engine.caret(-1, 0);
+			} else {
+				engine.caret(mirror.idOf(active!), caret);
+			}
 			if (title === null) {
 				engine.title(0, -1);
 			} else {
@@ -148,6 +174,16 @@ export function createEngineTerm(
 			return id > 0 ? mirror.nodeOf(id) : null;
 		},
 	};
+}
+
+/** Where the caret is in a focused text field, in code points, or null when it has none. */
+function caretOf(input: HTMLInputElement): number | null {
+	const { selectionStart, selectionEnd, selectionDirection, value } = input;
+	if (selectionStart === null) {
+		return null;
+	}
+	const offset = selectionDirection === 'backward' ? selectionStart : selectionEnd!;
+	return Array.from(value.slice(0, offset)).length;
 }
 
 class EngineError extends Error {

@@ -159,7 +159,7 @@ export async function createUI(options: UIOptions): Promise<UI> {
 				}
 				for await (const changes of render) {
 					if (engine) {
-						await write(output, engine.render(document.title || null));
+						await write(output, engine.render(document.title || null, changes));
 						if (engine.animating) {
 							render.request();
 						}
@@ -240,6 +240,7 @@ export async function createUI(options: UIOptions): Promise<UI> {
 						continue;
 					}
 					for (const native of translatePointer(event)) {
+						engine?.pointer(native);
 						dispatch(native);
 					}
 					continue;

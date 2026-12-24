@@ -17,6 +17,7 @@ export interface TestUIOptions extends SyncTestTerminalOptions {
 	mouse?: boolean;
 	renderer?: UIOptions['renderer'];
 	layout?: UIOptions['layout'];
+	clock?: UIOptions['clock'];
 }
 
 /** A running UI and its terminal, owned and disposed together. */
@@ -28,6 +29,7 @@ export async function createTestUI(options: TestUIOptions = {}): Promise<TestUI>
 		height,
 		mouse,
 		renderer,
+		clock,
 		layout = process.env.UI_ENGINE === 'flex' ? 'flex' : undefined,
 		...rest
 	} = options;
@@ -43,6 +45,7 @@ export async function createTestUI(options: TestUIOptions = {}): Promise<TestUI>
 			mouse,
 			renderer,
 			layout,
+			clock,
 			signal: controller.signal,
 		});
 		const running = ui.main();
