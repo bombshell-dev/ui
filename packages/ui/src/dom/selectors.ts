@@ -58,6 +58,10 @@ class Mirror {
 
 	/** The store id of `node`, copying its whole tree first if it has none. */
 	idOf(node: Node): number {
+		const known = entries.get(node);
+		if (known !== undefined) {
+			return known.id;
+		}
 		const root = node.getRootNode();
 		if (!entries.has(root)) {
 			this.#copy(root);
@@ -234,9 +238,24 @@ registerSteps({
 			parent.mirror.inserted(node, parent.id);
 		}
 	},
-	removed(node) {
+	removed(node, parent) {
 		const entry = entries.get(node);
-		entry?.mirror.removed(node, entry.id);
+		if (entry === undefined) {
+			return;
+		}
+		// The removed tree's old ancestors stop matching `:focus-within` once the focused element leaves with it.
+		const lostFocus =
+			node instanceof Element && entry.mirror.style.matches(entry.id, ':focus-within');
+		entry.mirror.removed(node, entry.id);
+		if (lostFocus) {
+			for (
+				let ancestor: Node | null = parent;
+				ancestor instanceof Element;
+				ancestor = ancestor.parentNode
+			) {
+				stateChanged(ancestor);
+			}
+		}
 	},
 	// The node was removed from its old document first, so its old copy only has to let it go.
 	adopted(node, document) {

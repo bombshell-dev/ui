@@ -60,6 +60,23 @@ describe('selectors', () => {
 		expect(names(document.querySelectorAll(':focus-within'))).toEqual([]);
 	});
 
+	it('clear focus-within from old ancestors when the focused element is removed', () => {
+		const { document, main, button } = setup();
+		const wrapper = document.createElement('div');
+		wrapper.append(button);
+		main.append(wrapper);
+		(button as HTMLElement).focus();
+		expect(names(document.querySelectorAll(':focus-within'))).toEqual([
+			'html',
+			'body',
+			'main',
+			'div',
+			'button',
+		]);
+		wrapper.remove();
+		expect(names(document.querySelectorAll(':focus-within'))).toEqual([]);
+	});
+
 	it('follow checkedness rather than the checked attribute', () => {
 		const { document } = setup();
 		document.body!.innerHTML =
