@@ -5,8 +5,9 @@
 // down a cell's content sits, a row's baseline and a group's height; fMin a cell's baseline and fMax its content's
 // height as of its top.
 import {
-  PID_ALIGNMENT_BASELINE, PID_BASELINE_SHIFT, PID_BORDER_COLLAPSE, PID_BORDER_SPACING, PID_CAPTION_SIDE, PID_HEIGHT,
-  PID_MAX_WIDTH, PID_MIN_WIDTH, PID_TABLE_LAYOUT, PID_WIDTH,
+  PID_ALIGNMENT_BASELINE, PID_BASELINE_SHIFT, PID_BORDER_BOTTOM_STYLE, PID_BORDER_COLLAPSE, PID_BORDER_LEFT_STYLE,
+  PID_BORDER_RIGHT_STYLE, PID_BORDER_SPACING, PID_BORDER_TOP_STYLE, PID_CAPTION_SIDE, PID_HEIGHT, PID_MAX_WIDTH,
+  PID_MIN_WIDTH, PID_TABLE_LAYOUT, PID_WIDTH,
 } from '../../css/engine/values-data.zena';
 import {
   BK_FLEX, BK_GRID, BK_TABLE, BK_TABLE_CAPTION, BK_TABLE_CELL, BK_TABLE_COL, BK_TABLE_GROUP, BK_TABLE_ROW, CONTENT,
@@ -21,8 +22,8 @@ import {
   outerV, sizeW, vEdges, zero,
 } from './layout.zena';
 import {
-  AUTO, KW_AUTO, KW_BOTTOM, KW_COLLAPSE, KW_FIXED, KW_MIDDLE, KW_TABLE_FOOTER_GROUP, KW_TABLE_HEADER_GROUP, KW_TOP,
-  isAuto, isKw, len, part, partCount, recordOf, val,
+  AUTO, KW_AUTO, KW_BOTTOM, KW_COLLAPSE, KW_FIXED, KW_HIDDEN, KW_MIDDLE, KW_TABLE_FOOTER_GROUP, KW_TABLE_HEADER_GROUP,
+  KW_TOP, isAuto, isKw, len, part, partCount, recordOf, val,
 } from './style.zena';
 
 
@@ -390,12 +391,14 @@ function collapse(b: i32): void {
   let c0 = tcTop;
   let n = placeCells(b, isFixed(b));
   asSpecified = true;
+  hideEdges(b);
   specEdges(b);
   asSpecified = false;
   var k = c0;
   while (k < c0 + n) {
     tcMin[k] = 0.0;
     tcMax[k] = 0.0;
+    tcPct[k] = 0.0;
     tcUse[k] = -1;
     k = k + 1;
   }
@@ -450,10 +453,10 @@ function collapse(b: i32): void {
     outB = 0.0;
     outL = 0.0;
   }
-  cBT[b] = outT * 0.5;
-  cBR[b] = outR * 0.5;
-  cBB[b] = outB * 0.5;
-  cBL[b] = outL * 0.5;
+  cBT[b] = half(outT);
+  cBR[b] = half(outR);
+  cBB[b] = half(outB);
+  cBL[b] = half(outL);
 }
 
 // Reads the borders the styles of table b's parts give. A cell's margins, which it has no use for, start as those and
@@ -463,9 +466,11 @@ function specEdges(b: i32): void {
   while (c >= 0) {
     if (isPart(bKind[c])) {
       edges(c, AUTO);
+      hideEdges(c);
       specEdges(c);
     } else if (bKind[c] == BK_TABLE_CELL) {
       edges(c, AUTO);
+      hideEdges(c);
       bMT[c] = bBT[c];
       bMR[c] = bBR[c];
       bMB[c] = bBB[c];
@@ -475,16 +480,32 @@ function specEdges(b: i32): void {
   }
 }
 
+// A hidden border wins over any other and then takes no space.
+let WINS: f64 = 1000000000.0;
+function hideEdges(b: i32): void {
+  let r = bRec[b];
+  if (r < 0) return;
+  if (isKw(val(r, PID_BORDER_TOP_STYLE), KW_HIDDEN)) bBT[b] = WINS;
+  if (isKw(val(r, PID_BORDER_RIGHT_STYLE), KW_HIDDEN)) bBR[b] = WINS;
+  if (isKw(val(r, PID_BORDER_BOTTOM_STYLE), KW_HIDDEN)) bBB[b] = WINS;
+  if (isKw(val(r, PID_BORDER_LEFT_STYLE), KW_HIDDEN)) bBL[b] = WINS;
+}
+
+function half(w: f64): f64 {
+  if (w >= WINS) return 0.0;
+  return w * 0.5;
+}
+
 // Halves what the cells in part b found, laying out again those that it changes, and clears the borders of b and its
 // parts.
 function shareEdges(b: i32): void {
   var c = bFirst[b];
   while (c >= 0) {
     if (bKind[c] == BK_TABLE_CELL) {
-      let t = bMT[c] * 0.5;
-      let r = bMR[c] * 0.5;
-      let u = bMB[c] * 0.5;
-      let l = bML[c] * 0.5;
+      let t = half(bMT[c]);
+      let r = half(bMR[c]);
+      let u = half(bMB[c]);
+      let l = half(bML[c]);
       if (t != cBT[c] || r != cBR[c] || u != cBB[c] || l != cBL[c]) {
         cBT[c] = t;
         cBR[c] = r;
@@ -502,7 +523,8 @@ function shareEdges(b: i32): void {
   tableEdges(b);
 }
 
-// Fits the side borders of the cols and colgroups in b into tcMin and tcMax, the lines left and right of each column.
+// Fits the borders of the cols and colgroups in b into tcMin and tcMax, the lines left and right of each column, and
+// tcPct, the line above it.
 function colLines(b: i32, c0: i32, n: i32): void {
   var g = bFirst[b];
   while (g >= 0) {
@@ -512,6 +534,7 @@ function colLines(b: i32, c0: i32, n: i32): void {
       let z = k + bB[g];
       while (k < z && k < n) {
         let own = bKind[b] == BK_TABLE_COL || bFirst[g] < 0;
+        tcPct[c0 + k] = max(tcPct[c0 + k], bBT[g]);
         if (own || k == bFA[g]) tcMin[c0 + k] = max(tcMin[c0 + k], bBL[g]);
         if (own || k == z - 1) tcMax[c0 + k] = max(tcMax[c0 + k], bBR[g]);
         k = k + 1;
@@ -548,6 +571,7 @@ function rowLines(r: i32, row: i32, c0: i32, n: i32, line: f64, first: f64, last
     let at = tcFlag[k];
     if (up != at || row == 0) {
       var x = line;
+      if (row == 0) x = max(x, tcPct[k]);
       if (up >= 0) x = max(x, bBB[up]);
       if (at >= 0) x = max(x, bBT[at]);
       if (up >= 0) bMB[up] = max(bMB[up], x);

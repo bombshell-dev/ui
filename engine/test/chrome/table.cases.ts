@@ -21,8 +21,6 @@ const O = 'style="border:1px solid"';
 export const gaps = new Set([
 	'cells in a span share the line',
 	'collapsed column',
-	'hidden border',
-	'top border of a col',
 	// Chrome mixes up the right edge of a row and the left edge of the next, so this table grows on both sides.
 	'left border in the second row',
 	'overlapping cells',
