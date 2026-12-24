@@ -652,6 +652,7 @@ export function layout(w: f64, h: f64): void {
 }
 
 // The distance from box b's border-box top to its first baseline, or its last one, after layout; AUTO when it has none.
+// Relative offsets and transforms move a box after its baseline has placed it.
 export function baseline(b: i32, last: boolean): f64 {
   if (bKind[b] == BK_INLINE) {
     if (bFB[b] <= bFA[b]) return AUTO;
@@ -673,7 +674,7 @@ export function baseline(b: i32, last: boolean): f64 {
       // A flex container's comes from its first item, off that item's bottom edge if it has none of its own.
       if (isAuto(x) && bKind[b] == BK_FLEX) x = bH[c];
       if (!isAuto(x)) {
-        found = bY[c] - bY[b] + x;
+        found = bY[c] - bOY[c] - bY[b] + x;
         if (!last) break;
       }
     }
