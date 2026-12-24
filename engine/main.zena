@@ -37,7 +37,7 @@ import {
 } from './boxes.zena';
 import { damageAll, damageClear, damaged } from './damage.zena';
 import { cpWidth } from './render/width.zena';
-import { canvasChanged, resizeCells, paint, diff, outAddr, setRow, caretAt as renderCaretAt, marksAt, markAt, marksExceeded, clearMarksExceeded, hrefRejected, lineAt, linkAt, invalidate, setTier, setStyledUnderlines, cellAt, fgAt, bgAt, attrAt, hitAt, setPointer, setPointerShapes, pointerShape, setTheme, setSync, setTitle } from './render.zena';
+import { canvasChanged, scrollToCaret, resizeCells, paint, diff, outAddr, setRow, caretAt as renderCaretAt, marksAt, markAt, marksExceeded, clearMarksExceeded, hrefRejected, lineAt, linkAt, invalidate, setTier, setStyledUnderlines, cellAt, fgAt, bgAt, attrAt, hitAt, setPointer, setPointerShapes, pointerShape, setTheme, setSync, setTitle } from './render.zena';
 import { replayLog } from './replay.zena';
 import { inbuf as cssInbuf } from '../../css/engine/input.zena';
 import { envDefaults } from '../../css/engine/conditions.zena';
@@ -426,6 +426,7 @@ function advanceTo(state: i32): void {
     submitted = false;
   }
   if (canvasChanged()) damageAll();
+  scrollToCaret();
   if (damaged()) markDirty(0, D_PAINT);
   if (state <= LC_LAYOUT_CLEAN) return;
   if ((dirtyOf(0) & D_PAINT) != 0) {

@@ -56,7 +56,7 @@ Backgrounds at a fraction of a cell are drawn in eighths by `fillSmooth`, whethe
 
 ## Form controls
 
-The user-agent stylesheet in `main.zena` styles them, `::placeholder`, `::checkmark` and `::picker-icon` included, so an author stylesheet can restyle any part. A control shows its live value (`tree.setValue`, or `storeSetValue` over the ABI) or else the one in the document. Put `caret` on the control itself; in a textarea its text node works too. A value longer than its field is cut off: fields don't scroll.
+The user-agent stylesheet in `main.zena` styles them, `::placeholder`, `::checkmark` and `::picker-icon` included, so an author stylesheet can restyle any part. A control shows its live value (`tree.setValue`, or `storeSetValue` over the ABI) or else the one in the document. Put `caret` on the control itself; in a textarea its text node works too. A one-line field scrolls to keep the caret in view, and shows its value from the start without one. A textarea doesn't scroll, so a longer value is cut off.
 
 ## Lines and links
 
@@ -76,7 +76,7 @@ Brotli -11, measured 2026-12-24:
 | --- | --- |
 | Published css 0.2.0 + tty 0.14.2 + html 0.3.0 | 164,191 |
 | `spike/zena-engine` | 170,543 |
-| `spike/zena-engine-trimmed` | 160,410 |
+| `spike/zena-engine-trimmed` | 160,706 |
 
 Layout, by what the engine loses when that part's functions are emptied:
 
@@ -153,7 +153,7 @@ The engine reads the tree that ui#228 already keeps in css for selectors, so the
 
 - `layout: 'css'`, the default: a browser's layout, with cells of 8 by 16px. `body` is as tall as its content and its background covers the screen.
 - `element.style` takes any property css knows, and `<style>` elements are author sheets in document order.
-- A field shows its live value, with the caret at its selection. The pointer's shape follows `cursor` where the terminal can change it.
+- A field shows its live value, with the caret at its selection and always in view. The pointer's shape follows `cursor` where the terminal can change it.
 
 `layout: 'flex'` is ui's own model written as a stylesheet, kept to compare with tty: every box is a flex row as wide as its content, and 1px is one cell.
 
@@ -165,7 +165,7 @@ The engine reads the tree that ui#228 already keeps in css for selectors, so the
 
 ### Tests
 
-All of ui's tests pass with tty, which skips those that need the engine. With `UI_ENGINE=1`, 23 of 411 fail. 16 are in `style-rendering.test.ts` and spell out the old layout, as do the basic example's, two that click at positions the old layout gave, and one about unchanged siblings. The other three also fail with `UI_ENGINE=flex`:
+All of ui's tests pass with tty, which skips those that need the engine. With `UI_ENGINE=1`, 23 of 415 fail. 16 are in `style-rendering.test.ts` and spell out the old layout, as do the basic example's, two that click at positions the old layout gave, and one about unchanged siblings. The other three also fail with `UI_ENGINE=flex`:
 
 | Test | Why |
 | --- | --- |

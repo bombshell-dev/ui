@@ -120,4 +120,26 @@ describe.runIf(process.env.UI_ENGINE)('merged engine', () => {
 		input.blur();
 		await expect.poll(() => ui.terminal.cursor.visible).toBe(false);
 	});
+
+	it('scrolls a long value to keep the caret in its field', async () => {
+		await using ui = await createTestUI({ cols: 10, rows: 1, layout: 'css' });
+		const input = ui.document.createElement('input') as HTMLInputElement;
+		input.style.setProperty('width', '5ch');
+		ui.document.body!.append(input);
+		input.focus();
+		const caret = () => ui.terminal.cursor.x;
+		ui.terminal.type('abcd');
+		await expect.poll(lines(ui)).toEqual([' abcd']);
+		ui.terminal.type('efg');
+		await expect.poll(lines(ui)).toEqual([' defg']);
+		expect(caret()).toBe(5);
+		input.setSelectionRange(4, 4);
+		await expect.poll(caret).toBe(2);
+		expect(lines(ui)()).toEqual([' defg']);
+		input.setSelectionRange(1, 1);
+		await expect.poll(lines(ui)).toEqual([' bcdef']);
+		expect(caret()).toBe(1);
+		input.blur();
+		await expect.poll(lines(ui)).toEqual([' abcde']);
+	});
 });

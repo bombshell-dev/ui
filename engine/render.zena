@@ -27,10 +27,10 @@ import { grown, linkByte, linkLen, linkTo, sweepLinks } from './links.zena';
 import {
   boxCount, bKind, bRec, bFirst, bNext, bFlags, bX, bY, bW, bH, bBT, bBR, bBB, bBL, bFA, bFB, fA, fB, fX, fY, fW, ATOM, cpV,
   cpW, cpNode, bIX0, bIY0, bIX1, bIY1, BK_INLINE, BF_CLIP, BF_CLIPY, BF_ELLIPSIS, BF_POS, BF_OUT, BF_FIXED, BF_FLOAT, BF_FLOATS, BF_OWN, bParent, bNode, bStyle, BK_TABLE,
-  CP_CELLS, CP_HANG, bScFirst, bScNext, bZ, bCB, bPT, bPR, bPB, bPL, cellH, cellW, cellX, cellY,
+  CP_CELLS, CP_HANG, bScFirst, bScNext, bZ, bCB, CK_LINE, CK_SECRET, damageBox, bPT, bPR, bPB, bPL, cellH, cellW, cellX, cellY,
 } from './boxes.zena';
-import { isField } from './controls.zena';
-import { caretCell, caretX, caretY, display, inlineLevel } from './build.zena';
+import { controlKind, isField } from './controls.zena';
+import { caretCell, caretNode, caretRun, caretX, caretY, display, inlineLevel, ownerBox } from './build.zena';
 import { isFloating } from './floats.zena';
 import { styleParent } from './generated.zena';
 import { captionHeight, collapsed, collapses } from './table.zena';
@@ -283,6 +283,11 @@ function lo(x: f64): i32 {
 
 function hi(x: f64): i32 {
   return toInt(ceil(x));
+}
+
+function least(a: i32, b: i32): i32 {
+  if (a < b) return a;
+  return b;
 }
 
 function most(a: i32, b: i32): i32 {
@@ -870,7 +875,12 @@ function paintSpan(f: i32, o: f64): void {
   bBR[s] = rt;
 }
 
+// The one-line field that has the caret, and how many columns its text is scrolled by to keep the caret in view.
+var scrollNode: i32 = -1;
+var scrollCols: i32 = 0;
+
 function paintRun(b: i32, o: f64): void {
+  let shift = if (b == caretRun) scrollCols else 0;
   let ellipsis = (bFlags[b] & BF_ELLIPSIS) != 0;
   var f = bFA[b];
   // The row whose text an ellipsis cut short.
@@ -880,7 +890,7 @@ function paintRun(b: i32, o: f64): void {
   var attrs = 0;
   var hid = false;
   while (f < bFB[b]) {
-    var x = cellX(fX[f]);
+    var x = cellX(fX[f]) - shift;
     let y = cellY(fY[f]);
     var i = fA[f];
     let e = fB[f];
@@ -932,7 +942,7 @@ function paintRun(b: i32, o: f64): void {
     }
     // Lines and links run on through tabs and spacing.
     if (!hid && i == e && e > fA[f] && fA[f] >= 0 && cpV[fA[f]] < ATOM && ((attrs & A_LINES) != 0 || curLink != 0)) {
-      while (x < cellX(fX[f] + fW[f])) {
+      while (x < cellX(fX[f] + fW[f]) - shift) {
         put(x, y, 32, color, attrs);
         x = x + 1;
       }
@@ -1085,14 +1095,27 @@ function underline(b: i32, o: f64): void {
   if (r < 0 || isHidden(r) || y < cy0 || y >= cy1) return;
   let color = fade(asFg(borderColor(r, PID_BORDER_BOTTOM_COLOR, colorOf(r, PID_COLOR, CANVASTEXT))), o, true);
   if (color == 0) return;
-  var x = most(cellX(bX[b]), cx0);
-  let x1 = cellX(bX[b] + bW[b]);
+  let x0 = most(cellX(bX[b]), 0);
+  let x1 = least(cellX(bX[b] + bW[b]), width);
+  // Without a color of its own the line takes the text's, so spaces within the text do too.
+  var last = x1 - 1;
+  while (last > x0 && ch[y * width + last] == 32) last = last - 1;
+  var text = -1;
+  var x = x0;
   while (x < x1 && x < cx1) {
     let i = y * width + x;
+    if (ch[i] != 32) text = i;
+    if (x < cx0) {
+      x = x + 1;
+      continue;
+    }
     at[i] = (at[i] & A_UNSTYLED) | A_UNDERLINE;
     ul[i] = 0;
     if (styledOn && color != DEFAULT) ul[i] = blend(color, paperOf(i), false, true);
-    else if (ch[i] == 32) fg[i] = blend(color, paperOf(i), false, true);
+    else if (ch[i] == 32) {
+      if (text >= 0 && x < last) fg[i] = fg[text];
+      else fg[i] = blend(color, paperOf(i), false, true);
+    }
     x = x + 1;
   }
 }
@@ -1447,6 +1470,30 @@ export function setRow(row: i32): boolean {
   return true;
 }
 
+// Scrolls the caret's field after layout. Another field, and one that loses the caret, shows its text from the start.
+export function scrollToCaret(): void {
+  var n = -1;
+  var cols = 0;
+  if (caretNode > 0 && caretRun >= 0 && bFB[caretRun] > bFA[caretRun]) {
+    let k = controlKind(caretNode);
+    if ((k == CK_LINE || k == CK_SECRET) && caretCell()) {
+      n = caretNode;
+      let b = ownerBox(n);
+      let x0 = cellX(bX[b] + bBL[b] + bPL[b]);
+      let room = most(cellX(bX[b] + bW[b] - bBR[b] - bPR[b]) - x0, 1);
+      let last = bFB[caretRun] - 1;
+      let end = cellX(fX[last] + fW[last]) - x0;
+      let at = caretX - x0;
+      if (n == scrollNode) cols = least(scrollCols, most(end + 1 - room, 0));
+      cols = least(most(cols, at + 1 - room), at);
+    }
+  }
+  if (scrollCols > 0 && scrollNode > 0 && scrollNode != n) damageBox(ownerBox(scrollNode));
+  if (cols > 0 || cols != scrollCols && n > 0) damageBox(ownerBox(n));
+  scrollNode = n;
+  scrollCols = cols;
+}
+
 // Whether the last frame left the hardware cursor showing at the caret, and where.
 var caretShown: boolean = false;
 var caretSX: i32 = -1;
@@ -1455,12 +1502,13 @@ var caretSY: i32 = -1;
 // The cursor bytes after the cells: a CUP to the caret's cell and DECTCEM show, or a hide when the caret went away.
 function caretBytes(): void {
   if (caretCell()) {
-    if (caretShown && caretSX == caretX && caretSY == caretY && out == outStart + 8) return;
+    let x = caretX - scrollCols;
+    if (caretShown && caretSX == x && caretSY == caretY && out == outStart + 8) return;
     byte(27);
     byte(91);
     decimal(caretY + rowOrigin);
     byte(59);
-    decimal(caretX + 1);
+    decimal(x + 1);
     byte(72);
     if (!caretShown) {
       byte(27);
@@ -1471,7 +1519,7 @@ function caretBytes(): void {
       byte(104);
     }
     caretShown = true;
-    caretSX = caretX;
+    caretSX = x;
     caretSY = caretY;
   } else if (caretShown) {
     byte(27);
@@ -1487,7 +1535,7 @@ function caretBytes(): void {
 // The caret's cell for the host, packed y * 65536 + x; -1 for none.
 export function caretAt(): i32 {
   if (!caretCell()) return -1;
-  return caretY * 65536 + caretX;
+  return caretY * 65536 + caretX - scrollCols;
 }
 
 export function diff(): i32 {
