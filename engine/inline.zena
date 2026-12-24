@@ -12,15 +12,16 @@ import {
   flL, flLimit, flR, flTop, fragCount, inFlow, lX, lY, pushFrag, snap, truncFrags,
 } from './boxes.zena';
 import { M_MIN, M_SPLIT, M_WRAP, SHY } from './breaks.zena';
-import { textMode } from './build.zena';
+import { display, inlineLevel, textMode } from './build.zena';
 import { dropFloats, findRoom, fitsLine, newRow, nextRoom, placeFloat } from './floats.zena';
 import {
   availW, baseline, clampW, definiteHeight, edges, fitW, intrinsic, layoutBox, move, offX, offY, offsetOf, ratioWidth,
   sizeW, zero,
 } from './layout.zena';
 import {
-  AUTO, KW_AUTO, KW_BALANCE, KW_BOTTOM, KW_CENTER, KW_ELLIPSIS, KW_END, KW_JUSTIFY, KW_MIDDLE, KW_NOWRAP, KW_PRETTY,
-  KW_RIGHT, KW_SUB, KW_SUPER, KW_TEXT_BOTTOM, KW_TEXT_TOP, KW_TOP, isAuto, isKw, isNumber, kwOf, len, recordOf, val,
+  AUTO, KW_AUTO, KW_BALANCE, KW_BOTTOM, KW_CENTER, KW_ELLIPSIS, KW_END, KW_INLINE, KW_JUSTIFY, KW_MIDDLE, KW_NOWRAP,
+  KW_PRETTY, KW_RIGHT, KW_SUB, KW_SUPER, KW_TEXT_BOTTOM, KW_TEXT_TOP, KW_TOP, isAuto, isKw, isNumber, kwOf, len,
+  recordOf, val,
 } from './style.zena';
 import { noteLine, unchoose } from './wrap.zena';
 
@@ -32,6 +33,7 @@ declare function floor(x: f64): f64;
 // ended a gap.
 var lineRec: i32 = -1;
 var lineW: f64 = 0.0;
+var lineX: f64 = 0.0;
 var lineH: f64 = 0.0;
 var strutA: f64 = 1.0;
 var strutD: f64 = 0.0;
@@ -336,6 +338,7 @@ export function layoutRun(b: i32, x: f64, y: f64, w: f64, cbH: f64, owner: i32):
   if (bFirst[b] >= 0) layoutAtoms(b, w, cbH);
   lineRec = rec;
   lineW = w;
+  lineX = x;
   lineH = cbH;
   open = -1;
   splitNode = -1;
@@ -849,9 +852,14 @@ function placeLine(b: i32, i: i32, t: i32, stop: i32, z: i32, x: f64, y: f64, fr
           }
           move(a, lx + ox - lX[a], ay - lY[a]);
           lx = lx + w;
-        } else {
+        } else if (outInline(a)) {
           bSX[a] = lx;
           bSY[a] = y;
+        } else {
+          // A block would start a line of its own, below what is on this one.
+          bSX[a] = lineX;
+          bSY[a] = y;
+          if (lx != x) bSY[a] = y + up + down;
         }
       } else {
         // A character with room around it, along with the marks on it.
@@ -878,6 +886,12 @@ function placeLine(b: i32, i: i32, t: i32, stop: i32, z: i32, x: f64, y: f64, fr
   if (fragCount == first) pushFrag(i, i, x, row, 0.0);
   lineBase = snap(base);
   return up + down;
+}
+
+// Whether out-of-flow box a would be inline in the flow.
+function outInline(a: i32): boolean {
+  let d = display(bRec[a]);
+  return d == KW_INLINE || inlineLevel(d);
 }
 
 // How far inline element s's baseline is above its line's (0 for none).

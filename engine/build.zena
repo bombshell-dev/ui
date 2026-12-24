@@ -244,7 +244,7 @@ function floats(parent: i32, r: i32): boolean {
 }
 
 // Whether box b lays its children out as blocks.
-function holdsBlocks(b: i32): boolean {
+export function holdsBlocks(b: i32): boolean {
   return bKind[b] == BK_BLOCK || bKind[b] == BK_TABLE_CELL || bKind[b] == BK_TABLE_CAPTION;
 }
 

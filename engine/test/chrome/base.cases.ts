@@ -2,11 +2,6 @@
 import type { Case } from './case.ts';
 
 export const gaps = new Set([
-	'margin collapsing: siblings',
-	'margin collapsing: parent and first child',
-	'margin:auto centers',
-	'margin-left:auto',
-	'justify-self in block',
 	'absolute child static position uses alignment',
 	'sticky, already past its inset',
 	'scale',

@@ -11,22 +11,23 @@ import {
   PID_PADDING_TOP, PID_RIGHT, PID_ROW_GAP, PID_TOP, PID_TRANSFORM, PID_TRANSLATE, PID_WIDTH,
 } from '../../css/engine/values-data.zena';
 import {
-  ANY_WIDTH, BF_BESIDE, BF_CLIP, BF_FLOAT, BF_FLOATS, BF_HIGH, BF_LIMITS, BF_OUT, BF_OWN, BF_RATIO, BF_REL, BF_RICH,
-  BF_SCROLL, BF_XFORM, BK_BLOCK, BK_FLEX, BK_GRID, BK_INLINE, BK_TABLE, BK_TABLE_CELL, CONTENT, bAbsFirst, bAbsNext,
-  bBB, bBL, bBR, bBT, bCB, bFA, bFB, bFirst, bFlags, bH, bIX0, bIX1, bIY0, bIY1, bKind, bMB, bML, bMR, bMT, bNext,
-  bOX, bOY, bPB, bPL, bPR, bPT, bParent, bRec, bSX, bSY, bW, bX, bY, cellH, cellW, current, damageInk, eCW, ePass, fA,
-  fBase, fGrow, fMax, fMin, fN, fT, fW, fX, fY, flBase, flOX, flOY, flTop, iMax, iMaxPass, iMin, iMinPass, inFlow,
-  lCH, lCW, lDef, lFH, lFW, lPass, lX, lY, nextPass, pass, setFloats, snap,
+  ANY_WIDTH, BF_BESIDE, BF_CLIP, BF_FLOATS, BF_LIMITS, BF_OUT, BF_OWN, BF_RATIO, BF_REL, BF_RICH, BF_SCROLL, BF_XFORM,
+  BK_BLOCK, BK_FLEX, BK_GRID, BK_INLINE, BK_TABLE, BK_TABLE_CELL, CONTENT, bAbsFirst, bAbsNext, bBB, bBL, bBR, bBT,
+  bCB, bEN, bEP, bFA, bFB, bFirst, bFlags, bH, bIX0, bIX1, bIY0, bIY1, bKind, bMB, bML, bMR, bMT, bNext, bOX, bOY,
+  bPB, bPL, bPR, bPT, bParent, bRec, bSX, bSY, bW, bX, bY, cellH, cellW, current, damageInk, eCW, ePass, fA, fBase,
+  fGrow, fMax, fMin, fN, fT, fW, fX, fY, flBase, flOX, flOY, flTop, iMax, iMaxPass, iMin, iMinPass, inFlow, lCH, lCW,
+  lDef, lFH, lFW, lPass, lX, lY, nextPass, pass, setFloats, snap,
 } from './boxes.zena';
-import { noteFrags, positionLists } from './build.zena';
-import { columnsWidth, isColumns, isSpanner, layoutColumns, spanW, spans } from './columns.zena';
+import { holdsBlocks, noteFrags, positionLists } from './build.zena';
+import { columnsWidth, isColumns, isSpanner, layoutColumns } from './columns.zena';
 import {
   alignKw, balancedWidth, flexBaseline, flexLeastHeight, flexReset, isColumn, layoutFlex, stretchedRatioWidth, wrapOf,
   wrappedWidth,
 } from './flex.zena';
-import { floatsEnd, floatsReset, floatsWidth, layoutBeside, meetsFloats, placeFloat, refloat } from './floats.zena';
-import { gridReset, gridStatic, gridWidth, layoutGrid } from './grid.zena';
-import { layoutAtom, layoutRun, runWidths } from './inline.zena';
+import { floatsEnd, floatsReset, floatsWidth, meetsFloats, refloat } from './floats.zena';
+import { fillsAcross, gridReset, gridStatic, gridWidth, layoutGrid, placeAcross } from './grid.zena';
+import { layoutRun, runWidths } from './inline.zena';
+import { layoutBlock } from './margins.zena';
 import {
   AUTO, KW_AUTO, KW_BORDER_BOX, KW_CENTER, KW_END, KW_FIT_CONTENT, KW_FLEX_END, KW_MATRIX, KW_MAX_CONTENT,
   KW_MIN_CONTENT, KW_NONE, KW_NORMAL, KW_RIGHT, KW_SPACE_AROUND, KW_SPACE_EVENLY, KW_STRETCH, KW_TRANSLATE,
@@ -733,14 +734,17 @@ export function layoutBoxImpl(b: i32, x: f64, y: f64, cbW: f64, cbH: f64, forceW
     h = borderSize(b, len(r, val(r, PID_HEIGHT), cbH, AUTO), false);
     if (!isAuto(h)) h = clampH(b, h, cbH);
   }
+  let sized = !isAuto(h);
   let ratio = ratioOf(b);
   var w = forceW;
+  let placed = isAuto(forceW) && inBlock(b);
   if (isAuto(w)) {
     w = sizeW(b, PID_WIDTH, cbW, availW(b, cbW));
     if (isAuto(w)) {
       if (ratio != 0.0 && !isAuto(h)) w = widthFromHeight(b, h, cbW);
       else {
         w = cbW - bML[b] - bMR[b];
+        if (placed && !fillsAcross(b)) w = fitW(b, cbW, w);
         if (ratio != 0.0) w = transferWidth(b, w, cbH);
       }
     }
@@ -757,7 +761,9 @@ export function layoutBoxImpl(b: i32, x: f64, y: f64, cbW: f64, cbH: f64, forceW
   // A wrapping column breaks its lines in that height, so it has it from the start.
   if (!isAuto(rh) && bKind[b] != BK_FLEX) pch = max0(clampH(b, rh, cbH) - vEdges(b));
   else if (!isAuto(rh) && isColumn(r) && wrapOf(r) != 0) ch = max0(clampH(b, rh, cbH) - vEdges(b));
-  let cx = x + bML[b] + bBL[b] + bPL[b];
+  var aside = 0.0;
+  if (placed) aside = snap(placeAcross(b, cbW - bML[b] - bMR[b] - w));
+  let cx = x + aside + bML[b] + bBL[b] + bPL[b];
   var cy = y + bMT[b] + bBT[b] + bPT[b];
   if (bKind[b] == BK_TABLE_CELL) cy = cy + fBase[b];
   var contentH = 0.0;
@@ -796,10 +802,20 @@ export function layoutBoxImpl(b: i32, x: f64, y: f64, cbW: f64, cbH: f64, forceW
     }
   }
   if (bKind[b] == BK_BLOCK && !isAuto(h)) alignBlock(b, h - vEdges(b) - contentH);
-  bX[b] = snap(x + bML[b]);
+  // A height of its own comes between its bottom margin and its last child's.
+  if (sized || h != contentH + vEdges(b)) {
+    bEP[b] = 0.0;
+    bEN[b] = 0.0;
+  }
+  bX[b] = snap(x + aside + bML[b]);
   bY[b] = snap(y + bMT[b]);
   bW[b] = w;
   bH[b] = h;
+}
+
+// Whether box b is in the flow of a block container, which places it across its width.
+export function inBlock(b: i32): boolean {
+  return bParent[b] >= 0 && holdsBlocks(bParent[b]) && inFlow(b);
 }
 
 // align-content on a block container: moves its content down into the free space. It stays at the top when it overflows.
@@ -821,33 +837,6 @@ function alignBlock(b: i32, free: f64): void {
 export function max0(x: f64): f64 {
   if (x < 0.0) return 0.0;
   return x;
-}
-
-export function layoutBlock(b: i32, cx: f64, cy: f64, cw: f64, ch: f64): f64 {
-  var y = cy;
-  var high = bMT[b] < 0.0;
-  var c = bFirst[b];
-  while (c >= 0) {
-    if (inFlow(c)) {
-      if (spans(c)) layoutBox(c, cx, y, spanW, ch, AUTO, AUTO, true, b);
-      else {
-        if (flTop > flBase) y = layoutBeside(b, c, cx, y, cw, ch);
-        else layoutBox(c, cx, y, cw, ch, AUTO, AUTO, true, b);
-        y = y + bH[c] + outerV(c);
-        if (y < cy || (bFlags[c] & BF_HIGH) != 0 || (bKind[c] != BK_INLINE && bMT[c] < 0.0)) high = true;
-      }
-    } else if ((bFlags[c] & BF_FLOAT) != 0) {
-      layoutAtom(b, c, cw, ch);
-      placeFloat(c, cx, cx + cw, y);
-    } else {
-      bSX[c] = cx;
-      bSY[c] = y;
-    }
-    c = bNext[c];
-  }
-  bFlags[b] = bFlags[b] & (BF_HIGH ^ -1);
-  if (high) bFlags[b] = bFlags[b] | BF_HIGH;
-  return y - cy;
 }
 
 // A child's vertical and horizontal margins, as its last layout resolved them.

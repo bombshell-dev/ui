@@ -11,13 +11,14 @@ import {
   PID_MAX_HEIGHT, PID_ORPHANS, PID_WIDOWS,
 } from '../../css/engine/values-data.zena';
 import {
-  ATOM, BF_CLIP, BF_COLUMNS, BF_FLOAT, BK_BLOCK, BK_INLINE, bA, bB, bBB, bBT, bFA, bFB, bFCap, bFirst, bFlags, bH,
-  bKind, bLast, bMB, bMT, bNext, bOY, bPB, bPT, bParent, bRec, bSX, bSY, bStyle, bW, bX, bY, cpV, damageInk, fA, fD,
+  ATOM, BF_CLIP, BF_COLUMNS, BF_FLOAT, BK_BLOCK, BK_INLINE, bA, bB, bBB, bBT, bEnd, bFA, bFB, bFCap, bFirst, bFlags,
+  bH, bKind, bLast, bMT, bNext, bOY, bPB, bPT, bParent, bRec, bSX, bSY, bStyle, bW, bX, bY, cpV, damageInk, fA, fD,
   fL, fN, fT, fW, fX, fY, fragCount, growF, growI, inFlow, lCH, lCW, lX, lY, pushFrag, snap,
 } from './boxes.zena';
 import { floatsEnd } from './floats.zena';
 import { isAtom } from './inline.zena';
-import { contentBoxSizing, ink, layoutBlock, max0, move, outerV, vEdges } from './layout.zena';
+import { contentBoxSizing, ink, max0, move, outerV, vEdges } from './layout.zena';
+import { layoutBlock, topMargin } from './margins.zena';
 import {
   AUTO, KW_ALL, KW_AUTO, KW_AVOID, KW_AVOID_COLUMN, KW_COLUMN, KW_HIDDEN, KW_NONE, isAuto, isKw, kwOf, len, num,
   recordOf, val,
@@ -226,9 +227,8 @@ function atMost127(n: f64): i32 {
   return toInt(n);
 }
 
-// Lists the steps of box b's content, from y down.
+// Lists the steps of box b's content, which starts at from. Returns where it ends.
 function list(b: i32, from: f64): f64 {
-  var y = from;
   var prev = -1;
   var c = bFirst[b];
   while (c >= 0) {
@@ -237,7 +237,8 @@ function list(b: i32, from: f64): f64 {
       if ((bFlags[c] & BF_FLOAT) != 0) at = bY[c] - bOY[c] - bMT[c];
       push(OUT, c, 0, 0, at, at);
     } else if (spans(c)) {
-      push(SPAN, c, 0, 0, y, y);
+      let at = bY[c] - bOY[c] - bMT[c];
+      push(SPAN, c, 0, 0, at, at);
       prev = -1;
     } else {
       let brk = breakBetween(prev, c);
@@ -262,12 +263,11 @@ function list(b: i32, from: f64): f64 {
         } else push(WHOLE, c, brk, 0, bY[c], end);
         skew = skew - bOY[c];
       }
-      y = bY[c] - bOY[c] + bH[c] + bMB[c];
       prev = c;
     }
     c = bNext[c];
   }
-  return y;
+  return from + bEnd[b];
 }
 
 // Lists run b's lines. A line's sBreak packs, seven bits each, the lines before it in its run, those from it on, orphans
@@ -380,7 +380,7 @@ function flow(from: i32, y: f64, first: i32, s: f64, h: f64): i32 {
     if (size > tallest) tallest = size;
     let over = p + size - cE[now];
     let forced = (k == OPEN || k == WHOLE) && sBreak[i] == FORCED && i > start;
-    if (forced) p = p - bMT[b];
+    if (forced) p = p - topMargin(b);
     if (forced || (over > EPS || k == OPEN && p > cE[now] - EPS && bH[b] > 0.0) && k != OUT && !runsOn) {
       if (!forced) {
         // A block that can move on, or that starts where a column ends, needs room for something in it.
@@ -422,7 +422,7 @@ function flow(from: i32, y: f64, first: i32, s: f64, h: f64): i32 {
         start = at;
         if (at < i || k != CLOSE) {
           shift = cS[now] - sTop[at];
-          if (forced) shift = shift + bMT[b];
+          if (forced) shift = shift + topMargin(b);
           i = at;
           continue;
         }

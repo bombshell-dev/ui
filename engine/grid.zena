@@ -12,9 +12,9 @@ import {
   PID_MAX_WIDTH, PID_MIN_HEIGHT, PID_MIN_WIDTH, PID_ORDER, PID_OVERFLOW_X, PID_WIDTH,
 } from '../../css/engine/values-data.zena';
 import {
-  BF_OUT, BK_INLINE, BK_TABLE, CONTENT, MAX_BOXES, bBL, bBT, bCB, bFA, bFB, bFirst, bFlags, bH, bKind, bMB, bML, bMR,
-  bMT, bNext, bPL, bPT, bRec, bSX, bSY, bW, current, fBase, fGrow, fKH, fKW, fMax, fMin, fPass, fShrink, growB, growF,
-  growI, lCW, lPass, lX, lY, mCW, mFW, mH, mPass, pass,
+  BF_AUTO, BF_OUT, BK_INLINE, BK_TABLE, CONTENT, MAX_BOXES, bBL, bBT, bCB, bFA, bFB, bFirst, bFlags, bH, bKind, bMB,
+  bML, bMR, bMT, bNext, bPL, bPT, bParent, bRec, bSX, bSY, bW, current, fBase, fGrow, fKH, fKW, fMax, fMin, fPass,
+  fShrink, growB, growF, growI, lCW, lPass, lX, lY, mCW, mFW, mH, mPass, pass,
 } from './boxes.zena';
 import { autoCross, mainEdges } from './flex.zena';
 import {
@@ -1566,6 +1566,28 @@ function placeIn(k: i32, start: boolean, end: boolean, free: f64): f64 {
   if (free <= 0.0 || !start) return 0.0;
   if (!end) return free;
   return free * 0.5;
+}
+
+// Whether block-level box c, with an auto width, is as wide as its block container rather than its content.
+export function fillsAcross(c: i32): boolean {
+  if (bRec[c] < 0) return true;
+  let up = bRec[bParent[c]];
+  if (val(bRec[c], PID_JUSTIFY_SELF) < 0 && (up < 0 || val(up, PID_JUSTIFY_ITEMS) < 0)) return true;
+  return (alignOn(across(c), 0) & 7) == STRETCH;
+}
+
+function across(c: i32): i32 {
+  let up = bRec[bParent[c]];
+  if (up < 0) return styleOf(c);
+  return styleIn(c, alignAll(up));
+}
+
+// How far from its left edge a block container puts block-level box c, which leaves free of its width.
+export function placeAcross(c: i32, free: f64): f64 {
+  if (free == 0.0 || bRec[c] < 0) return 0.0;
+  if ((bFlags[c] & BF_AUTO) == 0 && fillsAcross(c)) return 0.0;
+  let s = across(c);
+  return placeIn(alignOn(s, 0), (s & LEFT_AUTO) != 0, (s & RIGHT_AUTO) != 0, free);
 }
 
 // Whether item k's height is a percentage of rows that their content sizes. Without text it then has no baseline.

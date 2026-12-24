@@ -1,0 +1,202 @@
+// Vertical margins that collapse (CSS 2 §8.3.1). Margins with nothing between them add up to the largest one plus the
+// most negative one, so a set of them is kept as those two numbers.
+//
+// A block's top margin meets its first child's. The block is placed below the sum of both, with the child at its top, so
+// its container asks gather() what meets there before it lays the block out. What meets a block's bottom margin comes
+// out of its layout, in bMB and the set in bEP and bEN.
+import { PID_CLEAR, PID_WIDTH } from '../../css/engine/values-data.zena';
+import {
+  ATOM, BF_EDGED, BF_FLOAT, BF_FLOATS, BF_HIGH, BF_OUT, BF_OWN, BF_RICH, BK_BLOCK, BK_INLINE, CP_SPACE, SPAN_BOX,
+  SPAN_OPEN, bA, bB, bBB, bBT, bEN, bEP, bEnd, bFirst, bFlags, bH, bKind, bMB, bMT, bNext, bPB, bPT, bRec, bSX, bSY,
+  bY, cpV, cpW, flBase, flTop, inFlow, lCH, lCW,
+} from './boxes.zena';
+import { spanW, spans } from './columns.zena';
+import { cleared, layoutBeside, placeFloat } from './floats.zena';
+import { fillsAcross } from './grid.zena';
+import { layoutAtom } from './inline.zena';
+import {
+  availW, clampH, clampW, definiteHeight, edges, fitW, hEdges, layoutBox, max0, ratioOf, sizeW, vEdges,
+} from './layout.zena';
+import { AUTO, KW_NONE, isAuto, isKw, val } from './style.zena';
+
+@intrinsic('f64.max')
+declare function max(a: f64, b: f64): f64;
+
+@intrinsic('f64.min')
+declare function min(a: f64, b: f64): f64;
+
+// The set being gathered.
+export var mgP: f64 = 0.0;
+export var mgN: f64 = 0.0;
+
+export function noMargins(): void {
+  mgP = 0.0;
+  mgN = 0.0;
+}
+
+export function addMargin(m: f64): void {
+  if (m > mgP) mgP = m;
+  if (m < mgN) mgN = m;
+}
+
+// Whether a child's margins can pass through the top edge of block b, and through its bottom one. Its edges are current.
+export function opensUp(b: i32): boolean {
+  return bKind[b] == BK_BLOCK && (bFlags[b] & BF_OWN) == 0 && bBT[b] == 0.0 && bPT[b] == 0.0;
+}
+
+export function opensDown(b: i32): boolean {
+  return bKind[b] == BK_BLOCK && (bFlags[b] & BF_OWN) == 0 && bBB[b] == 0.0 && bPB[b] == 0.0;
+}
+
+// Whether run b makes no line: it holds only boxes out of the flow, collapsed spaces and inline elements without edges.
+export function isBlank(b: i32): boolean {
+  if (bA[b] < bB[b] && (bFlags[b] & BF_RICH) == 0) return false;
+  var k = bA[b];
+  while (k < bB[b]) {
+    let v = cpV[k];
+    if (v >= SPAN_OPEN) {
+      if ((bFlags[v & SPAN_BOX] & BF_EDGED) != 0) return false;
+    } else if (v >= ATOM) {
+      if (inFlow(v - ATOM)) return false;
+    } else if ((cpW[k] & CP_SPACE) == 0) return false;
+    k = k + 1;
+  }
+  return true;
+}
+
+// Whether child c of a block, which is at y, clears a float, so that no margin collapses past its top. seen: one of its
+// earlier siblings floats.
+export function stopsAt(c: i32, seen: boolean, y: f64): boolean {
+  return (seen || cleared(c) > y) && val(bRec[c], PID_CLEAR) >= 0 && !isKw(val(bRec[c], PID_CLEAR), KW_NONE);
+}
+
+// The width of block c's content in a container cw wide, which percentages inside count against.
+function innerWidth(c: i32, cw: f64): f64 {
+  var w = availW(c, cw);
+  if (val(bRec[c], PID_WIDTH) >= 0) {
+    let own = sizeW(c, PID_WIDTH, cw, w);
+    if (!isAuto(own)) w = own;
+  } else if (!fillsAcross(c)) w = fitW(c, cw, w);
+  return max0(clampW(c, w, cw) - hEdges(c));
+}
+
+// Adds what meets the top margin of block-level box c, in a container cw wide and ch tall (AUTO: indefinite) at y, but
+// for its bottom margin. Returns whether that meets it too: nothing is in the box, and it has no height.
+export function gather(c: i32, cw: f64, ch: f64, y: f64): boolean {
+  edges(c, cw);
+  addMargin(bMT[c]);
+  if (!opensUp(c)) return false;
+  let r = bRec[c];
+  let h = definiteHeight(c, ch);
+  var inner = AUTO;
+  if (!isAuto(h)) inner = max0(h - vEdges(c));
+  let w = innerWidth(c, cw);
+  var seen = false;
+  var d = bFirst[c];
+  while (d >= 0) {
+    if (bKind[d] == BK_INLINE) {
+      if (!isBlank(d)) return false;
+      if ((bFlags[d] & BF_FLOATS) != 0) seen = true;
+    } else if ((bFlags[d] & BF_FLOAT) != 0) seen = true;
+    else if ((bFlags[d] & BF_OUT) == 0) {
+      if (stopsAt(d, seen, y) || !gather(d, w, inner, y)) return false;
+      addMargin(bMB[d]);
+    }
+    d = bNext[d];
+  }
+  return opensDown(c) && (isAuto(h) || h <= 0.0) && clampH(c, 0.0, ch) <= 0.0 && ratioOf(c) == 0.0;
+}
+
+// The distance from the top of box c, as laid out, to where its margins start.
+export function topMargin(c: i32): f64 {
+  if (bKind[c] == BK_INLINE) return 0.0;
+  noMargins();
+  gather(c, lCW[c], lCH[c], bY[c]);
+  return mgP + mgN;
+}
+
+// Lays out the children of block b from (cx, cy) down in a content box cw wide and ch tall (AUTO: indefinite). Returns
+// the height they take.
+export function layoutBlock(b: i32, cx: f64, cy: f64, cw: f64, ch: f64): f64 {
+  // Whether everything so far is at the block's top, where margins are its own.
+  var open = opensUp(b);
+  // Where the last box ends, and the margins since then.
+  var y = cy;
+  var p = 0.0;
+  var n = 0.0;
+  var seen = false;
+  var high = bMT[b] < 0.0;
+  var c = bFirst[b];
+  while (c >= 0) {
+    if (bKind[c] == BK_INLINE) {
+      let top = y + p + n;
+      if (flTop > flBase) layoutBeside(b, c, cx, top, cw, ch);
+      else layoutBox(c, cx, top, cw, ch, AUTO, AUTO, true, b);
+      if ((bFlags[c] & BF_FLOATS) != 0) seen = true;
+      if (top < cy) high = true;
+      if (!isBlank(c)) {
+        y = top + bH[c];
+        p = 0.0;
+        n = 0.0;
+        open = false;
+      }
+    } else if (inFlow(c) && spans(c)) {
+      // It takes no place here: what follows it goes on from what came before.
+      y = y + p + n;
+      p = 0.0;
+      n = 0.0;
+      open = false;
+      layoutBox(c, cx, y, spanW, ch, AUTO, AUTO, true, b);
+    } else if (inFlow(c)) {
+      noMargins();
+      let through = gather(c, cw, ch, y);
+      if (open && stopsAt(c, seen, y)) open = false;
+      var top = y;
+      if (!open) {
+        p = max(p, mgP);
+        n = min(n, mgN);
+        top = y + p + n;
+      }
+      let own = bMT[c];
+      var at = top - own;
+      if (flTop > flBase) at = layoutBeside(b, c, cx, at, cw, ch);
+      else layoutBox(c, cx, at, cw, ch, AUTO, AUTO, true, b);
+      if (at + own < cy || (bFlags[c] & BF_HIGH) != 0 || own < 0.0) high = true;
+      if (through && at + own <= top) {
+        p = max(p, bMB[c]);
+        n = min(n, bMB[c]);
+      } else {
+        y = at + own + bH[c];
+        p = max0(bMB[c]);
+        n = min(bMB[c], 0.0);
+        if (opensDown(c)) {
+          p = max(p, bEP[c]);
+          n = min(n, bEN[c]);
+        }
+        open = false;
+      }
+      if (open) {
+        p = 0.0;
+        n = 0.0;
+      }
+    } else if ((bFlags[c] & BF_FLOAT) != 0) {
+      seen = true;
+      layoutAtom(b, c, cw, ch);
+      placeFloat(c, cx, cx + cw, y + p + n);
+    } else {
+      bSX[c] = cx;
+      bSY[c] = y + p + n;
+    }
+    c = bNext[c];
+  }
+  bFlags[b] = bFlags[b] & (BF_HIGH ^ -1);
+  if (high) bFlags[b] = bFlags[b] | BF_HIGH;
+  bEP[b] = 0.0;
+  bEN[b] = 0.0;
+  if (opensDown(b)) {
+    bEP[b] = p;
+    bEN[b] = n;
+  } else y = y + p + n;
+  bEnd[b] = max0(y - cy);
+  return bEnd[b];
+}

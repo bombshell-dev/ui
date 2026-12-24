@@ -15,9 +15,10 @@ import {
   iMaxPass, iMin, iMinPass, inFlow, lPass, lX, lY, mCW, mFW, mH, mPass, pass, snap,
 } from './boxes.zena';
 import { display } from './build.zena';
+import { placeAcross } from './grid.zena';
 import {
-  availW, baseline, borderSize, clampH, clampW, contentBoxSizing, edges, hEdges, intrinsic, layoutBox, max0, outerV,
-  sizeW, vEdges, zero,
+  availW, baseline, borderSize, clampH, clampW, contentBoxSizing, edges, hEdges, inBlock, intrinsic, layoutBox, max0,
+  outerV, sizeW, vEdges, zero,
 } from './layout.zena';
 import {
   AUTO, KW_AUTO, KW_BOTTOM, KW_COLLAPSE, KW_FIXED, KW_MIDDLE, KW_TABLE_FOOTER_GROUP, KW_TABLE_HEADER_GROUP, KW_TOP,
@@ -1252,7 +1253,8 @@ export function layoutTable(b: i32, x: f64, y: f64, cbW: f64, cbH: f64, forceW: 
     } else tcX[k] = at - gap;
     k = k + 1;
   }
-  let left = snap(x + bML[b]);
+  var left = snap(x + bML[b]);
+  if (isAuto(forceW) && inBlock(b)) left = left + snap(placeAcross(b, cbW - bML[b] - bMR[b] - w));
   let top = snap(y + bMT[b]);
   bY[b] = top;
   let upper = layoutCaptions(b, left, top, w, false);

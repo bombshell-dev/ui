@@ -194,6 +194,12 @@ export var bIY0: FixedArray<f64> = new FixedArray<f64>(0, 0.0);
 export var bIX1: FixedArray<f64> = new FixedArray<f64>(0, 0.0);
 export var bIY1: FixedArray<f64> = new FixedArray<f64>(0, 0.0);
 
+// What a block's last layout left at its bottom: the margins there that meet its own, as the largest and the most
+// negative (margins.zena), and the height of its content.
+export var bEP: FixedArray<f64> = new FixedArray<f64>(0, 0.0);
+export var bEN: FixedArray<f64> = new FixedArray<f64>(0, 0.0);
+export var bEnd: FixedArray<f64> = new FixedArray<f64>(0, 0.0);
+
 // The layout cache: the inputs of the box's last layout (margin-box origin, containing block, forced size), and the
 // pass that made it (0: never laid out).
 export var lX: FixedArray<f64> = new FixedArray<f64>(0, 0.0);
@@ -353,6 +359,9 @@ export function ensureBoxes(n: i32): void {
   bOY = growF(bOY, c);
   bCB = growI(bCB, c, 0);
   bSX = growF(bSX, c);
+  bEP = growF(bEP, c);
+  bEN = growF(bEN, c);
+  bEnd = growF(bEnd, c);
   eCW = growF(eCW, c);
   ePass = growI(ePass, c, 0);
   bSY = growF(bSY, c);

@@ -6,6 +6,7 @@ import {
   bMR, bMT, bNext, bOX, bOY, bParent, bRec, bW, flBase, flL, flLimit, flNext, flOX, flOY, flR, flTop, growB, growF,
   inFlow, lX, lY, setFloats, setRoom,
 } from './boxes.zena';
+import { placeAcross } from './grid.zena';
 import { atomWidth, runWidths } from './inline.zena';
 import {
   availW, clampW, definiteHeight, edges, fitW, layoutBox, max0, move, outerH, outerV, sizeW, widthFromHeight,
@@ -93,7 +94,7 @@ export function noteFloat(b: i32): void {
 }
 
 // The bottom of the floats box b clears.
-function cleared(b: i32): f64 {
+export function cleared(b: i32): f64 {
   var y = -FAR;
   if (flTop == flBase) return y;
   if (clears(b, false)) y = flEndL[flTop - 1];
@@ -250,6 +251,7 @@ export function layoutBeside(b: i32, c: i32, cx: f64, y: f64, cw: f64, ch: f64):
     }
     n = n + 1;
     if (n > MAX_TRIES || isAuto(w) || x + w <= right + SLACK) {
+      if (!isAuto(w)) x = x + placeAcross(c, right - max0(bMR[c]) - x - w);
       let unsure = limit < FAR * 0.5;
       if (unsure) trying = trying + 1;
       layoutBox(c, x - ml, top, cw, ch, w, AUTO, true, b);
