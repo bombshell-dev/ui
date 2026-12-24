@@ -79,6 +79,36 @@ describe('UI capability probes', () => {
 		controller.abort();
 		await running;
 	});
+
+	it('does not ask for colors when the first key is Ctrl+C', async () => {
+		using io = setup();
+		const ui = await createUI({ ...io, signal: new AbortController().signal });
+		const running = ui.main();
+		await expect.poll(() => io.writes).toContain(probe);
+		io.input.write('\x03');
+		await running.catch(() => {});
+		expect(io.writes.join('').replaceAll(probe, '')).not.toContain('\x1b]11;?');
+	});
+
+	it.runIf(process.env.UI_ENGINE)(
+		'asks again for its colors, once, when the terminal answers nothing before the first key',
+		async () => {
+			const query = '\x1b]10;?\x1b\\\x1b]11;?\x1b\\';
+			using io = setup();
+			const controller = new AbortController();
+			const ui = await createUI({ ...io, signal: controller.signal });
+			const running = ui.main();
+			await expect.poll(() => io.writes).toContain(probe);
+			expect(io.writes).not.toContain(query);
+			io.input.write('a');
+			await expect.poll(() => io.writes).toContain(query);
+			io.input.write('b');
+			await new Promise((resolve) => setTimeout(resolve, 50));
+			expect(io.writes.filter((chunk) => chunk === query)).toHaveLength(1);
+			controller.abort();
+			await running;
+		},
+	);
 });
 
 interface TestIO extends Disposable {

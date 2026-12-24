@@ -69,6 +69,8 @@ export interface EngineTerm {
 	/** Moves the pointer, whose shape follows the cell it is over. */
 	pointer(position: { x: number; y: number }): void;
 	readonly animating: boolean;
+	/** Whether the terminal has reported its background, which translucent colors are drawn over. */
+	readonly themed: boolean;
 	/** Whether a frame has been rendered. */
 	readonly drawn: boolean;
 	resize(size: { width: number; height: number }): void;
@@ -123,9 +125,13 @@ export function createEngineTerm(
 	};
 	resize({ width, height });
 	let drawn = false;
+	let themed = false;
 
 	return {
 		resize,
+		get themed() {
+			return themed;
+		},
 		get drawn() {
 			return drawn;
 		},
@@ -170,8 +176,10 @@ export function createEngineTerm(
 				if (event.type !== 'capability') continue;
 				const { key, value } = event as { key: string; value: unknown };
 				if (key === 'foreground-color') engine.theme(0, rgb(value));
-				else if (key === 'background-color') engine.theme(1, rgb(value));
-				else if (key === 'colordepth') engine.colorTier(TIERS[value as keyof typeof TIERS] ?? 1);
+				else if (key === 'background-color') {
+					engine.theme(1, rgb(value));
+					themed = true;
+				} else if (key === 'colordepth') engine.colorTier(TIERS[value as keyof typeof TIERS] ?? 1);
 				else if (key === 'sync-output') engine.syncOutput(Number(value));
 				else if (key === 'pointer-shape') engine.pointerShapes(Number(value));
 				repaint ||= key.endsWith('ground-color') || key === 'colordepth';

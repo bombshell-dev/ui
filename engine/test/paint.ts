@@ -219,5 +219,29 @@ check('a sticky footer', rows(await page('<body><div id=a><p>1</p><p>2</p><p>3</
 	check("without colored underlines blank cells take the border's color", colors, ['ff00ff00', 'ffff0000', 'ff00ff00', 'ffff0000', 'ffff0000']);
 }
 
+{
+	// No background reported: text fades toward the one it would be readable on, and a faint fill is left out.
+	const at = async (css: string) => {
+		const e = await page('<body><p>a</p>', `p{${css}}`);
+		return [e.x.cellFg(0, 0) & 0xffffff, e.x.cellBg(0, 0) >>> 24].map((c) => c.toString(16));
+	};
+	check('light text fades to black over an unknown background', await at('color:rgb(255 255 255 / 0.5)'), ['808080', '0']);
+	check('dark text fades to white', await at('color:rgb(0 0 0 / 0.5)'), ['7f7f7f', '0']);
+	check('a faint fill is not painted', (await at('background-color:rgb(255 255 255 / 0.2)'))[1], '0');
+}
+
+{
+	// The accent is a palette color, whose RGB is unknown: a transition to it jumps rather than pass through a guess.
+	const e = await page('<body><p id=p>a</p>', 'p{color:gray;transition:color 100ms}.b{color:AccentColor}');
+	const p = having(e, 1);
+	const colors: string[] = [];
+	for (const at of [0, 16, 32, 64, 160]) {
+		if (at === 16) e.doc.tree.setAttribute(p, { name: 'class', namespace: null, prefix: null, localName: 'class', value: 'b' });
+		e.frame(at);
+		colors.push((e.x.cellFg(0, 0) >>> 0).toString(16));
+	}
+	check('a transition to AccentColor shows no color in between', new Set(colors).size, 2);
+}
+
 console.log(failed ? `${failed} failed` : 'all ok');
 if (failed) process.exitCode = 1;

@@ -40,6 +40,8 @@ const releaseFlags: KittyKeyboardFlag[] = [
 	'report-associated-text',
 ];
 
+const COLOR_QUERY = Buffer.from('\x1b]10;?\x1b\\\x1b]11;?\x1b\\');
+
 export interface UI {
 	document: HTMLDocument;
 	/** The document's `defaultView`: its animation frames run in this UI's render loop. */
@@ -196,6 +198,15 @@ export async function createUI(options: UIOptions): Promise<UI> {
 		};
 	}
 
+	let asked = false;
+	/** Asks again for the colors a terminal was too early to report, as one whose tab is hidden is. */
+	async function askColors(): Promise<void> {
+		if (tty && engine && !engine.themed && !asked) {
+			asked = true;
+			await write(output, COLOR_QUERY);
+		}
+	}
+
 	async function scanLoop() {
 		if (lifetime.aborted) {
 			return;
@@ -263,6 +274,10 @@ export async function createUI(options: UIOptions): Promise<UI> {
 						interrupt.abort();
 					}
 				}
+			}
+			// A key or the pointer shows that the terminal is there to answer. After the last one, nobody would read it.
+			if (!lifetime.aborted && events.some((event) => /^(key|mouse|wheel)/.test(event.type))) {
+				await askColors();
 			}
 		}
 	}
