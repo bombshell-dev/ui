@@ -14,7 +14,7 @@ import {
   BF_CLIP, BF_OUT, BF_REL, BF_XFORM, BK_FLEX, BK_INLINE, CONTENT, bAbsFirst, bAbsNext, bBB, bBL, bBR, bBT, bCB, bFA,
   bFB, bFirst, bFlags, bH, bIX0, bIX1, bIY0, bIY1, bKind, bMB, bML, bMR, bMT, bNext, bOX, bOY, bPB, bPL, bPR, bPT,
   bRec, bSX, bSY, bW, bX, bY, current, damageInk, fW, fX, fY, iMax, iMaxPass, iMin, iMinPass, inFlow, lCH, lCW, lDef,
-  lFH, lFW, lPass, lX, lY, nextPass, pass,
+  lFH, lFW, lPass, lX, lY, nextPass, pass, snap,
 } from './boxes.zena';
 import { noteFrags, positionLists } from './build.zena';
 import { flexReset, isColumn, layoutFlex } from './flex.zena';
@@ -197,8 +197,10 @@ export function gapOf(rec: i32, row: boolean, basis: f64): f64 {
   return zero(g);
 }
 
-// Moves box b, just laid out, by (dx, dy), keeping its layout.
-export function move(b: i32, dx: f64, dy: f64): void {
+// Moves box b, just laid out, by (byX, byY), keeping its layout.
+export function move(b: i32, byX: f64, byY: f64): void {
+  let dx = snap(byX);
+  let dy = snap(byY);
   if (dx == 0.0 && dy == 0.0) return;
   damageInk(b);
   translate(b, dx, dy);
@@ -261,12 +263,14 @@ export function ink(b: i32): void {
   bIY1[b] = y1;
 }
 
-// Lays out box b with its margin box's top left at (x, y) in a containing block cbW wide and cbH tall (AUTO:
+// Lays out box b with its margin box's top left at (atX, atY) in a containing block cbW wide and cbH tall (AUTO:
 // indefinite). forceW and forceH, when not AUTO, are the border-box size a flex container gives it; a forceH of CONTENT
 // asks for its content's height, whatever its height properties say. Percentage heights inside resolve against a forced
 // height only when it is definite. A box whose last
 // layout had the same inputs and that isn't dirty only moves.
-export function layoutBox(b: i32, x: f64, y: f64, cbW: f64, cbH: f64, forceW: f64, forceH: f64, definite: boolean, owner: i32): void {
+export function layoutBox(b: i32, atX: f64, atY: f64, cbW: f64, cbH: f64, forceW: f64, forceH: f64, definite: boolean, owner: i32): void {
+  let x = snap(atX);
+  let y = snap(atY);
   let made = lPass[b];
   if (current(b, made) && lCW[b] == cbW && lCH[b] == cbH && lFW[b] == forceW && lFH[b] == forceH && lDef[b] == definite) {
     offsetOf(b, cbW, cbH);
@@ -316,8 +320,14 @@ export function layoutBox(b: i32, x: f64, y: f64, cbW: f64, cbH: f64, forceW: f6
 export function offsetOf(b: i32, cbW: f64, cbH: f64): void {
   oX = 0.0;
   oY = 0.0;
+  if ((bFlags[b] & (BF_REL | BF_XFORM)) == 0) return;
+  addOffsets(b, cbW, cbH);
+  oX = snap(oX);
+  oY = snap(oY);
+}
+
+function addOffsets(b: i32, cbW: f64, cbH: f64): void {
   let f = bFlags[b];
-  if ((f & (BF_REL | BF_XFORM)) == 0) return;
   let r = bRec[b];
   if ((f & BF_REL) != 0 && (f & BF_OUT) == 0) {
     let l = len(r, val(r, PID_LEFT), cbW, AUTO);
@@ -494,8 +504,8 @@ export function layoutBoxImpl(b: i32, x: f64, y: f64, cbW: f64, cbH: f64, forceW
       if (bKind[b] == BK_FLEX && h != contentH + vEdges(b)) layoutFlex(b, cx, cy, cw, max0(h - vEdges(b)), AUTO);
     }
   }
-  bX[b] = x + bML[b];
-  bY[b] = y + bMT[b];
+  bX[b] = snap(x + bML[b]);
+  bY[b] = snap(y + bMT[b]);
   bW[b] = w;
   bH[b] = h;
 }

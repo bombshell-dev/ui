@@ -192,3 +192,4 @@ for (let round = 0; round < 6; round++) {
 	check(`random round ${round} (50 frames)`);
 }
 console.log(failures ? `${failures} failing` : 'all ok');
+if (failures) process.exitCode = 1;

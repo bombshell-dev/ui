@@ -467,11 +467,16 @@ export function needsCompaction(): boolean {
   return boxCount > liveBoxes * 2 + 1024 || cpCount > liveCps * 2 + 4096 || fragCount > liveFrags * 2 + 4096;
 }
 
-// Rebuilds box b's children in place, appending new boxes; the old ones are orphaned.
-export function rebuildChildren(b0: i32): void {
-  // A flattened box holds none of its content: the box it flattened into rebuilds instead.
+// A flattened box holds none of its content: the box it flattened into does.
+function unflat(b0: i32): i32 {
   var b = b0;
   while ((bFlags[b] & BF_FLAT) != 0 && bParent[b] >= 0) b = bParent[b];
+  return b;
+}
+
+// Rebuilds box b's children in place, appending new boxes; the old ones are orphaned.
+export function rebuildChildren(b0: i32): void {
+  let b = unflat(b0);
   if (rPass[b] == pass + 1) return;
   rPass[b] = pass + 1;
   if (posCount > 0) absDirty = true;
@@ -593,7 +598,7 @@ export function inlineBounds(n: i32): boolean {
 
 // The box that holds node n's content, for its paint: an element's own box, else its container's.
 export function contentBox(n: i32): i32 {
-  return ownerBox(n);
+  return unflat(ownerBox(n));
 }
 
 // Applies element n's restyle: a rebuild of the box that holds its content when its layout inputs changed. Returns 1

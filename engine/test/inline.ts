@@ -66,3 +66,4 @@ await check('a border radius rounds each corner glyph', `.b { box-sizing: border
 }
 
 console.log(failed ? `${failed} failed` : 'all ok');
+if (failed) process.exitCode = 1;

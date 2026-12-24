@@ -414,6 +414,12 @@ export function damageBox(b: i32): void {
   damageInk(b);
 }
 
+// Position x to the nearest 1/65536 of a cell. Every stored position is one of these: sums and differences of them are
+// exact, so a box moved many times ends up exactly where laying it out there puts it.
+export function snap(x: f64): f64 {
+  return floor(x * 65536.0 + 0.5) / 65536.0;
+}
+
 export function pushFrag(a: i32, z: i32, x: f64, y: f64, w: f64): void {
   if (fragCount >= fcap) {
     if (fragCount >= MAX_FRAGS) fail(ST_MEMORY);
@@ -428,8 +434,8 @@ export function pushFrag(a: i32, z: i32, x: f64, y: f64, w: f64): void {
   }
   fA[fragCount] = a;
   fB[fragCount] = z;
-  fX[fragCount] = x;
-  fY[fragCount] = y;
+  fX[fragCount] = snap(x);
+  fY[fragCount] = snap(y);
   fW[fragCount] = w;
   fragCount = fragCount + 1;
 }

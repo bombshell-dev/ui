@@ -54,3 +54,4 @@ function eq(name: string, got: unknown, want: unknown) {
 }
 
 console.log(failed ? `${failed} failed` : 'all ok');
+if (failed) process.exitCode = 1;

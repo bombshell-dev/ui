@@ -83,3 +83,4 @@ function row(e: any, y: number, w: number): string {
 }
 
 console.log(failed ? `${failed} failed` : 'all ok');
+if (failed) process.exitCode = 1;

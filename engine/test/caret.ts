@@ -61,3 +61,4 @@ eq('inside a run that starts mid-line', await at('.p { width: 7px }', '<div clas
 }
 
 console.log(failed ? `${failed} failed` : 'all ok');
+if (failed) process.exitCode = 1;
