@@ -36,6 +36,8 @@ TTY=<checkout> ui/tty-shim/run.sh                   # tty's own tests on this en
 
 `filter: blur()` is the one filter that paints, since a cell can't be blurred. Text comes apart into block and line pieces and other letters of its run, all of it from a radius of one cell on. Backgrounds fade at their edges over the radius, as `░▒▓` in an ordered dither, and stay inside their box, where a browser's blur also reaches out. Borders and wide characters stay sharp, `filter` on an inline element does nothing, and a filter makes no stacking context or containing block. `test/blur.ts` tests it.
 
+While an animation or transition of `opacity` or `color` runs, the text it fades is drawn in 16 levels a channel. Terminals that draw on the GPU cache a picture of every glyph in every color, and exact fades fill that cache: 18 seconds of the form demo made 4,754 of them in xterm.js, now 1,410. Colors at rest and backgrounds are exact. `test/fading.ts` tests it.
+
 `TTY` is a checkout of tty's `nmoo/spike/display-block` branch. After changing css's exports, run `node ui/engine/gen-abi.mjs`.
 
 ## Units
@@ -80,7 +82,7 @@ Brotli -11, measured 2026-12-24:
 | --- | --- |
 | Published css 0.2.0 + tty 0.14.2 + html 0.3.0 | 164,191 |
 | `spike/zena-engine` | 170,543 |
-| `spike/zena-engine-trimmed` | 161,836 |
+| `spike/zena-engine-trimmed` | 162,133 |
 
 Layout, by what the engine loses when that part's functions are emptied:
 

@@ -1,0 +1,112 @@
+// Which elements a running animation or transition fades, by opacity or by color. Paint draws their text in fewer
+// colors: a terminal that draws on the GPU caches a picture of each glyph in each color, and exact fades fill that cache.
+import {
+  animPlayState, effectAnimation, effectCount, effectLive, effectPseudo, effectTarget, effectTimingAt, keyframeAt,
+  keyframeCount, kfDeclCount, kfDeclProp, PS_RUNNING,
+} from '../../css/engine/anim-store.zena';
+import { PH_ACTIVE, tPhase } from '../../css/engine/anim-timing.zena';
+import { isLive, parentOf } from '../../css/engine/source.zena';
+import { PID_COLOR, PID_OPACITY } from '../../css/engine/values-data.zena';
+import { growI } from './boxes.zena';
+
+export let FADE_OPACITY: i32 = 1;
+export let FADE_COLOR: i32 = 2;
+
+// The elements that fade, how, and how they did in the frame before.
+var nodes: FixedArray<i32> = new FixedArray<i32>(16, 0);
+var now: FixedArray<i32> = new FixedArray<i32>(16, 0);
+var was: FixedArray<i32> = new FixedArray<i32>(16, 0);
+var count: i32 = 0;
+
+function find(n: i32): i32 {
+  var i = 0;
+  while (i < count) {
+    if (nodes[i] == n) return i;
+    i = i + 1;
+  }
+  return -1;
+}
+
+function fadesBy(e: i32): i32 {
+  var how = 0;
+  var k = keyframeCount(e) - 1;
+  while (k >= 0) {
+    let r = keyframeAt(e, k);
+    var i = kfDeclCount(r) - 1;
+    while (i >= 0) {
+      let p = kfDeclProp(r, i);
+      if (p == PID_OPACITY) how = how | FADE_OPACITY;
+      if (p == PID_COLOR) how = how | FADE_COLOR;
+      i = i - 1;
+    }
+    k = k - 1;
+  }
+  return how;
+}
+
+// Finds what fades in this frame. Returns how many elements to ask fadeChanged about.
+export function fadesUpdate(): i32 {
+  var i = 0;
+  var kept = 0;
+  while (i < count) {
+    if (now[i] != 0) {
+      nodes[kept] = nodes[i];
+      was[kept] = now[i];
+      now[kept] = 0;
+      kept = kept + 1;
+    }
+    i = i + 1;
+  }
+  count = kept;
+  var e = effectCount() - 1;
+  while (e >= 0) {
+    if (effectLive(e) && effectPseudo(e) == -1 && effectTarget(e) >= 0 && effectAnimation(e) >= 0) {
+      effectTimingAt(e);
+      if (tPhase == PH_ACTIVE && animPlayState(effectAnimation(e)) == PS_RUNNING) {
+        let how = fadesBy(e);
+        if (how != 0) {
+          var at = find(effectTarget(e));
+          if (at < 0) {
+            at = count;
+            if (at >= nodes.length) {
+              nodes = growI(nodes, at * 2, 0);
+              now = growI(now, at * 2, 0);
+              was = growI(was, at * 2, 0);
+            }
+            nodes[at] = effectTarget(e);
+            now[at] = 0;
+            was[at] = 0;
+            count = count + 1;
+          }
+          now[at] = now[at] | how;
+        }
+      }
+    }
+    e = e - 1;
+  }
+  return count;
+}
+
+// The i-th element when it started or stopped fading in this frame, else -1.
+export function fadeChanged(i: i32): i32 {
+  if (now[i] == was[i] || !isLive(nodes[i])) return -1;
+  return nodes[i];
+}
+
+// Whether element n itself fades by how.
+export function fades(n: i32, how: i32): boolean {
+  if (count == 0) return false;
+  let i = find(n);
+  return i >= 0 && (now[i] & how) != 0;
+}
+
+// The nearest element from n up whose color fades, -1 for none.
+export function colorFader(n: i32): i32 {
+  if (count == 0) return -1;
+  var p = n;
+  while (p > 0) {
+    if (fades(p, FADE_COLOR)) return p;
+    p = parentOf(p);
+  }
+  return -1;
+}
