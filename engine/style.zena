@@ -78,6 +78,19 @@ export function part(r: i32, a: i32, i: i32): i32 {
   return base + recBody(r) + off;
 }
 
+// The number of values nested in a list or a math function, -1 for any other value, and the i-th (-1 for none).
+export function nested(a: i32): i32 {
+  let k = kindAt(a);
+  if (k == V_LIST || k == V_MATH) return getI32(a + 4);
+  return -1;
+}
+
+export function nestedAt(r: i32, a: i32, i: i32): i32 {
+  let off = getI32(a + 8 + i * 4);
+  if (off < 0) return -1;
+  return base + recBody(r) + off;
+}
+
 export function isFunc(a: i32): boolean {
   return a >= 0 && kindAt(a) == V_FUNC;
 }
@@ -148,6 +161,12 @@ function channel(x: f64): i32 {
 
 // Keyword atoms, interned once at init: css pins only the keywords its own modules name.
 export var KW_AUTO: i32 = 0;
+export var KW_BASELINE: i32 = 0;
+export var KW_MIDDLE: i32 = 0;
+export var KW_BOTTOM: i32 = 0;
+export var KW_TOP: i32 = 0;
+export var KW_INLINE_TABLE: i32 = 0;
+export var KW_INLINE_GRID: i32 = 0;
 export var KW_NONE: i32 = 0;
 export var KW_BLOCK: i32 = 0;
 export var KW_FLEX: i32 = 0;
@@ -223,6 +242,12 @@ function kw(word: String): i32 {
 
 export function styleInit(): void {
   KW_AUTO = kw('auto');
+  KW_BASELINE = kw('baseline');
+  KW_MIDDLE = kw('middle');
+  KW_BOTTOM = kw('bottom');
+  KW_TOP = kw('top');
+  KW_INLINE_TABLE = kw('inline-table');
+  KW_INLINE_GRID = kw('inline-grid');
   KW_NONE = kw('none');
   KW_BLOCK = kw('block');
   KW_FLEX = kw('flex');

@@ -1,27 +1,31 @@
-// Box layout against Chrome: every case in chrome-cases.ts, compared with the boxes recorded in chrome.json.
-// --verbose prints the known gaps' differences too; --fuzz <seed> records and compares 300 new random trees.
+// Compares box layout with Chrome's, recorded by chrome/record.ts, for every chrome/*.cases.ts group or those named.
+//   node ui/engine/test/chrome.ts [group...] [--verbose] [--fuzz <seed>] [--incremental <seed>]
+// --verbose shows how known gaps differ. --fuzz compares 300 new random trees of each group, for which it needs Chrome.
+// --incremental restyles 150 random trees instead, and compares each update with a fresh layout.
 import { readFileSync } from 'node:fs';
-import { cases, compare, GAPS, generated, type Case } from './chrome-compare.ts';
+import { parseArgs } from 'node:util';
+import { recorded } from './chrome/case.ts';
+import { compare, groups, incremental } from './chrome/compare.ts';
+import { record } from './chrome/record.ts';
 
-const at = process.argv.indexOf('--fuzz');
-let list: Case[] = [...cases, ...generated(300)];
-let want: Record<string, number[]>[];
-if (at > 0) {
-	const { record } = await import('./chrome-record.ts');
-	list = generated(300, Number(process.argv[at + 1]));
-	want = record(list);
-} else want = JSON.parse(readFileSync(new URL('./chrome.json', import.meta.url), 'utf8'));
-
-if (want.length !== list.length) throw new Error('chrome.json is out of date: run chrome-record.ts');
-let failed = 0;
-let gaps = 0;
-for (const [i, c] of list.entries()) {
-	const diff = await compare(c, want[i]!);
-	const gap = GAPS.has(c[1]);
-	if (gap) gaps++;
-	if (gap === diff.length > 0 && !(gap && process.argv.includes('--verbose'))) continue;
-	if (gap !== diff.length > 0) failed++;
-	console.log(`${gap ? (diff.length ? 'gap ' : 'FAIL no longer a gap:') : 'FAIL'} [${c[0]}] ${c[1]}\n     ${diff.join('\n     ')}${c[0] === 'generated' ? `\n     ${c[3]}` : ''}`);
+const { values, positionals } = parseArgs({ allowPositionals: true, options: { verbose: { type: 'boolean' }, fuzz: { type: 'string' }, incremental: { type: 'string' } } });
+let bad = 0;
+for (const [name, group] of await groups(positionals)) {
+	let failed = 0;
+	let known = 0;
+	const seed = Number(values.fuzz ?? values.incremental ?? 1);
+	const list = values.fuzz ? group.generated?.(300, seed) ?? [] : values.incremental ? group.generated?.(150, seed) ?? [] : recorded(group);
+	const want = values.incremental || !list.length ? [] : values.fuzz ? record(list) : JSON.parse(readFileSync(new URL(`./chrome/${name}.json`, import.meta.url), 'utf8'));
+	for (const [i, c] of list.entries()) {
+		const diff = values.incremental ? await incremental(c, seed + i) : await compare(c, want[i]);
+		const gap = !values.fuzz && !values.incremental && group.gaps?.has(c[1]);
+		if (gap && diff.length) known++;
+		if (gap ? !diff.length : diff.length) {
+			failed++;
+			console.log(`FAIL ${gap ? 'no longer a gap: ' : ''}${name} [${c[0]}] ${c[1]}\n     ${diff.join('\n     ')}\n     ${c[2]}\n     ${c[3]}`);
+		} else if (diff.length && values.verbose) console.log(`gap  ${name} [${c[0]}] ${c[1]}\n     ${diff.join('\n     ')}`);
+	}
+	console.log(failed ? `${name}: ${failed} of ${list.length} failed` : `${name}: ok (${list.length - known} match, ${known} known gaps)`);
+	bad += failed;
 }
-console.log(failed ? `${failed} of ${list.length} failed` : `all ok (${list.length - gaps} match, ${gaps} known gaps)`);
-if (failed) process.exitCode = 1;
+process.exit(bad ? 1 : 0);

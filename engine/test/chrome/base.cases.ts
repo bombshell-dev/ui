@@ -1,31 +1,20 @@
-// Layouts that chrome.ts lays out here and compares with Chrome's boxes, recorded in chrome.json by chrome-record.ts.
-// Every element with an id is compared. 1px is one cell; there is no text, so fonts play no part.
-export const W = 80;
-export const H = 24;
-export const BASE = 'html,body{display:block;margin:0;padding:0}div{display:block}html{width:80px;height:24px}';
+// Block, positioning and flex layout, and random flex trees.
+import type { Case } from './case.ts';
 
-export type Case = [group: string, name: string, css: string, html: string];
-
-// Cases the engine is known to lay out differently. One that starts to match fails the test until it leaves this list.
-export const GAPS = new Set([
+export const gaps = new Set([
 	'margin collapsing: siblings',
 	'margin collapsing: parent and first child',
 	'margin:auto centers',
 	'margin-left:auto',
 	'justify-self in block',
 	'align-content in block',
-	'width:min-content',
-	'width:max-content',
-	'width:fit-content',
 	'aspect-ratio',
-	'inline-block sits in a line',
 	'float left and right',
 	'wrap',
 	'wrap with align-content',
 	'order',
 	'align center on a half cell',
 	'align-items baseline',
-	'inline-flex shrinks to fit',
 	'absolute child static position uses alignment',
 	'fixed and fr tracks',
 	'repeat() with gap',

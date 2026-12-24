@@ -29,14 +29,14 @@ node ui/engine/demo.ts                              # from spike/, in a terminal
 TTY=<checkout> ui/tty-shim/run.sh                   # tty's own tests on this engine
 ```
 
-`test/chrome.ts` compares box layout with Chrome's, recorded in `test/chrome.json`. After changing `test/chrome-cases.ts`, record again with `node ui/engine/test/chrome-record.ts`. `test/chrome.ts --fuzz <seed>` checks 300 new random flex trees. Both need Chrome, at `CHROME` if it isn't in `/Applications`.
+`test/chrome.ts` compares box layout with Chrome's, for each `test/chrome/*.cases.ts` group or those named. Chrome's boxes are recorded in `<group>.json`: after changing cases, record again with `node ui/engine/test/chrome/record.ts <group>`. `--fuzz <seed>` checks 300 new random trees per group, and `--incremental <seed>` checks that restyling random trees gives the same layout as starting afresh. Recording and fuzzing need Chrome, at `CHROME` if it isn't in `/Applications`. Text is set in a font `test/chrome/font.ts` makes, with one-cell ASCII and two-cell wide characters.
 
 `TTY` is a checkout of tty's `nmoo/spike/display-block` branch. After changing css's exports, run `node ui/engine/gen-abi.mjs`.
 
 ## Map
 
 - `main.zena`: exports and the frame lifecycle (style, build, layout, paint).
-- `style.zena`, `layout.zena`, `damage.zena`, `render.zena`: computed values to boxes, layout, damage tracking, and cells to terminal bytes.
+- `style.zena`, `build.zena`, `boxes.zena`, `layout.zena`, `inline.zena`, `flex.zena`, `damage.zena`, `render.zena`: computed values to boxes, layout, damage tracking, and cells to terminal bytes.
 - `replay.zena`: copies the HTML parser's output into css's tree store.
 - `gen-abi.mjs`: re-exports css's ABI, so css's TypeScript host runs on this engine unchanged.
 - `../tty-shim/`: tty's `createTerm()` on this engine.
@@ -59,4 +59,4 @@ The last three were stubbed in source and only built, not tested. They and the `
 
 126 of the 138 tty tests pass. Of the rest, 9 need tty's own `border.bg`, 2 differ because CSS breaks at zero-width spaces, and 1 checks Clay's clip depth limit.
 
-Not implemented: input parsing, terminal detection, kitty graphics, hyperlinks, underline styles and thin borders. `GAPS` in `test/chrome-cases.ts` lists the box layout CSS that differs from Chrome, such as grid and `flex-wrap`.
+Not implemented: input parsing, terminal detection, kitty graphics, hyperlinks, underline styles and thin borders. The `gaps` lists in `test/chrome/*.cases.ts` name the box layout CSS that differs from Chrome, such as grid and `flex-wrap`.

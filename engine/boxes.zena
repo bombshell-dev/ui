@@ -21,6 +21,12 @@ declare function toInt(x: f64): i32;
 export let BK_BLOCK: i32 = 1;
 export let BK_FLEX: i32 = 2;
 export let BK_INLINE: i32 = 3;
+export let BK_GRID: i32 = 4;
+export let BK_TABLE: i32 = 5;
+export let BK_TABLE_GROUP: i32 = 6;
+export let BK_TABLE_ROW: i32 = 7;
+export let BK_TABLE_CELL: i32 = 8;
+export let BK_TABLE_CAPTION: i32 = 9;
 
 export let BF_CLIP: i32 = 1;
 export let BF_ELLIPSIS: i32 = 2;
@@ -35,6 +41,11 @@ export let BF_XFORM: i32 = 64;
 
 // Made from an element nested past MAX_DEPTH: its content was built into the box it flattened into, not into it.
 export let BF_FLAT: i32 = 128;
+export let BF_FLOAT: i32 = 256;
+
+// A code point past Unicode stands for a box in a run's text, a child of the run: ATOM + the box. An inline-block (or
+// other inline-level container) takes its margin box's width; an out-of-flow box takes none and marks its place.
+export let ATOM: i32 = 0x110000;
 
 // Limits that keep a hostile document from exhausting the stack or the GC heap. Elements nested deeper than
 // MAX_DEPTH in the document build flattened: each block-level one becomes an empty box, and every descendant's box and
@@ -428,4 +439,9 @@ export function truncFrags(n: i32): void {
 
 export function nextPass(): void {
   pass = pass + 1;
+}
+
+// Whether box b takes part in its container's flow: neither positioned out of it nor floated.
+export function inFlow(b: i32): boolean {
+  return (bFlags[b] & (BF_OUT | BF_FLOAT)) == 0;
 }

@@ -9,13 +9,13 @@ import {
   fBase, fGrow, fKH, fKW, fMax, fMin, fPass, fShrink, growF, growI, mCW, mFW, mH, mPass, pass,
 } from './boxes.zena';
 import {
-  borderSize, clampH, clampW, contentWidth, edges, gapOf, hEdges, intrinsic, layoutBox, max0, maxContent, move,
-  outerH, outerV, vEdges,
+  availW, borderSize, clampH, clampW, contentWidth, edges, fitW, gapOf, hEdges, layoutBox, max0, move, outerH, outerV,
+  sizeW, vEdges,
 } from './layout.zena';
 import {
-  AUTO, KW_AUTO, KW_CENTER, KW_COLUMN, KW_COLUMN_REVERSE, KW_CONTENT, KW_END, KW_FLEX_END, KW_FLEX_START, KW_LEFT,
-  KW_NORMAL, KW_RIGHT, KW_ROW_REVERSE, KW_SPACE_AROUND, KW_SPACE_BETWEEN, KW_SPACE_EVENLY, KW_START, KW_STRETCH,
-  isAuto, isKw, kwOf, len, num, val,
+  AUTO, KW_AUTO, KW_CENTER, KW_COLUMN, KW_COLUMN_REVERSE, KW_END, KW_FLEX_END, KW_FLEX_START, KW_LEFT, KW_NORMAL,
+  KW_RIGHT, KW_ROW_REVERSE, KW_SPACE_AROUND, KW_SPACE_BETWEEN, KW_SPACE_EVENLY, KW_START, KW_STRETCH, isAuto, isKw,
+  kwOf, len, num, val,
 } from './style.zena';
 
 @intrinsic('f64.floor')
@@ -94,13 +94,14 @@ export function itemSizes(b: i32, it: i32, row: boolean, cx: f64, cy: f64, cw: f
     if (fb < 0 || isKw(fb, KW_AUTO)) {
       basis = specMain(it, row, mainSize);
     } else {
-      if (!isKw(fb, KW_CONTENT)) basis = borderSize(it, len(ir, fb, mainSize, AUTO), row);
+      if (row) basis = sizeW(it, PID_FLEX_BASIS, mainSize, availW(it, mainSize));
+      else basis = borderSize(it, len(ir, fb, mainSize, AUTO), false);
       fromBasis = !isAuto(basis);
     }
     var x = AUTO;
     if (row) {
-      mn = borderSize(it, len(ir, val(ir, PID_MIN_WIDTH), cw, AUTO), true);
-      x = borderSize(it, len(ir, val(ir, PID_MAX_WIDTH), cw, AUTO), true);
+      mn = sizeW(it, PID_MIN_WIDTH, cw, availW(it, cw));
+      x = sizeW(it, PID_MAX_WIDTH, cw, availW(it, cw));
     } else {
       mn = borderSize(it, len(ir, val(ir, PID_MIN_HEIGHT), ch, AUTO), false);
       x = borderSize(it, len(ir, val(ir, PID_MAX_HEIGHT), ch, AUTO), false);
@@ -136,7 +137,7 @@ export function itemSizes(b: i32, it: i32, row: boolean, cx: f64, cy: f64, cw: f
 export function specMain(it: i32, row: boolean, mainSize: f64): f64 {
   if (bKind[it] == BK_INLINE) return AUTO;
   let r = bRec[it];
-  if (row) return borderSize(it, len(r, val(r, PID_WIDTH), mainSize, AUTO), true);
+  if (row) return sizeW(it, PID_WIDTH, mainSize, availW(it, mainSize));
   return borderSize(it, len(r, val(r, PID_HEIGHT), mainSize, AUTO), false);
 }
 
@@ -323,11 +324,7 @@ export function layoutFlex(b: i32, cx: f64, cy: f64, cw: f64, ch: f64, pch: f64)
         fw = stretchW(it, cw);
         if (al != KW_STRETCH) {
           // Shrinks to fit: its content's width, within the column but no narrower than its longest word.
-          let widest = maxContent(it);
-          let least = intrinsic(it, true);
-          if (bKind[it] != BK_INLINE) edges(it, cw);
-          if (widest < fw) fw = widest;
-          if (fw < least) fw = least;
+          fw = fitW(it, cw, fw);
         }
       }
       layoutBox(it, cx, cy + pos, cw, pch, fw, fh, definiteH(it, pch), b);

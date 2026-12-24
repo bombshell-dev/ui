@@ -17,7 +17,7 @@ import { KW_NONE } from './style.zena';
 import { PID_POINTER_EVENTS } from '../../css/engine/values-data.zena';
 import { recordOf, val, kwOf, num, len, colorOf, DEFAULT, CANVAS, CANVASTEXT, PALETTE, KW_BOLD, KW_BOLDER, KW_ITALIC, KW_UNDERLINE, KW_LINE_THROUGH } from './style.zena';
 import {
-  boxCount, bKind, bRec, bFirst, bNext, bFlags, bX, bY, bW, bH, bBT, bBR, bBB, bBL, bFA, bFB, fA, fB, fX, fY, cpV,
+  boxCount, bKind, bRec, bFirst, bNext, bFlags, bX, bY, bW, bH, bBT, bBR, bBB, bBL, bFA, bFB, fA, fB, fX, fY, fW, ATOM, cpV,
   cpW, cpNode, bIX0, bIY0, bIX1, bIY1, BK_INLINE, BF_CLIP, BF_ELLIPSIS, BF_POS, BF_OUT, BF_FIXED, bParent, bNode,
   bScFirst, bScNext, bZ, bCB,
 } from './boxes.zena';
@@ -645,7 +645,13 @@ function paintRun(b: i32, o: f64): void {
         lastNode = node;
         inlineBgs(node, stop, o);
       }
-      if (w == 0 && base >= 0) attachMark(base, cpV[i]);
+      if (cpV[i] >= ATOM) {
+        var k = inkBgN - 1;
+        while (k >= 0) {
+          fill(x, y, cell(fX[f] + fW[f]), y + 1, inkBg[k]);
+          k = k - 1;
+        }
+      } else if (w == 0 && base >= 0) attachMark(base, cpV[i]);
       if (w > 0) {
         if (x >= cx0 && x < cx1 && y >= cy0 && y < cy1) base = y * width + x;
         else base = -1;
@@ -667,6 +673,11 @@ function paintRun(b: i32, o: f64): void {
 function paintBox(b: i32, o: f64): void {
   if (bKind[b] == BK_INLINE) {
     paintRun(b, o);
+    var a = bFirst[b];
+    while (a >= 0) {
+      if ((bFlags[a] & BF_POS) == 0) paintBox(a, o);
+      a = bNext[a];
+    }
     return;
   }
   let r = bRec[b];
@@ -764,7 +775,7 @@ function paintPositioned(p: i32): void {
     var o = 1.0;
     var a = bParent[p];
     while (a > 0) {
-      if (bRec[a] >= 0) o = o * num(val(bRec[a], PID_OPACITY), 1.0);
+      if (bRec[a] >= 0 && bKind[a] != BK_INLINE) o = o * num(val(bRec[a], PID_OPACITY), 1.0);
       a = bParent[a];
     }
     paintBox(p, o);

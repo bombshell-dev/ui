@@ -6,29 +6,31 @@ import { getI32, getU8 } from '../../css/engine/mem.zena';
 import {
   D_LAYOUT, NK_ELEMENT, NK_TEXT, dataAddr, dataLen, firstChild, kindOf, markDirty, nextSibling, parentOf,
 } from '../../css/engine/source.zena';
+import { sizeOf } from '../../css/engine/values-core.zena';
 import {
-  PID_ALIGN_ITEMS, PID_ALIGN_SELF, PID_BACKGROUND_COLOR, PID_BORDER_BOTTOM_COLOR, PID_BORDER_BOTTOM_WIDTH,
-  PID_BORDER_LEFT_COLOR, PID_BORDER_LEFT_WIDTH, PID_BORDER_RIGHT_COLOR, PID_BORDER_RIGHT_WIDTH, PID_BORDER_TOP_COLOR,
-  PID_BORDER_TOP_WIDTH, PID_BOX_SIZING, PID_COLOR, PID_COLUMN_GAP, PID_DISPLAY, PID_FLEX_BASIS, PID_FLEX_DIRECTION,
-  PID_FLEX_GROW, PID_FLEX_SHRINK, PID_FONT_STYLE, PID_FONT_WEIGHT, PID_HEIGHT, PID_JUSTIFY_CONTENT, PID_MARGIN_BOTTOM,
-  PID_MARGIN_LEFT, PID_MARGIN_RIGHT, PID_MARGIN_TOP, PID_MAX_HEIGHT, PID_MAX_WIDTH, PID_MIN_HEIGHT, PID_MIN_WIDTH,
-  PID_OPACITY, PID_OVERFLOW_X, PID_PADDING_BOTTOM, PID_PADDING_LEFT, PID_PADDING_RIGHT, PID_PADDING_TOP, PID_POSITION,
-  PID_ROW_GAP, PID_TEXT_ALIGN_ALL, PID_TEXT_DECORATION_LINE, PID_TEXT_OVERFLOW, PID_TEXT_WRAP_MODE, PID_TRANSFORM,
-  PID_TRANSLATE, PID_WHITE_SPACE_COLLAPSE, PID_WIDTH, PID_Z_INDEX,
+  PID_ALIGNMENT_BASELINE, PID_ALIGN_ITEMS, PID_ALIGN_SELF, PID_BACKGROUND_COLOR, PID_BASELINE_SHIFT,
+  PID_BORDER_BOTTOM_COLOR, PID_BORDER_BOTTOM_WIDTH, PID_BORDER_LEFT_COLOR, PID_BORDER_LEFT_WIDTH,
+  PID_BORDER_RIGHT_COLOR, PID_BORDER_RIGHT_WIDTH, PID_BORDER_TOP_COLOR, PID_BORDER_TOP_WIDTH, PID_BOX_SIZING,
+  PID_COLOR, PID_COLUMN_GAP, PID_DISPLAY, PID_FLEX_BASIS, PID_FLEX_DIRECTION, PID_FLEX_GROW, PID_FLEX_SHRINK,
+  PID_FONT_STYLE, PID_FONT_WEIGHT, PID_HEIGHT, PID_JUSTIFY_CONTENT, PID_MARGIN_BOTTOM, PID_MARGIN_LEFT,
+  PID_MARGIN_RIGHT, PID_MARGIN_TOP, PID_MAX_HEIGHT, PID_MAX_WIDTH, PID_MIN_HEIGHT, PID_MIN_WIDTH, PID_OPACITY,
+  PID_OVERFLOW_X, PID_PADDING_BOTTOM, PID_PADDING_LEFT, PID_PADDING_RIGHT, PID_PADDING_TOP, PID_POSITION, PID_ROW_GAP,
+  PID_TEXT_ALIGN_ALL, PID_TEXT_DECORATION_LINE, PID_TEXT_OVERFLOW, PID_TEXT_WRAP_MODE, PID_TRANSFORM, PID_TRANSLATE,
+  PID_WHITE_SPACE_COLLAPSE, PID_WIDTH, PID_Z_INDEX,
 } from '../../css/engine/values-data.zena';
 import {
-  BF_CLIP, BF_ELLIPSIS, BF_FIXED, BF_FLAT, BF_OUT, BF_POS, BF_REL, BF_XFORM, BK_BLOCK, BK_FLEX, BK_INLINE, MAX_DEPTH,
-  OFFSETS, bA, bAbsFirst, bAbsLast, bAbsNext, bB, bBL, bBT, bCB, bFA, bFB, bFirst, bFlags, bKind, bLast, bNext, bNode,
-  bPL, bPT, bParent, bRec, bScFirst, bScNext, bStyle, bX, bY, bZ, boxCount, cell, cpCount, cpNode, cpV, cpW,
-  damageInk, ensureNode, fA, fB, fX, fY, fragCount, newBox, nodeBox, nodeDisp, nodeHash, nodeOff, nodePaint,
-  nodeStruct, pass, pushCp, rPass, truncBoxes, truncCps, truncFrags,
+  ATOM, BF_CLIP, BF_ELLIPSIS, BF_FIXED, BF_FLAT, BF_OUT, BF_POS, BF_REL, BF_XFORM, BK_BLOCK, BK_FLEX, BK_GRID,
+  BK_INLINE, MAX_DEPTH, OFFSETS, bA, bAbsFirst, bAbsLast, bAbsNext, bB, bBL, bBT, bCB, bFA, bFB, bFirst, bFlags,
+  bKind, bLast, bNext, bNode, bPL, bPT, bParent, bRec, bScFirst, bScNext, bStyle, bX, bY, bZ, boxCount, cell, cpCount,
+  cpNode, cpV, cpW, damageInk, ensureNode, fA, fB, fW, fX, fY, fragCount, inFlow, newBox, nodeBox, nodeDisp, nodeHash,
+  nodeOff, nodePaint, nodeStruct, pass, pushCp, rPass, truncBoxes, truncCps, truncFrags,
 } from './boxes.zena';
 import { damageAll } from './damage.zena';
 import { cpWidth, utf8Decode, utf8Next } from './render/width.zena';
 import {
-  KW_ABSOLUTE, KW_CLIP, KW_CONTENTS, KW_FIXED, KW_FLEX, KW_HIDDEN, KW_INLINE, KW_INLINE_FLEX, KW_NONE, KW_PRESERVE,
-  KW_PRESERVE_BREAKS, KW_RELATIVE, KW_STICKY, funcArgs, funcName, isFunc, isKw, kwOf, num, part, partCount, recordOf,
-  val,
+  KW_ABSOLUTE, KW_CLIP, KW_CONTENTS, KW_FIXED, KW_FLEX, KW_HIDDEN, KW_INLINE, KW_INLINE_BLOCK, KW_INLINE_FLEX,
+  KW_INLINE_GRID, KW_INLINE_TABLE, KW_NONE, KW_PRESERVE, KW_PRESERVE_BREAKS, KW_RELATIVE, KW_STICKY, funcArgs, isFunc,
+  isKw, kwOf, nested, nestedAt, num, recordOf, val,
 } from './style.zena';
 
 @intrinsic('i32.trunc_sat_f64_s')
@@ -58,6 +60,10 @@ export var caretOff: i32 = 0;
 export var caretCp: i32 = 0;
 export var caretRun: i32 = -1;
 
+// The document depth of the node whose children buildChildren is building: a full build starts at the document (0), a
+// rebuild at its box's node.
+export var buildDepth: i32 = 0;
+
 export function setCaret(t: i32, offset: i32): void {
   caretNode = t;
   caretOff = offset;
@@ -78,6 +84,7 @@ export let HASHED: FixedArray<i32> = [
   PID_BOX_SIZING, PID_FLEX_DIRECTION, PID_FLEX_GROW, PID_FLEX_SHRINK, PID_FLEX_BASIS, PID_ROW_GAP, PID_COLUMN_GAP,
   PID_JUSTIFY_CONTENT, PID_ALIGN_ITEMS, PID_ALIGN_SELF, PID_OVERFLOW_X, PID_WHITE_SPACE_COLLAPSE, PID_TEXT_WRAP_MODE,
   PID_TEXT_ALIGN_ALL, PID_TEXT_OVERFLOW,
+  PID_BASELINE_SHIFT, PID_ALIGNMENT_BASELINE,
 ];
 
 // And of the properties paint reads, so a node whose ancestor restyled (D_BUILD propagates up) repaints only when its
@@ -107,24 +114,22 @@ export function hashOf(rec: i32, props: FixedArray<i32>, bytes: i32): i32 {
 }
 
 export function deepHash(rec: i32, a: i32, h0: i32): i32 {
-  var h = h0;
-  if (a < 0) return (h ^ 0x5bd1e995) * 0x01000193;
-  if (isFunc(a)) {
-    h = (h ^ funcName(a)) * 0x01000193;
-    return deepHash(rec, funcArgs(rec, a), h);
-  }
-  let n = partCount(a);
-  if (n != 1 || part(rec, a, 0) != a) {
-    h = (h ^ n) * 0x01000193;
+  if (a < 0) return (h0 ^ 0x5bd1e995) * 0x01000193;
+  var h = (h0 ^ getI32(a)) * 0x01000193;
+  h = (h ^ getI32(a + 4)) * 0x01000193;
+  if (isFunc(a)) return deepHash(rec, funcArgs(rec, a), h);
+  let n = nested(a);
+  if (n >= 0) {
     var i = 0;
     while (i < n) {
-      h = deepHash(rec, part(rec, a, i), h);
+      h = deepHash(rec, nestedAt(rec, a, i), h);
       i = i + 1;
     }
     return h;
   }
-  var k = 0;
-  while (k < 16) {
+  let size = sizeOf(a);
+  var k = 8;
+  while (k < size) {
     h = (h ^ getI32(a + k)) * 0x01000193;
     k = k + 4;
   }
@@ -170,15 +175,34 @@ export function styleFlags(b: i32, r: i32): void {
 }
 
 export function layoutHash(rec: i32): i32 {
-  return hashOf(rec, HASHED, 16);
+  var h = 0x011c9dc5;
+  var i = 0;
+  while (i < HASHED.length) {
+    h = deepHash(rec, val(rec, HASHED[i]), h);
+    i = i + 1;
+  }
+  return h;
 }
 
 export function paintHash(rec: i32): i32 {
   return hashOf(rec, PAINTED, 40);
 }
 
+// Drops the boxes noted for everything inside node n.
+function forget(n: i32): void {
+  var c = firstChild(n);
+  while (c >= 0) {
+    if (c < nodeBox.length) nodeBox[c] = -1;
+    forget(c);
+    c = nextSibling(c);
+  }
+}
+
 export function see(node: i32, rec: i32, d: i32): void {
   ensureNode(node);
+  // Its box is made next, if it has one; the boxes of what it now hides are gone.
+  if (d == KW_NONE && nodeBox[node] >= 0) forget(node);
+  nodeBox[node] = -1;
   nodeDisp[node] = d;
   nodeHash[node] = layoutHash(rec);
   nodePaint[node] = paintHash(rec);
@@ -186,13 +210,31 @@ export function see(node: i32, rec: i32, d: i32): void {
   nodeOff[node] = offsetHash(rec);
 }
 
-export function addText(parent: i32, text: i32, styleNode: i32, rec: i32): void {
-  if (run < 0) {
-    run = newBox(parent, BK_INLINE, -1, bStyle[parent], bRec[parent]);
-    bA[run] = cpCount;
-    lastSpace = true;
-    runInk = false;
+export function openRun(parent: i32): void {
+  if (run >= 0) return;
+  run = newBox(parent, BK_INLINE, -1, bStyle[parent], bRec[parent]);
+  bA[run] = cpCount;
+  bB[run] = cpCount;
+  lastSpace = true;
+  runInk = false;
+}
+
+// Puts a box for element c (display d) in the open run's text, styled there as part of node. Its children are built
+// once the run closes, so the run's code points stay together.
+function addAtom(parent: i32, c: i32, d: i32, r: i32, node: i32): void {
+  openRun(parent);
+  let b = newBox(run, boxKind(d), c, c, r);
+  styleFlags(b, r);
+  pushCp(ATOM + b, 0, node);
+  bB[run] = cpCount;
+  if (inFlow(b)) {
+    lastSpace = false;
+    runInk = true;
   }
+}
+
+export function addText(parent: i32, text: i32, styleNode: i32, rec: i32): void {
+  openRun(parent);
   let mode = kwOf(val(rec, PID_WHITE_SPACE_COLLAPSE));
   let collapse = mode != KW_PRESERVE;
   // preserve-breaks keeps newlines and drops the collapsible spaces on either side of them.
@@ -253,14 +295,28 @@ export function addText(parent: i32, text: i32, styleNode: i32, rec: i32): void 
 }
 
 export function closeRun(): void {
-  if (run >= 0 && !runInk) {
-    // Only collapsible spaces: an anonymous run between blocks generates nothing. It's the last box made.
-    truncCps(bA[run]);
-    if (caretRun == run) caretRun = -1;
-    truncBoxes(boxCount - 1);
-    unlinkLast(bParent[run], run);
-  }
+  let r = run;
   run = -1;
+  if (r < 0) return;
+  if (!runInk) {
+    // Only collapsible spaces: an anonymous run between blocks generates nothing. It's the last box made.
+    truncCps(bA[r]);
+    if (caretRun == r) caretRun = -1;
+    truncBoxes(boxCount - 1);
+    unlinkLast(bParent[r], r);
+    return;
+  }
+  let depth = buildDepth;
+  var a = bFirst[r];
+  while (a >= 0) {
+    if ((bFlags[a] & BF_FLAT) == 0) {
+      buildDepth = domDepth(bNode[a]);
+      buildChildren(a, bNode[a], bRec[a]);
+      closeRun();
+    }
+    a = bNext[a];
+  }
+  buildDepth = depth;
 }
 
 // Drops box b, the last child box made, from parent p's list.
@@ -276,10 +332,6 @@ export function unlinkLast(p: i32, b: i32): void {
   bLast[p] = c;
 }
 
-// The document depth of the node whose children buildChildren is building: a full build starts at the document (0), a
-// rebuild at its box's node.
-export var buildDepth: i32 = 0;
-
 export function domDepth(n: i32): i32 {
   var d = 0;
   var p = n;
@@ -293,6 +345,16 @@ export function domDepth(n: i32): i32 {
 export function boxKind(d: i32): i32 {
   if (d == KW_FLEX || d == KW_INLINE_FLEX) return BK_FLEX;
   return BK_BLOCK;
+}
+
+// Whether display d makes a box that sits in a line of text.
+export function inlineLevel(d: i32): boolean {
+  return d == KW_INLINE_BLOCK || d == KW_INLINE_FLEX || d == KW_INLINE_GRID || d == KW_INLINE_TABLE;
+}
+
+// Whether box b makes a block of each child, inline ones included.
+export function blockifies(b: i32): boolean {
+  return bKind[b] == BK_FLEX || bKind[b] == BK_GRID;
 }
 
 // Builds element top and everything inside it into box parent without recursing: what lies past MAX_DEPTH.
@@ -341,13 +403,16 @@ export function buildChildren(parent: i32, node: i32, rec: i32): void {
       let d = display(r);
       see(c, r, d);
       let pk = kwOf(val(r, PID_POSITION));
+      let out = pk == KW_ABSOLUTE || pk == KW_FIXED;
       if (d == KW_NONE) {
         // generates no box
       } else if (d == KW_CONTENTS) {
         buildDepth = buildDepth + 1;
         buildChildren(parent, c, r);
         buildDepth = buildDepth - 1;
-      } else if (d == KW_INLINE && pk != KW_ABSOLUTE && pk != KW_FIXED) {
+      } else if (!blockifies(parent) && (out && run >= 0 && runInk || !out && inlineLevel(d))) {
+        addAtom(parent, c, d, r, node);
+      } else if (d == KW_INLINE && !out && !blockifies(parent)) {
         // An inline element's content joins the open run, and a block inside it splits the run around itself.
         buildDepth = buildDepth + 1;
         buildChildren(parent, c, r);
@@ -500,7 +565,8 @@ export function inlineBounds(n: i32): boolean {
         var x = fX[f];
         var i = fA[f];
         while (i < fB[f]) {
-          let w = cpW[i] as f64;
+          var w = cpW[i] as f64;
+          if (cpV[i] >= ATOM) w = fW[f];
           if (w > 0.0 && within(cpNode[i], n, stop)) {
             if (!found || x < ibX0) ibX0 = x;
             if (!found || x + w > ibX1) ibX1 = x + w;
@@ -611,7 +677,7 @@ export function listVisit(b: i32, sc: i32, cb: i32, fcb: i32): void {
       ccb = c;
       if ((f & BF_XFORM) != 0) cfcb = c;
     }
-    if (bKind[c] != BK_INLINE) listVisit(c, csc, ccb, cfcb);
+    listVisit(c, csc, ccb, cfcb);
     c = bNext[c];
   }
 }

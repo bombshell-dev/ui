@@ -1,33 +1,47 @@
 // Inline layout: breaks a run's code points into lines and places them as fragments.
-import { PID_TEXT_ALIGN_ALL, PID_TEXT_OVERFLOW, PID_TEXT_WRAP_MODE } from '../../css/engine/values-data.zena';
 import {
-  BF_CLIP, BF_ELLIPSIS, bA, bB, bFA, bFB, bFCap, bFlags, bRec, cpNode, cpV, cpW, fA, fB, fW, fX, fY, fragCount,
-  pushFrag, truncFrags,
+  PID_ALIGNMENT_BASELINE, PID_BASELINE_SHIFT, PID_TEXT_ALIGN_ALL, PID_TEXT_OVERFLOW, PID_TEXT_WRAP_MODE, PID_WIDTH,
+} from '../../css/engine/values-data.zena';
+import {
+  ATOM, BF_CLIP, BF_ELLIPSIS, BK_BLOCK, bA, bB, bFA, bFB, bFCap, bFirst, bFlags, bH, bKind, bMB, bML, bMR, bMT, bNext,
+  bRec, bSX, bSY, bW, cpNode, cpV, cpW, fA, fB, fW, fX, fY, fragCount, inFlow, lX, lY, pushFrag, truncFrags,
 } from './boxes.zena';
-import { KW_CENTER, KW_ELLIPSIS, KW_END, KW_NOWRAP, KW_RIGHT, isKw, kwOf, recordOf, val } from './style.zena';
+import { availW, baseline, clampW, edges, fitW, intrinsic, layoutBox, move, sizeW, zero } from './layout.zena';
+import {
+  AUTO, KW_BOTTOM, KW_CENTER, KW_ELLIPSIS, KW_END, KW_MIDDLE, KW_NOWRAP, KW_RIGHT, KW_TOP, isAuto, isKw, kwOf, len,
+  recordOf, val,
+} from './style.zena';
 
 @intrinsic('f64.floor')
 declare function floor(x: f64): f64;
 
-// Whether the space at code point i is a break opportunity: its element's text-wrap-mode, which a nowrap inline box
-// sets for its own content.
-export function breaksAt(i: i32): boolean {
+// Whether code point i's element lets lines wrap: text-wrap-mode, which a nowrap inline box sets for its own content.
+export function wraps(i: i32): boolean {
   return !isKw(val(recordOf(cpNode[i]), PID_TEXT_WRAP_MODE), KW_NOWRAP);
 }
 
+// Whether a line of run b may end before code point i: at a space, or on either side of an atomic box.
+export function breaksAt(b: i32, i: i32): boolean {
+  if (cpV[i] == 32) return wraps(i);
+  if (i == bA[b]) return false;
+  if (isAtom(i)) return inFlow(cpV[i] - ATOM) && wraps(i);
+  return isAtom(i - 1) && inFlow(cpV[i - 1] - ATOM) && wraps(i - 1);
+}
+
+// Run b's widest line when it only breaks where it must, or when min, its widest unbreakable piece.
 export function runWidths(b: i32, min: boolean): f64 {
   var best = 0.0;
   var cur = 0.0;
   var i = bA[b];
   while (i < bB[b]) {
     let v = cpV[i];
-    if (v == 10) {
+    if (v == 10 || (min && breaksAt(b, i))) {
       if (cur > best) best = cur;
       cur = 0.0;
-    } else if (v == 32 && min && breaksAt(i)) {
-      if (cur > best) best = cur;
-      cur = 0.0;
-    } else {
+    }
+    if (isAtom(i)) {
+      if (inFlow(v - ATOM)) cur = cur + atomWidth(v - ATOM, min);
+    } else if (v != 32 || !min || !wraps(i)) {
       cur = cur + (cpW[i] as f64);
     }
     i = i + 1;
@@ -36,10 +50,61 @@ export function runWidths(b: i32, min: boolean): f64 {
   return best;
 }
 
-// Lines of run b in width w at (x, y): greedy breaks at spaces (none when nowrap), forced breaks at preserved
-// newlines, leading spaces of a wrapped line dropped. Returns the line count. The fragments go back into the run's
-// slot when they fit it.
-export function layoutRun(b: i32, x: f64, y: f64, w: f64, owner: i32): f64 {
+export function isAtom(i: i32): boolean {
+  return cpV[i] >= ATOM;
+}
+
+function atomWidth(a: i32, min: boolean): f64 {
+  let w = intrinsic(a, min);
+  edges(a, AUTO);
+  return w + bML[a] + bMR[a];
+}
+
+// The width code point i takes on its line. An atomic box's was set when the run laid it out.
+export function advance(i: i32): f64 {
+  if (!isAtom(i)) return cpW[i] as f64;
+  let a = cpV[i] - ATOM;
+  if (!inFlow(a)) return 0.0;
+  return bW[a] + bML[a] + bMR[a];
+}
+
+// Lays out run b's atomic boxes, each shrunk to fit w unless its width says otherwise; their lines move them into
+// place.
+function layoutAtoms(b: i32, w: f64, cbH: f64): void {
+  var a = bFirst[b];
+  while (a >= 0) {
+    if (inFlow(a)) {
+      edges(a, w);
+      var fw = AUTO;
+      if (isAuto(sizeW(a, PID_WIDTH, w, availW(a, w)))) fw = clampW(a, fitW(a, w, availW(a, w)), w);
+      layoutBox(a, lX[a], lY[a], w, cbH, fw, AUTO, true, b);
+    }
+    a = bNext[a];
+  }
+}
+
+// The distance from atomic box a's margin-box top to its baseline: a flex or grid container's first, an inline-block's
+// last unless it clips, or else its bottom margin edge.
+function atomBase(a: i32): f64 {
+  var x = AUTO;
+  if (bKind[a] != BK_BLOCK) x = baseline(a, false);
+  else if ((bFlags[a] & BF_CLIP) == 0) x = baseline(a, true);
+  if (isAuto(x)) return bMT[a] + bH[a] + bMB[a];
+  return bMT[a] + x;
+}
+
+// How far atomic box a's baseline sits above its line's, by vertical-align (a shorthand).
+function atomRise(a: i32): f64 {
+  let h = bMT[a] + bH[a] + bMB[a];
+  var rise = zero(len(bRec[a], val(bRec[a], PID_BASELINE_SHIFT), 1.0, 0.0));
+  if (isKw(val(bRec[a], PID_ALIGNMENT_BASELINE), KW_MIDDLE)) rise = rise + h * 0.5 + 0.5 - (h - atomBase(a));
+  return rise;
+}
+
+// Lines of run b in width w at (x, y), in a containing block cbH tall: greedy breaks where breaksAt allows, forced
+// breaks at preserved newlines, leading spaces of a wrapped line dropped. A line's height covers its text and atomic
+// boxes, aligned on the baseline. Returns the lines' height. The fragments go back into the run's slot when they fit.
+export function layoutRun(b: i32, x: f64, y: f64, w: f64, cbH: f64, owner: i32): f64 {
   let rec = bRec[b];
   let align = kwOf(val(rec, PID_TEXT_ALIGN_ALL));
   var shift = 0.0;
@@ -49,12 +114,13 @@ export function layoutRun(b: i32, x: f64, y: f64, w: f64, owner: i32): f64 {
   if (owner >= 0 && (bFlags[owner] & BF_CLIP) != 0 && isKw(val(bRec[owner], PID_TEXT_OVERFLOW), KW_ELLIPSIS)) {
     bFlags[b] = bFlags[b] | BF_ELLIPSIS;
   }
+  if (bFirst[b] >= 0) layoutAtoms(b, w, cbH);
   let start = fragCount;
-  var lines = 0.0;
+  var top = y;
   var i = bA[b];
   let end = bB[b];
   while (i < end) {
-    while (i < end && cpV[i] == 32 && lines > 0.0) i = i + 1;
+    while (i < end && cpV[i] == 32 && top > y) i = i + 1;
     var j = i;
     var lw = 0.0;
     var brk = -1;
@@ -66,13 +132,12 @@ export function layoutRun(b: i32, x: f64, y: f64, w: f64, owner: i32): f64 {
         forced = true;
         break;
       }
-      let cw = cpW[j] as f64;
-      if (v == 32 && breaksAt(j)) {
+      let cw = advance(j);
+      if (breaksAt(b, j)) {
         brk = j;
         brkW = lw;
-      } else if (v != 32 && lw + cw > w && brk > i) {
-        break;
       }
+      if (v != 32 && lw + cw > w && brk > i) break;
       lw = lw + cw;
       j = j + 1;
     }
@@ -89,8 +154,7 @@ export function layoutRun(b: i32, x: f64, y: f64, w: f64, owner: i32): f64 {
     }
     var lx = x;
     if (shift > 0.0 && used < w) lx = x + floor((w - used) * shift);
-    pushFrag(i, t, lx, y + lines, used);
-    lines = lines + 1.0;
+    top = top + placeLine(b, i, t, lx, top);
     i = stop;
     if (forced) i = i + 1;
   }
@@ -114,5 +178,86 @@ export function layoutRun(b: i32, x: f64, y: f64, w: f64, owner: i32): f64 {
     bFB[b] = fragCount;
     bFCap[b] = n;
   }
-  return lines;
+  return top - y;
+}
+
+// Places run b's code points [i, t) on a line at (x, y): a fragment for each stretch of text and each atomic box (an
+// empty one for a line with neither), on the row of cells above the baseline. Returns the line's height.
+function placeLine(b: i32, i: i32, t: i32, x: f64, y: f64): f64 {
+  if (bFirst[b] < 0) {
+    pushFrag(i, t, x, y, textWidth(i, t));
+    return 1.0;
+  }
+  // Above and below the baseline: first the text and boxes aligned on it, then boxes on the line's top or bottom.
+  var above = 1.0;
+  var below = 0.0;
+  var k = i;
+  while (k < t) {
+    if (isAtom(k) && inFlow(cpV[k] - ATOM)) {
+      let a = cpV[k] - ATOM;
+      if (!onEdge(a)) {
+        let up = atomBase(a) + atomRise(a);
+        let down = bMT[a] + bH[a] + bMB[a] - up;
+        if (up > above) above = up;
+        if (down > below) below = down;
+      }
+    }
+    k = k + 1;
+  }
+  k = i;
+  while (k < t) {
+    if (isAtom(k) && inFlow(cpV[k] - ATOM)) {
+      let a = cpV[k] - ATOM;
+      let h = bMT[a] + bH[a] + bMB[a];
+      if (onEdge(a) && h > above + below) {
+        if (isKw(val(bRec[a], PID_BASELINE_SHIFT), KW_TOP)) below = h - above;
+        else above = h - below;
+      }
+    }
+    k = k + 1;
+  }
+  let base = y + above;
+  let first = fragCount;
+  var lx = x;
+  var from = i;
+  k = i;
+  while (k < t) {
+    if (isAtom(k)) {
+      if (k > from) pushFrag(from, k, lx - textWidth(from, k), base - 1.0, textWidth(from, k));
+      from = k + 1;
+      let a = cpV[k] - ATOM;
+      if (inFlow(a)) {
+        pushFrag(k, k + 1, lx, base - 1.0, advance(k));
+        var ay = base - atomBase(a) - atomRise(a);
+        if (onEdge(a)) {
+          ay = y;
+          if (isKw(val(bRec[a], PID_BASELINE_SHIFT), KW_BOTTOM)) ay = y + above + below - bMT[a] - bH[a] - bMB[a];
+        }
+        move(a, lx - lX[a], ay - lY[a]);
+      } else {
+        bSX[a] = lx;
+        bSY[a] = y;
+      }
+    }
+    lx = lx + advance(k);
+    k = k + 1;
+  }
+  if (t > from || fragCount == first) pushFrag(from, t, lx - textWidth(from, t), base - 1.0, textWidth(from, t));
+  return above + below;
+}
+
+// Whether atomic box a aligns to its line's top or bottom instead of the baseline.
+function onEdge(a: i32): boolean {
+  let v = val(bRec[a], PID_BASELINE_SHIFT);
+  return isKw(v, KW_TOP) || isKw(v, KW_BOTTOM);
+}
+
+function textWidth(i: i32, t: i32): f64 {
+  var w = 0.0;
+  var k = i;
+  while (k < t) {
+    w = w + (cpW[k] as f64);
+    k = k + 1;
+  }
+  return w;
 }
