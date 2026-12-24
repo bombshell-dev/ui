@@ -33,6 +33,14 @@ TTY=<checkout> ui/tty-shim/run.sh                   # tty's own tests on this en
 
 `TTY` is a checkout of tty's `nmoo/spike/display-block` branch. After changing css's exports, run `node ui/engine/gen-abi.mjs`.
 
+## Units
+
+A cell is 8 by 16 CSS px, as bombshell-dev/tty#201 proposes, so `1ch` is a column and `1lh` a row. Layout is in px and keeps fractions; only `render.zena`, damage, hit testing and the caret turn px into cells. The pixel size a terminal reports plays no part in layout. Box positions (`boxX` and the rest) are in px, and `hit`, `pointer` and `caretAt` are in cells.
+
+Backgrounds at a fraction of a cell are drawn in eighths by `fillSmooth`, whether or not the box is moving. That one call is the place to round boxes at rest to whole cells.
+
+`cellSize(w, h)` sets another size. Most tests use 1 by 1, so their lengths read as cells.
+
 ## Map
 
 - `main.zena`: exports and the frame lifecycle (style, build, layout, paint).

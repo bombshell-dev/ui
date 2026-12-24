@@ -30,26 +30,26 @@ const CSS = `
 .app.orchid { --accent: rgb(210 130 255) }
 .app { display: flex; flex-direction: column; height: 100% }
 
-.header, .status { display: flex; padding: 0 1px; background-color: var(--panel) }
+.header, .status { display: flex; padding: 0 1ch; background-color: var(--panel) }
 .header { font-weight: bold }
-.spin { width: 2px; color: var(--accent); transition: color 300ms }
+.spin { width: 2ch; color: var(--accent); transition: color 300ms }
 .title { flex: 1 }
-.live { padding: 0 1px; margin-right: 1px; color: var(--accent-ink); background-color: rgb(200 60 70);
+.live { padding: 0 1ch; margin-right: 1ch; color: var(--accent-ink); background-color: rgb(200 60 70);
   animation: pulse 1400ms ease-in-out infinite }
 @keyframes pulse { 50% { background-color: rgb(90 30 40) } }
 .clock { color: var(--dim); font-weight: normal }
 
 .main { display: flex; flex: 1; overflow: hidden; position: relative }
-.side { position: relative; width: 16px; flex-shrink: 0; overflow: hidden;
+.side { position: relative; width: 16ch; flex-shrink: 0; overflow: hidden;
   transition: width 220ms ease-in-out }
-.app.narrow .side { width: 0px }
-.group { padding-left: 2px; white-space: nowrap; color: var(--dim); transition: color 200ms }
+.app.narrow .side { width: 0ch }
+.group { padding-left: 2ch; white-space: nowrap; color: var(--dim); transition: color 200ms }
 .group.on { color: var(--fg); font-weight: bold }
 .group { cursor: pointer }
 .group.hover { background-color: var(--hover); color: var(--fg) }
-.ind { position: absolute; left: 0; width: 1px; height: 1px; top: 0; background-color: var(--accent);
+.ind { position: absolute; left: 0; width: 1ch; height: 1lh; top: 0; background-color: var(--accent);
   transition: top 180ms ease-out, background-color 300ms }
-.side .label { padding-left: 1px; margin-bottom: 1px; color: var(--dim) }
+.side .label { padding-left: 1ch; margin-bottom: 1lh; color: var(--dim) }
 
 .pane { flex: 1; display: flex; flex-direction: column; overflow: hidden }
 .head { display: flex; flex-shrink: 0; color: var(--dim) }
@@ -62,55 +62,55 @@ const CSS = `
 .row.sel > .name { font-weight: bold }
 .row.hover > .name { text-decoration: underline }
 .scroller.only-ok > .row.bad, .scroller.only-bad > .row:not(.bad) { display: none }
-.c { padding: 0 1px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex-shrink: 0;
+.c { padding: 0 1ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex-shrink: 0;
   transition: color 140ms }
-.pid { width: 7px; text-align: right; color: var(--dim) }
+.pid { width: 7ch; text-align: right; color: var(--dim) }
 .name { flex: 1; width: 0 }
-.state { width: 9px }
-.cpu { width: 7px; text-align: right }
+.state { width: 9ch }
+.cpu { width: 7ch; text-align: right }
 .ok { color: rgb(90 200 130) }
 .bad .state { color: rgb(240 90 90); font-weight: bold }
 .hot { color: rgb(250 190 70) }
-.meter { display: flex; width: 12px; height: 1px; margin: 0 1px 0 0; flex-shrink: 0; background-color: var(--track) }
+.meter { display: flex; width: 12ch; height: 1lh; margin: 0 1ch 0 0; flex-shrink: 0; background-color: var(--track) }
 .fill { width: calc(var(--v, 0) * 1%); background-color: var(--accent); transition: width 450ms ease-out, background-color 300ms }
 .fill.hot { background-color: rgb(250 190 70) }
 
-.drawer { position: absolute; top: 0; right: 0; bottom: 0; width: 40px; z-index: 2; display: flex; flex-direction: column;
-  padding: 0 2px; background-color: Canvas; border-left: 1px solid var(--accent); pointer-events: none;
+.drawer { position: absolute; top: 0; right: 0; bottom: 0; width: 40ch; z-index: 2; display: flex; flex-direction: column;
+  padding: 0 2ch; background-color: Canvas; border-left: 1px solid var(--accent); pointer-events: none;
   opacity: 0; transition: opacity 200ms ease-out, border-left-color 300ms }
 .drawer.open { opacity: 1; pointer-events: auto }
 .drawer, .scrim, .header, .status { cursor: default }
 .drawer .big { cursor: text }
 .drawer .k { color: var(--dim) }
-.drawer .big { font-weight: bold; margin: 1px 0 }
-.chart { display: flex; align-items: flex-end; height: 8px; margin-top: 1px; column-gap: 1px; flex-shrink: 0 }
-.bar { width: 1px; height: calc(var(--h, 0) * 1%); background-color: var(--accent);
+.drawer .big { font-weight: bold; margin: 1lh 0 }
+.chart { display: flex; align-items: flex-end; height: 8lh; margin-top: 1lh; column-gap: 1ch; flex-shrink: 0 }
+.bar { width: 1ch; height: calc(var(--h, 0) * 1%); background-color: var(--accent);
   transition: height 380ms ease-out, background-color 300ms }
 .bar.hot { background-color: rgb(250 190 70) }
 
-.toast { position: fixed; right: 2px; bottom: 3px; padding: 0 1px; z-index: 5; color: var(--accent-ink);
+.toast { position: fixed; right: 2ch; bottom: 3lh; padding: 0 1ch; z-index: 5; color: var(--accent-ink);
   background-color: var(--accent); opacity: 0; pointer-events: none;
   transition: opacity 220ms, background-color 300ms }
 .toast.show { opacity: 1 }
 
 .scrim { display: none; position: fixed; inset: 0; z-index: 10; background-color: rgb(0 0 0 / 0.55) }
 .scrim.show { display: block }
-.help { position: absolute; inset: 0; margin: auto; width: 46px; height: 13px; padding: 1px 2px;
+.help { position: absolute; inset: 0; margin: auto; width: 46ch; height: 13lh; padding: 1lh 2ch;
   background-color: Canvas; border: 1px solid var(--accent); animation: fade-in 200ms ease-out }
 @keyframes fade-in { from { opacity: 0 } }
-.help .h { font-weight: bold; margin-bottom: 1px; color: var(--accent) }
+.help .h { font-weight: bold; margin-bottom: 1lh; color: var(--accent) }
 .help .row { color: var(--fg) }
-.help .key { width: 10px; color: var(--accent) }
+.help .key { width: 10ch; color: var(--accent) }
 
-.bar-wrap { display: flex; height: 1px; flex-shrink: 0; background-color: var(--track) }
+.bar-wrap { display: flex; height: 1lh; flex-shrink: 0; background-color: var(--track) }
 .progress { width: calc(var(--p, 0) * 1%); background-color: var(--accent); transition: width 240ms linear, background-color 300ms }
 .status .hint { flex-shrink: 0; white-space: nowrap; color: var(--dim) }
-.status .stats { flex: 1; width: 0; margin-left: 2px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; text-align: right;
+.status .stats { flex: 1; width: 0; margin-left: 2ch; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; text-align: right;
   color: var(--dim) }
-@media (width < 76px) { .side { display: none } .drawer { width: 30px } }
+@media (width < 76ch) { .side { display: none } .drawer { width: 30ch } }
 `;
 
-const e = await createEngine(W, H);
+const e = await createEngine(W, H, undefined, [8, 16]);
 e.doc.addStyleSheet(CSS);
 
 const HTML = 'http://www.w3.org/1999/xhtml';
@@ -262,7 +262,7 @@ function select(next: number) {
 	if (pos >= s + vis) s = pos - vis + 1;
 	if (s !== scroll) {
 		scroll = s;
-		style(scroller, `translate: 0 ${-scroll}px`);
+		style(scroller, `translate: 0 ${-scroll}lh`);
 	}
 	if (drawerOpen) showDetails();
 }
@@ -272,7 +272,7 @@ function setFilter(f: number) {
 	cls(groupEls[filter]!, filter === hoveredGroup ? 'group hover' : 'group');
 	filter = f;
 	cls(groupEls[filter]!, 'group on');
-	style(ind, `top: ${filter + 2}px`);
+	style(ind, `top: ${filter + 2}lh`);
 	cls(scroller, ['scroller', FILTERS[filter]![1]].filter(Boolean).join(' '));
 	visible = rows.map((_, i) => i).filter((i) => (filter === 0 ? true : filter === 1 ? !rows[i]!.bad : rows[i]!.bad));
 	const at = visible.indexOf(keep);
@@ -280,7 +280,7 @@ function setFilter(f: number) {
 	pos = at >= 0 ? at : 0;
 	cls(rows[selected()]!.el, rows[selected()]!.bad ? 'row bad sel' : 'row sel');
 	scroll = Math.max(0, Math.min(pos, visible.length - viewRows()));
-	style(scroller, `translate: 0 ${-scroll}px`);
+	style(scroller, `translate: 0 ${-scroll}lh`);
 	say(`filter: ${FILTERS[filter]![0]} (${visible.length})`);
 }
 
@@ -330,7 +330,7 @@ const actions: Record<string, () => void> = {
 };
 
 select(0);
-style(ind, 'top: 2px');
+style(ind, 'top: 2lh');
 
 // ---- Frames ----
 
@@ -406,13 +406,14 @@ function onMouse(type: string, detail: string, x: number, y: number) {
 	e.x.pointer(x, y);
 	const node = e.x.hit(x, y);
 	let row = rowOf.get(node) ?? -1;
-	const tableY = e.x.boxY(table);
-	const tableX = e.x.boxX(table);
-	if (row < 0 && y >= tableY && y < tableY + e.x.boxH(table) && x >= tableX && x < tableX + e.x.boxW(table)) {
+	// Boxes are in px, the pointer in cells.
+	const cells = (n: number) => ({ x: e.x.boxX(n) / 8, y: e.x.boxY(n) / 16, w: e.x.boxW(n) / 8, h: e.x.boxH(n) / 16 });
+	const { x: tableX, y: tableY, w: tableW, h: tableH } = cells(table);
+	if (row < 0 && y >= tableY && y < tableY + tableH && x >= tableX && x < tableX + tableW) {
 		row = visible[scroll + (y - Math.round(tableY))] ?? -1;
 	}
-	if (drawerOpen && x >= e.x.boxX(drawer)) row = -1;
-	const group = groupEls.findIndex((g) => g === node || (y === Math.round(e.x.boxY(g)) && x < e.x.boxX(g) + e.x.boxW(g)));
+	if (drawerOpen && x >= cells(drawer).x) row = -1;
+	const group = groupEls.findIndex((g) => g === node || (y === Math.round(cells(g).y) && x < cells(g).x + cells(g).w));
 	if (type === 'wheel') return select(pos + (detail === 'up' ? -3 : 3));
 	if (type === 'mousemove') return hover(row, group);
 	if (type === 'mousedown' && detail === 'left') {

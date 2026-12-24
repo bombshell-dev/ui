@@ -175,13 +175,15 @@ function init(): boolean {
 }
 
 // The terminal's user-agent stylesheet: which elements are blocks, which are hidden, and the text styles that map onto
-// cell attributes. No margins: a cell is too coarse for them.
+// cell attributes. No margins: a cell is too coarse for them. The root's line height inherits as a length, so 1lh is one
+// row whatever the font size.
 let UA: String =
   'html, body, address, blockquote, center, div, figure, figcaption, footer, form, header, hr, legend, main, p, ' +
   'pre, article, aside, h1, h2, h3, h4, h5, h6, hgroup, nav, section, dd, dl, dt, menu, ol, ul, li, fieldset, ' +
   'details, summary, table, tr, td, th, thead, tbody, tfoot, caption, dialog { display: block } ' +
   'head, script, style, template, title, meta, link, base, noscript { display: none } ' +
   'html, body { height: 100% } ' +
+  'html { line-height: 1em } ' +
   'b, strong, th, h1, h2, h3, h4, h5, h6 { font-weight: bold } ' +
   'i, em { font-style: italic } ' +
   'u, ins { text-decoration-line: underline } ' +

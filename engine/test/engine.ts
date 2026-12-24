@@ -32,6 +32,7 @@ export async function createEngine(w: number, h: number, wasm = wasmDefault, [cw
 	const doc = new mod.StyleDocument({ environment: { width: w * cw, height: h * ch } });
 	const x = (globalThis as any).__mergedEngine;
 	x.cellSize(cw, ch);
+	if (ch !== 16) doc.addStyleSheet(`html { font-size: ${ch}px }`, { origin: 'user-agent' });
 	let width = w;
 	let height = h;
 	if (x.viewport(w, h) < 0) throw new RangeError(`viewport ${w}x${h} is outside the engine's limits`);

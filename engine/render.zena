@@ -669,6 +669,11 @@ function paintRun(b: i32, o: f64): void {
   }
 }
 
+// Whether any of box b's ink falls in the clip.
+function inView(b: i32): boolean {
+  return hi(bIX1[b] / cellW) > cx0 && lo(bIX0[b] / cellW) < cx1 && hi(bIY1[b] / cellH) > cy0 && lo(bIY0[b] / cellH) < cy1;
+}
+
 function paintBox(b: i32, o: f64): void {
   if (bKind[b] == BK_INLINE) {
     paintRun(b, o);
@@ -717,7 +722,7 @@ function paintBox(b: i32, o: f64): void {
   if (cx0 < cx1 && cy0 < cy1) {
     var c = bFirst[b];
     while (c >= 0) {
-      if ((bFlags[c] & BF_POS) == 0 && hi(bIX1[c] / cellW) > cx0 && lo(bIX0[c] / cellW) < cx1 && hi(bIY1[c] / cellH) > cy0 && lo(bIY0[c] / cellH) < cy1) {
+      if ((bFlags[c] & BF_POS) == 0 && inView(c)) {
         paintBox(c, op);
       }
       c = bNext[c];
@@ -770,7 +775,7 @@ function paintPositioned(p: i32): void {
     }
     q = bParent[q];
   }
-  if (cx0 < cx1 && cy0 < cy1 && hi(bIX1[p]) > cx0 && lo(bIX0[p]) < cx1 && hi(bIY1[p]) > cy0 && lo(bIY0[p]) < cy1) {
+  if (cx0 < cx1 && cy0 < cy1 && inView(p)) {
     var o = 1.0;
     var a = bParent[p];
     while (a > 0) {
