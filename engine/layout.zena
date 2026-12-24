@@ -380,7 +380,7 @@ export function move(b: i32, byX: f64, byY: f64): void {
   damageInk(b);
 }
 
-// Moves box b and everything in it by (dx, dy).
+// Moves box b and everything in it by (dx, dy), but not its static position, which is its container's to move.
 export function translate(b: i32, dx: f64, dy: f64): void {
   bX[b] = bX[b] + dx;
   bY[b] = bY[b] + dy;
@@ -390,8 +390,6 @@ export function translate(b: i32, dx: f64, dy: f64): void {
   bIY1[b] = bIY1[b] + dy;
   lX[b] = lX[b] + dx;
   lY[b] = lY[b] + dy;
-  bSX[b] = bSX[b] + dx;
-  bSY[b] = bSY[b] + dy;
   var f = bFA[b];
   while (bKind[b] < BK_TABLE && f < bFB[b]) {
     fX[f] = fX[f] + dx;
@@ -402,6 +400,8 @@ export function translate(b: i32, dx: f64, dy: f64): void {
   }
   var c = bFirst[b];
   while (c >= 0) {
+    bSX[c] = bSX[c] + dx;
+    bSY[c] = bSY[c] + dy;
     translate(c, dx, dy);
     c = bNext[c];
   }

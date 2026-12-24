@@ -228,6 +228,9 @@ export var fKW: FixedArray<f64> = new FixedArray<f64>(0, 0.0);
 export var fKH: FixedArray<f64> = new FixedArray<f64>(0, 0.0);
 export var fPass: FixedArray<i32> = new FixedArray<i32>(0, 0);
 
+// The last pass that found the box dirty. Caches made before it are stale, even once the box is clean again.
+export var dPass: FixedArray<i32> = new FixedArray<i32>(0, 0);
+
 // The pass that rebuilt the box's children, so one pass rebuilds a box once.
 export var rPass: FixedArray<i32> = new FixedArray<i32>(0, 0);
 
@@ -344,6 +347,7 @@ export function ensureBoxes(n: i32): void {
   fKH = growF(fKH, c);
   fPass = growI(fPass, c, 0);
   rPass = growI(rPass, c, 0);
+  dPass = growI(dPass, c, 0);
   bZ = growI(bZ, c, 0);
   bOX = growF(bOX, c);
   bOY = growF(bOY, c);
@@ -404,6 +408,7 @@ export function newBox(parent: i32, kind: i32, node: i32, style: i32, rec: i32):
   iMinPass[b] = 0;
   fPass[b] = 0;
   rPass[b] = 0;
+  dPass[b] = 0;
   // An anonymous run never sets its edges, so an earlier box's must not stay.
   bBT[b] = 0.0;
   bBR[b] = 0.0;
@@ -431,12 +436,13 @@ export function newBox(parent: i32, kind: i32, node: i32, style: i32, rec: i32):
 
 // Whether box b's layout may have changed since its caches were made: its styling node carries D_LAYOUT (which
 // propagates to ancestors, so a box whose descendant changed is dirty too).
-export function dirty(b: i32): boolean {
+function dirty(b: i32): boolean {
   return (dirtyOf(elementOf(bStyle[b])) & D_LAYOUT) != 0;
 }
 
+// Whether what pass made cached about box b still holds.
 export function current(b: i32, made: i32): boolean {
-  return made != 0 && (made == pass || !dirty(b));
+  return made != 0 && made >= dPass[b];
 }
 
 // Records move when nodes restyle: every box reads its record again after the cascade.
@@ -572,6 +578,11 @@ export function truncFrags(n: i32): void {
 
 export function nextPass(): void {
   pass = pass + 1;
+  var b = 0;
+  while (b < boxCount) {
+    if (dirty(b)) dPass[b] = pass;
+    b = b + 1;
+  }
 }
 
 // Whether box b takes part in its container's flow: neither positioned out of it nor floated.

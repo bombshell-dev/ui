@@ -13,8 +13,8 @@ import {
 } from '../../css/engine/values-data.zena';
 import {
   BF_OUT, BK_INLINE, BK_TABLE, CONTENT, MAX_BOXES, bBL, bBT, bCB, bFA, bFB, bFirst, bFlags, bH, bKind, bMB, bML, bMR,
-  bMT, bNext, bPL, bPT, bRec, bSX, bSY, bW, current, fBase, fGrow, fKH, fKW, fMax, fMin, fPass, growB, growF, growI,
-  lCW, lPass, lX, lY, mCW, mFW, mH, mPass, pass,
+  bMT, bNext, bPL, bPT, bRec, bSX, bSY, bW, current, fBase, fGrow, fKH, fKW, fMax, fMin, fPass, fShrink, growB, growF,
+  growI, lCW, lPass, lX, lY, mCW, mFW, mH, mPass, pass,
 } from './boxes.zena';
 import { autoCross, mainEdges } from './flex.zena';
 import {
@@ -1046,6 +1046,9 @@ function scrolls(it: i32): boolean {
   return o >= 0 && o != KW_VISIBLE && o != KW_CLIP;
 }
 
+// No baseline read since measureRow() measured the item.
+let UNREAD: f64 = -2000000000.0;
+
 // Outer heights of item it, w wide (AUTO: its own width) in a column cw wide, cached with those in its m* slots: mH its
 // content's or specified one, fKW and fKH its minimum contributions, as fBase and fGrow for columns.
 function measureRow(it: i32, b: i32, cw: f64, w: f64): void {
@@ -1080,6 +1083,21 @@ function measureRow(it: i32, b: i32, cw: f64, w: f64): void {
   mCW[it] = cw;
   mFW[it] = w;
   mPass[it] = pass;
+  fShrink[it] = UNREAD;
+}
+
+// The distance from the top of item it's margin box to its first baseline, AUTO when it has none, where measureRow()
+// has it: at its own height, which isn't the one its area gives it. Cached with its heights, in fShrink.
+function measureBase(it: i32, b: i32, cw: f64, w: f64): f64 {
+  measureRow(it, b, cw, w);
+  if (fShrink[it] == UNREAD) {
+    // One with a height of its own wasn't laid out to measure it.
+    if (bKind[it] != BK_INLINE && !isAuto(len(bRec[it], val(bRec[it], PID_HEIGHT), AUTO, AUTO))) {
+      layoutBox(it, lX[it], lY[it], cw, AUTO, w, AUTO, true, b);
+    } else layoutBox(it, lX[it], lY[it], cw, AUTO, w, CONTENT, false, b);
+    fShrink[it] = itemBase(it);
+  }
+  return fShrink[it];
 }
 
 // Item k's contribution to the tracks from t0 on: BY_AUTO its minimum one, BY_MIN and BY_MAX its smallest and largest
@@ -1593,11 +1611,8 @@ export function layoutGrid(b: i32, cx: f64, cy: f64, cw: f64, ch: f64, pch: f64,
     }
     giUp[k] = AUTO;
     if ((alignOn(s, 1) & 7) == ON_BASE && (s & (TOP_AUTO | BOTTOM_AUTO)) == 0) {
-      measureRow(it, b, w, giW[k]);
-      // One with a height of its own wasn't laid out to measure it.
-      if (!current(it, lPass[it])) layoutBox(it, lX[it], lY[it], w, AUTO, giW[k], AUTO, true, b);
       based = true;
-      giUp[k] = itemBase(it);
+      giUp[k] = measureBase(it, b, w, giW[k]);
       if (isAuto(giUp[k]) && !cyclic(k, r, r0, pch)) giUp[k] = mH[it] - bMB[it];
     }
     k = k + 1;

@@ -12,8 +12,8 @@ import {
 } from '../../css/engine/values-data.zena';
 import {
   ATOM, BF_CLIP, BF_COLUMNS, BF_FLOAT, BK_BLOCK, BK_INLINE, bA, bB, bBB, bBT, bFA, bFB, bFCap, bFirst, bFlags, bH,
-  bKind, bLast, bMB, bMT, bNext, bOY, bPB, bPT, bParent, bRec, bSY, bStyle, bW, bX, bY, cpV, damageInk, fA, fD, fL,
-  fN, fT, fW, fX, fY, fragCount, growF, growI, inFlow, lCH, lCW, lX, lY, pushFrag,
+  bKind, bLast, bMB, bMT, bNext, bOY, bPB, bPT, bParent, bRec, bSX, bSY, bStyle, bW, bX, bY, cpV, damageInk, fA, fD,
+  fL, fN, fT, fW, fX, fY, fragCount, growF, growI, inFlow, lCH, lCW, lX, lY, pushFrag, snap,
 } from './boxes.zena';
 import { floatsEnd } from './floats.zena';
 import { isAtom } from './inline.zena';
@@ -357,11 +357,13 @@ function flow(from: i32, y: f64, first: i32, s: f64, h: f64): i32 {
       size = bPB[b] + bBB[b];
       if (p > cE[now]) p = cE[now];
       let inner = sAt[sRef[i]] + bH[b] - size;
+      let last = p;
       if (sBreak[i] == SET && inner < p - EPS) {
         // Its content runs on past its bottom, beside what follows it.
         runsOn = true;
         p = inner;
         while (now > first && p + size <= cS[now]) {
+          if (last < cE[now]) cE[now] = last;
           now = now - 1;
           start = i;
         }
@@ -594,10 +596,17 @@ function settle(): void {
       let c = sCol[i];
       let dy = cY[c] + sAt[i] - cS[c] - sTop[i];
       if (k == LINE) moveLine(b, sRef[i], i, cX[c], dy);
-      else move(b, cX[c], dy);
+      else carry(b, cX[c], dy);
     }
     i = i + 1;
   }
+}
+
+// Moves box b to its column, along with its static position.
+function carry(b: i32, dx: f64, dy: f64): void {
+  move(b, dx, dy);
+  bSX[b] = bSX[b] + snap(dx);
+  bSY[b] = bSY[b] + snap(dy);
 }
 
 // Moves run b's line at step i, from its fragment f on, and the boxes in it.
@@ -612,7 +621,7 @@ function moveLine(b: i32, f0: i32, i: i32, dx: f64, dy: f64): void {
     var k = fL[f0];
     if (f0 == bFA[b]) k = bA[b];
     while (k < z) {
-      if (isAtom(k)) move(cpV[k] - ATOM, dx, dy);
+      if (isAtom(k)) carry(cpV[k] - ATOM, dx, dy);
       k = k + 1;
     }
   }

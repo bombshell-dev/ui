@@ -12,7 +12,7 @@ import {
   BK_FLEX, BK_GRID, BK_TABLE, BK_TABLE_CAPTION, BK_TABLE_CELL, BK_TABLE_COL, BK_TABLE_GROUP, BK_TABLE_ROW, CONTENT,
   bA, bB, bBB, bBL, bBR, bBT, bFA, bFB, bFirst, bH, bKind, bLast, bMB, bML, bMR, bMT, bNext, bOY, bPB, bPL, bPR, bPT,
   bParent, bRec, bStyle, bW, bX, bY, cBB, cBL, cBR, cBT, current, fBase, fMax, fMin, fPass, growF, growI, iMax,
-  iMaxPass, iMin, iMinPass, inFlow, lPass, lX, lY, mCW, mFW, mH, mPass, pass,
+  iMaxPass, iMin, iMinPass, inFlow, lPass, lX, lY, mCW, mFW, mH, mPass, pass, snap,
 } from './boxes.zena';
 import { display } from './build.zena';
 import {
@@ -989,9 +989,9 @@ function measureCell(c: i32, w: f64): void {
     mCW[c] = tgW;
     mFW[c] = w;
     mPass[c] = pass;
-    mH[c] = snap(fMax[c]);
+    mH[c] = units(fMax[c]);
     let x = baseline(c, false);
-    if (!isAuto(x)) fMin[c] = snap(x - fBase[c]);
+    if (!isAuto(x)) fMin[c] = units(x - fBase[c]);
     else if (isEmpty(c)) fMin[c] = NONE;
     else fMin[c] = mH[c] - bPB[c] - bBB[c];
   }
@@ -999,7 +999,7 @@ function measureCell(c: i32, w: f64): void {
 }
 
 // x to the 1/64 px Chrome lays out in, so that a height does not depend on where it was measured.
-function snap(x: f64): f64 {
+function units(x: f64): f64 {
   return floor(x * 64.0 + 0.5) / 64.0;
 }
 
