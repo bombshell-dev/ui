@@ -62,7 +62,7 @@ Brotli -11, measured 2026-12-23:
 | --- | --- |
 | Published css 0.2.0 + tty 0.14.2 + html 0.3.0 | 164,191 |
 | `spike/zena-engine` | 170,543 |
-| `spike/zena-engine-trimmed` | 157,336 |
+| `spike/zena-engine-trimmed` | 157,962 |
 
 Layout, by what the engine loses when that part's functions are emptied:
 
@@ -91,6 +91,15 @@ Layout time in ms, medians on an Apple M1, 120 by 40 cells:
 | The width changes | 0.09 | 0.08 |
 
 Clay lays everything out again each frame. The engine's first frame and width changes leave out style, its text changes include it, and all include building boxes.
+
+First-frame style time in ms, on the same machine. Elements with the same declarations and parent style share one computed style (`cascade-share.zena` in css), so it follows the number of different styles more than the number of elements:
+
+| | New process | Warm |
+| --- | --- | --- |
+| 200 rows of 4 cells | 4.4 | 0.95 |
+| Without sharing | 11.7 | 3.96 |
+| 40 paragraphs | 1.9 | 0.14 |
+| Without sharing | 2.2 | 0.23 |
 
 The same rows, as one flex container each, one grid, or one table (`test/bench-modes.ts`):
 
