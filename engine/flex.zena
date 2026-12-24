@@ -12,7 +12,6 @@ import {
 } from './boxes.zena';
 import { relink, reordered } from './build.zena';
 import { breakLines } from './flexlines.zena';
-import { wraps } from './inline.zena';
 import {
   availW, baseline, borderSize, clampH, clampW, contentWidth, definiteHeight, edges, fitW, gapOf, hEdges, intrinsic,
   layoutBox, max0, move, outerH, outerV, ratioOf, ratioWidth, sizeW, transferWidth, vEdges, widthFromHeight,

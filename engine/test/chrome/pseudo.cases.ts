@@ -60,7 +60,7 @@ export const cases: Case[] = [
 ];
 
 /** Not laid out for any element: padding, borders and margins of inline boxes, and preserved spaces that start a line. */
-export const gaps = new Set(['::before inline with a size', 'pre']);
+export const gaps = new Set<string>([]);
 
 export function generated(count: number, seed = 1): Case[] {
 	let s = seed * 7919;

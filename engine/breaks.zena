@@ -1,0 +1,97 @@
+// Where a line may end between two characters: Chrome's rules for ASCII pairs, and the common part of UAX #14 for the
+// rest.
+
+// How an element's text wraps, as bits: at all; between any letters (word-break: break-all); never between ideographs
+// (keep-all); between any characters (line-break: anywhere); in a word that doesn't fit (overflow-wrap); the same, and
+// narrowing the minimum width (anywhere); not at soft hyphens; whether it preserves spaces, newlines, and breaks after
+// each space (break-spaces); and whether letters or spaces take extra room.
+export let M_WRAP: i32 = 1;
+export let M_ALL: i32 = 2;
+export let M_KEEP: i32 = 4;
+export let M_ANY: i32 = 8;
+export let M_SPLIT: i32 = 16;
+export let M_MIN: i32 = 32;
+export let M_NOHYPHEN: i32 = 64;
+export let M_SPACES: i32 = 128;
+export let M_LINES: i32 = 256;
+export let M_EACH: i32 = 512;
+export let M_SPACED: i32 = 1024;
+
+export let SHY: i32 = 0xad;
+export let ZWSP: i32 = 0x200b;
+export let WJ: i32 = 0x2060;
+
+// An atomic box, as the character it stands for.
+export let OBJECT: i32 = 0xfffc;
+
+function has(set: String, c: i32): boolean {
+  var i = 0;
+  while (i < set.length) {
+    if (set.getByteAt(i) == c) return true;
+    i = i + 1;
+  }
+  return false;
+}
+
+export function alnum(c: i32): boolean {
+  let l = c | 32;
+  return (l >= 97 && l <= 122) || (c >= 48 && c <= 57);
+}
+
+// Fullwidth punctuation follows the rules of the ASCII it widens.
+function fold(c: i32): i32 {
+  if (c > 0xff00 && c < 0xff5f) return c - 0xfee0;
+  return c;
+}
+
+// Whether brackets c opens: bit c - U+3000 for the CJK ones.
+function opens(c: i32): boolean {
+  if ((c >> 5) == 0x180) return ((0x25515500 >> (c & 31)) & 1) != 0;
+  return c == 0xff62 || has('([{', c);
+}
+
+// Whether c closes a bracket or ends a clause, or is a mark that doesn't start a line.
+function closes(c: i32): boolean {
+  if ((c >> 5) == 0x180) return ((0x1aa2aa27 >> (c & 31)) & 1) != 0;
+  return has('!),.:;?]}%', c) || (c >= 0x309b && c <= 0x309e) || c == 0x30a0 || c == 0x30fb || c == 0x30fd ||
+    c == 0x30fe || (c > 0xff60 && c < 0xff66);
+}
+
+function glue(c: i32): boolean {
+  return c == 0xa0 || c == WJ || c == 0x2011 || c == 0x202f || c == 0xfeff || (c >= 0x2018 && c <= 0x201f) ||
+    c == 0xab || c == 0xbb;
+}
+
+// Dashes, hyphenation points and leaders, which a line may end after.
+function dash(c: i32): boolean {
+  return c == SHY || c == 0x2010 || (c >= 0x2012 && c <= 0x2014) || (c >= 0x2024 && c <= 0x2027);
+}
+
+function wide(c: i32, w: i32): boolean {
+  return w == 2 || (c > 0xff60 && c < 0xffdd);
+}
+
+function wideLetter(c: i32): boolean {
+  return (c >= 0x3040 && c < 0xff00) || (c >= 0x3005 && c < 0x3008) || c >= 0x20000 || alnum(fold(c));
+}
+
+// Whether a line may end between characters a (aw cells wide, after character z) and b (bw cells) in mode m. Spaces are
+// the caller's.
+export function breaksBetween(z: i32, a: i32, aw: i32, b: i32, bw: i32, m: i32): boolean {
+  if (a == ZWSP) return b != ZWSP;
+  if (b == ZWSP || b == SHY || (a == SHY && (m & M_NOHYPHEN) != 0)) return false;
+  if (a == OBJECT || b == OBJECT) return true;
+  if (glue(a) || glue(b)) return false;
+  if ((m & M_ANY) != 0) return true;
+  if (a < 128 && bw < 2 && (m & M_ALL) == 0) {
+    if (a == 45 && b >= 48 && b <= 57) return alnum(z);
+    if (a == 45 || a == 63) return !has('!),./:;?]}', b) && (a == 45 || (b != 34 && b != 39));
+    if (b < 128) return has('([{<', b) && has('!"#%&)*+,.:;=>\\]|}~', a);
+  }
+  if ((m & M_KEEP) != 0 && wideLetter(a) && wideLetter(b)) return false;
+  if ((m & M_ALL) == 0 && !wide(a, aw) && !wide(b, bw) && !dash(a) && b != 0x2014) return false;
+  if (opens(fold(a)) || fold(a) == 36 || has('"\'+\\', a)) return false;
+  if (b == 0x2014) return a != b;
+  if (b == 45 && (m & M_ALL) != 0 && alnum(a)) return true;
+  return !(closes(fold(b)) || dash(b) || has('"\'-/|', b));
+}

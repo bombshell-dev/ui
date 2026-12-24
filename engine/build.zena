@@ -2,8 +2,12 @@
 // its whitespace collapsed. It rebuilds only the children of boxes whose layout inputs changed (a node's display and a
 // hash of its layout properties are kept per node); a change that only repaints adds damage. Boxes, code points and
 // fragments that rebuilding orphans stay until the next full build.
+import { RB_PROPS, recBody } from '../../css/engine/cascade-record.zena';
 import { KW_GRID } from '../../css/engine/keywords.zena';
+import { R_CREC } from '../../css/engine/layout.zena';
+import { isA } from '../../css/engine/match-dom.zena';
 import { getI32, getU8 } from '../../css/engine/mem.zena';
+import { regBase } from '../../css/engine/region.zena';
 import {
   CHG_OVERFLOW, D_LAYOUT, NK_ELEMENT, NK_TEXT, attrCount, attrQ, attrValueAddr, attrValueLen, changedAttr,
   changedAttrCount, changesOf, dataAddr, dataLen, firstChild, kindOf, markDirty, nextSibling, parentOf,
@@ -19,35 +23,44 @@ import {
   PID_FLEX_DIRECTION, PID_FLEX_GROW, PID_FLEX_LINE_COUNT, PID_FLEX_SHRINK, PID_FLEX_WRAP, PID_FLOAT, PID_FONT_SIZE,
   PID_FONT_STYLE, PID_FONT_WEIGHT, PID_GRID_AUTO_COLUMNS, PID_GRID_AUTO_FLOW, PID_GRID_AUTO_ROWS, PID_GRID_COLUMN_END,
   PID_GRID_COLUMN_START, PID_GRID_ROW_END, PID_GRID_ROW_START, PID_GRID_TEMPLATE_AREAS, PID_GRID_TEMPLATE_COLUMNS,
-  PID_GRID_TEMPLATE_ROWS, PID_HEIGHT, PID_JUSTIFY_CONTENT, PID_JUSTIFY_ITEMS, PID_JUSTIFY_SELF, PID_MARGIN_BOTTOM,
-  PID_MARGIN_LEFT, PID_MARGIN_RIGHT, PID_MARGIN_TOP, PID_MAX_HEIGHT, PID_MAX_WIDTH, PID_MIN_HEIGHT, PID_MIN_WIDTH,
-  PID_OPACITY, PID_ORDER, PID_ORPHANS, PID_OVERFLOW_X, PID_OVERFLOW_Y, PID_PADDING_BOTTOM, PID_PADDING_LEFT,
-  PID_PADDING_RIGHT, PID_PADDING_TOP, PID_POSITION, PID_ROW_GAP, PID_TABLE_LAYOUT, PID_TEXT_ALIGN_ALL,
-  PID_TEXT_DECORATION_LINE, PID_TEXT_OVERFLOW, PID_TEXT_WRAP_MODE, PID_TRANSFORM, PID_TRANSLATE,
-  PID_WHITE_SPACE_COLLAPSE, PID_WIDOWS, PID_WIDTH, PID_Z_INDEX,
+  PID_GRID_TEMPLATE_ROWS, PID_HEIGHT, PID_HYPHENS, PID_JUSTIFY_CONTENT, PID_JUSTIFY_ITEMS, PID_JUSTIFY_SELF,
+  PID_LETTER_SPACING, PID_LINE_BREAK, PID_LINE_HEIGHT, PID_MARGIN_BOTTOM, PID_MARGIN_LEFT, PID_MARGIN_RIGHT,
+  PID_MARGIN_TOP, PID_MAX_HEIGHT, PID_MAX_WIDTH, PID_MIN_HEIGHT, PID_MIN_WIDTH, PID_OPACITY, PID_ORDER, PID_ORPHANS,
+  PID_OVERFLOW_WRAP, PID_OVERFLOW_X, PID_OVERFLOW_Y, PID_PADDING_BOTTOM, PID_PADDING_LEFT, PID_PADDING_RIGHT,
+  PID_PADDING_TOP, PID_POSITION, PID_ROW_GAP, PID_TABLE_LAYOUT, PID_TAB_SIZE, PID_TEXT_ALIGN_ALL, PID_TEXT_ALIGN_LAST,
+  PID_TEXT_DECORATION_LINE, PID_TEXT_INDENT, PID_TEXT_OVERFLOW, PID_TEXT_WRAP_MODE, PID_TEXT_WRAP_STYLE,
+  PID_TRANSFORM, PID_TRANSLATE, PID_WHITE_SPACE_COLLAPSE, PID_WIDOWS, PID_WIDTH, PID_WORD_BREAK, PID_WORD_SPACING,
+  PID_Z_INDEX,
 } from '../../css/engine/values-data.zena';
-import { A_COLSPAN, A_ROWSPAN, A_SPAN } from '../../html/engine/atoms.zena';
+import { A_BR, A_COLSPAN, A_ROWSPAN, A_SPAN, A_WBR } from '../../html/engine/atoms.zena';
 import {
-  ATOM, BF_CLIP, BF_ELLIPSIS, BF_FIXED, BF_FLAT, BF_FLOAT, BF_ORDER, BF_OUT, BF_OWN, BF_POS, BF_RATIO, BF_REL,
-  BF_SCROLL, BF_XFORM, BK_BLOCK, BK_FLEX, BK_GRID, BK_INLINE, BK_TABLE, BK_TABLE_CAPTION, BK_TABLE_CELL, BK_TABLE_COL,
-  BK_TABLE_GROUP, BK_TABLE_ROW, CK_NONE, MAX_DEPTH, OFFSETS, bA, bAbsFirst, bAbsLast, bAbsNext, bB, bBL, bBT, bCB,
-  bFA, bFB, bFirst, bFlags, bKind, bLast, bNext, bNode, bPL, bPT, bParent, bRec, bScFirst, bScNext, bStyle, bX, bY,
-  bZ, boxCount, cellH, cellW, cellX, cellY, cpCount, cpNode, cpV, cpW, damageInk, ensureNode, fA, fB, fW, fX, fY,
-  fragCount, inFlow, newBox, nodeBox, nodeDisp, nodeHash, nodeOff, nodePaint, nodeStruct, pass, pushCp, rPass,
-  truncBoxes, truncCps, truncFrags,
+  ATOM, BF_CLIP, BF_EDGED, BF_ELLIPSIS, BF_FIXED, BF_FLAT, BF_FLOAT, BF_ORDER, BF_OUT, BF_OWN, BF_POS, BF_RATIO,
+  BF_REL, BF_RICH, BF_SCROLL, BF_XFORM, BK_BLOCK, BK_FLEX, BK_GRID, BK_INLINE, BK_SPAN, BK_TABLE, BK_TABLE_CAPTION,
+  BK_TABLE_CELL, BK_TABLE_COL, BK_TABLE_GROUP, BK_TABLE_ROW, CK_NONE, CP_BREAK, CP_CELLS, CP_HANG, CP_HYPHEN, CP_RICH,
+  CP_SPACE, MAX_DEPTH, OFFSETS, SPAN_CLOSE, SPAN_CONT, SPAN_OPEN, bA, bAbsFirst, bAbsLast, bAbsNext, bB, bBB, bBL,
+  bBR, bBT, bCB, bFA, bFB, bFirst, bFlags, bH, bKind, bLast, bMB, bML, bMR, bMT, bNext, bNode, bPB, bPL, bPR, bPT,
+  bParent, bRec, bScFirst, bScNext, bStyle, bW, bX, bY, bZ, boxCount, cellH, cellW, cellX, cellY, cpCount, cpNode,
+  cpV, cpW, damageInk, ensureNode, fA, fB, fW, fX, fY, fragCount, inFlow, newBox, nodeBox, nodeDisp, nodeHash,
+  nodeOff, nodePaint, nodeStruct, pass, pushCp, rPass, truncBoxes, truncCps, truncFrags,
 } from './boxes.zena';
+import {
+  M_ALL, M_ANY, M_EACH, M_KEEP, M_LINES, M_MIN, M_NOHYPHEN, M_SPACED, M_SPACES, M_SPLIT, M_WRAP, OBJECT, SHY, WJ,
+  ZWSP, alnum, breaksBetween,
+} from './breaks.zena';
 import { isColumns } from './columns.zena';
 import { addValue, controlKind } from './controls.zena';
 import { damageAll } from './damage.zena';
 import { isFloating, noteFloat } from './floats.zena';
 import { addContent, firstIn, hasContent, nextIn, styleParent, withPseudoPaint, withPseudos } from './generated.zena';
+import { edges, hEdges, vEdges } from './layout.zena';
 import { cpWidth, utf8Decode, utf8Next } from './render/width.zena';
 import {
-  KW_ABSOLUTE, KW_AUTO, KW_CLIP, KW_CONTENTS, KW_FIXED, KW_FLEX, KW_FLOW_ROOT, KW_HIDDEN, KW_INLINE, KW_INLINE_BLOCK,
-  KW_INLINE_FLEX, KW_INLINE_GRID, KW_INLINE_TABLE, KW_NONE, KW_NORMAL, KW_PRESERVE, KW_PRESERVE_BREAKS, KW_RELATIVE,
+  AUTO, KW_ABSOLUTE, KW_ANYWHERE, KW_AUTO, KW_BREAK_ALL, KW_BREAK_SPACES, KW_BREAK_WORD, KW_CLIP, KW_CONTENTS,
+  KW_FIXED, KW_FLEX, KW_FLOW_ROOT, KW_HIDDEN, KW_INLINE, KW_INLINE_BLOCK, KW_INLINE_FLEX, KW_INLINE_GRID,
+  KW_INLINE_TABLE, KW_KEEP_ALL, KW_NONE, KW_NORMAL, KW_NOWRAP, KW_PRESERVE, KW_PRESERVE_BREAKS, KW_RELATIVE,
   KW_SCROLL, KW_STICKY, KW_TABLE, KW_TABLE_CAPTION, KW_TABLE_CELL, KW_TABLE_COLUMN, KW_TABLE_COLUMN_GROUP,
   KW_TABLE_FOOTER_GROUP, KW_TABLE_HEADER_GROUP, KW_TABLE_ROW, KW_TABLE_ROW_GROUP, KW_VISIBLE, funcArgs, isFunc, isKw,
-  kwOf, nested, nestedAt, num, recordOf, val,
+  kwOf, len, nested, nestedAt, num, recordOf, val,
 } from './style.zena';
 import { isPart } from './table.zena';
 
@@ -65,11 +78,23 @@ export var liveFrags: i32 = 0;
 
 export var liveCps: i32 = 0;
 
-// The open inline run of the block being built (-1 for none), whether its last code point collapsed to a space, and
-// whether it holds anything but collapsible spaces.
+// The open inline run of the block being built (-1 for none), whether a collapsible space there would collapse away, and
+// whether it holds anything but such spaces.
 export var run: i32 = -1;
 export var lastSpace: boolean = true;
 export var runInk: boolean = false;
+
+// The inline element open where build is (-1 for none).
+var span: i32 = -1;
+
+// Line breaking in the open run: its last two characters (32 for a space a line may end after, -1 for none), the last
+// one's width and the wrapping mode after it, and the code point of the first box opened since (-1 for none), which
+// goes to the next line with what follows.
+var prev: i32 = -1;
+var prev2: i32 = -1;
+var prevW: i32 = 0;
+var mode: i32 = 0;
+var opened: i32 = -1;
 
 // The caret the host set: a text node and a code-point offset into its data (-1: none). Build finds the code point it
 // lands on, and the run that holds it (-1 when the text made no run, as empty text doesn't).
@@ -111,6 +136,8 @@ export let HASHED: FixedArray<i32> = [
   PID_GRID_ROW_END, PID_JUSTIFY_ITEMS, PID_JUSTIFY_SELF, PID_ALIGN_CONTENT, PID_ORDER,
   PID_FLEX_WRAP, PID_FLEX_LINE_COUNT, PID_ASPECT_RATIO, PID_OVERFLOW_Y,
   PID_BORDER_SPACING, PID_TABLE_LAYOUT, PID_CAPTION_SIDE, PID_BORDER_COLLAPSE,
+  PID_TEXT_ALIGN_LAST, PID_TEXT_INDENT, PID_LINE_HEIGHT, PID_LETTER_SPACING, PID_WORD_SPACING, PID_TAB_SIZE,
+  PID_WORD_BREAK, PID_OVERFLOW_WRAP, PID_LINE_BREAK, PID_HYPHENS, PID_TEXT_WRAP_STYLE,
 ];
 
 // And of the properties paint reads, so a node whose ancestor restyled (D_BUILD propagates up) repaints only when its
@@ -126,25 +153,6 @@ export let PAINTED: FixedArray<i32> = [
 export function mix(h: i32, w: i32): i32 {
   let x = (h ^ w) * 0x01000193;
   return x ^ (x >>> 15);
-}
-
-export function hashOf(rec: i32, props: FixedArray<i32>, bytes: i32): i32 {
-  var h = 0x011c9dc5;
-  var i = 0;
-  while (i < props.length) {
-    let a = val(rec, props[i]);
-    if (a < 0) {
-      h = mix(h, 0x5bd1e995);
-    } else {
-      var k = 0;
-      while (k < bytes) {
-        h = mix(h, getI32(a + k));
-        k = k + 4;
-      }
-    }
-    i = i + 1;
-  }
-  return h;
 }
 
 export function deepHash(rec: i32, a: i32, h0: i32): i32 {
@@ -169,14 +177,51 @@ export function deepHash(rec: i32, a: i32, h0: i32): i32 {
   return h;
 }
 
-export function offsetHash(rec: i32): i32 {
-  var h = 0x011c9dc5;
+// The properties of a list as a record marks those it has: a bit each, 32 to a word.
+function bitsOf(props: FixedArray<i32>): FixedArray<i32> {
+  let bits = new FixedArray<i32>(32, 0);
   var i = 0;
-  while (i < OFFSETS.length) {
-    h = deepHash(rec, val(rec, OFFSETS[i]), h);
+  while (i < props.length) {
+    let w = props[i] >> 5;
+    bits[w] = bits[w] | (1 << (props[i] & 31));
     i = i + 1;
   }
+  return bits;
+}
+
+let LAYOUT_BITS: FixedArray<i32> = bitsOf(HASHED);
+let PAINT_BITS: FixedArray<i32> = bitsOf(PAINTED);
+let OFFSET_BITS: FixedArray<i32> = bitsOf(OFFSETS);
+
+@intrinsic('i32.popcnt')
+declare function popcnt(x: i32): i32;
+
+// A hash of the properties in bits that record rec has. Reads the record as css's cascade-record.zena lays it out, to
+// visit only those.
+function hashOf(rec: i32, bits: FixedArray<i32>): i32 {
+  var h = 0x011c9dc5;
+  if (rec < 0) return h;
+  let body = regBase(R_CREC) + recBody(rec);
+  let words = (getI32(body + RB_PROPS) + 31) >> 5;
+  // Where the offsets of the values start for the properties of word w.
+  var at = body + 16 + words * 4;
+  var w = 0;
+  while (w < words) {
+    let has = getI32(body + 16 + w * 4);
+    var left = has & bits[w];
+    while (left != 0) {
+      let below = (left & (0 - left)) - 1;
+      h = deepHash(rec, body + getI32(at + popcnt(has & below) * 4), mix(h, w * 32 + popcnt(below)));
+      left = left & (left - 1);
+    }
+    at = at + popcnt(has) * 4;
+    w = w + 1;
+  }
   return h;
+}
+
+export function offsetHash(rec: i32): i32 {
+  return hashOf(rec, OFFSET_BITS);
 }
 
 export function transformed(rec: i32): boolean {
@@ -239,17 +284,11 @@ export function styleFlags(b: i32, r: i32): void {
 }
 
 export function layoutHash(rec: i32): i32 {
-  var h = 0x011c9dc5;
-  var i = 0;
-  while (i < HASHED.length) {
-    h = deepHash(rec, val(rec, HASHED[i]), h);
-    i = i + 1;
-  }
-  return h;
+  return hashOf(rec, LAYOUT_BITS);
 }
 
 export function paintHash(rec: i32): i32 {
-  return hashOf(rec, PAINTED, 44);
+  return hashOf(rec, PAINT_BITS);
 }
 
 // Drops the boxes noted for everything inside node n.
@@ -262,25 +301,113 @@ function forget(n: i32): void {
   }
 }
 
+// Elements of the same style share a record, so one's hashes serve the next: for some records, theirs and the
+// build that hashed them. A record holds the same style only for as long as a build runs.
+let hashedRec: FixedArray<i32> = new FixedArray<i32>(64, -1);
+let hashL: FixedArray<i32> = new FixedArray<i32>(64, 0);
+let hashP: FixedArray<i32> = new FixedArray<i32>(64, 0);
+let hashS: FixedArray<i32> = new FixedArray<i32>(64, 0);
+let hashO: FixedArray<i32> = new FixedArray<i32>(64, 0);
+let hashedIn: FixedArray<i32> = new FixedArray<i32>(64, 0);
+var builds: i32 = 0;
+
 export function see(node: i32, rec: i32, d: i32): void {
   ensureNode(node);
   // Its box is made next, if it has one; the boxes of what it now hides are gone.
   if (d == KW_NONE && nodeBox[node] >= 0) forget(node);
   nodeBox[node] = -1;
   nodeDisp[node] = d;
-  nodeHash[node] = withPseudos(node, layoutHash(rec));
-  nodePaint[node] = withPseudoPaint(node, paintHash(rec));
-  nodeStruct[node] = structHash(rec) * 8 + controlKind(node);
-  nodeOff[node] = offsetHash(rec);
+  let k = ((rec >> 4) ^ (rec >> 10)) & 63;
+  if (hashedRec[k] != rec || hashedIn[k] != builds) {
+    hashedRec[k] = rec;
+    hashedIn[k] = builds;
+    hashL[k] = layoutHash(rec);
+    hashP[k] = paintHash(rec);
+    hashS[k] = structHash(rec) * 8;
+    hashO[k] = offsetHash(rec);
+  }
+  nodeHash[node] = withPseudos(node, hashL[k]);
+  nodePaint[node] = withPseudoPaint(node, hashP[k]);
+  nodeStruct[node] = hashS[k] + controlKind(node);
+  nodeOff[node] = hashO[k];
 }
 
 export function openRun(parent: i32): void {
   if (run >= 0) return;
   run = newBox(parent, BK_INLINE, -1, bStyle[parent], bRec[parent]);
   bA[run] = cpCount;
-  bB[run] = cpCount;
   lastSpace = true;
   runInk = false;
+  prev = -1;
+  opened = -1;
+  if (span >= 0) mark(SPAN_CONT + span, bNode[span]);
+}
+
+// Adds a code point that takes no cells: a mark or a newline.
+function mark(v: i32, node: i32): void {
+  pushCp(v, CP_RICH, node);
+  bFlags[run] = bFlags[run] | BF_RICH;
+}
+
+// How the text of an element with record rec wraps and collapses, as M_* bits.
+export function textMode(rec: i32): i32 {
+  var m = 0;
+  if (!isKw(val(rec, PID_TEXT_WRAP_MODE), KW_NOWRAP)) m = M_WRAP;
+  let c = kwOf(val(rec, PID_WHITE_SPACE_COLLAPSE));
+  if (c == KW_BREAK_SPACES) m = m | M_SPACES | M_LINES | M_EACH;
+  else if (c == KW_PRESERVE) m = m | M_SPACES | M_LINES;
+  else if (c == KW_PRESERVE_BREAKS) m = m | M_LINES;
+  let wb = kwOf(val(rec, PID_WORD_BREAK));
+  if (wb == KW_BREAK_ALL) m = m | M_ALL;
+  else if (wb == KW_KEEP_ALL) m = m | M_KEEP;
+  let ow = kwOf(val(rec, PID_OVERFLOW_WRAP));
+  if (ow == KW_BREAK_WORD) m = m | M_SPLIT;
+  if (ow == KW_ANYWHERE || wb == KW_BREAK_WORD) m = m | M_SPLIT | M_MIN;
+  if (isKw(val(rec, PID_LINE_BREAK), KW_ANYWHERE)) m = m | M_ANY;
+  if (isKw(val(rec, PID_HYPHENS), KW_NONE)) m = m | M_NOHYPHEN;
+  if (len(rec, val(rec, PID_LETTER_SPACING), AUTO, 0.0) != 0.0) m = m | M_SPACED;
+  return m;
+}
+
+// Adds character c, w cells wide with flags f, to the open run's text, whose mode is m, and notes whether a line may
+// end before it.
+function add(c: i32, w: i32, f: i32, node: i32, m: i32): void {
+  var at = cpCount;
+  pushCp(c, w | f, node);
+  if ((f & CP_RICH) != 0) bFlags[run] = bFlags[run] | BF_RICH;
+  // A combining mark belongs to the character before it, and a joiner keeps the next one there too.
+  if (w == 0 && c != SHY && c != ZWSP && c != WJ) {
+    if (c == 0x200d) prev = WJ;
+    return;
+  }
+  if (opened >= 0) at = opened;
+  let space = c == 32 || c == 9;
+  var ch = c;
+  if (c >= ATOM) ch = OBJECT;
+  if (prev >= 0 && (mode & M_WRAP) != 0) {
+    var ok = false;
+    if (prev == 32) ok = !space || (m & M_EACH) != 0;
+    else if (space) ok = (mode & M_ANY) != 0 || (prev == OBJECT && (m & M_EACH) != 0);
+    else ok = breaksBetween(prev2, prev, prevW, ch, w, mode);
+    if (ok) cpW[at] = cpW[at] | CP_BREAK;
+    if (ok && prev == SHY) cpW[at] = cpW[at] | CP_HYPHEN;
+  }
+  prev2 = prev;
+  prev = ch;
+  if (space) prev = 32;
+  prevW = w;
+  mode = m;
+  opened = -1;
+  lastSpace = false;
+  runInk = true;
+}
+
+function newline(node: i32): void {
+  pushCp(10, CP_RICH, node);
+  prev = -1;
+  opened = -1;
+  lastSpace = true;
+  runInk = true;
 }
 
 // Puts a box for element c (display d) in the open run's text, styled there as part of node. Its children are built
@@ -289,12 +416,60 @@ function addAtom(parent: i32, c: i32, d: i32, r: i32, node: i32): void {
   openRun(parent);
   let b = newBox(run, blockKind(d), c, c, r);
   styleFlags(b, r);
-  pushCp(ATOM + b, 0, node);
-  bB[run] = cpCount;
   if (inFlow(b)) {
-    lastSpace = false;
-    runInk = true;
+    add(ATOM + b, 1, CP_RICH, node, textMode(recordOf(node)));
+  } else {
+    // A float after a space stays on the line that space ends.
+    if (opened < 0 && (bFlags[b] & BF_FLOAT) == 0) opened = cpCount;
+    mark(ATOM + b, node);
   }
+}
+
+// Starts inline element c in the open run.
+function openSpan(parent: i32, c: i32, r: i32): void {
+  openRun(parent);
+  let s = newBox(-1, BK_SPAN, c, c, r);
+  bParent[s] = parent;
+  if (span >= 0) bParent[s] = span;
+  span = s;
+  styleFlags(s, r);
+  bFlags[s] = bFlags[s] & BF_REL;
+  edges(s, 1.0);
+  let sides = hEdges(s) != 0.0 || bML[s] != 0.0 || bMR[s] != 0.0;
+  if (sides) runInk = true;
+  if (sides || vEdges(s) != 0.0) bFlags[s] = bFlags[s] | BF_EDGED;
+  bA[s] = cpCount;
+  if (opened < 0) opened = cpCount;
+  mark(SPAN_OPEN + s, c);
+}
+
+function closeSpan(parent: i32, c: i32, node: i32): void {
+  openRun(parent);
+  let s = span;
+  if (bPR[s] + bBR[s] + bMR[s] != 0.0) runInk = true;
+  mark(SPAN_CLOSE + s, c);
+  // An edge right after a forced break stays on the line before it, and needs no room there.
+  let k = cpCount - 1;
+  if (k > bA[run] && cpV[k - 1] == 10) {
+    let n = cpNode[k - 1];
+    cpV[k - 1] = SPAN_CLOSE + s;
+    let f = cpW[k - 1];
+    cpW[k - 1] = cpW[k] | CP_HANG;
+    cpW[k] = f;
+    cpNode[k - 1] = c;
+    cpV[k] = 10;
+    cpNode[k] = n;
+    if (caretCp == k) caretCp = k + 1;
+  }
+  // An empty element stays with what's before it.
+  if (opened == bA[s]) opened = -1;
+  if ((mode & M_WRAP) == 0) {
+    // The end of nowrap text is a break only between characters that allow one.
+    mode = textMode(recordOf(node));
+    if (prev == 32) prev = -2;
+  }
+  span = bParent[s];
+  if (bKind[span] != BK_SPAN) span = -1;
 }
 
 export function addText(parent: i32, text: i32, styleNode: i32, rec: i32): void {
@@ -305,10 +480,14 @@ export function addText(parent: i32, text: i32, styleNode: i32, rec: i32): void 
 // the caret's offset counts from their start.
 export function addChars(parent: i32, at: i32, size: i32, marked: boolean, styleNode: i32, rec: i32): void {
   openRun(parent);
-  let mode = kwOf(val(rec, PID_WHITE_SPACE_COLLAPSE));
-  let collapse = mode != KW_PRESERVE;
-  // preserve-breaks keeps newlines and drops the collapsible spaces on either side of them.
-  let breaks = mode == KW_PRESERVE_BREAKS;
+  let m = textMode(rec);
+  var rich = 0;
+  if ((m & M_SPACED) != 0) rich = CP_RICH;
+  var richSpace = rich;
+  if (len(rec, val(rec, PID_WORD_SPACING), AUTO, 0.0) != 0.0) richSpace = CP_RICH;
+  // A letter after another needs no look at breaks.
+  let plain = (m & (M_ALL | M_ANY | M_SPACED)) == 0;
+  var letter = false;
   var k = 0;
   var p = at;
   let end = p + size;
@@ -321,37 +500,49 @@ export function addChars(parent: i32, at: i32, size: i32, marked: boolean, style
     let c = getU8(p);
     if (c < 128) {
       p = p + 1;
-      if (breaks && c == 10) {
-        if (lastSpace && cpCount > bA[run] && cpV[cpCount - 1] == 32) truncCps(cpCount - 1);
-        pushCp(10, 0, styleNode);
-        lastSpace = true;
-        runInk = true;
-      } else if (collapse && (c == 32 || c == 10 || c == 9 || c == 13 || c == 12)) {
-        if (!lastSpace) pushCp(32, 1, styleNode);
-        lastSpace = true;
-      } else if (c == 10) {
-        pushCp(10, 0, styleNode);
-        lastSpace = false;
-        runInk = true;
-      } else {
+      let a = alnum(c);
+      if (a && letter) {
         pushCp(c, 1, styleNode);
-        lastSpace = false;
-        runInk = true;
+        prev = c;
+      } else {
+        letter = a && plain;
+        if (c == 10 && (m & M_LINES) != 0) newline(styleNode);
+        else if (c != 32 && c != 10 && c != 9 && c != 13 && c != 12) add(c, 1, rich, styleNode, m);
+        else if ((m & M_SPACES) == 0) {
+          if (!lastSpace) {
+            pushCp(32, 1 | CP_SPACE | richSpace, styleNode);
+            if (richSpace != 0) bFlags[run] = bFlags[run] | BF_RICH;
+            prev = 32;
+            mode = m;
+            opened = -1;
+          } else if ((m & M_WRAP) != 0 && prev == -2) {
+            // A space that collapses into one that doesn't wrap still lets the line end.
+            prev = 32;
+            mode = m;
+          }
+          lastSpace = true;
+        } else {
+          var f = richSpace;
+          if ((m & (M_WRAP | M_EACH)) == M_WRAP) f = f | CP_HANG;
+          if (c == 9) f = f | CP_RICH;
+          add(c, 1, f, styleNode, m);
+        }
       }
     } else {
+      letter = false;
       let cp = utf8Decode(p, end);
       p = p + utf8Next(p, end);
-      if (cp == 0x2028) {
-        // A line separator is a forced break in every white-space mode.
-        pushCp(10, 0, styleNode);
-        lastSpace = true;
-        runInk = true;
-      } else {
-      var w = cpWidth(cp);
-      if (w < 0) w = 1;
-      pushCp(cp, w, styleNode);
-      lastSpace = false;
-      runInk = true;
+      // A line separator is a forced break in every white-space mode.
+      if (cp == 0x2028) newline(styleNode);
+      else {
+        var w = cpWidth(cp);
+        var f = rich;
+        if (w < 0) w = 1;
+        if (cp == SHY) w = 0;
+        if (cp == 0xa0) f = richSpace;
+        if (w == 0) f = 0;
+        if (cp == SHY) f = CP_RICH;
+        add(cp, w, f, styleNode, m);
       }
     }
   }
@@ -360,7 +551,6 @@ export function addChars(parent: i32, at: i32, size: i32, marked: boolean, style
     caretRun = run;
   }
   if (marked && caretCp > cpCount) caretCp = cpCount;
-  bB[run] = cpCount;
 }
 
 // Adds a form control's value, the size bytes of UTF-8 at at, as one line: without its newlines, and with a bullet for
@@ -388,7 +578,6 @@ export function addLine(parent: i32, at: i32, size: i32, secret: boolean, n: i32
       runInk = true;
     }
   }
-  bB[run] = cpCount;
 }
 
 // Whether the caret is on form control n or, in a textarea, on the text node its value comes from.
@@ -396,22 +585,24 @@ export function caretIn(n: i32): boolean {
   return caretNode == n || (caretNode > 0 && parentOf(caretNode) == n);
 }
 
-// The open run's end, lastSpace and runInk at the last markText.
+// The open run's end, lastSpace, prev and runInk at the last markText.
 var markCp: i32 = 0;
 var markSpace: boolean = false;
+var markPrev: i32 = -1;
 var markInk: boolean = false;
 
 export function markText(): void {
   markCp = cpCount;
   markSpace = lastSpace;
+  markPrev = prev;
   markInk = runInk;
 }
 
 // Drops the text added to the open run since markText.
 export function dropText(): void {
   truncCps(markCp);
-  bB[run] = cpCount;
   lastSpace = markSpace;
+  prev = markPrev;
   runInk = markInk;
 }
 
@@ -429,22 +620,32 @@ export function addBlank(n: i32, node: i32): void {
     runInk = true;
     i = i + 1;
   }
-  bB[run] = cpCount;
 }
 
 export function closeRun(): void {
   let r = run;
   run = -1;
   if (r < 0) return;
+  bB[r] = cpCount;
+  if (runInk && blockifies(bParent[r])) {
+    runInk = false;
+    var i = bA[r];
+    while (i < cpCount) {
+      if (cpV[i] != 32 && cpV[i] != 9 && cpV[i] != 10) runInk = true;
+      i = i + 1;
+    }
+  }
   if (!runInk) {
-    // Only collapsible spaces: an anonymous run between blocks generates nothing. It's the last box made.
+    // Only collapsible spaces, or any between flex items: an anonymous run between blocks generates nothing.
     truncCps(bA[r]);
     if (caretRun == r) caretRun = -1;
-    truncBoxes(boxCount - 1);
+    if (r == boxCount - 1) truncBoxes(r);
     unlinkLast(bParent[r], r);
     return;
   }
   let depth = buildDepth;
+  let s = span;
+  span = -1;
   var a = bFirst[r];
   while (a >= 0) {
     if ((bFlags[a] & BF_FLAT) == 0) {
@@ -455,6 +656,7 @@ export function closeRun(): void {
     a = bNext[a];
   }
   buildDepth = depth;
+  span = s;
 }
 
 // Drops box b, the last child box made, from parent p's list.
@@ -633,6 +835,13 @@ export function buildFlat(parent: i32, top: i32): void {
   }
 }
 
+// Whether element c is a <br> (1) or a <wbr> (2).
+function breakTag(c: i32): i32 {
+  if (isA(c, A_BR)) return 1;
+  if (isA(c, A_WBR)) return 2;
+  return 0;
+}
+
 export function buildChildren(parent: i32, node: i32, rec: i32): void {
   if (node < -1) {
     if (bKind[parent] < BK_TABLE) addContent(parent, node, rec);
@@ -656,11 +865,16 @@ export function buildChildren(parent: i32, node: i32, rec: i32): void {
       if (c >= 0) see(c, r, d);
       let pk = kwOf(val(r, PID_POSITION));
       let out = pk == KW_ABSOLUTE || pk == KW_FIXED || floats(parent, r);
+      let tag = if (c < 0) 0 else breakTag(c);
       var kind = boxKind(d);
       if (out || blockifies(parent)) kind = blockKind(d);
       if (d == KW_NONE || (bKind[parent] == BK_TABLE_COL && (d != KW_TABLE_COLUMN || rec < 0
         || display(rec) == KW_TABLE_COLUMN))) {
         // generates no box
+      } else if (tag != 0) {
+        openRun(tableParent(parent, BK_BLOCK));
+        if (tag == 1) newline(node);
+        else add(ZWSP, 0, 0, node, textMode(rec));
       } else if (d == KW_CONTENTS) {
         buildDepth = buildDepth + 1;
         buildChildren(parent, c, r);
@@ -671,16 +885,21 @@ export function buildChildren(parent: i32, node: i32, rec: i32): void {
           addAtom(p, c, d, r, node);
         } else if (d == KW_INLINE && !out && !blockifies(p)) {
           // An inline element's content joins the open run, and a block inside it splits the run around itself.
+          openSpan(p, c, r);
           buildDepth = buildDepth + 1;
           buildChildren(p, c, r);
           buildDepth = buildDepth - 1;
+          closeSpan(p, c, node);
         } else {
           closeRun();
           let b = elementBox(p, kind, c, r);
+          let s = span;
+          span = -1;
           buildDepth = buildDepth + 1;
           buildChildren(b, c, r);
           buildDepth = buildDepth - 1;
           closeRun();
+          span = s;
         }
       }
     }
@@ -701,9 +920,11 @@ export function build(): void {
     i = i + 1;
   }
   run = -1;
+  span = -1;
   caretRun = -1;
   buildDepth = 0;
   let root = newBox(-1, BK_BLOCK, 0, 0, -1);
+  builds = builds + 1;
   buildChildren(root, 0, -1);
   closeRun();
   liveBoxes = boxCount;
@@ -740,7 +961,9 @@ export function rebuildChildren(b0: i32): void {
   if (bKind[b] >= BK_TABLE) bFA[b] = 0;
   if (bKind[b] == BK_TABLE) bB[b] = 0;
   run = -1;
+  span = -1;
   buildDepth = domDepth(bNode[b]);
+  builds = builds + 1;
   buildChildren(b, bNode[b], bRec[b]);
   closeRun();
   markDirty(bNode[b], D_LAYOUT);
@@ -750,7 +973,7 @@ export function rebuildChildren(b0: i32): void {
 export function ownerBox(n: i32): i32 {
   var p = n;
   while (p > 0) {
-    if (p < nodeBox.length && nodeBox[p] >= 0) return nodeBox[p];
+    if (p < nodeBox.length && nodeBox[p] >= 0 && bKind[nodeBox[p]] != BK_SPAN) return nodeBox[p];
     p = parentOf(p);
   }
   return 0;
@@ -770,24 +993,28 @@ export function caretCell(): boolean {
     var tx = 0.0;
     var ty = 0.0;
     while (f < bFB[r]) {
-      if (caretCp < fA[f]) {
-        caretX = cellX(fX[f]);
-        caretY = cellY(fY[f]);
-        return true;
+      if (fA[f] >= 0) {
+        if (caretCp < fA[f]) {
+          caretX = cellX(fX[f]);
+          caretY = cellY(fY[f]);
+          return true;
+        }
+        var x = fX[f];
+        var i = fA[f];
+        while (i < fB[f] && i < caretCp) {
+          x = x + ((cpW[i] & CP_CELLS) as f64) * cellW;
+          i = i + 1;
+        }
+        if (caretCp < fB[f]) {
+          caretX = cellX(x);
+          caretY = cellY(fY[f]);
+          return true;
+        }
+        tx = fX[f] + fW[f];
+        ty = fY[f];
+        // The end of its text, before an inline element starts or ends.
+        if (caretCp == fB[f] && caretCp < bB[r] && cpV[caretCp] >= ATOM) break;
       }
-      var x = fX[f];
-      var i = fA[f];
-      while (i < fB[f] && i < caretCp) {
-        x = x + (cpW[i] as f64) * cellW;
-        i = i + 1;
-      }
-      if (caretCp < fB[f]) {
-        caretX = cellX(x);
-        caretY = cellY(fY[f]);
-        return true;
-      }
-      tx = x;
-      ty = fY[f];
       f = f + 1;
     }
     caretX = cellX(tx);
@@ -810,48 +1037,52 @@ export function within(c: i32, n: i32, stop: i32): boolean {
   return false;
 }
 
-// The union of the cells that inline element n's content takes on its lines, into (ibX0, ibY0)-(ibX1, ibY1): its
-// bounds, since it has no box of its own. False when none of its content is laid out.
+// The union of inline element n's boxes on its lines, with the blocks inside it, into (ibX0, ibY0)-(ibX1, ibY1): its
+// bounds, since it has no one box of its own. False when no line shows it.
 export var ibX0: f64 = 0.0;
 export var ibY0: f64 = 0.0;
 export var ibX1: f64 = 0.0;
 export var ibY1: f64 = 0.0;
+// 0 with nothing found yet, 1 with only an empty box, which any other replaces, and 2.
+var ibFound: i32 = 0;
 
-export function inlineBounds(n: i32): boolean {
-  let owner = ownerBox(n);
-  return growBounds(n, owner, bNode[owner], false);
+function bound(x0: f64, y0: f64, x1: f64, y1: f64): void {
+  let empty = x1 <= x0;
+  if (empty && ibFound > 0) return;
+  if (ibFound < 2 || x0 < ibX0) ibX0 = x0;
+  if (ibFound < 2 || y0 < ibY0) ibY0 = y0;
+  if (ibFound < 2 || x1 > ibX1) ibX1 = x1;
+  if (ibFound < 2 || y1 > ibY1) ibY1 = y1;
+  ibFound = 2;
+  if (empty) ibFound = 1;
 }
 
-// Adds what runs in box b, or in anonymous table boxes there, have of element n. Whether any was found so far.
-function growBounds(n: i32, b: i32, stop: i32, some: boolean): boolean {
-  var found = some;
+export function inlineBounds(n: i32): boolean {
+  ibFound = 0;
+  if (n >= nodeBox.length || nodeBox[n] < 0) return false;
+  let s = nodeBox[n];
+  let owner = ownerBox(n);
+  growBounds(n, s, owner, bNode[owner]);
+  return ibFound > 0;
+}
+
+// Takes in what box b, or anonymous table boxes there, has of element n, whose box is s.
+function growBounds(n: i32, s: i32, b: i32, stop: i32): void {
   var r = bFirst[b];
   while (r >= 0) {
-    if (bNode[r] == -1 && bKind[r] >= BK_TABLE) found = growBounds(n, r, stop, found);
+    if (bNode[r] == -1 && bKind[r] >= BK_TABLE) growBounds(n, s, r, stop);
     if (bKind[r] == BK_INLINE) {
       var f = bFA[r];
       while (f < bFB[r]) {
-        var x = fX[f];
-        var i = fA[f];
-        while (i < fB[f]) {
-          var w = (cpW[i] as f64) * cellW;
-          if (cpV[i] >= ATOM) w = fW[f];
-          if (w > 0.0 && within(cpNode[i], n, stop)) {
-            if (!found || x < ibX0) ibX0 = x;
-            if (!found || x + w > ibX1) ibX1 = x + w;
-            if (!found || fY[f] < ibY0) ibY0 = fY[f];
-            if (!found || fY[f] + cellH > ibY1) ibY1 = fY[f] + cellH;
-            found = true;
-          }
-          x = x + w;
-          i = i + 1;
-        }
+        if (fA[f] == -1 - s) bound(fX[f], fY[f] - bPT[s] - bBT[s], fX[f] + fW[f], fY[f] + cellH + bPB[s] + bBB[s]);
         f = f + 1;
       }
+    } else if (inFlow(r) && within(bNode[r], n, stop)) {
+      let x = bX[b] + bBL[b] + bPL[b];
+      bound(x, bY[r] - bMT[r], x + bW[b] - hEdges(b), bY[r] + bH[r] + bMB[r]);
     }
     r = bNext[r];
   }
-  return found;
 }
 
 // The box that holds node n's content, for its paint: an element's own box, else its container's.

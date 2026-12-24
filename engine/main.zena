@@ -32,7 +32,7 @@ import {
 import { isListed } from './controls.zena';
 import { layout } from './layout.zena';
 import {
-  nodeBox, bX, bY, bW, bH, boxCount, damageBox, refreshRecords, cellW, cellH, setCellSize,
+  BK_SPAN, bKind, nodeBox, bX, bY, bW, bH, boxCount, damageBox, refreshRecords, cellW, cellH, setCellSize,
 } from './boxes.zena';
 import { damageAll, damageClear, damaged } from './damage.zena';
 import { cpWidth } from './render/width.zena';
@@ -186,7 +186,7 @@ let UA: String =
   'html, body, address, blockquote, center, div, figure, figcaption, footer, form, header, hr, legend, main, p, ' +
   'pre, article, aside, h1, h2, h3, h4, h5, h6, hgroup, nav, section, dd, dl, dt, menu, ol, ul, li, fieldset, ' +
   'details, summary, dialog { display: block } ' +
-  'table { display: table; box-sizing: border-box; border-collapse: separate; border-spacing: 0 } ' +
+  'table { display: table; box-sizing: border-box; border-collapse: separate; border-spacing: 0; text-indent: 0 } ' +
   'thead { display: table-header-group } ' +
   'tbody { display: table-row-group } tfoot { display: table-footer-group } tr { display: table-row } ' +
   'td, th { display: table-cell } caption { display: table-caption } col { display: table-column } ' +
@@ -573,10 +573,10 @@ export function colorTier(t: i32): i32 {
   return 0;
 }
 
-// Node n's border box after advance(LC_LAYOUT_CLEAN), in CSS px: for an inline element, the union of the cells its
-// content takes on every line; NaN when it has neither.
+// Node n's border box after advance(LC_LAYOUT_CLEAN), in CSS px: for an inline element, the union of its boxes on every
+// line; NaN when it has neither.
 function noBox(n: i32): boolean {
-  return n < 0 || n >= nodeBox.length || nodeBox[n] < 0;
+  return n < 0 || n >= nodeBox.length || nodeBox[n] < 0 || bKind[nodeBox[n]] == BK_SPAN;
 }
 
 export function boxX(n: i32): f64 {

@@ -1,95 +1,174 @@
 // Inline layout: breaks a run's code points into lines and places them as fragments.
 import {
-  PID_ALIGNMENT_BASELINE, PID_BASELINE_SHIFT, PID_TEXT_ALIGN_ALL, PID_TEXT_OVERFLOW, PID_TEXT_WRAP_MODE,
-  PID_WHITE_SPACE_COLLAPSE, PID_WIDTH,
+  PID_ALIGNMENT_BASELINE, PID_BASELINE_SHIFT, PID_FONT_SIZE, PID_LETTER_SPACING, PID_LINE_HEIGHT, PID_TAB_SIZE,
+  PID_TEXT_ALIGN_ALL, PID_TEXT_ALIGN_LAST, PID_TEXT_INDENT, PID_TEXT_OVERFLOW, PID_TEXT_WRAP_MODE,
+  PID_TEXT_WRAP_STYLE, PID_WIDTH, PID_WORD_SPACING,
 } from '../../css/engine/values-data.zena';
 import {
-  ATOM, BF_CLIP, BF_ELLIPSIS, BF_FLOAT, BF_FLOATS, BF_OUT, BK_BLOCK, BK_TABLE, MAX_TRIES, SLACK, bA, bB, bFA, bFB,
-  bFCap, bFirst, bFlags, bH, bKind, bMB, bML, bMR, bMT, bNext, bRec, bSX, bSY, bW, cellH, cellW, cpNode, cpV, cpW, fA,
-  fB, fW, fX, fY, flBase, flL, flLimit, flR, flTop, fragCount, inFlow, lX, lY, pushFrag, truncFrags,
+  ATOM, BF_CLIP, BF_EDGED, BF_ELLIPSIS, BF_FLOAT, BF_FLOATS, BF_OUT, BF_RICH, BK_BLOCK, BK_SPAN, BK_TABLE, CP_BREAK,
+  CP_CELLS, CP_CHOSEN, CP_HANG, CP_HYPHEN, CP_RICH, CP_SPACE, MAX_TRIES, SLACK, SPAN_BOX, SPAN_CLOSE, SPAN_CONT,
+  SPAN_OPEN, bA, bB, bBL, bBR, bFA, bFB, bFCap, bFirst, bFlags, bH, bKind, bMB, bML, bMR, bMT, bNext, bOX, bOY, bPL,
+  bPR, bParent, bRec, bSX, bSY, bW, bY, cellH, cellW, cpNode, cpV, cpW, fA, fB, fD, fL, fN, fT, fW, fX, fY, flBase,
+  flL, flLimit, flR, flTop, fragCount, inFlow, lX, lY, pushFrag, snap, truncFrags,
 } from './boxes.zena';
+import { M_MIN, M_SPLIT, M_WRAP, SHY } from './breaks.zena';
+import { textMode } from './build.zena';
 import { dropFloats, findRoom, fitsLine, newRow, nextRoom, placeFloat } from './floats.zena';
 import {
-  availW, baseline, clampW, definiteHeight, edges, fitW, intrinsic, layoutBox, move, ratioWidth, sizeW, zero,
+  availW, baseline, clampW, definiteHeight, edges, fitW, intrinsic, layoutBox, move, offX, offY, offsetOf, ratioWidth,
+  sizeW, zero,
 } from './layout.zena';
 import {
-  AUTO, KW_BOTTOM, KW_CENTER, KW_ELLIPSIS, KW_END, KW_MIDDLE, KW_NOWRAP, KW_PRESERVE, KW_RIGHT, KW_TOP, isAuto, isKw,
-  kwOf, len, recordOf, val,
+  AUTO, KW_AUTO, KW_BALANCE, KW_BOTTOM, KW_CENTER, KW_ELLIPSIS, KW_END, KW_JUSTIFY, KW_MIDDLE, KW_NOWRAP, KW_PRETTY,
+  KW_RIGHT, KW_SUB, KW_SUPER, KW_TEXT_BOTTOM, KW_TEXT_TOP, KW_TOP, isAuto, isKw, isNumber, kwOf, len, recordOf, val,
 } from './style.zena';
+import { noteLine, unchoose } from './wrap.zena';
 
 @intrinsic('f64.floor')
 declare function floor(x: f64): f64;
 
-// Whether code point i's element lets lines wrap: text-wrap-mode, which a nowrap inline box sets for its own content.
-export function wraps(i: i32): boolean {
-  return !isKw(val(recordOf(cpNode[i]), PID_TEXT_WRAP_MODE), KW_NOWRAP);
-}
+// The line being laid out: its run's record and containing block, how far the run's own text reaches above and below a
+// baseline, the inline element open where the line starts (-1: none), and whether a justified line's last character
+// ended a gap.
+var lineRec: i32 = -1;
+var lineW: f64 = 0.0;
+var lineH: f64 = 0.0;
+var strutA: f64 = 1.0;
+var strutD: f64 = 0.0;
+var open: i32 = -1;
+var spread: boolean = true;
 
-// Whether a line of run b may end before code point i: at a space, or on either side of an atomic box.
-export function breaksAt(b: i32, i: i32): boolean {
-  if (cpV[i] == 32) return wraps(i);
-  if (i == bA[b]) return false;
-  if (isAtom(i)) return inFlow(cpV[i] - ATOM) && wraps(i);
-  var p = i - 1;
-  while (p > bA[b] && isFloat(p)) p = p - 1;
-  return isAtom(p) && inFlow(cpV[p] - ATOM) && wraps(p);
-}
+// The baseline of the line placed last.
+var lineBase: f64 = 0.0;
 
 // Run b's widest line when it only breaks where it must, or when min, its widest unbreakable piece.
 // Floats, the last of them box prior, take lead beside its first line.
 export function runWidths(b: i32, min: boolean, lead: f64, prior: i32): f64 {
-  var last = prior;
-  var best = 0.0;
-  var cur = 0.0;
+  var late = prior;
   var beside = lead;
   var floats = lead;
+  var best = 0.0;
+  var cur = indentOf(b, AUTO);
+  // The width of the spaces that would go if the line ended here.
+  var tail = 0.0;
+  // Whether a line may end after any character of the last one's element, and whether one has since.
+  var any = false;
+  var ended = true;
+  var node = -1;
+  // Chrome adds the edges that close a line to every word of the text before them: the widest of those words, whether
+  // the first of them follows something else on its line, the edges since, and whether a space came after those.
+  var word = 0.0;
+  var joined = false;
+  var after = -1.0;
+  var spaced = false;
+  var going = CP_SPACE;
+  if (min) going = CP_SPACE | CP_HANG;
   var i = bA[b];
   while (i < bB[b]) {
     let v = cpV[i];
-    if (v == 10 || (min && breaksAt(b, i))) {
+    let f = cpW[i];
+    if (isFloat(i)) {
+      let w = atomWidth(v - ATOM, min);
+      if (min) {
+        if (w > best) best = w;
+      } else {
+        if (newRow(v - ATOM, late)) floats = 0.0;
+        late = v - ATOM;
+        floats = floats + w;
+        if (floats > beside) beside = floats;
+      }
+      i = i + 1;
+      continue;
+    }
+    let text = (f & CP_CELLS) != 0 && (f & going) == 0;
+    let opens = any && !ended && (text || isOpen(v));
+    if (v == 10 || (min && ((f & CP_BREAK) != 0 || opens))) {
+      cur = cur - tail;
+      if ((f & CP_HYPHEN) != 0 && !any) cur = cur + cellW;
       if (cur + beside > best) best = cur + beside;
-      cur = 0.0;
       beside = 0.0;
       floats = 0.0;
+      if (after > 0.0) cur = cur - after;
+      if (!joined && cur > word) word = cur;
+      if (after > 0.0 && (!spaced || v == 10) && word + after > best) best = word + after;
+      if (v == 10) word = 0.0;
+      joined = false;
+      cur = 0.0;
+      tail = 0.0;
+      ended = true;
     }
+    var w = ((f & CP_CELLS) as f64) * cellW;
     if (isAtom(i)) {
-      if (inFlow(v - ATOM)) cur = cur + atomWidth(v - ATOM, min);
-      else if (isFloat(i)) {
-        let w = atomWidth(v - ATOM, min);
-        if (min) {
-          if (w > best) best = w;
-        } else {
-          if (newRow(v - ATOM, last)) floats = 0.0;
-          last = v - ATOM;
-          floats = floats + w;
-          if (floats > beside) beside = floats;
-        }
+      w = 0.0;
+      if (inFlow(v - ATOM)) w = atomWidth(v - ATOM, min);
+    } else if ((f & CP_RICH) != 0) {
+      spanEdges(v, AUTO);
+      lineRec = bRec[b];
+      w = advance(i, cur);
+    }
+    if (v >= SPAN_OPEN) {
+      if (after < 0.0) {
+        after = 0.0;
+        spaced = false;
       }
-    } else if (v != 32 || !min || !wraps(i)) {
-      cur = cur + (cpW[i] as f64) * cellW;
+      after = after + w;
+    } else if ((f & CP_SPACE) != 0) spaced = true;
+    else if (after >= 0.0 || v >= ATOM || v == 9) {
+      after = -1.0;
+      word = 0.0;
+      joined = cur > 0.0;
+    }
+    cur = cur + w;
+    if ((f & going) != 0) tail = tail + w;
+    if (text) {
+      tail = 0.0;
+      ended = false;
+      if (min && cpNode[i] != node) {
+        node = cpNode[i];
+        any = (textMode(recordOf(node)) & (M_MIN | M_WRAP)) == (M_MIN | M_WRAP);
+      }
     }
     i = i + 1;
   }
-  cur = cur + beside - hanging(b, min);
-  if (cur > best) best = cur;
+  cur = cur - tail;
+  if (cur + beside > best) best = cur + beside;
+  if (min && after > 0.0 && word + after > best) best = word + after;
   return best;
-}
-
-// The width runWidths counted for a collapsible space ending run b, which takes no room there.
-function hanging(b: i32, min: boolean): f64 {
-  var e = bB[b] - 1;
-  while (e >= bA[b] && isAtom(e) && !inFlow(cpV[e] - ATOM)) e = e - 1;
-  if (e < bA[b] || cpV[e] != 32 || (min && wraps(e))) return 0.0;
-  if (kwOf(val(recordOf(cpNode[e]), PID_WHITE_SPACE_COLLAPSE)) == KW_PRESERVE) return 0.0;
-  return (cpW[e] as f64) * cellW;
-}
-
-export function isAtom(i: i32): boolean {
-  return cpV[i] >= ATOM;
 }
 
 export function isFloat(i: i32): boolean {
   return isAtom(i) && (bFlags[cpV[i] - ATOM] & BF_FLOAT) != 0;
+}
+
+export function isAtom(i: i32): boolean {
+  return cpV[i] >= ATOM && cpV[i] < SPAN_OPEN;
+}
+
+// Whether code point i is an out-of-flow box or an inline element's edge that takes no room.
+function isEmpty(i: i32): boolean {
+  let v = cpV[i];
+  if (v < ATOM) return false;
+  if (v < SPAN_OPEN) return !inFlow(v - ATOM);
+  return v >= SPAN_CONT || (bFlags[v & SPAN_BOX] & BF_EDGED) == 0;
+}
+
+function isOpen(v: i32): boolean {
+  return v >= SPAN_OPEN && v < SPAN_CLOSE;
+}
+
+// Resolves the edges of the inline element that code point v starts or ends against a containing block w wide.
+function spanEdges(v: i32, w: f64): void {
+  if (v >= SPAN_OPEN && (bFlags[v & SPAN_BOX] & BF_EDGED) != 0) edges(v & SPAN_BOX, w);
+}
+
+// The first line's indent in run b, in a containing block w wide: none unless the run starts its container.
+export function indentOf(b: i32, w: f64): f64 {
+  let v = val(bRec[b], PID_TEXT_INDENT);
+  if (v < 0) return 0.0;
+  var c = bFirst[bParent[b]];
+  while (!inFlow(c)) c = bNext[c];
+  if (c != b) return 0.0;
+  return zero(len(bRec[b], v, w, 0.0));
 }
 
 // Box a's intrinsic width, margins included.
@@ -99,12 +178,37 @@ export function atomWidth(a: i32, min: boolean): f64 {
   return w + bML[a] + bMR[a];
 }
 
-// The width code point i takes on its line. An atomic box's was set when the run laid it out.
-export function advance(i: i32): f64 {
-  if (!isAtom(i)) return (cpW[i] as f64) * cellW;
-  let a = cpV[i] - ATOM;
-  if (!inFlow(a)) return 0.0;
-  return bW[a] + bML[a] + bMR[a];
+// What letter-spacing adds to a character of record r, and word-spacing to a space.
+function spacing(r: i32, space: boolean): f64 {
+  let w = zero(len(r, val(r, PID_LETTER_SPACING), AUTO, 0.0));
+  if (!space) return w;
+  return w + zero(len(r, val(r, PID_WORD_SPACING), AUTO, 0.0));
+}
+
+// The width code point i takes on its line, at from the start of its block's content. An atomic box's was set when the
+// run laid it out, and an inline element's edges when it was measured.
+export function advance(i: i32, at: f64): f64 {
+  let v = cpV[i];
+  if ((cpW[i] & CP_RICH) == 0) return ((cpW[i] & CP_CELLS) as f64) * cellW;
+  if (v >= ATOM) {
+    if (v < SPAN_OPEN) {
+      let a = v - ATOM;
+      if (!inFlow(a)) return 0.0;
+      return bW[a] + bML[a] + bMR[a];
+    }
+    let s = v & SPAN_BOX;
+    if (v < SPAN_CLOSE) return bML[s] + bBL[s] + bPL[s];
+    if (v < SPAN_CONT) return bPR[s] + bBR[s] + bMR[s];
+    return 0.0;
+  }
+  if (v == 10 || v == SHY) return 0.0;
+  let r = recordOf(cpNode[i]);
+  if (v != 9) return ((cpW[i] & CP_CELLS) as f64) * cellW + spacing(r, v == 32 || v == 0xa0);
+  let t = val(r, PID_TAB_SIZE);
+  var stop = zero(len(r, t, AUTO, 8.0));
+  if (t < 0 || isNumber(t)) stop = stop * (cellW + spacing(lineRec, true));
+  if (stop <= 0.0) return 0.0;
+  return stop - (at - floor(at / stop) * stop);
 }
 
 // Lays out run b's atomic boxes and floats; their lines move them into place.
@@ -127,6 +231,11 @@ export function layoutAtom(b: i32, a: i32, w: f64, cbH: f64): void {
   layoutBox(a, lX[a], lY[a], w, cbH, fw, AUTO, true, b);
 }
 
+// The widest line that fits in w: as Chrome has it, w in 64ths rounded down, and one more for rounding.
+export function lineRoom(w: f64): f64 {
+  return floor(w * 64.0 + 1.0) / 64.0;
+}
+
 // The distance from atomic box a's margin-box top to its baseline: a flex or grid container's first, an inline-block's
 // last unless it clips, or else its bottom margin edge.
 function atomBase(a: i32): f64 {
@@ -137,132 +246,275 @@ function atomBase(a: i32): f64 {
   return bMT[a] + x;
 }
 
-// How far atomic box a's baseline sits above its line's, by vertical-align (a shorthand).
-function atomRise(a: i32): f64 {
-  let h = bMT[a] + bH[a] + bMB[a];
-  var rise = zero(len(bRec[a], val(bRec[a], PID_BASELINE_SHIFT), cellH, 0.0));
-  if (isKw(val(bRec[a], PID_ALIGNMENT_BASELINE), KW_MIDDLE)) rise = rise + h * 0.5 + cellH * 0.5 - atomBase(a);
+// How far vertical-align (a shorthand) raises a box h tall, styled by rec, whose baseline is base below its top.
+function shiftOf(rec: i32, h: f64, base: f64): f64 {
+  let v = val(rec, PID_BASELINE_SHIFT);
+  var rise = zero(len(rec, v, lineHeight(rec), 0.0));
+  if (isKw(v, KW_SUB)) rise = -1.0 - fontSize(rec) / 5.0;
+  else if (isKw(v, KW_SUPER)) rise = 1.0 + fontSize(rec) / 3.0;
+  let a = kwOf(val(rec, PID_ALIGNMENT_BASELINE));
+  if (a == KW_MIDDLE) return rise + (h + cellH) * 0.5 - base;
+  if (a == KW_TEXT_TOP) return rise + cellH - base;
+  if (a == KW_TEXT_BOTTOM) return rise + h - base;
   return rise;
 }
 
-// The widest line that fits in w: as Chrome has it, w in 64ths rounded down, and one more for rounding.
-function lineRoom(w: f64): f64 {
-  return floor(w * 64.0 + 1.0) / 64.0;
+function atomRise(a: i32): f64 {
+  return shiftOf(bRec[a], bMT[a] + bH[a] + bMB[a], atomBase(a));
 }
 
-// Lines of run b in width w at (x, y), in a containing block cbH tall: greedy breaks where breaksAt allows, forced
-// breaks at preserved newlines, leading spaces of a wrapped line dropped. A line's height covers its text and atomic
-// boxes, aligned on the baseline. Lines keep to the room floats leave, dropping below them when a word doesn't fit; a
-// float met in a line goes beside it if it fits there, or below it. Returns the lines' height. The fragments go back
-// into the run's slot when they fit.
+export function fontSize(rec: i32): f64 {
+  let h = len(rec, val(rec, PID_FONT_SIZE), AUTO, cellH);
+  if (isAuto(h)) return cellH;
+  return h;
+}
+
+// The line height of record rec: a row for normal.
+function lineHeight(rec: i32): f64 {
+  let v = val(rec, PID_LINE_HEIGHT);
+  if (v < 0) return cellH;
+  let h = len(rec, v, fontSize(rec), cellH);
+  if (isAuto(h)) return cellH;
+  if (isNumber(v)) return h * fontSize(rec);
+  return h;
+}
+
+// How far a line height reaches above the baseline: the row of text, and half the leading in whole px.
+function above(h: f64): f64 {
+  return cellH + floor((h - cellH) * 0.5);
+}
+
+// Whether the element splitAt() last asked about splits words that don't fit.
+var splitNode: i32 = -1;
+var splits: boolean = false;
+
+// The code point to end the line [i, j) before, when j doesn't fit there and nothing else lets it end: j itself, or the
+// character before it if what doesn't fit is an inline element's edge or a hyphen. When its element doesn't allow that,
+// the last one before it that does if back, or else -1.
+function splitAt(i: i32, j: i32, hyphen: boolean, back: boolean): i32 {
+  var k = j;
+  var skip = hyphen || cpV[j] >= SPAN_CLOSE;
+  while (k > i) {
+    if (skip) {
+      k = k - 1;
+      while (k > i && (cpW[k] & CP_CELLS) == 0) k = k - 1;
+    }
+    while (k > i && isOpen(cpV[k - 1])) k = k - 1;
+    if (k <= i) return -1;
+    var p = k - 1;
+    while (p > i && cpV[p] >= SPAN_CLOSE) p = p - 1;
+    if (cpV[p] != 0x200d && cpV[p] < SPAN_OPEN) {
+      if (cpNode[p] != splitNode) {
+        splitNode = cpNode[p];
+        splits = (textMode(recordOf(splitNode)) & (M_WRAP | M_SPLIT)) == (M_WRAP | M_SPLIT);
+      }
+      if (splits) return k;
+    }
+    if (!back) return -1;
+    skip = true;
+  }
+  return -1;
+}
+
+// Lines of run b in width w at (x, y), in a containing block cbH tall: greedy breaks at the code points build marked,
+// forced breaks at preserved newlines, spaces at a line's end dropped or left hanging. A line's height covers its text,
+// inline elements and atomic boxes, aligned on the baseline. Lines keep to the room floats leave, dropping below them when
+// a word doesn't fit; a float met in a line goes beside it if it fits there, or below it. Returns the lines' height. The
+// fragments go back into the run's slot when they fit.
 export function layoutRun(b: i32, x: f64, y: f64, w: f64, cbH: f64, owner: i32): f64 {
   let rec = bRec[b];
-  let align = kwOf(val(rec, PID_TEXT_ALIGN_ALL));
-  var shift = 0.0;
-  if (align == KW_RIGHT || align == KW_END) shift = 1.0;
-  else if (align == KW_CENTER) shift = 0.5;
+  var align = kwOf(val(rec, PID_TEXT_ALIGN_ALL));
+  var last = kwOf(val(rec, PID_TEXT_ALIGN_LAST));
+  if (last < 0 || last == KW_AUTO) {
+    last = align;
+    if (align == KW_JUSTIFY) last = -1;
+  }
   bFlags[b] = bFlags[b] & (BF_ELLIPSIS ^ -1);
   if (owner >= 0 && (bFlags[owner] & BF_CLIP) != 0 && isKw(val(bRec[owner], PID_TEXT_OVERFLOW), KW_ELLIPSIS)) {
     bFlags[b] = bFlags[b] | BF_ELLIPSIS;
   }
   if (bFirst[b] >= 0) layoutAtoms(b, w, cbH);
+  lineRec = rec;
+  lineW = w;
+  lineH = cbH;
+  open = -1;
+  splitNode = -1;
+  let lh = lineHeight(rec);
+  strutA = above(lh);
+  strutD = lh - strutA;
   let start = fragCount;
   var top = y;
   var i = bA[b];
   let end = bB[b];
+  // Where the line starts in the containing block.
+  let indent = indentOf(b, w);
+  var from = indent;
+  // text-wrap: balance and pretty first go through the lines without placing them.
+  let wrap = kwOf(val(rec, PID_TEXT_WRAP_STYLE));
+  let balance = wrap == KW_BALANCE;
+  var dry = balance || wrap == KW_PRETTY;
+  if (dry) unchoose(b);
   let floats = flTop > flBase || (bFlags[b] & BF_FLOATS) != 0;
   let drops = floats && !isKw(val(rec, PID_TEXT_WRAP_MODE), KW_NOWRAP);
+  if (floats) dry = false;
   // Floats before code point placed have their places. The line being made keeps clear of floats from top to reach.
   var placed = i;
   var reach = top;
   var tries = 0;
   while (i < end) {
-    var left = x;
-    var wide = w;
-    var room = lineRoom(w);
+    var left = x + from;
+    var wide = w - from;
     var limit = top;
+    var whole = true;
+    if (placed < i) placed = i;
     if (floats) {
-      while (i < end && ((cpV[i] == 32 && top > y) || isFloat(i))) {
-        if (cpV[i] != 32 && i >= placed) placeFloat(cpV[i] - ATOM, x, x + w, top);
-        i = i + 1;
+      // The floats that start the line have its top.
+      var k = i;
+      while (k < end && isEmpty(k)) {
+        if (k >= placed && isFloat(k)) {
+          placeFloat(cpV[k] - ATOM, x, x + w, top);
+          placed = k + 1;
+        }
+        k = k + 1;
       }
-      if (i > placed) placed = i;
-      if (i == end) break;
-      findRoom(top, reach, x, x + w);
-      left = flL;
-      wide = flR - flL;
-      room = lineRoom(wide);
-      limit = flLimit;
-    } else while (i < end && cpV[i] == 32 && top > y) i = i + 1;
-    let whole = !floats || (left == x && flR == x + w);
+      if (k < end) {
+        findRoom(top, reach, x, x + w);
+        left = flL + from;
+        wide = flR - flL - from;
+        limit = flLimit;
+        whole = flL == x && flR == x + w;
+      }
+    }
+    var room = lineRoom(wide);
+    // What to go back to if the line has to move down.
     let mark = flTop;
     let marked = placed;
-    // The floats to keep if the line ends at brk: those before it, and any straight after its space.
-    var brkMark = mark;
-    var brkPlaced = placed;
-    // The space the line ends with so far.
-    var gap = 0.0;
     var wait = false;
     var j = i;
     var lw = 0.0;
+    // The last place the line may end, the width of what it holds then, and where its trailing spaces start.
     var brk = -1;
     var brkW = 0.0;
+    var brkT = 0;
+    // The trailing spaces so far: where they start (-1: none), the width before them, and theirs.
+    var gone = -1;
+    var goneW = 0.0;
+    var tail = 0.0;
     var forced = false;
+    // Where to end it when nothing on it lets it end and what's next doesn't fit.
+    var split = -1;
+    var first = true;
     while (j < end) {
-      let v = cpV[j];
-      if (v == 10) {
-        forced = true;
-        break;
-      }
-      let cw = advance(j);
-      if (breaksAt(b, j)) {
-        brk = j;
-        brkW = lw;
-        brkMark = flTop;
-        brkPlaced = placed;
-      }
-      if (floats && !wait && j >= placed && isFloat(j)) {
-        wait = !fitsLine(v - ATOM, top, room - lw + gap);
-        if (wait) placed = j;
-        else {
-          placeFloat(v - ATOM, x, x + w, top);
-          findRoom(top, reach, x, x + w);
-          left = flL;
-          wide = flR - flL;
-          room = lineRoom(wide);
-          placed = j + 1;
-          if (gap > 0.0 && lw - gap == brkW) {
-            brkMark = flTop;
-            brkPlaced = placed;
+      let f = cpW[j];
+      if (floats && isFloat(j)) {
+        if (!wait && j >= placed) {
+          var filled = lw;
+          if (gone >= 0) filled = goneW;
+          wait = !fitsLine(cpV[j] - ATOM, top, room - filled);
+          if (wait) placed = j;
+          else {
+            placeFloat(cpV[j] - ATOM, x, x + w, top);
+            findRoom(top, reach, x, x + w);
+            left = flL + from;
+            wide = flR - flL - from;
+            room = lineRoom(wide);
+            placed = j + 1;
           }
         }
+        j = j + 1;
+        continue;
       }
-      if (v != 32 && lw + cw > room && brk > i) break;
+      var cw = ((f & CP_CELLS) as f64) * cellW;
+      if (f > CP_CELLS) {
+        if (cpV[j] == 10) {
+          forced = true;
+          break;
+        }
+        if ((f & CP_RICH) != 0) {
+          spanEdges(cpV[j], w);
+          cw = advance(j, left - x + lw);
+        }
+        if ((f & CP_BREAK) != 0) {
+          var fits = lw;
+          if (gone >= 0) fits = goneW;
+          if ((f & CP_HYPHEN) != 0) fits = fits + cellW;
+          if (fits <= room || brk <= i) {
+            brk = j;
+            brkW = lw - tail;
+            if ((f & CP_HYPHEN) != 0) {
+              brkW = brkW + cellW;
+              if (fits > room) split = splitAt(i, j, true, false);
+            }
+            brkT = j;
+            if (gone >= 0) brkT = gone;
+          }
+          if ((f & CP_CHOSEN) != 0 && j > i) break;
+        }
+      }
+      if ((f & (CP_SPACE | CP_HANG)) != 0) {
+        if (gone < 0) {
+          gone = j;
+          goneW = lw;
+          tail = 0.0;
+        }
+        tail = tail + cw;
+      } else if (gone < 0 || (f & CP_CELLS) != 0) {
+        if (lw + cw > room) {
+          if (brk <= i) split = splitAt(i, j, false, first);
+          first = false;
+          if (brk > i || split > i) break;
+        }
+        gone = -1;
+        tail = 0.0;
+      }
       lw = lw + cw;
-      if (v == 32) gap = cellW;
-      else if (v < ATOM || inFlow(v - ATOM)) gap = 0.0;
       j = j + 1;
     }
     var stop = j;
+    var t = j;
     var used = lw;
-    if (j < end && !forced && brk > i) {
-      stop = brk;
-      used = brkW;
-      dropFloats(brkMark);
-      placed = brkPlaced;
+    if (gone >= 0) t = gone;
+    if (gone < 0 || (cpW[gone] & CP_SPACE) != 0) used = lw - tail;
+    var ends = forced || j >= end;
+    // An edge that closes the last line has to fit, though a space before it went.
+    if (ends && gone >= 0 && (cpW[gone] & CP_SPACE) != 0 && used > room) {
+      if (brk <= i) split = splitAt(i, gone, true, true);
+      if (brk > i || split > i) {
+        ends = false;
+        forced = false;
+      }
     }
-    var t = stop;
-    while (t > i && cpV[t - 1] == 32) {
-      t = t - 1;
-      used = used - cellW;
+    if (!ends) {
+      stop = brk;
+      t = brkT;
+      used = brkW;
+      if (split > i) {
+        stop = split;
+        t = split;
+        used = lw;
+        while (j > split) {
+          j = j - 1;
+          used = used - advance(j, 0.0);
+        }
+      }
     }
     if (floats) {
-      var k = t;
-      while (k > i && (cpV[k - 1] == 32 || isFloat(k - 1))) {
-        k = k - 1;
-        if (cpV[k] == 32) used = used - cellW;
+      var filled = used;
+      if (ends && gone >= 0) filled = goneW;
+      // The floats past the line's end go with the next one.
+      var n = 0;
+      while (placed > stop) {
+        placed = placed - 1;
+        if (isFloat(placed)) n = n + 1;
       }
-      if (!whole && tries < MAX_TRIES && (flR < flL || (drops && used > room))) {
+      if (n > 0) {
+        dropFloats(flTop - n);
+        findRoom(top, reach, x, x + w);
+        left = flL + from;
+        wide = flR - flL - from;
+        room = lineRoom(wide);
+      }
+      if (!whole && tries < MAX_TRIES && (flR < flL || drops && filled > room)) {
         dropFloats(mark);
         placed = marked;
         findRoom(top, reach, x, x + w);
@@ -272,27 +524,78 @@ export function layoutRun(b: i32, x: f64, y: f64, w: f64, cbH: f64, owner: i32):
         continue;
       }
     }
-    var lx = left;
-    if (shift > 0.0 && used < wide) lx = left + (wide - used) * shift;
-    let made = fragCount;
-    let h = placeLine(b, i, t, lx, top);
-    if (floats && tries < MAX_TRIES && top + h > limit + SLACK) {
-      tries = tries + 1;
-      truncFrags(made);
-      dropFloats(mark);
-      placed = marked;
-      reach = limit;
-      continue;
-    }
-    top = top + h;
-    reach = top;
-    tries = 0;
-    while (floats && placed < stop) {
-      if (isFloat(placed)) placeFloat(cpV[placed] - ATOM, x, x + w, top);
-      placed = placed + 1;
+    var done = false;
+    if (dry) {
+      var at = -1;
+      if (ends) at = j;
+      done = noteLine(b, i, at, w, used, brk <= i, used > room || split > i, balance);
+    } else {
+      let z = lastOf(i, t);
+      // Hanging spaces stay in the line, but not collapsible ones after them, which make them count if they fit.
+      if (t < stop && (cpW[t] & CP_HANG) != 0) {
+        var k = t;
+        var more = false;
+        t = stop;
+        while ((cpW[t - 1] & CP_CELLS) == 0 || (cpW[t - 1] & CP_SPACE) != 0) {
+          t = t - 1;
+          if ((cpW[t] & CP_SPACE) != 0) {
+            if (ends) used = used - advance(t, 0.0);
+            else more = true;
+          }
+        }
+        var filled = used;
+        while (more && k < t) {
+          filled = filled + advance(k, 0.0);
+          k = k + 1;
+        }
+        if (filled <= room) used = filled;
+      }
+      var how = align;
+      if (ends) how = last;
+      let free = wide - used;
+      var lx = left;
+      var gap = 0.0;
+      if (free > 0.0) {
+        if (how == KW_RIGHT || how == KW_END) lx = lx + free;
+        else if (how == KW_CENTER) lx = lx + free * 0.5;
+        else if (how == KW_JUSTIFY) gap = gapFor(i, z, free);
+      }
+      let made = fragCount;
+      let was = open;
+      let h = placeLine(b, i, t, stop, z, lx, top, left - x, gap);
+      if (floats && tries < MAX_TRIES && top + h > limit + SLACK) {
+        tries = tries + 1;
+        truncFrags(made);
+        dropFloats(mark);
+        placed = marked;
+        reach = limit;
+        open = was;
+        continue;
+      }
+      var f = made;
+      while (f < fragCount) {
+        fL[f] = marked;
+        fT[f] = top;
+        fD[f] = h;
+        fN[f] = lineBase;
+        f = f + 1;
+      }
+      top = top + h;
+      reach = top;
+      tries = 0;
+      while (floats && placed < stop) {
+        if (isFloat(placed)) placeFloat(cpV[placed] - ATOM, x, x + w, top);
+        placed = placed + 1;
+      }
     }
     i = stop;
     if (forced) i = i + 1;
+    from = 0.0;
+    if (dry && (done || i >= end)) {
+      dry = false;
+      i = bA[b];
+      from = indent;
+    }
   }
   let n = fragCount - start;
   if (bFCap[b] >= n && bFCap[b] > 0) {
@@ -305,6 +608,10 @@ export function layoutRun(b: i32, x: f64, y: f64, w: f64, cbH: f64, owner: i32):
       fX[d] = fX[s];
       fY[d] = fY[s];
       fW[d] = fW[s];
+      fL[d] = fL[s];
+      fT[d] = fT[s];
+      fD[d] = fD[s];
+      fN[d] = fN[s];
       k = k + 1;
     }
     truncFrags(start);
@@ -317,34 +624,148 @@ export function layoutRun(b: i32, x: f64, y: f64, w: f64, cbH: f64, owner: i32):
   return top - y;
 }
 
-// Places run b's code points [i, t) on a line at (x, y): a fragment for each stretch of text and each atomic box (an
-// empty one for a line with neither), on the row of cells above the baseline. Returns the line's height.
-function placeLine(b: i32, i: i32, t: i32, x: f64, y: f64): f64 {
-  if (bFirst[b] < 0) {
-    pushFrag(i, t, x, y, textWidth(i, t));
-    return cellH;
+// How many justification gaps go before (2) and after (1) code point k, when the line's last character is z: one after
+// each space, and one on either side of an ideograph but never two together.
+function gapsAt(k: i32, z: i32): i32 {
+  let v = cpV[k];
+  if ((cpW[k] & CP_CELLS) == 0 || k > z) return 0;
+  var g = 0;
+  if (v == 32 || v == 0xa0 || v == 9) g = 1;
+  else if (v < ATOM && (cpW[k] & CP_CELLS) == 2 && (v < 0xac00 || v > 0xd7a3)) {
+    g = 3;
+    if (spread) g = 1;
+  }
+  spread = g != 0;
+  if (k == z) return g & 2;
+  return g;
+}
+
+// The last character of the line [i, t).
+function lastOf(i: i32, t: i32): i32 {
+  var z = t - 1;
+  while (z > i && (cpW[z] & CP_CELLS) == 0) z = z - 1;
+  return z;
+}
+
+// The width of each gap when free space spreads over the line from i to its last character z.
+function gapFor(i: i32, z: i32, free: f64): f64 {
+  var n = 0;
+  var k = i;
+  spread = true;
+  while (k <= z) {
+    let g = gapsAt(k, z);
+    n = n + (g & 1) + (g >> 1);
+    k = k + 1;
+  }
+  if (n == 0) return 0.0;
+  return free / (n as f64);
+}
+
+// Finds inline element s's place on a line: its offset, its baseline and its reach around the line's.
+function enter(s: i32): void {
+  let p = bParent[s];
+  offsetOf(s, lineW, lineH);
+  bOX[s] = offX();
+  bOY[s] = offY();
+  bY[s] = 0.0;
+  if (bKind[p] == BK_SPAN) {
+    bOX[s] = bOX[s] + bOX[p];
+    bOY[s] = bOY[s] + bOY[p];
+    bY[s] = bY[p];
+  }
+  let rec = bRec[s];
+  let h = lineHeight(rec);
+  bY[s] = bY[s] + shiftOf(rec, h, above(h));
+  lX[s] = above(h) + bY[s];
+  lY[s] = h - lX[s];
+}
+
+function enterAll(s: i32): void {
+  if (bKind[s] != BK_SPAN) return;
+  enterAll(bParent[s]);
+  enter(s);
+}
+
+// Starts inline element s's box on a line at x, with its text's row at y; edge: whether the element starts there.
+function openBox(s: i32, x: f64, y: f64, edge: i32): void {
+  bFA[s] = fragCount;
+  pushFrag(-1 - s, edge, x + bOX[s], y - bY[s] + bOY[s], 0.0);
+}
+
+function closeBox(s: i32, x: f64, edge: i32): void {
+  let f = bFA[s];
+  fW[f] = x + bOX[s] - fX[f];
+  fB[f] = fB[f] | edge;
+}
+
+// Opens the boxes of inline element s (-1 for none) and those around it where a line starts.
+function reopen(s: i32, x: f64, y: f64): void {
+  if (s < 0 || bKind[s] != BK_SPAN) return;
+  reopen(bParent[s], x, y);
+  openBox(s, x, y, 0);
+}
+
+// The code points [i, k) as a fragment from x0 to x1, with their line's row of text at y.
+function pushText(i: i32, k: i32, x0: f64, x1: f64, y: f64): void {
+  if (k <= i) return;
+  if (open < 0) pushFrag(i, k, x0, y, x1 - x0);
+  else pushFrag(i, k, x0 + bOX[open], y - bY[open] + bOY[open], x1 - x0);
+}
+
+// Places run b's code points [i, stop) on a line at (x, y), whose trailing spaces start at t: a fragment for each
+// stretch of text at consecutive cells, for each inline element's box and for each atomic box (an empty one for a line
+// with none), on the row of cells above the baseline. from: the line's offset in its block. gap: the width of each
+// justification gap, up to character z. Returns the line's height, 0 for a line that holds nothing.
+function placeLine(b: i32, i: i32, t: i32, stop: i32, z: i32, x: f64, y: f64, from: f64, gap: f64): f64 {
+  if ((bFlags[b] & BF_RICH) == 0 && gap == 0.0) {
+    pushFrag(i, t, x, y + strutA - cellH, textWidth(i, t));
+    lineBase = snap(y + strutA);
+    return strutA + strutD;
   }
   // Above and below the baseline: first the text and boxes aligned on it, then boxes on the line's top or bottom.
-  var above = cellH;
-  var below = 0.0;
+  var up = strutA;
+  var down = strutD;
+  var solid = i >= stop || (stop < bB[b] && cpV[stop] == 10);
+  var s = open;
+  while (s >= 0 && bKind[s] == BK_SPAN) {
+    if (lX[s] > up) up = lX[s];
+    if (lY[s] > down) down = lY[s];
+    s = bParent[s];
+  }
+  s = open;
+  var edged = false;
   var k = i;
-  while (k < t) {
-    if (isAtom(k) && inFlow(cpV[k] - ATOM)) {
-      let a = cpV[k] - ATOM;
-      if (!onEdge(a)) {
-        let up = atomBase(a) + atomRise(a);
-        let down = bMT[a] + bH[a] + bMB[a] - up;
-        if (up > above) above = up;
-        if (down > below) below = down;
+  while (k < stop) {
+    let v = cpV[k];
+    if (v >= ATOM) {
+      if (v >= SPAN_OPEN) {
+        s = v & SPAN_BOX;
+        if (v >= SPAN_CONT) enterAll(s);
+        else if (v < SPAN_CLOSE) enter(s);
+        if (v < SPAN_CLOSE || v >= SPAN_CONT) {
+          if (lX[s] > up) up = lX[s];
+          if (lY[s] > down) down = lY[s];
+        } else s = bParent[s];
+        if (advance(k, 0.0) != 0.0) solid = true;
+      } else if (inFlow(v - ATOM)) {
+        let a = v - ATOM;
+        solid = true;
+        if (onEdge(a)) edged = true;
+        else {
+          let au = atomBase(a) + atomRise(a) + riseOf(s);
+          let ad = bMT[a] + bH[a] + bMB[a] - au;
+          if (au > up) up = au;
+          if (ad > down) down = ad;
+        }
       }
-    }
+    } else if (k < t || (cpW[k] & CP_SPACE) == 0) solid = true;
     k = k + 1;
   }
   // The tallest of those on an edge grows the line away from that edge; among equals the first does.
   var edge = -1;
-  var tall = above + below;
+  var tall = up + down;
   k = i;
-  while (k < t) {
+  while (edged && k < stop) {
     if (isAtom(k) && inFlow(cpV[k] - ATOM)) {
       let a = cpV[k] - ATOM;
       let h = bMT[a] + bH[a] + bMB[a];
@@ -356,37 +777,104 @@ function placeLine(b: i32, i: i32, t: i32, x: f64, y: f64): f64 {
     k = k + 1;
   }
   if (edge >= 0) {
-    if (isKw(val(bRec[edge], PID_BASELINE_SHIFT), KW_TOP)) below = tall - above;
-    else above = tall - below;
+    if (isKw(val(bRec[edge], PID_BASELINE_SHIFT), KW_TOP)) down = tall - up;
+    else up = tall - down;
   }
-  let base = y + above;
+  let base = y + up;
+  let row = base - cellH;
   let first = fragCount;
   var lx = x;
-  var from = i;
-  k = i;
-  while (k < t) {
-    if (isAtom(k)) {
-      if (k > from) pushFrag(from, k, lx - textWidth(from, k), base - cellH, textWidth(from, k));
-      from = k + 1;
-      let a = cpV[k] - ATOM;
-      if (inFlow(a)) {
-        pushFrag(k, k + 1, lx, base - cellH, advance(k));
-        var ay = base - atomBase(a) - atomRise(a);
-        if (onEdge(a)) {
-          ay = y;
-          if (isKw(val(bRec[a], PID_BASELINE_SHIFT), KW_BOTTOM)) ay = y + above + below - bMT[a] - bH[a] - bMB[a];
-        }
-        move(a, lx - lX[a], ay - lY[a]);
-      } else {
-        bSX[a] = lx;
-        bSY[a] = y;
-      }
-    }
-    lx = lx + advance(k);
-    k = k + 1;
+  // The soft hyphen the line ends at, which shows.
+  var hy = -1;
+  if (stop < bB[b] && (cpW[stop] & CP_HYPHEN) != 0) {
+    hy = stop - 1;
+    while (cpV[hy] != SHY) hy = hy - 1;
   }
-  if (t > from || fragCount == first) pushFrag(from, t, lx - textWidth(from, t), base - cellH, textWidth(from, t));
-  return above + below;
+  // The stretch of text not placed yet: where it starts.
+  var a0 = i;
+  var x0 = x;
+  if (solid) reopen(open, x, row);
+  spread = true;
+  k = i;
+  while (k < stop) {
+    let v = cpV[k];
+    let f = cpW[k];
+    var g = 0;
+    if (gap > 0.0) g = gapsAt(k, z);
+    let gone = k >= t && (f & CP_SPACE) != 0;
+    var n = k + 1;
+    if ((f & CP_RICH) == 0 && g == 0 && !gone) {
+      lx = lx + ((f & CP_CELLS) as f64) * cellW;
+    } else {
+      pushText(a0, k, x0, lx, row);
+      let w = advance(k, lx - x + from);
+      if (gone) {
+        // dropped
+      } else if (v >= SPAN_OPEN) {
+        s = v & SPAN_BOX;
+        if (v >= SPAN_CONT) {
+          open = s;
+          if (solid) reopen(s, lx, row);
+        } else if (v < SPAN_CLOSE) {
+          open = s;
+          if (solid) openBox(s, lx + bML[s], row, 1);
+        } else {
+          if (solid) closeBox(s, lx + bPR[s] + bBR[s], 2);
+          open = bParent[s];
+          if (bKind[open] != BK_SPAN) open = -1;
+        }
+        lx = lx + w;
+      } else if (v >= ATOM) {
+        let a = v - ATOM;
+        if (inFlow(a)) {
+          pushText(k, n, lx, lx + w, row);
+          var ay = base - atomBase(a) - atomRise(a) - riseOf(open);
+          if (onEdge(a)) {
+            ay = y;
+            if (isKw(val(bRec[a], PID_BASELINE_SHIFT), KW_BOTTOM)) ay = y + up + down - bMT[a] - bH[a] - bMB[a];
+          }
+          var ox = 0.0;
+          if (open >= 0) {
+            ox = bOX[open];
+            ay = ay + bOY[open];
+          }
+          move(a, lx + ox - lX[a], ay - lY[a]);
+          lx = lx + w;
+        } else {
+          bSX[a] = lx;
+          bSY[a] = y;
+        }
+      } else {
+        // A character with room around it, along with the marks on it.
+        while (n < stop && cpW[n] == 0) n = n + 1;
+        if ((g & 2) != 0) lx = lx + gap;
+        x0 = lx;
+        lx = lx + w;
+        if ((g & 1) != 0) lx = lx + gap;
+        if (v == SHY && k == hy) lx = lx + cellW;
+        pushText(k, n, x0, lx, row);
+      }
+      a0 = n;
+      x0 = lx;
+    }
+    k = n;
+  }
+  pushText(a0, stop, x0, lx, row);
+  if (!solid) return 0.0;
+  s = open;
+  while (s >= 0 && bKind[s] == BK_SPAN) {
+    closeBox(s, lx, 0);
+    s = bParent[s];
+  }
+  if (fragCount == first) pushFrag(i, i, x, row, 0.0);
+  lineBase = snap(base);
+  return up + down;
+}
+
+// How far inline element s's baseline is above its line's (0 for none).
+function riseOf(s: i32): f64 {
+  if (s < 0 || bKind[s] != BK_SPAN) return 0.0;
+  return bY[s];
 }
 
 // Whether atomic box a aligns to its line's top or bottom instead of the baseline.
@@ -396,11 +884,11 @@ function onEdge(a: i32): boolean {
 }
 
 function textWidth(i: i32, t: i32): f64 {
-  var w = 0.0;
+  var n = 0;
   var k = i;
   while (k < t) {
-    w = w + (cpW[k] as f64) * cellW;
+    n = n + (cpW[k] & CP_CELLS);
     k = k + 1;
   }
-  return w;
+  return (n as f64) * cellW;
 }

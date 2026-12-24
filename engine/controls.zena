@@ -8,7 +8,9 @@ import {
 import { getU8 } from '../../css/engine/mem.zena';
 import { HA_OPTGROUP, HA_OPTION, HA_SELECT, HA_TEXTAREA } from '../../css/engine/source-atoms.zena';
 import { NK_ELEMENT, NK_TEXT, kindOf } from '../../css/engine/source.zena';
-import { CK_AREA, CK_EMPTY, CK_LINE, CK_MARK, CK_NONE, CK_SECRET, CK_SELECT, cpCount, cpW } from './boxes.zena';
+import {
+  CK_AREA, CK_EMPTY, CK_LINE, CK_MARK, CK_NONE, CK_SECRET, CK_SELECT, CP_CELLS, cpCount, cpW,
+} from './boxes.zena';
 import {
   addBlank, addChars, addLine, addText, caretIn, dropText, markText, mix, openRun, trimSpace,
 } from './build.zena';
@@ -102,7 +104,7 @@ function addOption(parent: i32, o: i32, n: i32, rec: i32): i32 {
   trimSpace(i);
   var w = 0;
   while (i < cpCount) {
-    w = w + cpW[i];
+    w = w + (cpW[i] & CP_CELLS);
     i = i + 1;
   }
   return w;

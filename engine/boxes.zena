@@ -32,6 +32,11 @@ export let BK_TABLE_CAPTION: i32 = 9;
 // A col or a colgroup.
 export let BK_TABLE_COL: i32 = 10;
 
+// An inline element, kept outside the tree: bParent is the inline element around it, or its container. Layout keeps its
+// reach above and below the line's baseline in lX and lY, its own baseline's height above the line's in bY, and its
+// current fragment in bFA.
+export let BK_SPAN: i32 = 20;
+
 export let BF_CLIP: i32 = 1;
 export let BF_ELLIPSIS: i32 = 2;
 
@@ -72,9 +77,31 @@ export let BF_ORDER: i32 = 4194304;
 export let BF_SCROLL: i32 = 8388608;
 export let BF_RATIO: i32 = 16777216;
 
+// A run with more than plain text in it; an inline element with margins, borders or padding.
+export let BF_RICH: i32 = 33554432;
+export let BF_EDGED: i32 = 67108864;
+
 // A code point past Unicode stands for a box in a run's text, a child of the run: ATOM + the box. An inline-block (or
 // other inline-level container) takes its margin box's width; an out-of-flow box takes none and marks its place.
 export let ATOM: i32 = 0x110000;
+
+// Likewise SPAN_OPEN + an inline element's box marks its start, SPAN_CLOSE its end, and SPAN_CONT that a run starts
+// inside it.
+export let SPAN_OPEN: i32 = 0x200000;
+export let SPAN_CLOSE: i32 = 0x300000;
+export let SPAN_CONT: i32 = 0x400000;
+export let SPAN_BOX: i32 = 0xfffff;
+
+// Beside a code point's width in cells (CP_CELLS): a line may end before it, showing a hyphen; it's a space that goes
+// when it ends a line, or a preserved one that hangs there; its advance is more than its cells; text-wrap picked the
+// break before it.
+export let CP_CELLS: i32 = 3;
+export let CP_BREAK: i32 = 4;
+export let CP_HYPHEN: i32 = 8;
+export let CP_SPACE: i32 = 16;
+export let CP_HANG: i32 = 32;
+export let CP_RICH: i32 = 64;
+export let CP_CHOSEN: i32 = 128;
 
 // Limits that keep a hostile document from exhausting the stack or the GC heap. Elements nested deeper than
 // MAX_DEPTH in the document build flattened: each block-level one becomes an empty box, and every descendant's box and
@@ -413,15 +440,21 @@ export function refreshRecords(): void {
   }
 }
 
+// Line fragments: code points [fA, fB) at (fX, fY), one after the other, fW cells wide in all. For an inline element's
+// box on a line, fA is -1 - its box, and fB has bit 0 where the element starts and bit 1 where it ends.
 export var fragCount: i32 = 0;
 export var fcap: i32 = 0;
 export var fA: FixedArray<i32> = new FixedArray<i32>(0, 0);
 export var fB: FixedArray<i32> = new FixedArray<i32>(0, 0);
 export var fX: FixedArray<f64> = new FixedArray<f64>(0, 0.0);
 export var fY: FixedArray<f64> = new FixedArray<f64>(0, 0.0);
-
-// Each fragment's width in cells, for ink.
 export var fW: FixedArray<f64> = new FixedArray<f64>(0, 0.0);
+
+// The line each of a run's fragments is on: the code point it starts at, its top, its height and its baseline.
+export var fL: FixedArray<i32> = new FixedArray<i32>(0, 0);
+export var fT: FixedArray<f64> = new FixedArray<f64>(0, 0.0);
+export var fD: FixedArray<f64> = new FixedArray<f64>(0, 0.0);
+export var fN: FixedArray<f64> = new FixedArray<f64>(0, 0.0);
 
 export var cpCount: i32 = 0;
 export var ccap: i32 = 0;
@@ -462,11 +495,11 @@ export function setCellSize(w: f64, h: f64): void {
 // The first cell whose center lies at or past edge x (renderer-spec §7.11): a box [a, b) covers cells cellX(a) up to
 // cellX(b), taking a center on its top or left edge but not on its bottom or right one.
 export function cellX(x: f64): i32 {
-  return toInt(ceil(x / cellW - 0.5));
+  return toInt(ceil(x / cellW - 0.500001));
 }
 
 export function cellY(y: f64): i32 {
-  return toInt(ceil(y / cellH - 0.5));
+  return toInt(ceil(y / cellH - 0.500001));
 }
 
 export function damageInk(b: i32): void {
@@ -494,6 +527,10 @@ export function pushFrag(a: i32, z: i32, x: f64, y: f64, w: f64): void {
     fX = growF(fX, c);
     fY = growF(fY, c);
     fW = growF(fW, c);
+    fL = growI(fL, c, 0);
+    fT = growF(fT, c);
+    fD = growF(fD, c);
+    fN = growF(fN, c);
     fcap = c;
   }
   fA[fragCount] = a;

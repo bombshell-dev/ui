@@ -12,8 +12,8 @@ import {
 } from '../../css/engine/values-data.zena';
 import {
   ATOM, BF_CLIP, BF_FLOAT, BK_BLOCK, BK_INLINE, bA, bB, bBB, bBT, bFA, bFB, bFCap, bFirst, bFlags, bH, bKind, bLast,
-  bMB, bMT, bNext, bOY, bPB, bPT, bParent, bRec, bSY, bStyle, bW, bX, bY, cellH, cpV, damageInk, fA, fB, fW, fX, fY,
-  fragCount, growF, growI, inFlow, lCH, lCW, lX, lY, pushFrag,
+  bMB, bMT, bNext, bOY, bPB, bPT, bParent, bRec, bSY, bStyle, bW, bX, bY, cpV, damageInk, fA, fD, fL, fN, fT, fW, fX,
+  fY, fragCount, growF, growI, inFlow, lCH, lCW, lX, lY, pushFrag,
 } from './boxes.zena';
 import { floatsEnd } from './floats.zena';
 import { isAtom } from './inline.zena';
@@ -267,8 +267,8 @@ function list(b: i32, from: f64): f64 {
   return y;
 }
 
-// Lists run b's lines. A line's fragments share a row; its boxes reach above and below it. A line's sBreak packs, seven
-// bits each, the lines before it in its run, those from it on, orphans and widows.
+// Lists run b's lines. A line's sBreak packs, seven bits each, the lines before it in its run, those from it on, orphans
+// and widows.
 function listLines(b: i32): void {
   let from = steps;
   var top = bY[b];
@@ -276,25 +276,14 @@ function listLines(b: i32): void {
   var f = bFA[b];
   while (f < bFB[b]) {
     let first = f;
-    var t = fY[f];
-    var e = t + cellH;
-    while (f < bFB[b] && fY[f] == fY[first]) {
-      if (fA[f] < fB[f] && isAtom(fA[f])) {
-        let a = cpV[fA[f]] - ATOM;
-        let at = bY[a] - bOY[a] - bMT[a];
-        let ae = at + bMT[a] + bH[a] + bMB[a];
-        if (at < t) t = at;
-        if (ae > e) e = ae;
-      }
-      f = f + 1;
-    }
+    while (f < bFB[b] && fL[f] == fL[first]) f = f + 1;
     // Space between two lines belongs half to each.
     if (first > bFA[b]) {
-      top = (end + t) * 0.5;
+      top = (end + fT[first]) * 0.5;
       sEnd[steps - 1] = top - skew;
     }
     push(LINE, b, 0, first, top, bY[b] + bH[b]);
-    end = e;
+    end = fT[first] + fD[first];
   }
   let orphans = atMost127(inherited(bParent[b], PID_ORPHANS, 2.0));
   let widows = atMost127(inherited(bParent[b], PID_WIDOWS, 2.0));
@@ -614,10 +603,10 @@ function moveLine(b: i32, f0: i32, i: i32, dx: f64, dy: f64): void {
   var z = bB[b];
   if (sKind[i + 1] == LINE) {
     end = sRef[i + 1];
-    z = fA[end];
+    z = fL[end];
   }
   if (bFirst[b] >= 0) {
-    var k = fA[f0];
+    var k = fL[f0];
     if (f0 == bFA[b]) k = bA[b];
     while (k < z) {
       if (isAtom(k)) move(cpV[k] - ATOM, dx, dy);
@@ -628,6 +617,8 @@ function moveLine(b: i32, f0: i32, i: i32, dx: f64, dy: f64): void {
   while (f < end) {
     fX[f] = fX[f] + dx;
     fY[f] = fY[f] + dy;
+    fT[f] = fT[f] + dy;
+    fN[f] = fN[f] + dy;
     f = f + 1;
   }
 }

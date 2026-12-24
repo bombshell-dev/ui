@@ -10,7 +10,7 @@ import { cellFont } from './font.ts';
 export function record(list: Case[], cell: Cell = [1, 1]): Record<string, number[]>[] {
 	const chrome = process.env.CHROME ?? '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
 	const dir = mkdtempSync(`${tmpdir()}/chrome-layout-`);
-	const page = `<!doctype html><body><iframe style="width:${W * cell[0]}px;height:${H * cell[1]}px;border:0"></iframe><script>
+	const page = `<!doctype html><meta charset=utf-8><body><iframe style="width:${W * cell[0]}px;height:${H * cell[1]}px;border:0"></iframe><script>
 (async () => {
 	const d = document.querySelector('iframe').contentDocument;
 	d.open();

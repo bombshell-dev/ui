@@ -14,9 +14,9 @@ import {
   BF_BESIDE, BF_CLIP, BF_FLOAT, BF_FLOATS, BF_HIGH, BF_OUT, BF_OWN, BF_RATIO, BF_REL, BF_SCROLL, BF_XFORM, BK_BLOCK,
   BK_FLEX, BK_GRID, BK_INLINE, BK_TABLE, BK_TABLE_CELL, CONTENT, bAbsFirst, bAbsNext, bBB, bBL, bBR, bBT, bCB, bFA,
   bFB, bFirst, bFlags, bH, bIX0, bIX1, bIY0, bIY1, bKind, bMB, bML, bMR, bMT, bNext, bOX, bOY, bPB, bPL, bPR, bPT,
-  bParent, bRec, bSX, bSY, bW, bX, bY, cellH, cellW, current, damageInk, fBase, fGrow, fMax, fMin, fW, fX, fY, flBase,
-  flOX, flOY, flTop, iMax, iMaxPass, iMin, iMinPass, inFlow, lCH, lCW, lDef, lFH, lFW, lPass, lX, lY, nextPass, pass,
-  setFloats, snap,
+  bParent, bRec, bSX, bSY, bW, bX, bY, cellH, cellW, current, damageInk, fA, fBase, fGrow, fMax, fMin, fN, fT, fW, fX,
+  fY, flBase, flOX, flOY, flTop, iMax, iMaxPass, iMin, iMinPass, inFlow, lCH, lCW, lDef, lFH, lFW, lPass, lX, lY,
+  nextPass, pass, setFloats, snap,
 } from './boxes.zena';
 import { noteFrags, positionLists } from './build.zena';
 import { columnsWidth, isColumns, isSpanner, layoutColumns, spanW, spans } from './columns.zena';
@@ -26,7 +26,7 @@ import {
 } from './flex.zena';
 import { floatsEnd, floatsReset, floatsWidth, layoutBeside, meetsFloats, placeFloat, refloat } from './floats.zena';
 import { gridReset, gridStatic, gridWidth, layoutGrid } from './grid.zena';
-import { layoutAtom, layoutRun, runWidths, wraps } from './inline.zena';
+import { layoutAtom, layoutRun, runWidths } from './inline.zena';
 import {
   AUTO, KW_AUTO, KW_BORDER_BOX, KW_CENTER, KW_END, KW_FIT_CONTENT, KW_FLEX_END, KW_MATRIX, KW_MAX_CONTENT,
   KW_MIN_CONTENT, KW_NONE, KW_NORMAL, KW_RIGHT, KW_SPACE_AROUND, KW_SPACE_EVENLY, KW_STRETCH, KW_TRANSLATE,
@@ -383,6 +383,8 @@ export function translate(b: i32, dx: f64, dy: f64): void {
   while (bKind[b] < BK_TABLE && f < bFB[b]) {
     fX[f] = fX[f] + dx;
     fY[f] = fY[f] + dy;
+    fT[f] = fT[f] + dy;
+    fN[f] = fN[f] + dy;
     f = f + 1;
   }
   var c = bFirst[b];
@@ -402,6 +404,14 @@ export function ink(b: i32): void {
     while (f < bFB[b]) {
       if (fX[f] < x0) x0 = fX[f];
       if (fX[f] + fW[f] > x1) x1 = fX[f] + fW[f];
+      var t = fY[f];
+      var u = t + cellH;
+      if (fA[f] < 0) {
+        t = t - bPT[-1 - fA[f]] - bBT[-1 - fA[f]];
+        u = u + bPB[-1 - fA[f]] + bBB[-1 - fA[f]];
+      }
+      if (t < y0) y0 = t;
+      if (u > y1) y1 = u;
       f = f + 1;
     }
   }
@@ -550,6 +560,14 @@ function addOffsets(b: i32, cbW: f64, cbH: f64): void {
     }
     i = i + 1;
   }
+}
+
+export function offX(): f64 {
+  return oX;
+}
+
+export function offY(): f64 {
+  return oY;
 }
 
 // Lays out the out-of-flow boxes whose containing block is b, now that b's own layout is done.
@@ -870,8 +888,8 @@ export function layout(w: f64, h: f64): void {
 export function baseline(b: i32, last: boolean): f64 {
   if (bKind[b] == BK_INLINE) {
     if (bFB[b] <= bFA[b]) return AUTO;
-    if (last) return fY[bFB[b] - 1] + cellH - bY[b];
-    return fY[bFA[b]] + cellH - bY[b];
+    if (last) return fN[bFB[b] - 1] - bY[b];
+    return fN[bFA[b]] - bY[b];
   }
   if (bKind[b] == BK_FLEX) return keptInside(b, flexBaseline(b, last));
   if (bKind[b] == BK_TABLE) return tableBaseline(b, last);

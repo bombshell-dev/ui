@@ -1,0 +1,130 @@
+// text-wrap: balance and pretty, which pick a paragraph's line breaks together. Both take the breaks with the least
+// sum of squares of the space left on each line. balance does so for a paragraph's lines up to its first forced break
+// when there are at most six. pretty does for the last four lines of each stretch between forced breaks when the last
+// one holds a single word shorter than a third of the width, which it then has to share; how full that line gets
+// doesn't count. Text with a word that overflows keeps its breaks.
+import {
+  CP_BREAK, CP_CELLS, CP_CHOSEN, CP_HANG, CP_HYPHEN, CP_SPACE, SPAN_CLOSE, SPAN_CONT, bA, bB, bRec, cellW, cpV, cpW,
+} from './boxes.zena';
+import { advance, fontSize, indentOf, lineRoom } from './inline.zena';
+
+let PLACES: i32 = 1000;
+
+// Each place a line may end: its code point, the width from the first line's start up to the next line's, the least
+// cost of the lines before it, and the place where the last of those starts.
+let at: FixedArray<i32> = new FixedArray<i32>(PLACES, 0);
+let begin: FixedArray<f64> = new FixedArray<f64>(PLACES, 0.0);
+let cost: FixedArray<f64> = new FixedArray<f64>(PLACES, 0.0);
+let prior: FixedArray<i32> = new FixedArray<i32>(PLACES, 0);
+
+// The lines found so far since the paragraph's start or its last forced break, LONG once a word overflowed, and where
+// the last four start.
+let LONG: i32 = 1000000;
+var lines: i32 = 0;
+let starts: FixedArray<i32> = new FixedArray<i32>(4, 0);
+
+// Forgets the breaks chosen in run b.
+export function unchoose(b: i32): void {
+  lines = 0;
+  var i = bA[b];
+  while (i < bB[b]) {
+    cpW[i] = cpW[i] & (CP_CHOSEN ^ -1);
+    i = i + 1;
+  }
+}
+
+// Takes note of a line of run b as it breaks by itself, in width w: it starts at i and holds used; whole: no line may
+// end inside it; bad: it overflows. At the last line before end, a forced break or the run's end, chooses the breaks
+// for those since the one before. Returns whether the rest of the run needs no look.
+export function noteLine(
+  b: i32, i: i32, end: i32, w: f64, used: f64, whole: boolean, bad: boolean, all: boolean,
+): boolean {
+  if (bad) lines = LONG;
+  starts[lines & 3] = i;
+  lines = lines + 1;
+  if (end < 0) return all && lines > 6;
+  if (all) {
+    if (lines > 1 && lines < 7) choose(b, bA[b], end, w, indentOf(b, w), true);
+    return true;
+  }
+  if (whole && lines > 1 && lines < LONG && used * 3.0 < w) {
+    var a = 0;
+    if (lines > 4) a = lines & 3;
+    a = starts[a];
+    var from = 0.0;
+    if (a == bA[b]) from = indentOf(b, w);
+    choose(b, a, end, w, from, false);
+  }
+  lines = 0;
+  return false;
+}
+
+// Marks the breaks for the code points [i, end) of run b in lines w wide, the first of them starting at from. Text with
+// too many places to break, or with tabs, whose widths depend on the breaks, is left alone.
+function choose(b: i32, i: i32, end: i32, w: f64, from: f64, all: boolean): void {
+  var n = 1;
+  at[0] = i;
+  begin[0] = 0.0;
+  cost[0] = 0.0;
+  var x = from;
+  // What a last line of one word costs, if there are more than three.
+  var alone = 1000000000000.0;
+  if (all) alone = 4.0 * w * fontSize(bRec[b]);
+  // The trailing spaces, and the edges that close elements there. Those and a hyphen take room but don't count as
+  // filling the line.
+  var tail = 0.0;
+  var close = 0.0;
+  let room = lineRoom(w);
+  var j = i;
+  while (j <= end) {
+    var f = CP_BREAK;
+    if (j < end) f = cpW[j];
+    if ((f & CP_BREAK) != 0 && j > i) {
+      if (n == PLACES) return;
+      var used = x - tail;
+      var spare = w + close;
+      if ((f & CP_HYPHEN) != 0) {
+        used = used + cellW;
+        spare = spare + cellW;
+      }
+      // Large enough that any other choice is better.
+      var best = 1000000000000000.0;
+      var k = n - 1;
+      prior[n] = k;
+      while (k >= 0 && used - begin[k] <= room) {
+        let left = spare - used + begin[k];
+        var c = cost[k] + left * left;
+        if (j == end) {
+          if (!all) c = cost[k];
+          if (k == n - 1 && n > 3) c = c + alone;
+        }
+        if (c < best) {
+          best = c;
+          prior[n] = k;
+        }
+        k = k - 1;
+      }
+      at[n] = j;
+      begin[n] = x;
+      cost[n] = best;
+      n = n + 1;
+    }
+    if (j < end) {
+      if (cpV[j] == 9) return;
+      let a = advance(j, 0.0);
+      x = x + a;
+      if ((f & (CP_SPACE | CP_HANG)) != 0) tail = tail + a;
+      else if ((f & CP_CELLS) != 0) {
+        tail = 0.0;
+        close = 0.0;
+      } else if (cpV[j] >= SPAN_CLOSE && cpV[j] < SPAN_CONT) close = close + a;
+    }
+    j = j + 1;
+  }
+  if (!all && n < 5) return;
+  var k = prior[n - 1];
+  while (k > 0) {
+    cpW[at[k]] = cpW[at[k]] | CP_CHOSEN;
+    k = prior[k];
+  }
+}

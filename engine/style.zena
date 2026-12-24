@@ -14,7 +14,9 @@ import {
 } from '../../css/engine/values-core.zena';
 import { CS_SRGB, col, convert } from '../../css/engine/values-color-space.zena';
 import {
-  PID_COLOR, PID_FONT_WEIGHT, PID_FONT_STYLE, PID_WHITE_SPACE_COLLAPSE, PID_TEXT_WRAP_MODE, PID_TEXT_ALIGN_ALL, PID_CURSOR, PID_POINTER_EVENTS,
+  PID_COLOR, PID_FONT_WEIGHT, PID_FONT_STYLE, PID_WHITE_SPACE_COLLAPSE, PID_TEXT_WRAP_MODE, PID_TEXT_WRAP_STYLE, PID_TEXT_ALIGN_ALL, PID_CURSOR, PID_POINTER_EVENTS,
+  PID_HYPHENS, PID_LETTER_SPACING, PID_LINE_BREAK, PID_LINE_HEIGHT, PID_OVERFLOW_WRAP, PID_TAB_SIZE, PID_TEXT_ALIGN_LAST,
+  PID_TEXT_INDENT, PID_WORD_BREAK, PID_WORD_SPACING,
   PID_BORDER_COLLAPSE, PID_BORDER_SPACING, PID_CAPTION_SIDE,
 } from '../../css/engine/values-data.zena';
 
@@ -138,6 +140,11 @@ export function len(r: i32, a: i32, pb: f64, dflt: f64): f64 {
   return AUTO;
 }
 
+// Whether the value at a is a number with no unit.
+export function isNumber(a: i32): boolean {
+  return a >= 0 && kindAt(a) == V_NUM && ((getI32(a) >> 8) & 0xff) == U_NONE;
+}
+
 // The number at a, dflt when absent or not a number.
 export function num(a: i32, dflt: f64): f64 {
   if (a < 0 || kindAt(a) != V_NUM) return dflt;
@@ -251,6 +258,17 @@ export var KW_FLOW_ROOT: i32 = 0;
 export var KW_VISIBLE: i32 = 0;
 export var KW_AUTO_FIT: i32 = 0;
 export var KW_SELF_END: i32 = 0;
+export var KW_ANYWHERE: i32 = 0;
+export var KW_BREAK_ALL: i32 = 0;
+export var KW_BREAK_SPACES: i32 = 0;
+export var KW_BREAK_WORD: i32 = 0;
+export var KW_JUSTIFY: i32 = 0;
+export var KW_KEEP_ALL: i32 = 0;
+export var KW_PRETTY: i32 = 0;
+export var KW_SUB: i32 = 0;
+export var KW_SUPER: i32 = 0;
+export var KW_TEXT_BOTTOM: i32 = 0;
+export var KW_TEXT_TOP: i32 = 0;
 
 // Pointer shapes: the kitty names, which are the CSS cursor keywords, space-separated; index 0 is default.
 export let SHAPES: String = 'default none context-menu help pointer progress wait cell crosshair text vertical-text alias copy move no-drop not-allowed grab grabbing e-resize n-resize ne-resize nw-resize s-resize se-resize sw-resize w-resize ew-resize ns-resize nesw-resize nwse-resize zoom-in zoom-out';
@@ -357,6 +375,17 @@ export function styleInit(): void {
   KW_VISIBLE = kw('visible');
   KW_AUTO_FIT = kw('auto-fit');
   KW_SELF_END = kw('self-end');
+  KW_ANYWHERE = kw('anywhere');
+  KW_BREAK_ALL = kw('break-all');
+  KW_BREAK_SPACES = kw('break-spaces');
+  KW_BREAK_WORD = kw('break-word');
+  KW_JUSTIFY = kw('justify');
+  KW_KEEP_ALL = kw('keep-all');
+  KW_PRETTY = kw('pretty');
+  KW_SUB = kw('sub');
+  KW_SUPER = kw('super');
+  KW_TEXT_BOTTOM = kw('text-bottom');
+  KW_TEXT_TOP = kw('text-top');
   var i = 0;
   shapeCount = 0;
   while (i < SHAPES.length) {
@@ -377,7 +406,18 @@ export function styleInit(): void {
   cascadeResolve(PID_FONT_STYLE, 1);
   cascadeResolve(PID_WHITE_SPACE_COLLAPSE, 1);
   cascadeResolve(PID_TEXT_WRAP_MODE, 1);
+  cascadeResolve(PID_TEXT_WRAP_STYLE, 1);
   cascadeResolve(PID_TEXT_ALIGN_ALL, 1);
+  cascadeResolve(PID_TEXT_ALIGN_LAST, 1);
+  cascadeResolve(PID_TEXT_INDENT, 1);
+  cascadeResolve(PID_LINE_HEIGHT, 1);
+  cascadeResolve(PID_LETTER_SPACING, 1);
+  cascadeResolve(PID_WORD_SPACING, 1);
+  cascadeResolve(PID_TAB_SIZE, 1);
+  cascadeResolve(PID_WORD_BREAK, 1);
+  cascadeResolve(PID_OVERFLOW_WRAP, 1);
+  cascadeResolve(PID_LINE_BREAK, 1);
+  cascadeResolve(PID_HYPHENS, 1);
   cascadeResolve(PID_CURSOR, 1);
   cascadeResolve(PID_BORDER_SPACING, 1);
   cascadeResolve(PID_BORDER_COLLAPSE, 1);
