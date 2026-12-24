@@ -583,10 +583,15 @@ export function baseline(b: i32, last: boolean): f64 {
       if (isAuto(x) && bKind[b] == BK_FLEX) x = bH[c];
       if (!isAuto(x)) {
         found = bY[c] - bY[b] + x;
-        if (!last) return found;
+        if (!last) break;
       }
     }
     c = bNext[c];
+  }
+  // A scroll container's baseline stays within its border box.
+  if ((bFlags[b] & BF_CLIP) != 0 && !isAuto(found)) {
+    if (found < 0.0) return 0.0;
+    if (found > bH[b]) return bH[b];
   }
   return found;
 }

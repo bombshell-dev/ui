@@ -1,6 +1,7 @@
 // Inline layout: breaks a run's code points into lines and places them as fragments.
 import {
-  PID_ALIGNMENT_BASELINE, PID_BASELINE_SHIFT, PID_TEXT_ALIGN_ALL, PID_TEXT_OVERFLOW, PID_TEXT_WRAP_MODE, PID_WIDTH,
+  PID_ALIGNMENT_BASELINE, PID_BASELINE_SHIFT, PID_TEXT_ALIGN_ALL, PID_TEXT_OVERFLOW, PID_TEXT_WRAP_MODE,
+  PID_WHITE_SPACE_COLLAPSE, PID_WIDTH,
 } from '../../css/engine/values-data.zena';
 import {
   ATOM, BF_CLIP, BF_ELLIPSIS, BK_BLOCK, bA, bB, bFA, bFB, bFCap, bFirst, bFlags, bH, bKind, bMB, bML, bMR, bMT, bNext,
@@ -8,8 +9,8 @@ import {
 } from './boxes.zena';
 import { availW, baseline, clampW, edges, fitW, intrinsic, layoutBox, move, sizeW, zero } from './layout.zena';
 import {
-  AUTO, KW_BOTTOM, KW_CENTER, KW_ELLIPSIS, KW_END, KW_MIDDLE, KW_NOWRAP, KW_RIGHT, KW_TOP, isAuto, isKw, kwOf, len,
-  recordOf, val,
+  AUTO, KW_BOTTOM, KW_CENTER, KW_ELLIPSIS, KW_END, KW_MIDDLE, KW_NOWRAP, KW_PRESERVE, KW_RIGHT, KW_TOP, isAuto, isKw,
+  kwOf, len, recordOf, val,
 } from './style.zena';
 
 @intrinsic('f64.floor')
@@ -46,8 +47,18 @@ export function runWidths(b: i32, min: boolean): f64 {
     }
     i = i + 1;
   }
+  cur = cur - hanging(b, min);
   if (cur > best) best = cur;
   return best;
+}
+
+// The width runWidths counted for a collapsible space ending run b, which takes no room there.
+function hanging(b: i32, min: boolean): f64 {
+  var e = bB[b] - 1;
+  while (e >= bA[b] && isAtom(e) && !inFlow(cpV[e] - ATOM)) e = e - 1;
+  if (e < bA[b] || cpV[e] != 32 || (min && wraps(e))) return 0.0;
+  if (kwOf(val(recordOf(cpNode[e]), PID_WHITE_SPACE_COLLAPSE)) == KW_PRESERVE) return 0.0;
+  return cpW[e] as f64;
 }
 
 export function isAtom(i: i32): boolean {
@@ -97,7 +108,7 @@ function atomBase(a: i32): f64 {
 function atomRise(a: i32): f64 {
   let h = bMT[a] + bH[a] + bMB[a];
   var rise = zero(len(bRec[a], val(bRec[a], PID_BASELINE_SHIFT), 1.0, 0.0));
-  if (isKw(val(bRec[a], PID_ALIGNMENT_BASELINE), KW_MIDDLE)) rise = rise + h * 0.5 + 0.5 - (h - atomBase(a));
+  if (isKw(val(bRec[a], PID_ALIGNMENT_BASELINE), KW_MIDDLE)) rise = rise + h * 0.5 + 0.5 - atomBase(a);
   return rise;
 }
 
@@ -204,17 +215,24 @@ function placeLine(b: i32, i: i32, t: i32, x: f64, y: f64): f64 {
     }
     k = k + 1;
   }
+  // The tallest of those on an edge grows the line away from that edge; among equals the first does.
+  var edge = -1;
+  var tall = above + below;
   k = i;
   while (k < t) {
     if (isAtom(k) && inFlow(cpV[k] - ATOM)) {
       let a = cpV[k] - ATOM;
       let h = bMT[a] + bH[a] + bMB[a];
-      if (onEdge(a) && h > above + below) {
-        if (isKw(val(bRec[a], PID_BASELINE_SHIFT), KW_TOP)) below = h - above;
-        else above = h - below;
+      if (onEdge(a) && h > tall) {
+        edge = a;
+        tall = h;
       }
     }
     k = k + 1;
+  }
+  if (edge >= 0) {
+    if (isKw(val(bRec[edge], PID_BASELINE_SHIFT), KW_TOP)) below = tall - above;
+    else above = tall - below;
   }
   let base = y + above;
   let first = fragCount;

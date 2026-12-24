@@ -318,6 +318,19 @@ export function newBox(parent: i32, kind: i32, node: i32, style: i32, rec: i32):
   iMinPass[b] = 0;
   fPass[b] = 0;
   rPass[b] = 0;
+  // An anonymous run never sets its edges, so an earlier box's must not stay.
+  bBT[b] = 0.0;
+  bBR[b] = 0.0;
+  bBB[b] = 0.0;
+  bBL[b] = 0.0;
+  bPT[b] = 0.0;
+  bPR[b] = 0.0;
+  bPB[b] = 0.0;
+  bPL[b] = 0.0;
+  bMT[b] = 0.0;
+  bMR[b] = 0.0;
+  bMB[b] = 0.0;
+  bML[b] = 0.0;
   if (parent >= 0) {
     if (bLast[parent] < 0) bFirst[parent] = b;
     else bNext[bLast[parent]] = b;
