@@ -58,6 +58,7 @@ let A_STYLE: i32 = 32;
 let A_STYLES: i32 = 224;
 // The cell right of a wide character: the terminal draws it with the character.
 let A_WIDE_TAIL: i32 = 256;
+let A_WIDE: i32 = 8192;
 // A right edge's sliver (fill left, paper right) and a bottom edge's (fill above, paper below): the next box's left or
 // top edge in the same cell fills the paper side instead of overwriting the sliver.
 let A_EDGE_R: i32 = 512;
@@ -919,8 +920,10 @@ function paintRun(b: i32, o: f64): void {
       } else if (((cpW[i] & CP_HANG) == 0 || attrs != 0)) {
         if (x >= cx0 && x < cx1 && y >= cy0 && y < cy1) base = y * width + x;
         else base = -1;
-        put(x, y, v, color, attrs);
-        if (w == 2) put(x + 1, y, 32, color, attrs | A_WIDE_TAIL);
+        if (w == 2) {
+          put(x, y, v, color, attrs | A_WIDE);
+          put(x + 1, y, 32, color, attrs | A_WIDE_TAIL);
+        } else put(x, y, v, color, attrs);
       }
       x = x + w;
       i = i + 1;
@@ -1536,10 +1539,19 @@ function sameTitle(): boolean {
   return true;
 }
 
+// Whether the cell holds one half of a wide character whose other half is cut off or covered: it shows as a space.
+function isHalf(x: i32, y: i32): boolean {
+  let i = y * width + x;
+  if ((at[i] & A_WIDE) != 0) return x + 1 >= width || (at[i + 1] & A_WIDE_TAIL) == 0;
+  if ((at[i] & A_WIDE_TAIL) != 0) return x == 0 || (at[i - 1] & A_WIDE) == 0;
+  return false;
+}
+
 function diffRect(rx0: i32, ry0: i32, rx1: i32, ry1: i32): void {
-  var x0 = rx0;
+  // What shows of a wide character depends on the cell beside it.
+  var x0 = rx0 - 1;
   var y0 = ry0;
-  var x1 = rx1;
+  var x1 = rx1 + 1;
   var y1 = ry1;
   if (x0 < 0) x0 = 0;
   if (y0 < 0) y0 = 0;
@@ -1550,9 +1562,18 @@ function diffRect(rx0: i32, ry0: i32, rx1: i32, ry1: i32): void {
     var x = x0;
     while (x < x1) {
       let i = y * width + x;
-      if ((at[i] & A_WIDE_TAIL) == 0 &&
-        (ch[i] != fch[i] || fg[i] != ffg[i] || bg[i] != fbg[i] || at[i] != fat[i] || ul[i] != ful[i] ||
-          lk[i] != flk[i] || marksDiffer(i))) {
+      let half = isHalf(x, y);
+      var c = ch[i];
+      var t = at[i];
+      var n = mkN[i];
+      if (half) {
+        c = 32;
+        t = t & A_SENT;
+        n = 0;
+      }
+      if ((t & A_WIDE_TAIL) == 0 &&
+        (c != fch[i] || fg[i] != ffg[i] || bg[i] != fbg[i] || t != fat[i] || ul[i] != ful[i] ||
+          lk[i] != flk[i] || n != fmkN[i] || (n > 0 && marksDiffer(i)))) {
         // A move, every attribute and color, and a glyph with all its marks take less.
         room(192);
         sendLink(lk[i]);
@@ -1564,7 +1585,7 @@ function diffRect(rx0: i32, ry0: i32, rx1: i32, ry1: i32): void {
           decimal(x + 1);
           byte(72);
         }
-        let a = at[i] & A_SENT;
+        let a = t & A_SENT;
         if (a != sAt || fg[i] != sFg || bg[i] != sBg || ul[i] != sUl) {
           byte(27);
           byte(91);
@@ -1607,25 +1628,25 @@ function diffRect(rx0: i32, ry0: i32, rx1: i32, ry1: i32): void {
           sBg = bg[i];
           sUl = ul[i];
         }
-        utf8(ch[i]);
+        utf8(c);
         var m = 0;
-        while (m < mkN[i]) {
+        while (m < n) {
           utf8(mk[i * MAX_MARKS + m]);
           m = m + 1;
         }
         curX = x + 1;
         curY = y;
-        if (x + 1 < width && (at[i + 1] & A_WIDE_TAIL) != 0) curX = x + 2;
+        if ((t & A_WIDE) != 0) curX = x + 2;
       }
-      fch[i] = ch[i];
+      fch[i] = c;
       ffg[i] = fg[i];
       fbg[i] = bg[i];
-      fat[i] = at[i];
+      fat[i] = t;
       ful[i] = ul[i];
       flk[i] = lk[i];
-      fmkN[i] = mkN[i];
+      fmkN[i] = n;
       var mc = 0;
-      while (mc < mkN[i]) {
+      while (mc < n) {
         fmk[i * MAX_MARKS + mc] = mk[i * MAX_MARKS + mc];
         mc = mc + 1;
       }
@@ -1642,6 +1663,7 @@ export function outAddr(): i32 {
 // The back buffer as text, one line per row: for tests that compare ASCII pictures of the grid.
 export function cellAt(x: i32, y: i32): i32 {
   if (x < 0 || y < 0 || x >= width || y >= height) return 0;
+  if (isHalf(x, y)) return 32;
   return ch[y * width + x];
 }
 
@@ -1654,6 +1676,7 @@ export function bgAt(x: i32, y: i32): i32 {
 }
 
 export function attrAt(x: i32, y: i32): i32 {
+  if (isHalf(x, y)) return at[y * width + x] & A_SENT;
   return at[y * width + x];
 }
 

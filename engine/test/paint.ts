@@ -81,6 +81,31 @@ const NOLINE = 'a{text-decoration:none}';
 }
 check('and nothing else in its box', linked(await page('<body><a href="u:1">ab</a>', 'a{display:block;padding:0 2px;border-left:1px solid;text-decoration:none}'), 0, 8), '...aa...');
 check('a link without a target is none', linked(await page('<body><a href="">ab</a><a>cd</a>', NOLINE), 0, 4), '....');
+// A terminal can't show half of a wide character, and writing one in the last column wraps it onto the next line.
+{
+	const wide = async (name: string, css: string, body: string, want: string) => {
+		const e = await createEngine(8, 2);
+		e.doc.addStyleSheet(css);
+		e.parse(`<body>${body}`);
+		const sent = text(e.frame(0));
+		check(`half a wide character ${name}`, [rows(e)[0], sent.includes('漢')], [want, want.includes('漢')]);
+		return e;
+	};
+	await wide('at the end of the screen', 'p{margin:0;white-space:nowrap;width:8px;overflow:clip}', '<p>abcdefg漢x</p>', 'abcdefg');
+	await wide('past the end of a clip', 'p{margin:0;white-space:nowrap;width:3px;overflow:clip}', '<p>ab漢</p>', 'ab');
+	await wide('before the start of a clip', 'p{margin:0;width:6px;overflow:clip}b{margin-left:-1px;font-weight:normal}', '<p><b>漢b</b></p>', ' b');
+	await wide('with its second half covered', 'i{position:absolute;left:2px;top:0;font-style:normal}', 'a漢b<i>-</i>', 'a -b');
+	await wide('with its first half covered', 'i{position:absolute;left:1px;top:0;font-style:normal}', 'a漢b<i>-</i>', 'a- b');
+	await wide('left whole', '', 'a漢b', 'a漢b');
+	const e = await page('<body>a漢b<i></i>', 'i{position:absolute;left:2px;top:0;font-style:normal}');
+	e.frame(0);
+	const i = e.doc.querySelectorAll(0, 'i')[0]!;
+	const t = e.doc.tree.createText('-');
+	e.doc.tree.insert(i, t, null);
+	check('a repaint of one half clears the other', text(e.frame(16)), '\x1b[1;2H\x1b[0;39;49m -\x1b[0m');
+	e.doc.tree.remove(t);
+	check('and draws it again when it is whole', text(e.frame(32)), '\x1b[1;2H\x1b[0;39;49m漢\x1b[0m');
+}
 for (const href of ['/docs', '#top', '?q', '//a.b/c', 'docs/a:b', '1a:b', ':x', 'javascript:x()', ' JavaScript:x()', 'java&#9;script:x()', '/é']) {
 	const e = await page(`<body><a href="${href}">ab</a>`, NOLINE);
 	check(`href="${href}" is no link, and no mistake`, [linked(e, 0, 2), e.x.hrefInvalid()], ['..', 0]);
