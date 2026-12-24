@@ -10,7 +10,7 @@ import { R_TTY } from '../../css/engine/layout.zena';
 import {
   PID_BACKGROUND_COLOR, PID_COLOR, PID_BORDER_TOP_COLOR, PID_BORDER_RIGHT_COLOR, PID_BORDER_BOTTOM_COLOR,
   PID_BORDER_LEFT_COLOR, PID_COLUMN_RULE_COLOR, PID_FONT_WEIGHT, PID_FONT_STYLE, PID_TEXT_DECORATION_LINE,
-  PID_OPACITY, PID_FLOAT, PID_POSITION, PID_VISIBILITY,
+  PID_OPACITY, PID_FLOAT, PID_POSITION, PID_TEXT_DECORATION_COLOR, PID_TEXT_DECORATION_STYLE, PID_VISIBILITY,
   PID_BORDER_TOP_LEFT_RADIUS, PID_BORDER_TOP_RIGHT_RADIUS, PID_BORDER_BOTTOM_LEFT_RADIUS, PID_BORDER_BOTTOM_RIGHT_RADIUS,
 } from '../../css/engine/values-data.zena';
 import { SHAPES, shapeAtom, shapeAt, shapeLen, shapeCount } from './style.zena';
@@ -18,10 +18,14 @@ import { PID_CURSOR } from '../../css/engine/values-data.zena';
 import { KW_NONE } from './style.zena';
 import { PID_POINTER_EVENTS } from '../../css/engine/values-data.zena';
 import { recordOf, val, kwOf, num, len, colorOf, DEFAULT, CANVAS, CANVASTEXT, PALETTE, KW_BOLD, KW_BOLDER, KW_ITALIC, KW_UNDERLINE, KW_LINE_THROUGH, KW_ABSOLUTE,
-  KW_COLLAPSE, KW_FIXED, KW_HIDDEN, part, partCount } from './style.zena';
+  KW_COLLAPSE, KW_DASHED, KW_DOTTED, KW_DOUBLE, KW_FIXED, KW_HIDDEN, KW_OVERLINE, KW_WAVY, part, partCount } from './style.zena';
+import { attrValueAddr, attrValueLen, qOf } from '../../css/engine/source.zena';
+import { findAttr } from '../../css/engine/match-dom.zena';
+import { HA_A, HA_HREF } from '../../css/engine/source-atoms.zena';
+import { grown, linkByte, linkLen, linkTo, sweepLinks } from './links.zena';
 import {
   boxCount, bKind, bRec, bFirst, bNext, bFlags, bX, bY, bW, bH, bBT, bBR, bBB, bBL, bFA, bFB, fA, fB, fX, fY, fW, ATOM, cpV,
-  cpW, cpNode, bIX0, bIY0, bIX1, bIY1, BK_INLINE, BF_CLIP, BF_ELLIPSIS, BF_POS, BF_OUT, BF_FIXED, BF_FLOAT, BF_FLOATS, BF_OWN, bParent, bNode, bStyle, BK_TABLE,
+  cpW, cpNode, bIX0, bIY0, bIX1, bIY1, BK_INLINE, BF_CLIP, BF_CLIPY, BF_ELLIPSIS, BF_POS, BF_OUT, BF_FIXED, BF_FLOAT, BF_FLOATS, BF_OWN, bParent, bNode, bStyle, BK_TABLE,
   CP_CELLS, CP_HANG, bScFirst, bScNext, bZ, bCB, bPT, bPR, bPB, bPL, cellH, cellW, cellX, cellY,
 } from './boxes.zena';
 import { isField } from './controls.zena';
@@ -49,6 +53,9 @@ let A_STRIKE: i32 = 8;
 // Reverse video: the glyph shows the bg word and the rest of the cell the fg word, so a sliver can show the terminal's
 // default background as its glyph.
 let A_REVERSE: i32 = 16;
+// The underline's style, numbered as in SGR 4:N, when it isn't solid.
+let A_STYLE: i32 = 32;
+let A_STYLES: i32 = 224;
 // The cell right of a wide character: the terminal draws it with the character.
 let A_WIDE_TAIL: i32 = 256;
 // A right edge's sliver (fill left, paper right) and a bottom edge's (fill above, paper below): the next box's left or
@@ -57,6 +64,10 @@ let A_EDGE_R: i32 = 512;
 let A_EDGE_B: i32 = 1024;
 // A subcell edge: its glyph is a block of a background color, not text.
 let A_SLIVER: i32 = 2048;
+let A_OVERLINE: i32 = 4096;
+let A_LINES: i32 = 4108; // under, over and through
+// The attributes the terminal is told of.
+let A_SENT: i32 = 4351;
 
 // The value a front cell holds before the terminal has been drawn, so every cell differs.
 let UNKNOWN: i32 = -2;
@@ -67,10 +78,15 @@ var ch: FixedArray<i32> = new FixedArray<i32>(0, 0);
 var fg: FixedArray<i32> = new FixedArray<i32>(0, 0);
 var bg: FixedArray<i32> = new FixedArray<i32>(0, 0);
 var at: FixedArray<i32> = new FixedArray<i32>(0, 0);
+// The underline's color (0: the glyph's) and the link's number.
+var ul: FixedArray<i32> = new FixedArray<i32>(0, 0);
+var lk: FixedArray<i32> = new FixedArray<i32>(0, 0);
 var fch: FixedArray<i32> = new FixedArray<i32>(0, 0);
 var ffg: FixedArray<i32> = new FixedArray<i32>(0, 0);
 var fbg: FixedArray<i32> = new FixedArray<i32>(0, 0);
 var fat: FixedArray<i32> = new FixedArray<i32>(0, 0);
+var ful: FixedArray<i32> = new FixedArray<i32>(0, 0);
+var flk: FixedArray<i32> = new FixedArray<i32>(0, 0);
 // Combining marks (wcwidth 0) on each cell's glyph, after it in the bytes: up to MAX_MARKS per cell, like tty's cell
 // (renderer-spec §12); excess marks are dropped from the end. mkN is the count, mk[i * MAX_MARKS + k] the marks; the
 // front buffer keeps its own so a changed mark redraws the cell.
@@ -92,6 +108,13 @@ var tier: i32 = 0;
 // The terminal's default foreground and background as the theme reported them (OSC 10/11), -1 until it has.
 var themeFg: i32 = -1;
 var themeBg: i32 = -1;
+
+// Whether the terminal draws styled and colored underlines. One that doesn't may read their SGR as something else.
+var styledOn: boolean = false;
+
+export function setStyledUnderlines(on: boolean): void {
+  styledOn = on;
+}
 
 export function setTier(t: i32): void {
   tier = t;
@@ -118,6 +141,10 @@ export function resizeCells(w: i32, h: i32): void {
   ffg = new FixedArray<i32>(n, UNKNOWN);
   fbg = new FixedArray<i32>(n, UNKNOWN);
   fat = new FixedArray<i32>(n, UNKNOWN);
+  ul = new FixedArray<i32>(n, 0);
+  lk = new FixedArray<i32>(n, 0);
+  ful = new FixedArray<i32>(n, 0);
+  flk = new FixedArray<i32>(n, 0);
   own = new FixedArray<i32>(n, -1);
   mkN = new FixedArray<i32>(n, 0);
   mk = new FixedArray<i32>(n * MAX_MARKS, 0);
@@ -352,6 +379,8 @@ function paperOf(i: i32): i32 {
 // Cell i as block c of background color g on background color p. A glyph can't be drawn in the default background
 // without its RGB, so that case swaps to reverse video.
 function sliver(i: i32, c: i32, g: i32, p: i32, flags: i32): void {
+  ul[i] = 0;
+  lk[i] = 0;
   if (g == p) {
     ch[i] = 32;
     mkN[i] = 0;
@@ -399,12 +428,15 @@ function fill(x0: i32, y0: i32, x1: i32, y1: i32, color: i32): void {
         mkN[i] = 0;
         at[i] = 0;
         fg[i] = DEFAULT;
+        ul[i] = 0;
+        lk[i] = 0;
       } else if ((at[i] & A_SLIVER) != 0) {
         sliver(i, ch[i], over(color, glyphOf(i)), over(color, paperOf(i)), at[i] & (A_EDGE_R | A_EDGE_B));
       } else {
         // A translucent background tints the glyph beneath it.
         bg[i] = over(color, bg[i]);
-        if (ch[i] != 32 || (at[i] & (A_UNDERLINE | A_STRIKE)) != 0) fg[i] = blend(color, fg[i], true, false);
+        if (ch[i] != 32 || (at[i] & A_LINES) != 0) fg[i] = blend(color, fg[i], true, false);
+        if (ul[i] != 0) ul[i] = blend(color, ul[i], true, false);
       }
       i = i + 1;
     }
@@ -480,6 +512,10 @@ function edge(x: i32, y: i32, side: i32, cov: f64, color: i32): void {
   }
 }
 
+// The color of the underline under the text being painted (0: the text's), and its link.
+var curLine: i32 = 0;
+var curLink: i32 = 0;
+
 function put(x: i32, y: i32, c: i32, color: i32, attrs: i32): void {
   if (x < cx0 || x >= cx1 || y < cy0 || y >= cy1) return;
   let i = y * width + x;
@@ -490,11 +526,14 @@ function put(x: i32, y: i32, c: i32, color: i32, attrs: i32): void {
   bg[i] = p;
   fg[i] = blend(color, p, false, true);
   at[i] = attrs;
+  ul[i] = 0;
+  if (curLine != 0) ul[i] = blend(curLine, p, false, true);
+  lk[i] = curLink;
   if (hitOn) own[i] = curOwner;
 }
 
 // Hit testing ignores color and opacity: box b's element takes every cell whose center its border box covers, within
-// the clip, above what painted before it.
+// the clip, above what painted before it, links included.
 function claim(x0: i32, y0: i32, x1: i32, y1: i32): void {
   if (!hitOn) return;
   var ya = y0;
@@ -511,6 +550,7 @@ function claim(x0: i32, y0: i32, x1: i32, y1: i32): void {
     let e = y * width + xb;
     while (i < e) {
       own[i] = curOwner;
+      lk[i] = 0;
       i = i + 1;
     }
     y = y + 1;
@@ -573,30 +613,127 @@ function attrsOf(rec: i32): i32 {
 }
 
 // The lines that decorate node n's text, as attributes: its own, and those of the elements around it up to one that is
-// out of the flow or a box in a line. dcNode and dcLines hold what this paint found so far.
+// out of the flow or a box in a line. dcNode, dcLines and dcColor, the underline's color, hold what this paint found so
+// far. A cell has one underline: the innermost.
 let dcNode: FixedArray<i32> = new FixedArray<i32>(256, 0);
 let dcLines: FixedArray<i32> = new FixedArray<i32>(256, 0);
+let dcColor: FixedArray<i32> = new FixedArray<i32>(256, 0);
+// The nodes to look at, innermost first.
+var dcPath: FixedArray<i32> = new FixedArray<i32>(64, 0);
+
 function linesOn(n: i32): i32 {
-  if (n == 0 || n == -1) return 0;
-  let i = n & 255;
-  if (dcNode[i] == n) return dcLines[i];
-  let r = recordOf(n);
+  var a = 0;
+  var c = 0;
+  var count = 0;
+  var e = n;
+  while (e != 0 && e != -1) {
+    if (dcNode[e & 255] == e) {
+      a = dcLines[e & 255];
+      c = dcColor[e & 255];
+      break;
+    }
+    dcPath = grown(dcPath, count + 1);
+    dcPath[count] = e;
+    count = count + 1;
+    let r = recordOf(e);
+    let p = kwOf(val(r, PID_POSITION));
+    if (inlineLevel(display(r)) || isFloating(kwOf(val(r, PID_FLOAT))) || p == KW_ABSOLUTE || p == KW_FIXED) break;
+    e = styleParent(e);
+  }
+  while (count > 0) {
+    count = count - 1;
+    e = dcPath[count];
+    let r = recordOf(e);
+    let lines = ownLines(r);
+    if (lines != 0) {
+      let own = borderColor(r, PID_TEXT_DECORATION_COLOR, colorOf(r, PID_COLOR, CANVASTEXT));
+      if (own != 0 && (themed(own) || ((own >> 24) & 255) != 0)) {
+        if ((lines & A_UNDERLINE) != 0) {
+          a = a & (A_STRIKE | A_OVERLINE);
+          c = own;
+        }
+        a = a | lines;
+      }
+    }
+    dcNode[e & 255] = e;
+    dcLines[e & 255] = a;
+    dcColor[e & 255] = c;
+  }
+  return a;
+}
+
+// The lines record r itself adds.
+function ownLines(r: i32): i32 {
   var a = 0;
   let v = val(r, PID_TEXT_DECORATION_LINE);
   var k = partCount(v) - 1;
   while (k >= 0) {
     let w = kwOf(part(r, v, k));
     if (w == KW_UNDERLINE) a = a | A_UNDERLINE;
+    if (w == KW_OVERLINE) a = a | A_OVERLINE;
     if (w == KW_LINE_THROUGH) a = a | A_STRIKE;
     k = k - 1;
   }
-  let p = kwOf(val(r, PID_POSITION));
-  if (!inlineLevel(display(r)) && !isFloating(kwOf(val(r, PID_FLOAT))) && p != KW_ABSOLUTE && p != KW_FIXED) {
-    a = a | linesOn(styleParent(n));
-  }
-  dcNode[i] = n;
-  dcLines[i] = a;
+  if (!styledOn || (a & A_UNDERLINE) == 0) return a;
+  let s = kwOf(val(r, PID_TEXT_DECORATION_STYLE));
+  if (s == KW_DOUBLE) return a | A_STYLE * 2;
+  if (s == KW_WAVY) return a | A_STYLE * 3;
+  if (s == KW_DOTTED) return a | A_STYLE * 4;
+  if (s == KW_DASHED) return a | A_STYLE * 5;
   return a;
+}
+
+// The underline color of node n, whose text has color c, once linesOn(n) has found its lines. 0: the text's.
+function lineColor(n: i32, c: i32): i32 {
+  let u = dcColor[n & 255];
+  if (!styledOn || u == c) return 0;
+  if (u == CANVASTEXT && themeFg >= 0) return (255 << 24) | themeFg;
+  let k = asFg(u);
+  if (k == DEFAULT) return 0;
+  return k;
+}
+
+// The link node n is in: the target of the closest a element with an href. lnNode and lnLink hold what this paint found
+// so far.
+let lnNode: FixedArray<i32> = new FixedArray<i32>(256, 0);
+let lnLink: FixedArray<i32> = new FixedArray<i32>(256, 0);
+// Whether this frame came across a target that can't be sent.
+var badHref: boolean = false;
+
+function linkOn(n: i32): i32 {
+  var k = 0;
+  var e = n;
+  while (e != 0 && e != -1) {
+    if (lnNode[e & 255] == e) {
+      k = lnLink[e & 255];
+      break;
+    }
+    if (e > 0 && qOf(e) == HA_A) {
+      let i = findAttr(e, HA_HREF);
+      if (i >= 0) {
+        k = linkTo(attrValueAddr(e, i), attrValueLen(e, i));
+        if (k < 0) {
+          badHref = true;
+          k = 0;
+        }
+        break;
+      }
+    }
+    e = styleParent(e);
+  }
+  let end = e;
+  e = n;
+  while (e != 0 && e != -1) {
+    lnNode[e & 255] = e;
+    lnLink[e & 255] = k;
+    if (e == end) break;
+    e = styleParent(e);
+  }
+  return k;
+}
+
+export function hrefRejected(): boolean {
+  return badHref;
 }
 
 function isHidden(rec: i32): boolean {
@@ -630,6 +767,7 @@ export function marksExceeded(): boolean {
 
 export function clearMarksExceeded(): void {
   marksDropped = false;
+  badHref = false;
 }
 
 export function marksAt(x: i32, y: i32): i32 {
@@ -644,6 +782,8 @@ export function markAt(x: i32, y: i32, k: i32): i32 {
 
 // Paints fragment f of an inline element's box: its background over its padding, and its borders.
 function paintSpan(f: i32, o: f64): void {
+  curLine = 0;
+  curLink = 0;
   let s = -1 - fA[f];
   let r = bRec[s];
   if (isHidden(r)) return;
@@ -697,8 +837,12 @@ function paintRun(b: i32, o: f64): void {
         curOwner = node;
         let rec = recordOf(node);
         hitOn = kwOf(val(rec, PID_POINTER_EVENTS)) != KW_NONE;
-        color = fade(asFg(colorOf(rec, PID_COLOR, CANVASTEXT)), o, true);
+        let c = colorOf(rec, PID_COLOR, CANVASTEXT);
+        color = fade(asFg(c), o, true);
         attrs = attrsOf(rec) | linesOn(node);
+        curLine = 0;
+        if ((attrs & A_UNDERLINE) != 0) curLine = fade(lineColor(node, c), o, true);
+        curLink = linkOn(node);
         hid = isHidden(rec);
         lastNode = node;
       }
@@ -721,8 +865,8 @@ function paintRun(b: i32, o: f64): void {
       x = x + w;
       i = i + 1;
     }
-    // Underlines run on through tabs and spacing.
-    if (!hid && i == e && e > fA[f] && fA[f] >= 0 && cpV[fA[f]] < ATOM && (attrs & (A_UNDERLINE | A_STRIKE)) != 0) {
+    // Lines and links run on through tabs and spacing.
+    if (!hid && i == e && e > fA[f] && fA[f] >= 0 && cpV[fA[f]] < ATOM && ((attrs & A_LINES) != 0 || curLink != 0)) {
       while (x < cellX(fX[f] + fW[f])) {
         put(x, y, 32, color, attrs);
         x = x + 1;
@@ -730,6 +874,8 @@ function paintRun(b: i32, o: f64): void {
     }
     f = f + 1;
   }
+  curLine = 0;
+  curLink = 0;
 }
 
 // Whether any of box b's ink falls in the clip.
@@ -851,18 +997,20 @@ function paintBox(b: i32, o: f64): void {
   let sx1 = cx1;
   let sy1 = cy1;
   let se1 = ex1;
-  if ((bFlags[b] & BF_CLIP) != 0) {
+  let cutX = (bFlags[b] & BF_CLIP) != 0;
+  let cutY = (bFlags[b] & BF_CLIPY) != 0;
+  if (cutX || cutY) {
     // A text field cuts its value off at its padding, not over it.
     let pad = if (isField(bNode[b])) 1.0 else 0.0;
     let px0 = cellX(bX[b] + bBL[b] + pad * bPL[b]);
     let py0 = cellY(bY[b] + bBT[b] + pad * bPT[b]);
     let px1 = cellX(bX[b] + bW[b] - bBR[b] - pad * bPR[b]);
     let py1 = cellY(bY[b] + bH[b] - bBB[b] - pad * bPB[b]);
-    if (px0 > cx0) cx0 = px0;
-    if (py0 > cy0) cy0 = py0;
-    if (px1 < cx1) cx1 = px1;
-    if (py1 < cy1) cy1 = py1;
-    if (px1 < ex1) ex1 = px1;
+    if (cutX && px0 > cx0) cx0 = px0;
+    if (cutY && py0 > cy0) cy0 = py0;
+    if (cutX && px1 < cx1) cx1 = px1;
+    if (cutY && py1 < cy1) cy1 = py1;
+    if (cutX && px1 < ex1) ex1 = px1;
   }
   let sc = b == 0 || (bFlags[b] & BF_POS) != 0;
   if (sc) paintLayer(b, true);
@@ -910,16 +1058,18 @@ function paintPositioned(p: i32): void {
   var q = bParent[p];
   if ((f & BF_OUT) != 0) q = bCB[p];
   while (q > 0) {
-    if ((bFlags[q] & BF_CLIP) != 0) {
+    let cutX = (bFlags[q] & BF_CLIP) != 0;
+    let cutY = (bFlags[q] & BF_CLIPY) != 0;
+    if (cutX || cutY) {
       let px0 = cellX(bX[q] + bBL[q]);
       let py0 = cellY(bY[q] + bBT[q]);
       let px1 = cellX(bX[q] + bW[q] - bBR[q]);
       let py1 = cellY(bY[q] + bH[q] - bBB[q]);
-      if (px0 > cx0) cx0 = px0;
-      if (py0 > cy0) cy0 = py0;
-      if (px1 < cx1) cx1 = px1;
-      if (py1 < cy1) cy1 = py1;
-      if (px1 < ex1) ex1 = px1;
+      if (cutX && px0 > cx0) cx0 = px0;
+      if (cutY && py0 > cy0) cy0 = py0;
+      if (cutX && px1 < cx1) cx1 = px1;
+      if (cutY && py1 < cy1) cy1 = py1;
+      if (cutX && px1 < ex1) ex1 = px1;
     }
     q = bParent[q];
   }
@@ -944,8 +1094,10 @@ export function paint(): void {
   var slot = 0;
   while (slot < 256) {
     dcNode[slot] = 0;
+    lnNode[slot] = 0;
     slot = slot + 1;
   }
+  sweepLinks(lk, flk);
   if (damageIsAll()) {
     paintRect(0, 0, width, height);
     return;
@@ -977,6 +1129,8 @@ function paintRect(rx0: i32, ry0: i32, rx1: i32, ry1: i32): void {
       fg[i] = DEFAULT;
       bg[i] = DEFAULT;
       at[i] = 0;
+      ul[i] = 0;
+      lk[i] = 0;
       own[i] = -1;
       i = i + 1;
     }
@@ -1000,6 +1154,16 @@ var out: i32 = 0;
 var outStart: i32 = 0;
 // Bytes before the frame in R_TTY: the room kept for a sync prefix that wasn't needed.
 var outSkip: i32 = 0;
+
+// The end of the room out has in R_TTY.
+var outEnd: i32 = 0;
+
+// Makes sure n more bytes fit. R_TTY is the last region, so what is there stays in place.
+function room(n: i32): void {
+  if (out + n <= outEnd) return;
+  regPush(R_TTY, out + n - outEnd + 16384);
+  outEnd = out + n + 16384;
+}
 
 function byte(b: i32): void {
   setU8(out, b);
@@ -1081,6 +1245,55 @@ function sgrColor(c: i32, isFg: boolean): void {
   }
 }
 
+// The underline color and link last sent.
+var sUl: i32 = 0;
+var sLink: i32 = 0;
+
+// The SGR parameters for an underline of color c, after a ';'.
+function sgrLine(c: i32): void {
+  byte(59);
+  byte(53);
+  byte(56);
+  byte(58);
+  if (!themed(c) && tier == 0) {
+    byte(50);
+    byte(58);
+    byte(58);
+    decimal((c >> 16) & 255);
+    byte(58);
+    decimal((c >> 8) & 255);
+    byte(58);
+    decimal(c & 255);
+    return;
+  }
+  byte(53);
+  byte(58);
+  if (themed(c)) decimal(c - PALETTE);
+  else if (tier == 1) decimal(map256(c & 0xffffff));
+  else decimal(map16(c & 0xffffff));
+}
+
+// Makes link k the one the terminal gives the cells written next; 0 for none.
+function sendLink(k: i32): void {
+  if (k == sLink) return;
+  let n = linkLen(k);
+  room(n + 256);
+  // ESC ] 8 ; ; target ESC \
+  byte(27);
+  byte(93);
+  byte(56);
+  byte(59);
+  byte(59);
+  var i = 0;
+  while (i < n) {
+    byte(linkByte(k, i));
+    i = i + 1;
+  }
+  byte(27);
+  byte(92);
+  sLink = k;
+}
+
 // Writes the bytes that make the terminal show the damaged cells of the back buffer into R_TTY, and copies them to
 // the front buffer. Returns the length.
 var curX: i32 = -1;
@@ -1146,13 +1359,15 @@ export function caretAt(): i32 {
 
 export function diff(): i32 {
   regClear(R_TTY);
-  outStart = regPush(R_TTY, width * height * 48 + 4200);
+  outStart = regPush(R_TTY, 16384);
+  outEnd = outStart + 16384;
   out = outStart + 8;
   curX = -1;
   curY = -1;
   sFg = UNKNOWN;
   sBg = UNKNOWN;
   sAt = UNKNOWN;
+  sLink = 0;
   if (damageIsAll()) {
     diffRect(0, 0, width, height);
   } else {
@@ -1162,6 +1377,9 @@ export function diff(): i32 {
       r = r + 1;
     }
   }
+  sendLink(0);
+  // The longest title, and the sequences around it.
+  room(4400);
   if (sAt != UNKNOWN) {
     byte(27);
     byte(91);
@@ -1271,7 +1489,11 @@ function diffRect(rx0: i32, ry0: i32, rx1: i32, ry1: i32): void {
     while (x < x1) {
       let i = y * width + x;
       if ((at[i] & A_WIDE_TAIL) == 0 &&
-        (ch[i] != fch[i] || fg[i] != ffg[i] || bg[i] != fbg[i] || at[i] != fat[i] || marksDiffer(i))) {
+        (ch[i] != fch[i] || fg[i] != ffg[i] || bg[i] != fbg[i] || at[i] != fat[i] || ul[i] != ful[i] ||
+          lk[i] != flk[i] || marksDiffer(i))) {
+        // A move, every attribute and color, and a glyph with all its marks take less.
+        room(192);
+        sendLink(lk[i]);
         if (curX != x || curY != y) {
           byte(27);
           byte(91);
@@ -1280,8 +1502,8 @@ function diffRect(rx0: i32, ry0: i32, rx1: i32, ry1: i32): void {
           decimal(x + 1);
           byte(72);
         }
-        let a = at[i] & 255;
-        if (a != sAt || fg[i] != sFg || bg[i] != sBg) {
+        let a = at[i] & A_SENT;
+        if (a != sAt || fg[i] != sFg || bg[i] != sBg || ul[i] != sUl) {
           byte(27);
           byte(91);
           byte(48);
@@ -1296,6 +1518,16 @@ function diffRect(rx0: i32, ry0: i32, rx1: i32, ry1: i32): void {
           if ((a & A_UNDERLINE) != 0) {
             byte(59);
             byte(52);
+            if ((a & A_STYLES) != 0) {
+              byte(58);
+              byte(48 + ((a & A_STYLES) >> 5));
+            }
+            if (ul[i] != 0) sgrLine(ul[i]);
+          }
+          if ((a & A_OVERLINE) != 0) {
+            byte(59);
+            byte(53);
+            byte(51);
           }
           if ((a & A_STRIKE) != 0) {
             byte(59);
@@ -1311,6 +1543,7 @@ function diffRect(rx0: i32, ry0: i32, rx1: i32, ry1: i32): void {
           sAt = a;
           sFg = fg[i];
           sBg = bg[i];
+          sUl = ul[i];
         }
         utf8(ch[i]);
         var m = 0;
@@ -1326,6 +1559,8 @@ function diffRect(rx0: i32, ry0: i32, rx1: i32, ry1: i32): void {
       ffg[i] = fg[i];
       fbg[i] = bg[i];
       fat[i] = at[i];
+      ful[i] = ul[i];
+      flk[i] = lk[i];
       fmkN[i] = mkN[i];
       var mc = 0;
       while (mc < mkN[i]) {
@@ -1358,4 +1593,12 @@ export function bgAt(x: i32, y: i32): i32 {
 
 export function attrAt(x: i32, y: i32): i32 {
   return at[y * width + x];
+}
+
+export function lineAt(x: i32, y: i32): i32 {
+  return ul[y * width + x];
+}
+
+export function linkAt(x: i32, y: i32): i32 {
+  return lk[y * width + x];
 }

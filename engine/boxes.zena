@@ -37,7 +37,9 @@ export let BK_TABLE_COL: i32 = 10;
 // current fragment in bFA.
 export let BK_SPAN: i32 = 20;
 
+// Cuts off what is past its left and right edges; past its top and bottom.
 export let BF_CLIP: i32 = 1;
+export let BF_CLIPY: i32 = 16384;
 export let BF_ELLIPSIS: i32 = 2;
 
 // Out of flow (absolute or fixed); positioned or transformed (it paints in its stacking context's layer); fixed;

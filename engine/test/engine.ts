@@ -9,7 +9,7 @@ export interface Engine {
 	grid(): string;
 	resize(w: number, h: number): void;
 	/** Static capabilities from @bomb.sh/tty's detectTerminal(). */
-	capabilities(c: { trueColor: boolean; colors: number; syncOutput: boolean; pointerShape: boolean }): void;
+	capabilities(c: { trueColor: boolean; colors: number; syncOutput: boolean; pointerShape: boolean; styledUnderline?: boolean }): void;
 	/** @bomb.sh/tty CapabilityEvents (probe replies); other events are ignored. */
 	update(events: readonly { type: string; key?: string; value?: unknown }[]): void;
 	/** The window title, or null for the terminal's own. */
@@ -68,6 +68,7 @@ export async function createEngine(w: number, h: number, wasm = wasmDefault, [cw
 			x.colorTier(c.trueColor ? 0 : c.colors >= 256 ? 1 : 2);
 			x.syncOutput(c.syncOutput ? 1 : 0);
 			x.pointerShapes(c.pointerShape ? 1 : 0);
+			x.styledUnderlines(c.styledUnderline ? 1 : 0);
 		},
 		update(events) {
 			for (const ev of events) {

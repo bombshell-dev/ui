@@ -5,11 +5,11 @@ import {
   PID_TEXT_WRAP_STYLE, PID_WIDTH, PID_WORD_SPACING,
 } from '../../css/engine/values-data.zena';
 import {
-  ATOM, BF_CLIP, BF_EDGED, BF_ELLIPSIS, BF_FLOAT, BF_FLOATS, BF_OUT, BF_RICH, BK_BLOCK, BK_SPAN, BK_TABLE, CP_BREAK,
-  CP_CELLS, CP_CHOSEN, CP_HANG, CP_HYPHEN, CP_RICH, CP_SPACE, MAX_TRIES, SLACK, SPAN_BOX, SPAN_CLOSE, SPAN_CONT,
-  SPAN_OPEN, bA, bB, bBL, bBR, bFA, bFB, bFCap, bFirst, bFlags, bH, bKind, bMB, bML, bMR, bMT, bNext, bOX, bOY, bPL,
-  bPR, bParent, bRec, bSX, bSY, bW, bY, cellH, cellW, cpNode, cpV, cpW, fA, fB, fD, fL, fN, fT, fW, fX, fY, flBase,
-  flL, flLimit, flR, flTop, fragCount, inFlow, lX, lY, pushFrag, snap, truncFrags,
+  ATOM, BF_CLIP, BF_EDGED, BF_ELLIPSIS, BF_FLOAT, BF_FLOATS, BF_OUT, BF_RICH, BF_SCROLL, BK_BLOCK, BK_SPAN, BK_TABLE,
+  CP_BREAK, CP_CELLS, CP_CHOSEN, CP_HANG, CP_HYPHEN, CP_RICH, CP_SPACE, MAX_TRIES, SLACK, SPAN_BOX, SPAN_CLOSE,
+  SPAN_CONT, SPAN_OPEN, bA, bB, bBL, bBR, bFA, bFB, bFCap, bFirst, bFlags, bH, bKind, bMB, bML, bMR, bMT, bNext, bOX,
+  bOY, bPL, bPR, bParent, bRec, bSX, bSY, bW, bY, cellH, cellW, cpNode, cpV, cpW, fA, fB, fD, fL, fN, fT, fW, fX, fY,
+  flBase, flL, flLimit, flR, flTop, fragCount, inFlow, lX, lY, pushFrag, snap, truncFrags,
 } from './boxes.zena';
 import { M_MIN, M_SPLIT, M_WRAP, SHY } from './breaks.zena';
 import { display, inlineLevel, textMode } from './build.zena';
@@ -243,7 +243,7 @@ export function lineRoom(w: f64): f64 {
 function atomBase(a: i32): f64 {
   var x = AUTO;
   if (bKind[a] != BK_BLOCK) x = baseline(a, false);
-  else if ((bFlags[a] & BF_CLIP) == 0) x = baseline(a, true);
+  else if ((bFlags[a] & BF_SCROLL) == 0) x = baseline(a, true);
   if (isAuto(x)) return bMT[a] + bH[a] + bMB[a];
   return bMT[a] + x;
 }

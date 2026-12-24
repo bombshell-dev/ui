@@ -56,6 +56,7 @@ html { display: flex; align-items: flex-start }
 .b { display: block; position: relative }
 .i { display: inline }
 .t { display: block; white-space: pre-wrap }
+a { color: inherit; cursor: inherit; text-decoration: none }
 `;
 
 function css(c: Color): string {
@@ -70,6 +71,8 @@ const TEXT_ATTRS: [number, string][] = [
 	[0x08, 'text-decoration-line: underline'],
 	[0x40, 'text-decoration-line: line-through'],
 ];
+
+const UNDERLINES = new Set(['solid', 'double', 'dotted', 'dashed', 'wavy']);
 
 const POINT: Record<string, [number, number]> = {
 	'left-top': [0, 0], 'left-center': [0, 50], 'left-bottom': [0, 100],
@@ -113,9 +116,12 @@ interface Cell {
 	fg: number;
 	bg: number;
 	at: number;
+	/** The underline's color, 0 for the glyph's, and the link's target. */
+	ul: number;
+	link: string;
 }
 // What the front buffer holds before the first frame: nothing on screen is known, so every cell is written.
-const BLANK: Cell = { ch: '', fg: -1, bg: -1, at: 0 };
+const BLANK: Cell = { ch: '', fg: -1, bg: -1, at: 0, ul: 0, link: '' };
 const PALETTE = 0x100;
 const CUBE = [0, 95, 135, 175, 215, 255];
 
@@ -143,17 +149,29 @@ function colorSeq(c: number, bg: boolean, truecolor: boolean): string {
 	return `\x1b[${bg ? 48 : 38};5;${xterm256(rgb)}m`;
 }
 
+function lineSeq(c: number, truecolor: boolean): string {
+	if (c === 0) return '';
+	if ((c >>> 24) === 0) return `\x1b[58:5:${c & 15}m`;
+	let rgb = c & 0xffffff;
+	if (truecolor) return `\x1b[58:2::${(rgb >> 16) & 255}:${(rgb >> 8) & 255}:${rgb & 255}m`;
+	return `\x1b[58:5:${xterm256(rgb)}m`;
+}
+
 function styleSeq(c: Cell, truecolor: boolean): string {
 	let s = '';
 	if (c.at & 1) s += '\x1b[1m';
 	if (c.at & 2) s += '\x1b[3m';
-	if (c.at & 4) s += '\x1b[4m';
+	if (c.at & 4) {
+		let style = (c.at >> 5) & 7;
+		s += (style ? `\x1b[4:${style}m` : '\x1b[4m') + lineSeq(c.ul, truecolor);
+	}
 	if (c.at & 16) s += '\x1b[7m';
 	if (c.at & 8) s += '\x1b[9m';
+	if (c.at & 4096) s += '\x1b[53m';
 	return s + colorSeq(c.fg, false, truecolor) + colorSeq(c.bg, true, truecolor);
 }
 
-const sameStyle = (a: Cell, b: Cell) => a.fg === b.fg && a.bg === b.bg && (a.at & 31) === (b.at & 31);
+const sameStyle = (a: Cell, b: Cell) => a.fg === b.fg && a.bg === b.bg && a.ul === b.ul && (a.at & 4351) === (b.at & 4351);
 
 export async function createTerm(options: TermOptions) {
 	let e = await createEngine(options.width, options.height);
@@ -168,6 +186,7 @@ export async function createTerm(options: TermOptions) {
 	size(w, h);
 	let caps = options.terminfo?.capabilities ?? { trueColor: false, colors: 256, syncOutput: false, pointerShape: false };
 	let truecolor = !!caps.trueColor;
+	x.styledUnderlines(caps.styledUnderline ? 1 : 0);
 	let syncOutput = !!caps.syncOutput;
 	let front: Cell[] = [];
 	let blankFront = () => {
@@ -315,9 +334,15 @@ export async function createTerm(options: TermOptions) {
 		if (op.bg !== undefined) s.push(`background-color: ${css(op.bg)}`);
 		for (let [bit, decl] of TEXT_ATTRS) if ((op.attrs ?? 0) & bit) s.push(decl);
 		if (parent.kind === 'flex' && op.wrap) s.push('white-space: pre');
-		let el = t.createElement('span', HTML, [
+		if (op.underline) {
+			if (!UNDERLINES.has(op.underline)) throw new TypeError(`invalid underline style: "${op.underline}"`);
+			s.push(`text-decoration-line: underline${(op.attrs ?? 0) & 0x40 ? ' line-through' : ''}`, `text-decoration-style: ${op.underline}`);
+		}
+		if (op.underlineColor !== undefined) s.push(`text-decoration-color: ${css(op.underlineColor)}`);
+		let el = t.createElement(op.href ? 'a' : 'span', HTML, [
 			attr('class', parent.kind === 'flex' ? 't' : 'i'),
 			attr('style', s.join('; ')),
+			...(op.href ? [attr('href', op.href)] : []),
 		]);
 		let tn = t.createText(op.content);
 		t.insert(el, tn, null);
@@ -326,13 +351,18 @@ export async function createTerm(options: TermOptions) {
 	}
 
 	function cells(): Cell[] {
+		let targets = new Map([[0, '']]);
+		let target = (k: number) => {
+			if (!targets.has(k)) targets.set(k, new TextDecoder().decode(Uint8Array.from({ length: x.linkSize(k) }, (_, i) => x.linkChar(k, i))));
+			return targets.get(k)!;
+		};
 		let out: Cell[] = [];
 		for (let cy = 0; cy < h; cy++) {
 			for (let cx = 0; cx < w; cx++) {
 				let cp = x.cell(cx, cy);
 				let glyph = cp ? String.fromCodePoint(cp) : ' ';
 				for (let k = 0; k < x.cellMarks(cx, cy); k++) glyph += String.fromCodePoint(x.cellMark(cx, cy, k));
-				out.push({ ch: glyph, fg: x.cellFg(cx, cy), bg: x.cellBg(cx, cy), at: x.cellAttr(cx, cy) });
+				out.push({ ch: glyph, fg: x.cellFg(cx, cy), bg: x.cellBg(cx, cy), at: x.cellAttr(cx, cy), ul: x.cellLine(cx, cy), link: target(x.cellLink(cx, cy)) });
 			}
 		}
 		return out;
@@ -344,6 +374,11 @@ export async function createTerm(options: TermOptions) {
 	function encode(next: Cell[], line: boolean): string {
 		let out = '';
 		let cur: Cell | null = null;
+		let open = '';
+		let link = (target: string) => {
+			if (target !== open) out += `\x1b]8;;${target}\x1b\\`;
+			open = target;
+		};
 		let pen = (c: Cell) => {
 			if (cur && sameStyle(cur, c)) return;
 			out += '\x1b[0m' + styleSeq(c, truecolor);
@@ -351,6 +386,7 @@ export async function createTerm(options: TermOptions) {
 		};
 		for (let cy = 0; cy < h; cy++) {
 			if (line) {
+				link('');
 				if (cy > 0) out += '\n';
 				cur = null;
 			}
@@ -360,14 +396,16 @@ export async function createTerm(options: TermOptions) {
 				let c = next[i]!;
 				if (c.at & 256) continue;
 				let p = front[i]!;
-				if (!line && c.ch === p.ch && sameStyle(c, p)) continue;
+				if (!line && c.ch === p.ch && c.link === p.link && sameStyle(c, p)) continue;
 				if (!line && at !== cx) out += `\x1b[${cy + rowOrigin};${cx + 1}H`;
+				link(c.link);
 				pen(c);
 				out += c.ch;
 				// After a wide character tty repositions instead of trusting the terminal's advance.
 				at = cx + 1;
 			}
 		}
+		link('');
 		front = next;
 		return out;
 	}
@@ -443,9 +481,12 @@ export async function createTerm(options: TermOptions) {
 				output,
 				events,
 				info,
-				errors: x.combiningExceeded()
-					? [{ type: 'COMBINING_MARKS_EXCEEDED', message: 'a cell exceeds the combining-mark limit of 8; excess marks were dropped' }]
-					: [],
+				errors: [
+					...(x.combiningExceeded()
+						? [{ type: 'COMBINING_MARKS_EXCEEDED', message: 'a cell exceeds the combining-mark limit of 8; excess marks were dropped' }]
+						: []),
+					...(x.hrefInvalid() ? [{ type: 'INVALID_HREF', message: 'a link target has a character outside printable ASCII' }] : []),
+				],
 				animating: false,
 			};
 		},

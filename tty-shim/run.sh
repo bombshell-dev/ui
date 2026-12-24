@@ -7,7 +7,9 @@ TTY=$(cd "${TTY:?set TTY to a tty checkout}" && pwd -P)
 cd "$D"
 CONFIG=deno.local.json
 sed "s|\"imports\": {|\"imports\": { \"file://$TTY/term.ts\": \"./term.ts\",|" deno.json > "$CONFIG"
-for f in block term border clip coverage; do
+for f in block term border clip coverage hyperlink underline; do
+  : > "out-$f.txt"
+  [ -f "$TTY/test/$f.test.ts" ] || continue
   deno test -A --no-lock --no-check --config "$CONFIG" "$TTY/test/$f.test.ts" > "out-$f.txt" 2>&1 &
 done
 wait

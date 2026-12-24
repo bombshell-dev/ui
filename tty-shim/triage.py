@@ -1,9 +1,13 @@
 # Sorts the failing cases of a run.sh run by cause.
 import re, collections, pathlib
 here = pathlib.Path(__file__).parent
-FILES = ['block', 'term', 'border', 'clip', 'coverage']
+FILES = ['block', 'term', 'border', 'clip', 'coverage', 'hyperlink', 'underline']
 RULES = [
     ('missing feature: replay', r'replay'),
+    ('the shim writes no titles', r'title|after a long frame'),
+    ('same color as the text, so not sent', r'default keywords against'),
+    ('tty-only: floats that leave their clip', r'no clip target'),
+    ('state of tty\'s host, not the engine', r'capabilities \.\.\.|element capacity'),
     ('caret', r'caret'),
     ('missing feature: grapheme clusters', r'grapheme'),
     ('missing feature: line mode row offset', r'row offset'),

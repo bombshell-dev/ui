@@ -45,7 +45,7 @@ Backgrounds at a fraction of a cell are drawn in eighths by `fillSmooth`, whethe
 
 - `main.zena`: exports and the frame lifecycle (style, build, layout, paint).
 - `eval-start.mjs`: the build step that runs the variable initializers ahead of time.
-- `style.zena`, `build.zena`, `boxes.zena`, `layout.zena`, `inline.zena`, `breaks.zena`, `wrap.zena`, `flex.zena`, `flexlines.zena`, `grid.zena`, `table.zena`, `floats.zena`, `margins.zena`, `columns.zena`, `case.zena`, `damage.zena`, `render.zena`: computed values to boxes, layout, damage tracking, and cells to terminal bytes.
+- `style.zena`, `build.zena`, `boxes.zena`, `layout.zena`, `inline.zena`, `breaks.zena`, `wrap.zena`, `flex.zena`, `flexlines.zena`, `grid.zena`, `table.zena`, `floats.zena`, `margins.zena`, `columns.zena`, `case.zena`, `damage.zena`, `render.zena`, `links.zena`: computed values to boxes, layout, damage tracking, and cells to terminal bytes.
 - `generated.zena`, `controls.zena`: the content of pseudo-elements, and the values and parts form controls show.
 - `replay.zena`: copies the HTML parser's output into css's tree store.
 - `gen-abi.mjs`: re-exports css's ABI, so css's TypeScript host runs on this engine unchanged.
@@ -55,6 +55,14 @@ Backgrounds at a fraction of a cell are drawn in eighths by `fillSmooth`, whethe
 
 The user-agent stylesheet in `main.zena` styles them, `::placeholder`, `::checkmark` and `::picker-icon` included, so an author stylesheet can restyle any part. A control shows its live value (`tree.setValue`, or `storeSetValue` over the ABI) or else the one in the document. Put `caret` on the control itself; in a textarea its text node works too. A value longer than its field is cut off: fields don't scroll.
 
+## Lines and links
+
+`text-decoration-style` and `text-decoration-color` need a terminal that has them: `styledUnderlines(1)`, from tty's `styledUnderline` capability. Until then every underline is plain. A cell shows one underline, the innermost.
+
+Text inside `<a href>` is an OSC 8 link. As in tty, a target must be printable ASCII and is sent unchanged. Text with any other target isn't linked, and `hrefInvalid()` is 1 after that frame.
+
+`border-width: thin` is a line one cell wide, like `1px`. tty's `"thin"` instead draws an underline or overline that takes no room.
+
 ## Results
 
 Brotli -11, measured 2026-12-24:
@@ -63,7 +71,7 @@ Brotli -11, measured 2026-12-24:
 | --- | --- |
 | Published css 0.2.0 + tty 0.14.2 + html 0.3.0 | 164,191 |
 | `spike/zena-engine` | 170,543 |
-| `spike/zena-engine-trimmed` | 158,470 |
+| `spike/zena-engine-trimmed` | 159,591 |
 
 Layout, by what the engine loses when that part's functions are emptied:
 
@@ -122,6 +130,6 @@ The same rows, as one flex container each, one grid, or one table (`test/bench-m
 | Table, fixed | 0.20 | 0.67 |
 | Table, automatic | 0.44 | 0.77 |
 
-127 of the 138 tty tests pass. Of the rest, 9 need tty's own `border.bg`, 1 wants a run of wide characters kept whole where CSS breaks it, and 1 checks Clay's clip depth limit.
+127 of the 138 tests in tty's `nmoo/spike/display-block` branch pass. So do 70 of the 74 hyperlink and underline tests on its `main`: 3 need titles, which the engine sends but the shim doesn't, and 1 wants an underline color sent that the text already has. Of the rest, 9 need tty's own `border.bg`, 1 wants a run of wide characters kept whole where CSS breaks it, and 1 checks Clay's clip depth limit.
 
-Not implemented: images, counters and quotes in `content`, `::marker`, animated pseudo-elements, input parsing, terminal detection, kitty graphics, hyperlinks, underline styles, thin borders, `scale`, `rotate` and `visibility: collapse` in tables. Nothing scrolls: `overflow: auto` cuts its content off, and `position: sticky` holds a box in the part that shows. The `gaps` lists in `test/chrome/*.cases.ts` name the box layout CSS that differs from Chrome, such as subgrid and splitting tables between columns.
+Not implemented: images, counters and quotes in `content`, `::marker`, animated pseudo-elements, input parsing, terminal detection, kitty graphics, `scale`, `rotate` and `visibility: collapse` in tables. Nothing scrolls: `overflow: auto` cuts its content off, and `position: sticky` holds a box in the part that shows. The `gaps` lists in `test/chrome/*.cases.ts` name the box layout CSS that differs from Chrome, such as subgrid and splitting tables between columns.

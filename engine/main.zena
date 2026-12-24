@@ -27,16 +27,17 @@ import { setSystemColor } from '../../css/engine/values-color-compute.zena';
 import { styleInit, styleBegin } from './style.zena';
 import {
   build, restyle, retext, contentBox, needsCompaction, inlineBounds, ibX0, ibY0, ibX1, ibY1, setCaret, caretNode,
-  spansChanged,
+  hrefChanged, spansChanged,
 } from './build.zena';
 import { isListed } from './controls.zena';
+import { linkByte, linkLen } from './links.zena';
 import { layout } from './layout.zena';
 import {
   BK_SPAN, bKind, nodeBox, bX, bY, bW, bH, boxCount, damageBox, refreshRecords, cellW, cellH, setCellSize,
 } from './boxes.zena';
 import { damageAll, damageClear, damaged } from './damage.zena';
 import { cpWidth } from './render/width.zena';
-import { resizeCells, paint, diff, outAddr, setRow, caretAt as renderCaretAt, marksAt, markAt, marksExceeded, clearMarksExceeded, invalidate, setTier, cellAt, fgAt, bgAt, attrAt, hitAt, setPointer, setPointerShapes, pointerShape, setTheme, setSync, setTitle } from './render.zena';
+import { resizeCells, paint, diff, outAddr, setRow, caretAt as renderCaretAt, marksAt, markAt, marksExceeded, clearMarksExceeded, hrefRejected, lineAt, linkAt, invalidate, setTier, setStyledUnderlines, cellAt, fgAt, bgAt, attrAt, hitAt, setPointer, setPointerShapes, pointerShape, setTheme, setSync, setTitle } from './render.zena';
 import { replayLog } from './replay.zena';
 import { inbuf as cssInbuf } from '../../css/engine/input.zena';
 import { envDefaults } from '../../css/engine/conditions.zena';
@@ -394,6 +395,7 @@ var styledLast: i32 = 0;
 
 function advanceTo(state: i32): void {
   let rebuild = boxCount == 0 || treeEpoch() != builtEpoch || needsCompaction() || spansChanged();
+  if (hrefChanged()) damageAll();
   textCount = 0;
   if (!rebuild) collectTexts();
   styledLast = cascadeUpdate();
@@ -502,6 +504,8 @@ export function frame(ms: f64): i32 {
     submitted = true;
     n
   } catch (e) {
+    // What was compared before it failed was never sent.
+    invalidate();
     -statusOf(e)
   };
 }
@@ -532,6 +536,15 @@ export function theme(which: i32, rgb: i32): i32 {
   setTheme(which, rgb);
   // Canvas (0) is the background, CanvasText (1) the foreground: transitions through them start where the screen is.
   setSystemColor(1 - which, rgb);
+  damageAll();
+  submitted = false;
+  return 0;
+}
+
+// Whether the terminal draws styled and colored underlines (tty's styledUnderline capability). Off at first: every
+// underline is then a plain one.
+export function styledUnderlines(on: i32): i32 {
+  setStyledUnderlines(on != 0);
   damageAll();
   submitted = false;
   return 0;
@@ -671,6 +684,30 @@ export function cellFg(x: i32, y: i32): i32 {
 
 export function cellBg(x: i32, y: i32): i32 {
   return bgAt(x, y);
+}
+
+// Whether the last frame came across a link target that isn't printable ASCII, whose text it left unlinked.
+export function hrefInvalid(): i32 {
+  if (hrefRejected()) return 1;
+  return 0;
+}
+
+// The color of a cell's underline, 0 for the glyph's.
+export function cellLine(x: i32, y: i32): i32 {
+  return lineAt(x, y);
+}
+
+// The number of a cell's link, 0 for none, and the bytes of a link's target.
+export function cellLink(x: i32, y: i32): i32 {
+  return linkAt(x, y);
+}
+
+export function linkSize(k: i32): i32 {
+  return linkLen(k);
+}
+
+export function linkChar(k: i32, i: i32): i32 {
+  return linkByte(k, i);
 }
 
 export function cellAttr(x: i32, y: i32): i32 {

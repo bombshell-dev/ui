@@ -1,4 +1,5 @@
-// What paint makes of text and boxes: decoration lines, visibility, the case of letters and what scroll containers cut.
+// What paint makes of text and boxes, and the bytes for it: decoration lines, links, visibility, the case of letters and
+// what scroll containers cut.
 import { createEngine } from './engine.ts';
 
 let failed = 0;
@@ -27,6 +28,101 @@ check('lines add up', lines(await page('<body><u>ab<s>cd</s></u>'), 0, 5), 'uubb
 check('not into an inline-block, a float or an absolute box', lines(await page('<body><u>ab<b>cd</b></u>', 'b{display:inline-block}'), 0, 4), 'uu..');
 check('none does not take them away', lines(await page('<body><u>ab<b>cd</b></u>', 'b{text-decoration:none}'), 0, 4), 'uuuu');
 
+// The first element with the attributes given, by count.
+function having(e: Page, count: number, n = 0): number {
+	for (let c = e.x.nodeFirst(n); c > 0; c = e.x.nodeNext(c)) {
+		if (e.x.nodeKind(c) === 2 && e.x.nodeAttrCount(c) === count) return c;
+		const found = having(e, count, c);
+		if (found) return found;
+	}
+	return 0;
+}
+const text = (b: Uint8Array) => new TextDecoder().decode(b);
+const styled = { trueColor: true, colors: 256, syncOutput: false, pointerShape: false, styledUnderline: true };
+// The parameters of the escape sequence that styles the first cell.
+async function sgr(html: string, css = '', caps: Partial<typeof styled> = {}) {
+	const e = await createEngine(24, 4);
+	e.capabilities({ ...styled, ...caps });
+	e.doc.addStyleSheet(css);
+	e.parse(`<body>${html}`);
+	return /\x1b\[0;?([^m]*);39;49m/.exec(text(e.frame(0)))?.[1] ?? 'none';
+}
+for (const [style, n] of [['solid', '4'], ['double', '4:2'], ['wavy', '4:3'], ['dotted', '4:4'], ['dashed', '4:5']] as const) {
+	check(`a ${style} underline`, await sgr(`<u style="text-decoration-style:${style}">a</u>`), n);
+}
+check('a plain one where the terminal has no styles', await sgr('<u style="text-decoration:underline wavy red">a</u>', '', { styledUnderline: false }), '4');
+check('a color', await sgr('<u style="text-decoration:underline wavy rgb(1 2 3)">a</u>'), '4:3;58:2::1:2:3');
+check('in 256 colors', await sgr('<u style="text-decoration-color:rgb(255 0 0)">a</u>', '', { trueColor: false }), '4;58:5:196');
+check('currentcolor is left to the terminal', await sgr('<u style="text-decoration-color:currentcolor">a</u>'), '4');
+check('transparent draws no line', await sgr('<u style="text-decoration-color:transparent">a</u>'), '');
+check('an overline', await sgr('<b style="font-weight:400;text-decoration:underline overline">a</b>'), '4;53');
+check('the innermost underline wins', await sgr('<u style="text-decoration-style:wavy"><u style="text-decoration-style:dotted">a</u></u>'), '4:4');
+check('a line keeps the color of the element that draws it', /58[^;]*/.exec(text(await (async () => {
+	const e = await createEngine(24, 4);
+	e.capabilities(styled);
+	e.parse('<body><u style="color:rgb(9 8 7)"><b style="color:rgb(1 1 1)">a</b></u>');
+	return e.frame(0);
+})()))?.[0], '58:2::9:8:7');
+{
+	const e = await page('<body><u style="text-decoration-style:solid">ab</u>cd');
+	e.capabilities(styled);
+	e.frame(0);
+	const u = having(e, 1);
+	e.doc.tree.setAttribute(u, { name: 'style', namespace: null, prefix: null, localName: 'style', value: 'text-decoration-style:dashed' });
+	check('a new style redraws its cells alone', text(e.frame(16)), '\x1b[1;1H\x1b[0;4:5;39;49mab\x1b[0m');
+}
+
+// The cells of a row by link: a letter for each target in order, . for none.
+const linked = (e: Page, y: number, n: number) => Array.from({ length: n }, (_, x) => e.x.cellLink(x, y) ? String.fromCharCode(96 + e.x.cellLink(x, y)) : '.').join('');
+const NOLINE = 'a{text-decoration:none}';
+{
+	const e = await page('<body>x<a href="https://a.b/?c=d">ab <b>c</b></a>x', NOLINE);
+	check('a link covers its text, spaces and children included', linked(e, 0, 7), '.aaaa..');
+}
+check('and nothing else in its box', linked(await page('<body><a href="u:1">ab</a>', 'a{display:block;padding:0 2px;border-left:1px solid;text-decoration:none}'), 0, 8), '...aa...');
+check('a link without a target is none', linked(await page('<body><a href="">ab</a><a>cd</a>', NOLINE), 0, 4), '....');
+check('the same target is the same link', linked(await page('<body><a href="u:1">a</a><a href="u:2">b</a><a href="u:1">c</a>', NOLINE), 0, 3), 'aba');
+check('both cells of a wide character', linked(await page('<body><a href="u:1">漢</a>x', NOLINE), 0, 3), 'aa.');
+check('text in a box a link holds', linked(await page('<body><a href="u:1">a<i>b</i></a>', `${NOLINE}i{display:inline-block;padding-left:1px}`), 0, 4), 'a.a.');
+check('a box over a link takes its place', linked(await page('<body><a href="u:1">abcd</a><p>x</p>', `${NOLINE}p{position:absolute;left:1px;top:0;width:2px;height:1px}`), 0, 4), 'a..a');
+{
+	const e = await createEngine(24, 4);
+	e.doc.addStyleSheet(NOLINE);
+	e.parse('<body><a href="u:1">ab</a>c<a href="u:1">d</a>');
+	const open = '\x1b]8;;u:1\x1b\\', shut = '\x1b]8;;\x1b\\';
+	check('the bytes', text(e.frame(0)).split(' ')[0], `${open}\x1b[1;1H\x1b[0;39;49mab${shut}c${open}d${shut}`);
+	const a = having(e, 1);
+	const href = (value: string) => e.doc.tree.setAttribute(a, { name: 'href', namespace: null, prefix: null, localName: 'href', value });
+	href('u:3');
+	check('a new target redraws its cells alone', text(e.frame(16)), `\x1b]8;;u:3\x1b\\\x1b[1;1H\x1b[0;39;49mab${shut}\x1b[0m`);
+	href('u:3');
+	check('and the same one nothing', text(e.frame(32)), '');
+	href('u:\x1b\\\x1b]2;x\x1b\\');
+	check('a target that could end the sequence is left out', [text(e.frame(48)), e.x.hrefInvalid()], [`\x1b[1;1H\x1b[0;39;49mab\x1b[0m`, 1]);
+	const long = 'u:' + 'x'.repeat(200000);
+	href(long);
+	check('a long target', [text(e.frame(64)).includes(long), e.x.hrefInvalid()], [true, 0]);
+	const title = 't'.repeat(4096);
+	href(`${long}y`);
+	e.title(title);
+	check('and a full title after it', text(e.frame(70)).endsWith(`${shut}\x1b[0m\x1b[22;2t\x1b]2;${title}\x1b\\`), true);
+	for (let i = 0; i < 5000; i++) {
+		href(`u:${i}`);
+		e.frame(80 + i);
+	}
+	href('u:1');
+	const last = text(e.frame(9000));
+	check('targets no cell shows are dropped', [last.includes('u:1\x1b'), e.x.cellLink(0, 0) === e.x.cellLink(3, 0), e.x.linkSize(e.x.cellLink(0, 0)), e.x.cellLink(0, 0) < 2000], [true, true, 3, true]);
+}
+{
+	const [w, h] = [200, 60];
+	const e = await createEngine(w, h);
+	e.doc.addStyleSheet('div{white-space:pre;height:1px}');
+	const cell = (i: number) => `<b style="font-style:italic;text-decoration:underline line-through;color:rgb(200 100 ${100 + i % 150});background-color:rgb(${100 + i % 149} 200 100)">\u{1f130}${'\u{1e8d0}'.repeat(8)}</b>`;
+	e.parse('<body>' + Array.from({ length: h }, (_, y) => `<div>${Array.from({ length: w }, (_, x) => cell(y * w + x)).join('')}</div>`).join(''));
+	check('the heaviest cells fit the output', e.frame(0).length > w * h * 80, true);
+}
+
 const V = '#a{visibility:hidden;background-color:red;border:1px solid}#b{visibility:visible}';
 {
 	const e = await page('<body><div id=a>ab<span id=b>cd</span>ef</div><p>x', V, 12, 5);
@@ -41,6 +137,12 @@ check('capitalize', await T("it's a two-part 3rd é", 'capitalize'), "It's A Two
 check('it inherits, and none stops it', await T('ab<b>cd</b><i style="text-transform:none">ef</i>', 'uppercase'), 'ABCDef');
 
 for (const o of ['auto', 'scroll', 'hidden', 'clip']) check(`overflow: ${o} cuts what is past it`, rows(await page('<body><div id=a><p>one</p><p>two</p></div><p>end', `#a{height:1px;overflow:${o}}`)), ['one', 'end']);
+{
+	const cut = async (style: string) => rows(await page('<body><div id=a><p>one two</p><p>three</p></div>', `#a{width:4px;height:1px;white-space:pre;${style}}`));
+	check('overflow-x: clip cuts lines short alone', await cut('overflow-x:clip'), ['one', 'thre']);
+	check('overflow-y: clip cuts lines off alone', await cut('overflow-y:clip'), ['one two']);
+	check('overflow-y: hidden scrolls the other way too', await cut('overflow-y:hidden'), ['one']);
+}
 check('a sticky footer', rows(await page('<body><div id=a><p>1</p><p>2</p><p>3</p><p id=f>foot</p></div>', '#a{height:3px;overflow:auto}#f{position:sticky;bottom:0;background-color:black}')), ['1', '2', 'foot']);
 
 console.log(failed ? `${failed} failed` : 'all ok');

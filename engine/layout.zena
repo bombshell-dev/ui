@@ -11,12 +11,12 @@ import {
   PID_PADDING_TOP, PID_POSITION, PID_RIGHT, PID_ROW_GAP, PID_TOP, PID_TRANSFORM, PID_TRANSLATE, PID_WIDTH,
 } from '../../css/engine/values-data.zena';
 import {
-  ANY_WIDTH, BF_BESIDE, BF_CLIP, BF_FLOATS, BF_LIMITS, BF_OUT, BF_OWN, BF_RATIO, BF_REL, BF_RICH, BF_SCROLL, BF_XFORM,
-  BK_BLOCK, BK_FLEX, BK_GRID, BK_INLINE, BK_SPAN, BK_TABLE, BK_TABLE_CELL, CONTENT, bAbsFirst, bAbsNext, bBB, bBL,
-  bBR, bBT, bCB, bEN, bEP, bEnd, bFA, bFB, bFirst, bFlags, bH, bIX0, bIX1, bIY0, bIY1, bKind, bMB, bML, bMR, bMT,
-  bNext, bOX, bOY, bPB, bPL, bPR, bPT, bParent, bRec, bSX, bSY, bW, bX, bY, cellH, cellW, current, damageInk, eCW,
-  ePass, fA, fBase, fGrow, fMax, fMin, fN, fT, fW, fX, fY, flBase, flOX, flOY, flTop, iMax, iMaxPass, iMin, iMinPass,
-  inFlow, lCH, lCW, lDef, lFH, lFW, lPass, lX, lY, nextPass, pass, setFloats, snap,
+  ANY_WIDTH, BF_BESIDE, BF_CLIP, BF_CLIPY, BF_FLOATS, BF_LIMITS, BF_OUT, BF_OWN, BF_RATIO, BF_REL, BF_RICH, BF_SCROLL,
+  BF_XFORM, BK_BLOCK, BK_FLEX, BK_GRID, BK_INLINE, BK_SPAN, BK_TABLE, BK_TABLE_CELL, CONTENT, bAbsFirst, bAbsNext,
+  bBB, bBL, bBR, bBT, bCB, bEN, bEP, bEnd, bFA, bFB, bFirst, bFlags, bH, bIX0, bIX1, bIY0, bIY1, bKind, bMB, bML, bMR,
+  bMT, bNext, bOX, bOY, bPB, bPL, bPR, bPT, bParent, bRec, bSX, bSY, bW, bX, bY, cellH, cellW, current, damageInk,
+  eCW, ePass, fA, fBase, fGrow, fMax, fMin, fN, fT, fW, fX, fY, flBase, flOX, flOY, flTop, iMax, iMaxPass, iMin,
+  iMinPass, inFlow, lCH, lCW, lDef, lFH, lFW, lPass, lX, lY, nextPass, pass, setFloats, snap,
 } from './boxes.zena';
 import { firstSticky, holdsBlocks, noteFrags, positionLists } from './build.zena';
 import { columnsWidth, isColumns, isSpanner, layoutColumns } from './columns.zena';
@@ -441,13 +441,15 @@ export function ink(b: i32): void {
     x1 = x1 + bBR[b];
     y1 = y1 + bBB[b];
   }
-  if ((bFlags[b] & BF_CLIP) == 0) {
+  let cutX = (bFlags[b] & BF_CLIP) != 0;
+  let cutY = (bFlags[b] & BF_CLIPY) != 0;
+  if (!cutX || !cutY) {
     var c = bFirst[b];
     while (c >= 0) {
-      if (bIX0[c] < x0) x0 = bIX0[c];
-      if (bIY0[c] < y0) y0 = bIY0[c];
-      if (bIX1[c] > x1) x1 = bIX1[c];
-      if (bIY1[c] > y1) y1 = bIY1[c];
+      if (!cutX && bIX0[c] < x0) x0 = bIX0[c];
+      if (!cutY && bIY0[c] < y0) y0 = bIY0[c];
+      if (!cutX && bIX1[c] > x1) x1 = bIX1[c];
+      if (!cutY && bIY1[c] > y1) y1 = bIY1[c];
       c = bNext[c];
     }
   }
@@ -933,7 +935,8 @@ function farthest(b: i32, v: i32, across: boolean): f64 {
     if (across) most = max(most, bX[b] + bW[b]);
     else most = max(most, bY[b] + bH[b]);
   }
-  if ((bFlags[b] & BF_CLIP) != 0) return most;
+  let cut = if (across) BF_CLIP else BF_CLIPY;
+  if ((bFlags[b] & cut) != 0) return most;
   var c = bFirst[b];
   while (c >= 0) {
     most = max(most, farthest(c, v, across));
@@ -1089,7 +1092,7 @@ export function baseline(b: i32, last: boolean): f64 {
 
 // A scroll container's baseline stays within its border box.
 function keptInside(b: i32, x: f64): f64 {
-  if ((bFlags[b] & BF_CLIP) != 0 && !isAuto(x)) {
+  if ((bFlags[b] & BF_SCROLL) != 0 && !isAuto(x)) {
     if (x < 0.0) return 0.0;
     if (x > bH[b]) return bH[b];
   }

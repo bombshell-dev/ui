@@ -1,0 +1,144 @@
+// The targets of the links cells show, each kept once, so cells compare them by number. 0 is no link.
+import { getU8 } from '../../css/engine/mem.zena';
+
+let BUCKETS: i32 = 256;
+let heads: FixedArray<i32> = new FixedArray<i32>(BUCKETS, 0);
+// By number: the next in its bucket (or the next free number), its hash, and its bytes in text, one to an element.
+var next: FixedArray<i32> = new FixedArray<i32>(64, 0);
+var hashes: FixedArray<i32> = new FixedArray<i32>(64, 0);
+var starts: FixedArray<i32> = new FixedArray<i32>(64, 0);
+var sizes: FixedArray<i32> = new FixedArray<i32>(64, 0);
+var text: FixedArray<i32> = new FixedArray<i32>(1024, 0);
+var used: i32 = 0;
+var count: i32 = 1;
+var free: i32 = 0;
+// The bytes and numbers past which sweepLinks() drops the targets no cell shows.
+var sweepUsed: i32 = 65536;
+var sweepCount: i32 = 1024;
+
+export function grown(a: FixedArray<i32>, n: i32): FixedArray<i32> {
+  if (n <= a.length) return a;
+  var size = a.length * 2;
+  if (size < n) size = n;
+  let b = new FixedArray<i32>(size, 0);
+  var i = 0;
+  while (i < a.length) {
+    b[i] = a[i];
+    i = i + 1;
+  }
+  return b;
+}
+
+function sameAs(k: i32, addr: i32, n: i32): boolean {
+  if (sizes[k] != n) return false;
+  var i = 0;
+  while (i < n) {
+    if (text[starts[k] + i] != getU8(addr + i)) return false;
+    i = i + 1;
+  }
+  return true;
+}
+
+// The number of the target in the n bytes at addr; -1 when a byte isn't printable ASCII, which could end the sequence
+// that carries it.
+export function linkTo(addr: i32, n: i32): i32 {
+  if (n <= 0) return 0;
+  var h = 0x011c9dc5;
+  var i = 0;
+  while (i < n) {
+    let c = getU8(addr + i);
+    if (c < 32 || c > 126) return -1;
+    h = (h ^ c) * 0x01000193;
+    i = i + 1;
+  }
+  let bucket = h & (BUCKETS - 1);
+  var k = heads[bucket];
+  while (k != 0) {
+    if (hashes[k] == h && sameAs(k, addr, n)) return k;
+    k = next[k];
+  }
+  k = free;
+  if (k != 0) free = next[k];
+  else {
+    k = count;
+    count = count + 1;
+    next = grown(next, count);
+    hashes = grown(hashes, count);
+    starts = grown(starts, count);
+    sizes = grown(sizes, count);
+  }
+  text = grown(text, used + n);
+  i = 0;
+  while (i < n) {
+    text[used + i] = getU8(addr + i);
+    i = i + 1;
+  }
+  hashes[k] = h;
+  starts[k] = used;
+  sizes[k] = n;
+  used = used + n;
+  next[k] = heads[bucket];
+  heads[bucket] = k;
+  return k;
+}
+
+export function linkLen(k: i32): i32 {
+  return sizes[k];
+}
+
+export function linkByte(k: i32, i: i32): i32 {
+  return text[starts[k] + i];
+}
+
+// Drops the targets that neither buffer of cells has, once enough have gathered.
+export function sweepLinks(back: FixedArray<i32>, front: FixedArray<i32>): void {
+  if (used < sweepUsed && count < sweepCount) return;
+  let live = new FixedArray<i32>(count, 0);
+  var i = 0;
+  while (i < back.length) {
+    live[back[i]] = 1;
+    live[front[i]] = 1;
+    i = i + 1;
+  }
+  i = 0;
+  while (i < BUCKETS) {
+    heads[i] = 0;
+    i = i + 1;
+  }
+  let old = text;
+  var size = 1024;
+  var kept = 0;
+  var k = 1;
+  while (k < count) {
+    if (live[k] != 0) {
+      size = size + sizes[k];
+      kept = kept + 1;
+    }
+    k = k + 1;
+  }
+  text = new FixedArray<i32>(size, 0);
+  used = 0;
+  free = 0;
+  k = 1;
+  while (k < count) {
+    if (live[k] != 0) {
+      i = 0;
+      while (i < sizes[k]) {
+        text[used + i] = old[starts[k] + i];
+        i = i + 1;
+      }
+      starts[k] = used;
+      used = used + sizes[k];
+      next[k] = heads[hashes[k] & (BUCKETS - 1)];
+      heads[hashes[k] & (BUCKETS - 1)] = k;
+    } else {
+      sizes[k] = 0;
+      next[k] = free;
+      free = k;
+    }
+    k = k + 1;
+  }
+  sweepUsed = 65536;
+  if (used * 2 > sweepUsed) sweepUsed = used * 2;
+  sweepCount = count + 1024;
+}
