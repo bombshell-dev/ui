@@ -20,7 +20,6 @@ export const gaps = new Set([
 	'sticky, already past its inset',
 	'scale',
 	'table',
-	'multi-column',
 ]);
 
 const b = (n: number) => Array.from({ length: n }, (_, i) => `<div id=${'abcdefgh'[i]}></div>`).join('');

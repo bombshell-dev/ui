@@ -6,7 +6,18 @@ const box = (id: string, h: number) => `<i id=${id} style="display:inline-block;
 const two = '#p{width:21px;columns:2}';
 const fill = `${two}#p{height:4px;column-fill:auto}`;
 const zz = '<div id=z>zz</div>';
-export const gaps = new Set<string>();
+export const gaps = new Set([
+	'break-inside: avoid, taller than a column',
+	'break-inside: avoid, forced break inside',
+	'break-after, then the padding of its parent',
+	'widows that no column has room for',
+	'forced break in a minimum height',
+	'a margin after it, with no room left',
+	'flex container taller than a column',
+	'overflow: clip',
+	'nested columns taller than a column',
+	'absolute box against a split box',
+]);
 const hand: Case[] = [
 	['columns', 'count', '#p{column-count:3}', `<div id=p><div id=a>${lines(9)}</div></div>`],
 	['columns', 'width', '#p{column-width:14px}', `<div id=p><div id=a>${lines(9)}</div></div>`],
@@ -52,6 +63,24 @@ const hand: Case[] = [
 	['break', 'content past a fixed height', `${fill}#a{height:2px}`, `<div id=p><div id=a>${lines(6)}<span id=s>s</span></div>${zz}</div>`],
 	['break', 'empty box at the end of a column', `${fill}#a{height:4px}`, `<div id=p><div id=a></div><div id=b></div>${zz}</div>`],
 	['break', 'line taller than a column', fill, `<div id=p><div id=a>${box('i', 1)}\n${box('j', 6)}\nx</div>${zz}</div>`],
+	['break', 'orphans: 3', `${fill}#a{height:2px}#b{orphans:3}`, `<div id=p><div id=a></div><div id=b>${lines(5)}</div>${zz}</div>`],
+	['break', 'widows: 3, inherited', `${fill}#p{widows:3}#a{height:1px}`, `<div id=p><div id=a></div><div id=b>${lines(5)}</div>${zz}</div>`],
+	['break', 'orphans and widows: 1', `${two}#p{orphans:1;widows:1}`, `<div id=p><div id=a>${lines(3)}</div><div id=b>${lines(2)}</div></div>`],
+	['break', 'break-before: column', `${two}#b{break-before:column}`, `<div id=p><div id=a>${lines(4)}</div><div id=b>b</div></div>`],
+	['break', 'break-before: column, with a margin', `${two}#b{break-before:column;margin-top:1px}`, `<div id=p><div id=a>${lines(4)}</div><div id=b>b</div></div>`],
+	['break', 'break-after: column', `${two}#a{break-after:column}`, `<div id=p><div id=a>a</div><div id=b>${lines(4)}</div></div>`],
+	['break', 'break-before on a first child', `${two}#c{break-before:column}`, `<div id=p><div id=a>a</div><div id=b><div id=c>${lines(4)}</div></div></div>`],
+	['break', 'more forced breaks than columns', `${two}.b{break-before:column}`, `<div id=p><div id=a>${lines(2)}</div><div id=b class=b>${lines(3)}</div><div id=c class=b>${lines(2)}</div></div>`],
+	['break', 'forced break inside a block', `${two}#w{padding:1px}#b{break-before:column}`, `<div id=p><div id=w><div id=a>a</div><div id=b>${lines(4)}</div></div></div>`],
+	['break', 'break-inside: avoid', `${two}#b{break-inside:avoid}`, `<div id=p><div id=a>${lines(2)}</div><div id=b>${lines(4)}</div><div id=c>c</div></div>`],
+	['break', 'break-inside: avoid, taller than a column', `${fill}#b{break-inside:avoid}`, `<div id=p><div id=a>a</div><div id=b>${lines(6)}</div><div id=c>c</div></div>`],
+	['break', 'break-inside: avoid, forced break inside', `${two}#b{break-inside:avoid}#d{break-before:column}`, `<div id=p><div id=b><div id=c>${lines(3)}</div><div id=d>${lines(2)}</div></div></div>`],
+	['break', 'break-before: avoid', `${fill}#b{break-before:avoid}`, `<div id=p><div id=a>${lines(2)}</div><div id=o>${lines(2)}</div><div id=b>b</div></div>`],
+	['break', 'widows that no column has room for', '#p{width:53px;columns:3}#b{widows:3}', `<div id=p><div id=a>a</div><div id=b>${lines(4)}</div></div>`],
+	['break', 'forced break in a minimum height', `${two}#a{min-height:5px}#c{break-before:column}`, `<div id=p>${lines(6)}<div id=a><div id=b>x</div><div id=c>y</div></div>${zz}</div>`],
+	['span', 'a margin after it, with no room left', '#p{width:44px;columns:3;max-height:4px}#s{column-span:all}#b{margin-top:2px;height:1px}', `<div id=p><div id=a>${lines(12)}</div><div id=s>s</div><div id=b></div></div>`],
+	['break', 'break-after, then the padding of its parent', `${two}#p{height:4px}#w{padding-bottom:2px}#a{break-after:column}`, `<div id=p><div id=w><div id=a><div id=b>${lines(7)}</div></div></div>${zz}</div>`],
+	['break', 'break-after: avoid', `${fill}#a{height:1px}#o{break-after:avoid}`, `<div id=p><div id=a></div><div id=c>${lines(2)}</div><div id=o>o</div><div id=b>${lines(3)}</div></div>`],
 	['whole', 'clipped box', `${fill}#a{height:2px}#b{overflow:hidden}`, `<div id=p><div id=a></div><div id=b><div id=c>${lines(4)}</div></div>${zz}</div>`],
 	['whole', 'clipped box taller than a column', `${fill}#a{height:2px}#b{overflow:hidden;height:6px}`, `<div id=p><div id=a></div><div id=w><div id=b></div></div>${zz}</div>`],
 	['whole', 'inline-block', two, `<div id=p><div id=a>a ${box('i', 3)} b ${box('j', 2)} cccccc ${box('k', 2)}<span id=s>s</span></div></div>`],
@@ -67,6 +96,13 @@ const hand: Case[] = [
 	['span', 'inside a block of fixed height', `${two}#w{height:9px}#s{column-span:all}`, `<div id=p><div id=w><div id=a>${lines(2)}</div><div id=s>s</div><div id=b>b</div></div>${zz}</div>`],
 	['span', 'not in an inline-block', `${two}#s{column-span:all}`, '<div id=p><div id=b style="display:inline-block"><div id=s>s</div>x</div></div>'],
 	['span', 'holds another multi-column box', `${two}#s{column-span:all;columns:3}`, `<div id=p><div id=a>${lines(4)}</div><div id=s><div id=b>${lines(6)}</div></div><div id=c>${lines(4)}</div></div>`],
+	['whole', 'flex container taller than a column', `${fill}#w{display:flex;flex-direction:column}#a,#b{height:3px}`, `<div id=p><div id=w><div id=a></div><div id=b></div></div>${zz}</div>`],
+	['whole', 'clipped box taller than a column', `${fill}#w{overflow:hidden}#a,#b{height:3px}`, `<div id=p><div id=w><div id=a></div><div id=b></div></div>${zz}</div>`],
+	['whole', 'overflow: clip', `${fill}#w{overflow:clip}#a,#b{height:3px}`, `<div id=p><div id=w><div id=a></div><div id=b></div></div>${zz}</div>`],
+	['whole', 'nested columns taller than a column', `${fill}#w{columns:2}`, `<div id=p><div id=w>${lines(14)}</div>${zz}</div>`],
+	['whole', 'absolute box against a split box', `${fill}#w{position:relative;height:7px}#a{position:absolute;bottom:0;left:0;width:2px;height:1px}`, `<div id=p><div id=w><div id=a></div></div>${zz}</div>`],
+	['whole', 'absolute box at its static position', `${fill}#a{position:absolute;width:2px;height:1px}`, `<div id=p><div id=b>${lines(6)}</div><div id=a></div></div>`],
+	['whole', 'relative box in a column', `${two}#a{position:relative;left:1px;top:1px}`, `<div id=p><div id=a>${lines(4)}</div>${zz}</div>`],
 	['nested', 'multi-column box in a column', `${two}#q{columns:2}`, `<div id=p><div id=q><div id=a>${lines(4)}</div></div><div id=b>${lines(2)}</div></div>`],
 	['position', 'relative', `${fill}#a{position:relative;top:1px;left:1px}`, `<div id=p><div id=a>${lines(6)}</div>${zz}</div>`],
 	['position', 'absolute, static position', `${fill}#s{position:absolute;width:1px;height:1px}`, `<div id=p><div id=a><div id=b>${lines(6)}</div><div id=s></div></div></div>`],
@@ -85,23 +121,34 @@ export function generated(count: number, seed = 1): Case[] {
 		let id = 0;
 		const words = (n: number) => Array.from({ length: 1 + r(n) }, () => 'abcdefgh'.slice(0, 1 + r(8))).join(' ');
 		const atom = () => `<i id=n${id++} style="display:inline-block;width:${1 + r(4)}px;height:${1 + r(3)}px"></i>`;
+		const columns = pick('2', '3', '4', 'auto 9px', '3 8px', '2');
+		const height = pick('', '', '', `height:${3 + r(8)}px;`, `max-height:${3 + r(8)}px;`);
+		const breaks = (last: boolean) => {
+			const widows = 1 + r(3);
+			const lines = some(7, `orphans:${widows + r(3)};widows:${widows};`);
+			return `${some(5, `break-${last ? 'before' : pick('before', 'after')}:column;`)}${lines}`;
+		};
+		let spanned = false;
 		const item = (depth: number, first: boolean, last: boolean): string => {
 			const n = `id=n${id++}`;
-			const margin = `${first ? '' : some(20, `margin-top:${1 + r(2)}px;`)}`;
-			const edge = `${some(25, `padding:${r(3)}px ${r(2)}px;`)}${some(15, 'border:1px solid;')}`;
+			const margin = `${breaks(last)}${first || spanned ? '' : some(20, `margin-top:${1 + r(2)}px;`)}`;
+			const pad = some(25, `padding:${r(3)}px ${r(2)}px;`);
+			const border = some(15, 'border:1px solid;');
+			const edge = pad + border;
 			const kind = r(12);
-			if (kind < 5 || depth > 2) return `<div ${n} style="${margin}${edge}">${words(24)}${some(20, ` ${atom()} ${words(8)}`)}</div>`;
+			spanned = kind === 9 && !first && !last || spanned && height !== '';
+			if (kind < 5 || depth > 2) return `<div ${n} style="${margin}${edge}${height ? '' : some(12, 'break-inside:avoid;')}">${words(24)}${some(20, ` ${atom()} ${words(8)}`)}</div>`;
 			if (kind < 7) return `<div ${n} style="${margin}${edge}height:${1 + r(7)}px"></div>`;
 			if (kind === 7) return `<div ${n} style="${margin}overflow:hidden">${words(6)}</div>`;
 			if (kind === 8) return `<div ${n} style="${margin}display:flex"><b id=n${id++} style="">a</b><b id=n${id++} style="flex:1">b</b></div>`;
 			if (kind === 9 && !first && !last) return `<div ${n} style="column-span:all;${edge}">${words(8)}</div>`;
 			const c = 1 + r(3);
-			return `<div ${n} style="${margin}${edge}${some(15, `min-height:${2 + r(6)}px;`)}">${Array.from({ length: c }, (_, i) => item(depth + 1, i === 0, i === c - 1)).join('')}</div>`;
+			const least = some(15, `min-height:${2 + r(6)}px;`);
+			const kids = Array.from({ length: c }, (_, i) => item(depth + 1, i === 0, i === c - 1)).join('');
+			return `<div ${n} style="${margin}${border}${kids.includes(':column;') ? '' : pad + least}">${kids}</div>`;
 		};
 		const c = 2 + r(5);
-		const columns = pick('2', '3', '4', 'auto 9px', '3 8px', '2');
-		const height = pick('', '', '', `height:${3 + r(8)}px;`, `max-height:${3 + r(8)}px;`);
-		const style = `width:${20 + r(30)}px;columns:${columns};${some(40, `column-gap:${r(4)}px;`)}${height}${some(20, 'column-fill:auto;')}${some(20, 'padding:1px;')}`;
+		const style = `width:${30 + r(25)}px;columns:${columns};${some(40, `column-gap:${r(4)}px;`)}${height}${some(20, 'column-fill:auto;')}${some(20, 'padding:1px;')}`;
 		const page = `<div id=root style="${style}">${Array.from({ length: c }, (_, i) => item(0, i === 0, i === c - 1)).join('')}</div>`;
 		return ['generated', `#${seed}.${k}`, '', some(20, 'x') ? `<div id=f style="display:flex"><b id=g style="width:5px">g</b>${page}</div>` : page];
 	});

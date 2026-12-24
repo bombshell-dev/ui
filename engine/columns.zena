@@ -4,25 +4,29 @@
 //
 // Steps have a place in the flow: the distance down the columns laid end to end, across the rows that spanning boxes
 // make. A break that leaves room at the bottom of a column takes that room out of the flow.
+import { parentOf } from '../../css/engine/source.zena';
 import {
   PID_BREAK_AFTER, PID_BREAK_BEFORE, PID_BREAK_INSIDE, PID_COLUMN_COUNT, PID_COLUMN_FILL, PID_COLUMN_GAP,
-  PID_COLUMN_SPAN, PID_COLUMN_WIDTH, PID_HEIGHT, PID_MAX_HEIGHT,
+  PID_COLUMN_RULE_STYLE, PID_COLUMN_RULE_WIDTH, PID_COLUMN_SPAN, PID_COLUMN_WIDTH, PID_FONT_SIZE, PID_HEIGHT,
+  PID_MAX_HEIGHT, PID_ORPHANS, PID_WIDOWS,
 } from '../../css/engine/values-data.zena';
 import {
-  ATOM, BF_CLIP, BK_BLOCK, BK_INLINE, bA, bB, bBB, bBT, bFA, bFB, bFCap, bFirst, bFlags, bH, bKind, bLast, bMB, bML,
-  bMR, bMT, bNext, bOY, bPB, bPT, bParent, bRec, bSY, bW, bX, bY, cpV, damageInk, fA, fB, fW, fX, fY, fragCount,
+  ATOM, BF_CLIP, BK_BLOCK, BK_INLINE, bA, bB, bBB, bBT, bFA, bFB, bFCap, bFirst, bFlags, bH, bKind, bLast, bMB, bMT,
+  bNext, bOY, bPB, bPT, bParent, bRec, bSY, bStyle, bW, bX, bY, cellH, cpV, damageInk, fA, fB, fW, fX, fY, fragCount,
   growF, growI, inFlow, lCH, lCW, lX, lY, pushFrag,
 } from './boxes.zena';
 import { isAtom } from './inline.zena';
+import { contentBoxSizing, ink, layoutBlock, max0, move, outerV, vEdges } from './layout.zena';
 import {
-  contentBoxSizing, edges, hEdges, ink, intrinsic, layoutBlock, max0, move, outerV, vEdges,
-} from './layout.zena';
-import {
-  AUTO, KW_ALL, KW_AUTO, KW_AVOID, KW_AVOID_COLUMN, KW_COLUMN, isAuto, isKw, kwOf, len, num, val,
+  AUTO, KW_ALL, KW_AUTO, KW_AVOID, KW_AVOID_COLUMN, KW_COLUMN, KW_HIDDEN, KW_NONE, isAuto, isKw, kwOf, len, num,
+  recordOf, val,
 } from './style.zena';
 
 @intrinsic('f64.floor')
 declare function floor(x: f64): f64;
+
+@intrinsic('i32.trunc_sat_f64_s')
+declare function toInt(x: f64): i32;
 
 // A line of text; a box that moves whole; a block's top edge and its bottom one; an out-of-flow box; a spanning box.
 let LINE: i32 = 1;
@@ -42,14 +46,15 @@ let GOOD: i32 = 2;
 let FORCED: i32 = 3;
 
 let EPS: f64 = 0.001;
-let ENDLESS: f64 = 1000000000000.0;
+let ENDLESS: f64 = 1.0 / 0.0;
 
 // Past this many columns in a row, the last takes the rest.
 let MAX_COLUMNS: i32 = 1000;
 
-// Each step's kind and box; how well a column can end before it, or for a CLOSE how its box gets its height; a line's
-// first fragment, or a CLOSE's OPEN; its top and bottom in the tall column (for a CLOSE, its content's bottom and its
-// own); and where it went: its place in the flow (a CLOSE's bottom) and column. A SPAN with no box ends the list.
+// Each step's kind and box. In sBreak, how well a column can end before it, or for a CLOSE how its box gets its height,
+// or for a LINE what orphans and widows need (see listLines). In sRef, a line's first fragment, or a CLOSE's OPEN. Its
+// top and bottom in the tall column (for a CLOSE, its content's bottom and its own). Where it went: its place in the
+// flow (a CLOSE's bottom) and its column. A SPAN with no box ends the list.
 var sKind: FixedArray<i32> = new FixedArray<i32>(0, 0);
 var sBox: FixedArray<i32> = new FixedArray<i32>(0, 0);
 var sBreak: FixedArray<i32> = new FixedArray<i32>(0, 0);
@@ -78,6 +83,9 @@ var gap: f64 = 0.0;
 // How far relative offsets moved the block being listed.
 var skew: f64 = 0.0;
 
+// The lines breakAt() found above a break, in its column.
+var above: i32 = 0;
+
 // What flow() found: the place its row ends, the tallest step that can't split, the least more height that would have
 // kept something in its column, and whether it had to end a column badly.
 var rowEnd: f64 = 0.0;
@@ -91,15 +99,26 @@ export function isColumns(b: i32): boolean {
   return num(val(r, PID_COLUMN_COUNT), 0.0) > 0.0 || !isAuto(len(r, val(r, PID_COLUMN_WIDTH), AUTO, AUTO));
 }
 
-function gapW(r: i32, cw: f64): f64 {
-  let g = len(r, val(r, PID_COLUMN_GAP), cw, 1.0);
-  if (isAuto(g)) return 1.0;
+// The number inherited property pid gives box b.
+function inherited(b: i32, pid: i32, initial: f64): f64 {
+  var n = bStyle[b];
+  while (n > 0) {
+    let v = val(recordOf(n), pid);
+    if (v >= 0) return num(v, initial);
+    n = parentOf(n);
+  }
+  return initial;
+}
+
+function gapW(b: i32, cw: f64): f64 {
+  let g = len(bRec[b], val(bRec[b], PID_COLUMN_GAP), cw, AUTO);
+  if (isAuto(g)) return inherited(b, PID_FONT_SIZE, 16.0);
   return g;
 }
 
 function usedColumns(b: i32, cw: f64): void {
   let r = bRec[b];
-  gap = gapW(r, cw);
+  gap = gapW(b, cw);
   count = num(val(r, PID_COLUMN_COUNT), 0.0);
   let w = len(r, val(r, PID_COLUMN_WIDTH), AUTO, AUTO);
   if (!isAuto(w)) {
@@ -111,45 +130,33 @@ function usedColumns(b: i32, cw: f64): void {
   colW = max0((cw + gap) / count - gap);
 }
 
-// Multi-column box b's border-box width from its content.
-export function columnsWidth(b: i32, min: boolean): f64 {
-  var best = 0.0;
-  var span = 0.0;
-  var c = bFirst[b];
-  while (c >= 0) {
-    if (inFlow(c)) {
-      var w = intrinsic(c, min);
-      if (bKind[c] != BK_INLINE) {
-        edges(c, AUTO);
-        w = w + bML[c] + bMR[c];
-      }
-      if (isSpanner(c)) {
-        if (w > span) span = w;
-      } else if (w > best) best = w;
-    }
-    c = bNext[c];
-  }
+// Multi-column box b's content width when what goes in its columns takes best and what spans them takes span.
+export function columnsWidth(b: i32, best: f64, span: f64, min: boolean): f64 {
   let r = bRec[b];
   var n = num(val(r, PID_COLUMN_COUNT), 1.0);
+  var one = best;
   let w = len(r, val(r, PID_COLUMN_WIDTH), AUTO, AUTO);
   if (!isAuto(w)) {
     if (min) n = 1.0;
-    if ((w < best) == min) best = w;
+    if ((w < best) == min) one = w;
   }
-  best = best * n + gapW(r, AUTO) * (n - 1.0);
-  if (span > best) best = span;
-  edges(b, AUTO);
-  return best + hEdges(b);
+  let all = one * n + gapW(b, AUTO) * (n - 1.0);
+  if (span > all) return span;
+  return all;
 }
 
-function isSpanner(c: i32): boolean {
+export function isSpanner(c: i32): boolean {
   return bKind[c] != BK_INLINE && isKw(val(bRec[c], PID_COLUMN_SPAN), KW_ALL);
+}
+
+// Whether box b's content is part of the flow around it.
+function joins(b: i32): boolean {
+  return bKind[b] == BK_BLOCK && (bFlags[b] & BF_CLIP) == 0 && !isColumns(b);
 }
 
 // Whether box b can split between columns.
 function splits(b: i32): boolean {
-  return bKind[b] == BK_BLOCK && (bFlags[b] & BF_CLIP) == 0 && !isColumns(b)
-    && !avoids(kwOf(val(bRec[b], PID_BREAK_INSIDE)));
+  return joins(b) && !avoids(kwOf(val(bRec[b], PID_BREAK_INSIDE)));
 }
 
 // Whether box c, in flow, spans the columns of a container around it.
@@ -196,7 +203,7 @@ function breakOf(b: i32, pid: i32): i32 {
   var c = b;
   while (c >= 0 && bKind[c] != BK_INLINE) {
     let k = kwOf(val(bRec[c], pid));
-    if (k >= 0 && k != KW_AUTO || !splits(c)) return k;
+    if (k >= 0 && k != KW_AUTO || !joins(c)) return k;
     if (pid == PID_BREAK_AFTER) c = bLast[c];
     else c = bFirst[c];
   }
@@ -205,6 +212,11 @@ function breakOf(b: i32, pid: i32): i32 {
 
 function avoids(k: i32): boolean {
   return k >= 0 && (k == KW_AVOID || k == KW_AVOID_COLUMN);
+}
+
+function atMost127(n: f64): i32 {
+  if (n > 127.0) return 127;
+  return toInt(n);
 }
 
 // Lists the steps of box b's content, from y down.
@@ -241,8 +253,7 @@ function list(b: i32, from: f64): f64 {
         } else push(WHOLE, c, brk, 0, bY[c], end);
         skew = skew - bOY[c];
       }
-      y = bY[c] - bOY[c] + bH[c];
-      if (bKind[c] != BK_INLINE) y = y + bMB[c];
+      y = bY[c] - bOY[c] + bH[c] + bMB[c];
       prev = c;
     }
     c = bNext[c];
@@ -250,15 +261,17 @@ function list(b: i32, from: f64): f64 {
   return y;
 }
 
-// Lists run b's lines. A line's fragments share a row; its boxes reach above and below it.
+// Lists run b's lines. A line's fragments share a row; its boxes reach above and below it. A line's sBreak packs, seven
+// bits each, the lines before it in its run, those from it on, orphans and widows.
 function listLines(b: i32): void {
+  let from = steps;
   var top = bY[b];
   var end = top;
   var f = bFA[b];
   while (f < bFB[b]) {
     let first = f;
     var t = fY[f];
-    var e = t + 1.0;
+    var e = t + cellH;
     while (f < bFB[b] && fY[f] == fY[first]) {
       if (fA[f] < fB[f] && isAtom(fA[f])) {
         let a = cpV[fA[f]] - ATOM;
@@ -277,16 +290,32 @@ function listLines(b: i32): void {
     push(LINE, b, 0, first, top, bY[b] + bH[b]);
     end = e;
   }
+  let orphans = atMost127(inherited(bParent[b], PID_ORPHANS, 2.0));
+  let widows = atMost127(inherited(bParent[b], PID_WIDOWS, 2.0));
+  var i = from;
+  while (i < steps) {
+    sBreak[i] = atMost127((i - from) as f64) | atMost127((steps - i) as f64) << 7 | orphans << 14 | widows << 21;
+    i = i + 1;
+  }
 }
 
-// How well a column that starts at step start can end before step i: a paragraph keeps two lines on each side if it
-// can (orphans and widows).
-function breakAt(i: i32, start: i32): i32 {
+// How well a column that starts at step start can end before step i, by orphans and, when the step that didn't fit is a
+// later one, widows.
+function breakAt(i: i32, start: i32, early: boolean): i32 {
   if (sKind[i] == CLOSE) return 0;
-  if (sKind[i] != LINE) return sBreak[i];
-  if (i <= start || sKind[i - 1] != LINE) return 0;
-  if (i - 2 < start || sKind[i - 2] != LINE) return POOR;
-  if (i - 3 >= start && sKind[i - 3] == LINE && sKind[i + 1] != LINE) return POOR;
+  let v = sBreak[i];
+  if (sKind[i] != LINE) {
+    if (i == start) return 0;
+    return v;
+  }
+  above = v & 127;
+  if (above == 0) return 0;
+  var need = (v >> 14) & 127;
+  if (i - start < above) {
+    above = i - start;
+    if (v >> 21 > need) need = v >> 21;
+  }
+  if (above < need || early && ((v >> 7) & 127) < v >> 21) return POOR;
   return GOOD;
 }
 
@@ -327,8 +356,7 @@ function flow(from: i32, y: f64, first: i32, s: f64, h: f64): i32 {
     var runsOn = false;
     var spare = false;
     if (k == CLOSE) {
-      size = 0.0;
-      if (bKind[b] != BK_INLINE) size = bPB[b] + bBB[b];
+      size = bPB[b] + bBB[b];
       if (p > cE[now]) p = cE[now];
       let inner = sAt[sRef[i]] + bH[b] - size;
       if (sBreak[i] == SET && inner < p - EPS) {
@@ -343,7 +371,7 @@ function flow(from: i32, y: f64, first: i32, s: f64, h: f64): i32 {
         p = inner;
         spare = true;
         while (p > cE[now] + EPS) {
-          lacks(p - cE[now]);
+          lacks(p + size - cE[now]);
           now = nextColumn(now, first, h);
           start = i;
         }
@@ -351,17 +379,21 @@ function flow(from: i32, y: f64, first: i32, s: f64, h: f64): i32 {
     }
     if (size > tallest) tallest = size;
     let over = p + size - cE[now];
-    let forced = k != CLOSE && sBreak[i] == FORCED && i > start;
+    let forced = (k == OPEN || k == WHOLE) && sBreak[i] == FORCED && i > start;
+    if (forced) p = p - bMT[b];
     if (forced || (over > EPS || k == OPEN && p > cE[now] - EPS && bH[b] > 0.0) && k != OUT && !runsOn) {
       if (!forced) {
-        // A block's top edge needs room for something under it too.
+        // A block that can move on, or that starts where a column ends, needs room for something in it.
         var j = i;
-        while (sKind[j] == OPEN) j = j + 1;
-        lacks(over + sEnd[j] - sEnd[i]);
+        while (sKind[j] == OPEN && (sBreak[i] > 0 || over < EPS)) j = j + 1;
+        // A margin that reaches past the end stops there.
+        var lack = over;
+        if ((k == OPEN || k == WHOLE) && lack > size) lack = size;
+        lacks(lack + sEnd[j] - sEnd[i]);
       }
       if (forced || p > cS[now] + EPS) {
         var at = i;
-        var best = breakAt(i, start);
+        var best = breakAt(i, start, false);
         if (spare) best = GOOD;
         var j = i - 1;
         // Whether this is the bottom of a paragraph, whose padding stays with its last line.
@@ -369,8 +401,7 @@ function flow(from: i32, y: f64, first: i32, s: f64, h: f64): i32 {
         while (best < GOOD && j > start && sAt[j] > cS[now] + EPS) {
           // Bottom padding would rather split its own box than move it, but not a block in it from an earlier column.
           if (k == CLOSE && (j == sRef[i] && best > 0 || !own && sKind[j] == CLOSE && sRef[j] < start)) break;
-          var g = breakAt(j, start);
-          if (sKind[j] == LINE && g == GOOD && sKind[j + 1] != LINE) g = POOR;
+          let g = breakAt(j, start, true);
           if (g > best) {
             best = g;
             at = j;
@@ -378,12 +409,20 @@ function flow(from: i32, y: f64, first: i32, s: f64, h: f64): i32 {
           j = j - 1;
         }
         if (at == i && best < GOOD) bad = true;
+        else if (at == i && k == LINE) {
+          // Lines that would fit go along to make up the widows, down to the orphans.
+          let v = sBreak[i];
+          var back = (v >> 21) - ((v >> 7) & 127);
+          if (back > above - ((v >> 14) & 127)) back = above - ((v >> 14) & 127);
+          if (back > 0) at = i - back;
+        }
         // Bottom padding that moves on alone leaves its box ending above it; other breaks fill the column.
         if (at == i && k == CLOSE || h == ENDLESS) cE[now] = p;
         now = nextColumn(now, first, h);
         start = at;
         if (at < i || k != CLOSE) {
           shift = cS[now] - sTop[at];
+          if (forced) shift = shift + bMT[b];
           i = at;
           continue;
         }
@@ -443,17 +482,16 @@ export function layoutColumns(b: i32, cx: f64, cy: f64, cw: f64, ch: f64, pch: f
     if (!isAuto(limit)) room = max0(limit - (y - cy));
     let total = cE[cols - 1] - place;
     let last = sBox[to] < 0;
-    var h = total;
+    var h = 0.0;
     if (total > 0.0) {
       let balance = !auto || !last;
-      if (balance) {
-        h = total / count;
-        if (h < tallest) h = tallest;
-      } else if (!isAuto(ch)) h = room;
+      h = evenly(first, balance);
+      if (balance && h < tallest) h = tallest;
+      if (!balance && !isAuto(ch)) h = room;
       var tries = 0;
       while (true) {
         if (h > room) h = room;
-        // Columns are never shorter than a cell, so there's an end to them.
+        // Columns are never shorter than 1px, so there's an end to them.
         if (h < 1.0) flow(from, top, first, place, 1.0);
         else flow(from, top, first, place, h);
         if (!balance || h >= room || short == ENDLESS || tries > 100 || !bad && (cols - first) as f64 <= count) break;
@@ -479,7 +517,72 @@ export function layoutColumns(b: i32, cx: f64, cy: f64, cw: f64, ch: f64, pch: f
     from = to + 1;
   }
   settle();
+  if (hasRules(r)) placeRules(b, cx);
   return y - cy;
+}
+
+// How tall columns are when the content between forced breaks, one endless column each from first on, shares out the
+// columns the breaks leave over, if they balance.
+function evenly(first: i32, balance: boolean): f64 {
+  var spare = 0.0;
+  if (balance) spare = count - ((cols - first) as f64);
+  var m = first;
+  while (m < cols) {
+    cX[m] = 1.0;
+    m = m + 1;
+  }
+  if (cols == first + 1 && balance) {
+    cX[first] = count;
+    spare = 0.0;
+  }
+  while (true) {
+    var h = 0.0;
+    var at = first;
+    m = first;
+    while (m < cols) {
+      let each = (cE[m] - cS[m]) / cX[m];
+      if (each > h) {
+        h = each;
+        at = m;
+      }
+      m = m + 1;
+    }
+    // In whole layout units, as browsers do.
+    if (spare < 1.0) return floor(h * -64.0) / -64.0;
+    cX[at] = cX[at] + 1.0;
+    spare = spare - 1.0;
+  }
+}
+
+function hasRules(r: i32): boolean {
+  let s = kwOf(val(r, PID_COLUMN_RULE_STYLE));
+  return s >= 0 && s != KW_NONE && s != KW_HIDDEN && len(r, val(r, PID_COLUMN_RULE_WIDTH), 0.0, 1.0) > 0.0;
+}
+
+// Notes the rule in each gap of multi-column box b, whose content starts at cx: its middle, top and height.
+function placeRules(b: i32, cx: f64): void {
+  reserve(b, cols);
+  var f = bFA[b];
+  var m = 1;
+  while (m < cols) {
+    if (cX[m] > 0.0) {
+      fA[f] = 1;
+      fX[f] = cx + cX[m] - gap * 0.5;
+      fY[f] = cY[m];
+      fW[f] = cE[m - 1] - cS[m - 1];
+      f = f + 1;
+    }
+    m = m + 1;
+  }
+  bFB[b] = f;
+}
+
+// Makes room for n fragments of box b.
+function reserve(b: i32, n: i32): void {
+  if (bFCap[b] >= n) return;
+  bFA[b] = fragCount;
+  bFCap[b] = n;
+  while (fragCount < bFA[b] + n) pushFrag(0, 0, 0.0, 0.0, 0.0);
 }
 
 // Moves what the steps list to its columns.
@@ -533,11 +636,7 @@ function settleBox(b: i32, o: i32, i: i32): void {
   let w = bW[b];
   let left = bX[b];
   let split = m1 > m0 && bKind[b] != BK_INLINE;
-  if (split && bFCap[b] < m1 - m0 + 2) {
-    bFA[b] = fragCount;
-    bFCap[b] = m1 - m0 + 2;
-    while (fragCount < bFA[b] + bFCap[b]) pushFrag(0, 0, 0.0, 0.0, 0.0);
-  }
+  if (split) reserve(b, m1 - m0 + 2);
   var x0 = ENDLESS;
   var y0 = ENDLESS;
   var x1 = -ENDLESS;
@@ -558,6 +657,7 @@ function settleBox(b: i32, o: i32, i: i32): void {
       if (y + e - s > y1) y1 = y + e - s;
       if (split) {
         let f = bFA[b] + n;
+        fA[f] = 0;
         fX[f] = x;
         fY[f] = y;
         fW[f] = e - s;

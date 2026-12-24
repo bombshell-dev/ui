@@ -17,7 +17,7 @@ import {
   lCH, lCW, lDef, lFH, lFW, lPass, lX, lY, nextPass, pass, snap,
 } from './boxes.zena';
 import { noteFrags, positionLists } from './build.zena';
-import { columnsWidth, isColumns, layoutColumns, spanW, spans } from './columns.zena';
+import { columnsWidth, isColumns, isSpanner, layoutColumns, spanW, spans } from './columns.zena';
 import { flexReset, isColumn, layoutFlex } from './flex.zena';
 import { layoutRun, runWidths } from './inline.zena';
 import {
@@ -170,10 +170,11 @@ export function intrinsicOf(b: i32, min: boolean): f64 {
 // Box b's border-box width from its content alone, whatever its width property says.
 export function contentWidth(b: i32, min: boolean): f64 {
   if (bKind[b] == BK_INLINE) return runWidths(b, min);
-  if (isColumns(b)) return columnsWidth(b, min);
   let row = bKind[b] == BK_FLEX && !isColumn(bRec[b]);
+  let columns = isColumns(b);
   var sum = 0.0;
   var best = 0.0;
+  var span = 0.0;
   var n = 0;
   var c = bFirst[b];
   while (c >= 0) {
@@ -184,13 +185,16 @@ export function contentWidth(b: i32, min: boolean): f64 {
         w = w + bML[c] + bMR[c];
       }
       sum = sum + w;
-      if (w > best) best = w;
+      if (columns && isSpanner(c)) {
+        if (w > span) span = w;
+      } else if (w > best) best = w;
       n = n + 1;
     }
     c = bNext[c];
   }
   edges(b, AUTO);
   var content = best;
+  if (columns) content = columnsWidth(b, best, span, min);
   if (row) {
     content = sum;
     if (n > 1) content = content + gapOf(bRec[b], true, AUTO) * ((n - 1) as f64);

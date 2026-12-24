@@ -8,7 +8,8 @@ import { regBase, regClear, regPush, regTruncate } from '../../css/engine/region
 import { R_TTY } from '../../css/engine/layout.zena';
 import {
   PID_BACKGROUND_COLOR, PID_COLOR, PID_BORDER_TOP_COLOR, PID_BORDER_RIGHT_COLOR, PID_BORDER_BOTTOM_COLOR,
-  PID_BORDER_LEFT_COLOR, PID_FONT_WEIGHT, PID_FONT_STYLE, PID_TEXT_DECORATION_LINE, PID_OPACITY,
+  PID_BORDER_LEFT_COLOR, PID_COLUMN_RULE_COLOR, PID_FONT_WEIGHT, PID_FONT_STYLE, PID_TEXT_DECORATION_LINE,
+  PID_OPACITY,
   PID_BORDER_TOP_LEFT_RADIUS, PID_BORDER_TOP_RIGHT_RADIUS, PID_BORDER_BOTTOM_LEFT_RADIUS, PID_BORDER_BOTTOM_RIGHT_RADIUS,
 } from '../../css/engine/values-data.zena';
 import { SHAPES, shapeAtom, shapeAt, shapeLen, shapeCount } from './style.zena';
@@ -514,11 +515,14 @@ function borderColor(r: i32, p: i32, current: i32): i32 {
   return colorOf(r, p, current);
 }
 
-function borders(b: i32, x0: i32, y0: i32, x1: i32, y1: i32, current: i32, o: f64): void {
+// Box b's borders around the cells given: the top one only where b starts, the bottom one only where it ends.
+function borders(
+  b: i32, x0: i32, y0: i32, x1: i32, y1: i32, starts: boolean, ends: boolean, current: i32, o: f64,
+): void {
   let r = bRec[b];
-  let t = bBT[b] > 0.0;
+  let t = starts && bBT[b] > 0.0;
   let rt = bBR[b] > 0.0;
-  let bt = bBB[b] > 0.0;
+  let bt = ends && bBB[b] > 0.0;
   let l = bBL[b] > 0.0;
   if (!t && !rt && !bt && !l) return;
   let ct = fade(asFg(borderColor(r, PID_BORDER_TOP_COLOR, current)), o, true);
@@ -674,6 +678,38 @@ function inView(b: i32): boolean {
   return hi(bIX1[b] / cellW) > cx0 && lo(bIX0[b] / cellW) < cx1 && hi(bIY1[b] / cellH) > cy0 && lo(bIY0[b] / cellH) < cy1;
 }
 
+// Paints box b's background and borders where (x, y, w, h) is all of it or a piece of it, and takes the pointer there.
+function paintPiece(b: i32, x: f64, y: f64, w: f64, h: f64, starts: boolean, ends: boolean, o: f64): void {
+  let x0 = cellX(x);
+  let y0 = cellY(y);
+  let x1 = cellX(x + w);
+  let y1 = cellY(y + h);
+  claim(x0, y0, x1, y1);
+  let r = bRec[b];
+  if (r < 0) return;
+  let cur = colorOf(r, PID_COLOR, CANVASTEXT);
+  var bgc = colorOf(r, PID_BACKGROUND_COLOR, cur);
+  if (bgc == DEFAULT) bgc = 0;
+  fillSmooth(x / cellW, y / cellH, (x + w) / cellW, (y + h) / cellH, fade(asBg(bgc), o, false));
+  borders(b, x0, y0, x1, y1, starts, ends, cur, o);
+}
+
+// Paints the rules between box b's columns, a line one cell wide in the middle of each gap.
+function paintRules(b: i32, o: f64): void {
+  let r = bRec[b];
+  let cur = colorOf(r, PID_COLOR, CANVASTEXT);
+  let c = fade(asFg(borderColor(r, PID_COLUMN_RULE_COLOR, cur)), o, true);
+  var f = bFA[b];
+  while (f < bFB[b]) {
+    var y = cellY(fY[f]);
+    while (y < cellY(fY[f] + fW[f])) {
+      put(lo(fX[f] / cellW), y, 0x2502, c, 0);
+      y = y + 1;
+    }
+    f = f + 1;
+  }
+}
+
 function paintBox(b: i32, o: f64): void {
   if (bKind[b] == BK_INLINE) {
     paintRun(b, o);
@@ -687,19 +723,18 @@ function paintBox(b: i32, o: f64): void {
   let r = bRec[b];
   var op = o;
   if (r >= 0) op = o * num(val(r, PID_OPACITY), 1.0);
-  let x0 = cellX(bX[b]);
-  let y0 = cellY(bY[b]);
-  let x1 = cellX(bX[b] + bW[b]);
-  let y1 = cellY(bY[b] + bH[b]);
   curOwner = bNode[b];
   hitOn = r < 0 || kwOf(val(r, PID_POINTER_EVENTS)) != KW_NONE;
-  claim(x0, y0, x1, y1);
-  if (r >= 0) {
-    let cur = colorOf(r, PID_COLOR, CANVASTEXT);
-    var bgc = colorOf(r, PID_BACKGROUND_COLOR, cur);
-    if (bgc == DEFAULT) bgc = 0;
-    fillSmooth(bX[b] / cellW, bY[b] / cellH, (bX[b] + bW[b]) / cellW, (bY[b] + bH[b]) / cellH, fade(asBg(bgc), op, false));
-    borders(b, x0, y0, x1, y1, cur, op);
+  let z = bFB[b];
+  var f = bFA[b];
+  if (z > f && fA[f] == 0) {
+    while (f < z) {
+      paintPiece(b, fX[f], fY[f], fW[z], fW[f], f == bFA[b], f == z - 1, op);
+      f = f + 1;
+    }
+  } else {
+    paintPiece(b, bX[b], bY[b], bW[b], bH[b], true, true, op);
+    if (z > f) paintRules(b, op);
   }
   let sx0 = cx0;
   let sy0 = cy0;
