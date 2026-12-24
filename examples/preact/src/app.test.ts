@@ -361,7 +361,7 @@ describe.runIf(process.env.UI_ENGINE)('preact example', () => {
 			return line === undefined ? -1 : line.search(/[□■]/);
 		};
 		/** Where a held task and a changing one are in each frame of picking a tab. */
-		const pick = async (tab: readonly [number, number], end: number) => {
+		const pick = async (tab: readonly [number, number], end: string) => {
 			const seen = {
 				held: new Set<number>(),
 				changing: new Set<number>(),
@@ -381,13 +381,13 @@ describe.runIf(process.env.UI_ENGINE)('preact example', () => {
 				}
 			};
 			click(ui, tab);
-			await expect.poll(() => column('render with preact')).toBe(end);
+			await expect.poll(() => ui.lines()[9]).toBe(end);
 			return seen;
 		};
 		await expect.poll(() => column('render with preact')).toBe(6);
 
 		// To a later tab, tasks leave by the left, fading as they go.
-		const left = await pick([14, 4], -1);
+		const left = await pick([14, 4], '');
 		expect([...left.held]).toEqual([6]);
 		expect(left.torn).toBe(true);
 		// The farthest column can go by between two frames.
@@ -396,7 +396,7 @@ describe.runIf(process.env.UI_ENGINE)('preact example', () => {
 		await expect.poll(() => ui.lines().slice(6, 10).filter(Boolean).length).toBe(2);
 
 		// Back to an earlier one, they come in from there.
-		const back = await pick([8, 4], 6);
+		const back = await pick([8, 4], '      ■ render with preact');
 		expect([...back.held]).toEqual([6]);
 		expect(back.torn).toBe(true);
 		expect([...back.changing].filter((x) => x > 3).toSorted()).toEqual([4, 5, 6]);

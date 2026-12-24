@@ -42,6 +42,21 @@ const differ = (a: string) => [...a].filter((c, i) => c !== TEXT[i]).length;
 }
 
 {
+	const read = async (px: number, text: string) => {
+		const e = await engine(`div { filter: blur(${px}px) }`, `<div>${text}</div>`);
+		e.frame(0);
+		return row(e);
+	};
+	const only = (s: string, set: string) => [...s].every((c) => set.includes(c));
+	const [o, L] = [await read(3, 'o'.repeat(30)), await read(3, 'L'.repeat(30))];
+	check('a letter others look like goes before one that stands out', [...o].some((c) => c !== 'o') && only(L, 'L'), [o, L]);
+	check('and goes to those first', only(o, 'ounae'), o);
+	const [T, low] = [await read(7.9, 'T'.repeat(30)), await read(7.9, '_'.repeat(30))];
+	check('then to pieces of its shape', only(T, 'TI7f?▔╵└┘┴') && T.includes('▔') && only(low, '_,.;-▁╷╶╴┌┐') && low.includes('▁'), [T, low]);
+	const mixed = await read(16, 'T'.repeat(15) + '_'.repeat(15));
+	check('a wide blur takes from the letters around', only(mixed.slice(0, 12), '▔┴└┘') && only(mixed.slice(18), '╷┌┐╶') && !only(mixed.slice(13, 17), '▔┴└┘'), mixed);
+}
+{
 	const css = 'div { filter: blur(5px) }';
 	const [a, b] = [await engine(css, `<div>${TEXT}</div>`), await engine(css, `<p></p><div>${TEXT}</div>`)];
 	a.frame(0);

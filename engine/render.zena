@@ -34,6 +34,7 @@ import {
 import { controlKind, isField } from './controls.zena';
 import { caretCell, caretNode, caretRun, caretX, caretY, display, inlineLevel, ownerBox } from './build.zena';
 import { colorFader, fades, FADE_OPACITY } from './fading.zena';
+import { blurLegible, blurStandIn } from './glyph-blur.zena';
 import { isFloating } from './floats.zena';
 import { styleParent } from './generated.zena';
 import { captionHeight, collapsed, collapses } from './table.zena';
@@ -974,9 +975,10 @@ function inlineBlur(n: i32, box: i32): f64 {
   return sum;
 }
 
-// A cell can't blur, so blurred text comes apart: ever more of its glyphs, all of them from a radius of one cell on,
-// are pieces of glyphs or other letters of their run. Which ones depends on the radius alone, so equal styles paint
-// alike, and an animated one flickers.
+// A cell can't blur, so blurred text comes apart: each glyph, past the radius where it stops being legible, shows
+// others that look like it when blurred as much. First those are letters, then pieces, and past a radius of one cell
+// those of the letters around it. Which ones depends on the radius alone, so equal styles paint alike, and an animated
+// one flickers. Glyphs outside ASCII show these:
 let PIECES: FixedArray<i32> = [
   0x2596, 0x2597, 0x2598, 0x259d, 0x259a, 0x259e, 0x2581, 0x2594, 0x2582, 0x2500, 0x2550, 0x254c, 0x2574, 0x2576, 0x2561,
   0x255e,
@@ -994,14 +996,20 @@ function scatter(n: i32): i32 {
 // What code point i of the line from s to e in row y shows in place of itself.
 function torn(i: i32, s: i32, e: i32, y: i32): i32 {
   let seed = scatter(scatter(i - s) + y * 64 + e - s);
-  let blur = if (curBlur < 1.0) curBlur else 1.0;
-  if (blur < ((seed & 255) as f64) / 256.0) return cpV[i];
+  // From -0.1 to 0.1: the same letter doesn't go everywhere at once.
+  let jitter = ((seed & 255) as f64) / 1280.0 - 0.1;
+  var c = cpV[i];
+  let ascii = c > 32 && c < 127;
+  let holds = if (ascii) (blurLegible(c) as f64) / 20.0 + 0.15 else 0.5;
+  if (curBlur < 1.0 && curBlur <= holds + jitter) return c;
   tornBy = scatter(seed + toInt(curBlur * 10.0));
-  if (((tornBy & 255) as f64) / 256.0 >= blur) {
-    let j = s + (tornBy >>> 8) % (e - s);
-    if (cpV[j] > 32 && cpV[j] < ATOM && cpV[j] != SHY && (cpW[j] & CP_CELLS) == 1) return cpV[j];
-  }
-  return PIECES[(tornBy >>> 8) & 15];
+  if (!ascii) return PIECES[(tornBy >>> 8) & 15];
+  let reach = if (curBlur < 3.0) toInt(curBlur) else 3;
+  let j = i + (tornBy >>> 10) % (2 * reach + 1) - reach;
+  if (j >= s && j < e && cpV[j] > 32 && cpV[j] < 127) c = cpV[j];
+  // How far past legible it is, within the way left to a whole cell.
+  let past = (curBlur - holds) / (1.0 - holds) + jitter * 2.0;
+  return blurStandIn(c, if (past < 0.35) 0 else if (past < 0.75) 1 else 2, (tornBy >>> 8) & 3);
 }
 
 function paintRun(b: i32, o: f64): void {
