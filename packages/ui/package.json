@@ -18,7 +18,7 @@
 	},
 	"type": "module",
 	"engines": {
-		"node": ">=22"
+		"node": "^22.19.0 || >=24.15.0"
 	},
 	"exports": {
 		".": {
