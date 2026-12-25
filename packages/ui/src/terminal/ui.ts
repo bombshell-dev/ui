@@ -237,12 +237,7 @@ export async function createUI(options: UIOptions): Promise<UI> {
 	const run = async (): Promise<void> => {
 		using _ = makeRaw(input);
 
-		await using __ = await withSettings(
-			output,
-			cursor(false),
-			alternateBuffer(),
-			...(mouse ? [mouseTracking()] : []),
-		);
+		await using __ = await withSettings(output, terminalSettings({ mouse }));
 
 		if (lifetime.aborted) {
 			return;
@@ -311,8 +306,12 @@ function write(stream: Writable, bytes: Uint8Array): Promise<void> {
 	});
 }
 
-async function withSettings(stream: Writable, ...sequence: Setting[]): Promise<AsyncDisposable> {
-	const setup = settings(...sequence);
+/** The terminal settings a running UI applies, and reverts when it ends. */
+export function terminalSettings({ mouse }: { mouse: boolean }): Setting {
+	return settings(cursor(false), alternateBuffer(), ...(mouse ? [mouseTracking()] : []));
+}
+
+async function withSettings(stream: Writable, setup: Setting): Promise<AsyncDisposable> {
 	await write(stream, setup.apply);
 	return {
 		[Symbol.asyncDispose]() {
