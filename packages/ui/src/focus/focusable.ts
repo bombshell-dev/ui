@@ -20,7 +20,7 @@ export function isMainSummary(element: HTMLSummaryElement): boolean {
 	);
 }
 
-function isEditable(element: HTMLElement | null): boolean {
+export function isEditable(element: HTMLElement | null): boolean {
 	for (let node: Element | null = element; node; node = node.parentElement) {
 		const value = node.getAttributeNS(null, 'contenteditable');
 		if (value === null) continue;

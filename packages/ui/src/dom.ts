@@ -54,7 +54,11 @@ export * from './forms/select.ts';
 export * from './svg/svg-element.ts';
 export * from './html/create-element.ts';
 
-export { getActiveElement, transitionActiveElement } from './focus/active-element.ts';
+export {
+	getActiveElement,
+	setInputModality,
+	transitionActiveElement,
+} from './focus/active-element.ts';
 export { getFocusOrder, incrementFocus } from './focus/focus-order.ts';
 export { isFocusable } from './focus/focusable.ts';
 export { isActuallyDisabled } from './forms/disabled.ts';
