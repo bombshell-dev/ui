@@ -1,6 +1,6 @@
 /* oxlint-disable bombshell-dev/exported-function-async -- DOM traversal is synchronous. */
 
-import type { Node } from '../dom.ts';
+import type { Element, Node } from '../dom.ts';
 
 /** Iterate `root` and its descendants in tree order. */
 export function* inclusiveDescendants(root: Node): Iterable<Node> {
@@ -46,4 +46,35 @@ export function* traverse(
 			current = current.nextSibling ?? root;
 		}
 	} while (current !== from);
+}
+
+/** The first element among `nodes` and their descendants, in tree order, that satisfies `predicate`. */
+export function findElement(
+	nodes: readonly Node[],
+	predicate: (element: Element) => boolean,
+): Element | null {
+	for (const node of nodes) {
+		for (const descendant of inclusiveDescendants(node)) {
+			if (descendant.nodeType === 1 && predicate(descendant as Element)) {
+				return descendant as Element;
+			}
+		}
+	}
+	return null;
+}
+
+/** The elements among `nodes` and their descendants, in tree order, that satisfy `predicate`. */
+export function findElements(
+	nodes: readonly Node[],
+	predicate: (element: Element) => boolean,
+): Element[] {
+	const found: Element[] = [];
+	for (const node of nodes) {
+		for (const descendant of inclusiveDescendants(node)) {
+			if (descendant.nodeType === 1 && predicate(descendant as Element)) {
+				found.push(descendant as Element);
+			}
+		}
+	}
+	return found;
 }

@@ -1,7 +1,7 @@
 /* oxlint-disable bombshell-dev/no-generic-error -- Web IDL requires TypeError for invalid arguments. */
 
-import { querySelector, querySelectorAll } from '../css-select.ts';
-import { Document, Element, type Node, nodeDocument } from '../../dom.ts';
+import { querySelector, querySelectorAll } from '../selectors.ts';
+import { Element, type Node, nodeDocument } from '../../dom.ts';
 import { convertNodesIntoNode, replaceAll } from '../insertion.ts';
 import { HTMLCollection } from '../html-collection.ts';
 import { type Constructor, createMixin } from './mixin.ts';
@@ -44,20 +44,14 @@ export const ParentNode = createMixin<ParentNode, Constructor<Node>>((Base) => {
 			if (arguments.length === 0) {
 				throw new TypeError('querySelector requires a selector');
 			}
-			return querySelector(this, {
-				selector: `${selector}`,
-				scope: this instanceof Document ? this.documentElement : this,
-			});
+			return querySelector(this, `${selector}`);
 		}
 
 		querySelectorAll(selector: string): Element[] {
 			if (arguments.length === 0) {
 				throw new TypeError('querySelectorAll requires a selector');
 			}
-			return querySelectorAll(this, {
-				selector: `${selector}`,
-				scope: this instanceof Document ? this.documentElement : this,
-			});
+			return querySelectorAll(this, `${selector}`);
 		}
 
 		append(...nodes: (Node | string)[]): void {
