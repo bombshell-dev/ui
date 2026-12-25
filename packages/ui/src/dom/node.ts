@@ -453,6 +453,13 @@ export abstract class Node implements EventTarget {
 Object.setPrototypeOf(Node, EventTarget);
 Object.setPrototypeOf(Node.prototype, EventTarget.prototype);
 
+/** Gives an event target that is not a node, such as a window, the listeners and dispatch nodes use. */
+export function inheritNodeEventTarget(prototype: EventTarget): void {
+	for (const name of ['addEventListener', 'removeEventListener', 'dispatchEvent'] as const) {
+		Object.defineProperty(prototype, name, Object.getOwnPropertyDescriptor(Node.prototype, name)!);
+	}
+}
+
 /** The document a node belongs to, which for a document is itself: https://dom.spec.whatwg.org/#concept-node-document */
 export function nodeDocument(node: Node): Document | null {
 	return node instanceof Document ? node : node.ownerDocument;

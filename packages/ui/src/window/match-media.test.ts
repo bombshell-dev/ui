@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { createHTMLDocument } from '../dom.ts';
-import { setPreferredColorScheme } from '../css/environment.ts';
-import { MediaQueryList, MediaQueryListEvent } from './match-media.ts';
+import { colorSchemeOfTheme, MediaQueryListEvent, setColorScheme } from './match-media.ts';
 import { createWindow, type Window } from './window.ts';
 
 function setup(): Window {
@@ -18,7 +17,7 @@ describe('matchMedia', () => {
 		const window = setup();
 		expect(window.matchMedia('(prefers-color-scheme: light)').matches).toBe(true);
 		expect(window.matchMedia('(prefers-color-scheme: dark)').matches).toBe(false);
-		setPreferredColorScheme(window, 'dark');
+		setColorScheme(window, 'dark');
 		expect(window.matchMedia('(prefers-color-scheme: dark)').matches).toBe(true);
 	});
 
@@ -55,7 +54,7 @@ describe('matchMedia', () => {
 		light.onchange = record;
 		screen.addListener(record);
 
-		setPreferredColorScheme(window, 'dark');
+		setColorScheme(window, 'dark');
 		expect(events).toEqual([
 			['(prefers-color-scheme: dark)', true],
 			['(prefers-color-scheme: light)', false],
@@ -63,20 +62,29 @@ describe('matchMedia', () => {
 		expect(dark.matches).toBe(true);
 		expect(light.matches).toBe(false);
 
-		setPreferredColorScheme(window, 'dark');
+		setColorScheme(window, 'dark');
 		expect(events).toHaveLength(2);
 	});
 
 	it('keeps each window to its own scheme', () => {
 		const one = setup();
 		const two = setup();
-		setPreferredColorScheme(one, 'dark');
+		setColorScheme(one, 'dark');
 		expect(one.matchMedia('(prefers-color-scheme: dark)').matches).toBe(true);
 		expect(two.matchMedia('(prefers-color-scheme: dark)').matches).toBe(false);
 	});
 
-	it('makes lists only through matchMedia', () => {
-		expect(() => new (MediaQueryList as unknown as new () => MediaQueryList)()).toThrow(TypeError);
-		expect(() => (setup().matchMedia as (query?: string) => MediaQueryList)()).toThrow(TypeError);
+	it('requires a query', () => {
+		expect(() => (setup().matchMedia as (query?: string) => unknown)()).toThrow(TypeError);
+	});
+});
+
+describe('colorSchemeOfTheme', () => {
+	it('prefers the scheme the terminal names over its background', () => {
+		const white = { r: 255, g: 255, b: 255 };
+		expect(colorSchemeOfTheme({ scheme: 'dark', background: white })).toBe('dark');
+		expect(colorSchemeOfTheme({ background: white })).toBe('light');
+		expect(colorSchemeOfTheme({ background: { r: 30, g: 30, b: 46 } })).toBe('dark');
+		expect(colorSchemeOfTheme({})).toBeUndefined();
 	});
 });

@@ -10,15 +10,14 @@ import {
 	settings,
 	type KittyKeyboardFlag,
 	type RenderInfo,
-	type RuntimeCapabilities,
 	type Setting,
 } from '@bomb.sh/tty';
 import type { Readable, Writable } from 'node:stream';
 import { createHTMLDocument, type HTMLDocument } from '../dom.ts';
 import { createWindow, type Window } from '../window/window.ts';
 import { applyShims } from '../window/globals.ts';
+import { colorSchemeOfTheme, setColorScheme } from '../window/match-media.ts';
 import { RenderApi } from './render.ts';
-import { setPreferredColorScheme, type ColorScheme } from '../css/environment.ts';
 import { Layout } from '../css/layout.ts';
 import { asap, type FrameClock } from './frame-clock.ts';
 import { createNativeDispatch } from '../events/native-dispatch.ts';
@@ -177,10 +176,14 @@ export async function createUI(options: UIOptions): Promise<UI> {
 		for await (const events of onTerminalEvents({ parser, readable: input, signal: lifetime })) {
 			// In-band size reports go through resize() so pinned dimensions hold.
 			term.update(events.filter((event) => event.type !== 'resize'));
-			const scheme = colorScheme(term.capabilities.theme);
-			// A new scheme fires `change` at the media query lists it flips, then paints the restyle.
-			if (scheme && setPreferredColorScheme(window, scheme)) {
-				render.request();
+			if (events.some((event) => event.type === 'capability')) {
+				// A new scheme fires `change` at the media query lists it flips. Styles that read it
+				// (`@media`, `light-dark()`) paint from the css engine once it computes them, so
+				// render again for them.
+				const scheme = colorSchemeOfTheme(term.capabilities.theme);
+				if (scheme && setColorScheme(window, scheme)) {
+					render.request();
+				}
 			}
 			for (const event of events) {
 				if (event.type === 'resize') {
@@ -282,22 +285,6 @@ export async function createUI(options: UIOptions): Promise<UI> {
 			return running;
 		},
 	};
-}
-
-/**
- * The terminal's color scheme: what it reports, or else whether its background is dark. Undefined
- * until it has answered either.
- */
-export function colorScheme(theme: RuntimeCapabilities['theme']): ColorScheme | undefined {
-	if (theme.scheme) {
-		return theme.scheme;
-	}
-	if (theme.background) {
-		const { r, g, b } = theme.background;
-		// Rec. 709 luma: a background darker than mid-gray is a dark theme.
-		return 0.2126 * r + 0.7152 * g + 0.0722 * b < 128 ? 'dark' : 'light';
-	}
-	return undefined;
 }
 
 interface TTYOutput extends Writable {

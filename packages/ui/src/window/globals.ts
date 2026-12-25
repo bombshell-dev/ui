@@ -97,17 +97,16 @@ export function applyShims(window: Window, target: object): Disposable {
 	};
 }
 
-/** The globals `applyShims` defines. */
-const names = [
-	'window',
-	'document',
+/** The window methods `applyShims` defines, bound to the window. */
+const methods = [
 	'requestAnimationFrame',
 	'cancelAnimationFrame',
 	'getSelection',
 	'matchMedia',
-	'customElements',
-	...Object.keys(interfaces),
-];
+] as const;
+
+/** The globals `applyShims` defines. */
+const names = ['window', 'document', ...methods, 'customElements', ...Object.keys(interfaces)];
 
 /**
  * The shims applied to each target, oldest first, with the globals the target held before the
@@ -124,12 +123,7 @@ function install(scope: Record<string, unknown>, window: Window): void {
 	}
 	define('window', { value: window, writable: true });
 	define('document', { get: () => window.document });
-	for (const name of [
-		'requestAnimationFrame',
-		'cancelAnimationFrame',
-		'getSelection',
-		'matchMedia',
-	] as const) {
+	for (const name of methods) {
 		define(name, { value: window[name].bind(window), writable: true });
 	}
 	define('customElements', { value: window.customElements, writable: true });

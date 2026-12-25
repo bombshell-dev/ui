@@ -1,12 +1,16 @@
 /* oxlint-disable bombshell-dev/exported-function-async -- DOM apis are synchronous. */
 /* oxlint-disable bombshell-dev/no-generic-error -- Web IDL requires TypeError for missing arguments. */
 
-import { StyleDocument } from '@bomb.sh/css';
-import { Node, type EventOptions } from '../dom.ts';
+import { StyleDocument, type Environment } from '@bomb.sh/css';
+import type { RuntimeCapabilities } from '@bomb.sh/tty';
+import { inheritNodeEventTarget, type EventOptions } from '../dom.ts';
 import type { ListenerCallback } from '../events/event-target.ts';
 import { defineEventHandlers } from '../events/event-handlers.ts';
 import { HTML_NS } from '../dom/namespaces.ts';
-import { observeColorScheme, preferredColorScheme, type ColorScheme } from '../css/environment.ts';
+import { setStyleEnvironment } from '../dom/selectors.ts';
+import type { Window } from './window.ts';
+
+export type ColorScheme = Environment['colorScheme'];
 
 export interface MediaQueryListEventInit extends EventOptions {
 	media?: string;
@@ -31,6 +35,9 @@ export class MediaQueryListEvent extends Event {
 
 type LegacyListener = ((this: MediaQueryList, event: MediaQueryListEvent) => unknown) | null;
 
+/** Records a list's new result, and whether it differs from the last. */
+let updateList: (list: MediaQueryList, media: string, matches: boolean) => boolean;
+
 /**
  * A media query and whether it matches, kept current: a `change` event fires each time a change to
  * the environment, such as the terminal switching between dark and light, flips `matches`.
@@ -38,19 +45,24 @@ type LegacyListener = ((this: MediaQueryList, event: MediaQueryListEvent) => unk
  */
 // oxlint-disable-next-line typescript/no-unsafe-declaration-merging -- an interface below types onchange.
 export class MediaQueryList extends EventTarget {
-	constructor() {
-		if (!constructing) {
-			throw new TypeError('Illegal constructor');
-		}
-		super();
+	#media = '';
+	#matches = false;
+
+	static {
+		updateList = (list, media, matches) => {
+			const changed = list.#matches !== matches;
+			list.#media = media;
+			list.#matches = matches;
+			return changed;
+		};
 	}
 
 	get media(): string {
-		return lists.get(this)!.query;
+		return this.#media;
 	}
 
 	get matches(): boolean {
-		return lists.get(this)!.matches;
+		return this.#matches;
 	}
 
 	/** @deprecated Use `addEventListener('change', listener)`. */
@@ -68,13 +80,7 @@ export class MediaQueryList extends EventTarget {
 	}
 }
 
-for (const name of ['addEventListener', 'removeEventListener', 'dispatchEvent'] as const) {
-	Object.defineProperty(
-		MediaQueryList.prototype,
-		name,
-		Object.getOwnPropertyDescriptor(Node.prototype, name)!,
-	);
-}
+inheritNodeEventTarget(MediaQueryList.prototype);
 
 export interface MediaQueryList {
 	onchange: ((this: MediaQueryList, event: MediaQueryListEvent) => unknown) | null;
@@ -82,36 +88,60 @@ export interface MediaQueryList {
 
 defineEventHandlers(MediaQueryList.prototype, ['change']);
 
-/** A list's query and the result last reported to it. */
-interface Entry {
-	query: string;
-	matches: boolean;
-}
-
-const lists = new WeakMap<MediaQueryList, Entry>();
-
-/** Only `matchMedia` makes lists. */
-let constructing = false;
-
 /**
- * Evaluates media queries for one window with the css engine itself, so `matchMedia` agrees with
- * `@media` rules: a one-element style document, whose root takes `order: 1` only while the query
- * matches.
+ * A window's media environment. It evaluates queries with the css engine itself, so that
+ * `matchMedia` agrees with `@media` rules: a one-element style document, whose root takes
+ * `order: 1` only while the query matches.
  */
-class Evaluator {
-	readonly #style: StyleDocument;
+class MediaEnvironment {
+	readonly #window: Window;
+	readonly #style = new StyleDocument();
 	readonly #root: number;
 	/** Every list made by `matchMedia`, oldest first, while the page still holds it. */
-	readonly #lists: WeakRef<MediaQueryList>[] = [];
+	#lists: WeakRef<MediaQueryList>[] = [];
 
-	constructor(scheme: ColorScheme) {
-		this.#style = new StyleDocument({ environment: { colorScheme: scheme } });
+	constructor(window: Window) {
+		this.#window = window;
 		this.#root = this.#style.tree.createElement('html', HTML_NS, []);
 		this.#style.tree.insert(0, this.#root, null);
 	}
 
+	get environment(): Environment {
+		return this.#style.environment;
+	}
+
+	matchMedia(query: string): MediaQueryList {
+		const list = new MediaQueryList();
+		// A query that would close the rule is not a media query list, and so is `not all`.
+		const media = /[{};]/.test(query) ? 'not all' : query.trim();
+		updateList(list, media, this.#evaluate(media));
+		this.#lists.push(new WeakRef(list));
+		return list;
+	}
+
+	/**
+	 * Takes the changes, and gives them to the document's style copy, then fires `change` at each
+	 * list whose result they flipped, oldest first.
+	 */
+	setEnvironment(changes: Partial<Environment>): void {
+		this.#style.setEnvironment(changes);
+		setStyleEnvironment(this.#window.document, changes);
+		const lists = this.#lists.flatMap((ref) => ref.deref() ?? []);
+		this.#lists = lists.map((list) => new WeakRef(list));
+		const changed = lists.filter((list) =>
+			updateList(list, list.media, this.#evaluate(list.media)),
+		);
+		for (const list of changed) {
+			const { media, matches } = list;
+			list.dispatchEvent(new MediaQueryListEvent('change', { media, matches }));
+		}
+	}
+
 	/** Whether `query` matches. One the engine can't parse is `not all`, which never does. */
-	evaluate(query: string): boolean {
+	#evaluate(query: string): boolean {
+		if (query === 'not all') {
+			return false;
+		}
 		const sheet = this.#style.addStyleSheet(`@media ${query} { :root { order: 1 } }`);
 		try {
 			return this.#style.computedStyle(this.#root).getPropertyValue('order') === '1';
@@ -119,61 +149,46 @@ class Evaluator {
 			this.#style.removeStyleSheet(sheet);
 		}
 	}
-
-	watch(list: MediaQueryList): void {
-		this.#lists.push(new WeakRef(list));
-	}
-
-	/** Takes the new scheme, then fires `change` at each list whose result it flipped, oldest first. */
-	setColorScheme(colorScheme: ColorScheme): void {
-		this.#style.setEnvironment({ colorScheme });
-		const changed: [MediaQueryList, Entry][] = [];
-		for (let index = this.#lists.length - 1; index >= 0; index--) {
-			const list = this.#lists[index]!.deref();
-			if (list === undefined) {
-				this.#lists.splice(index, 1);
-				continue;
-			}
-			const entry = lists.get(list)!;
-			const matches = this.evaluate(entry.query);
-			if (matches !== entry.matches) {
-				entry.matches = matches;
-				changed.unshift([list, entry]);
-			}
-		}
-		for (const [list, { query, matches }] of changed) {
-			list.dispatchEvent(new MediaQueryListEvent('change', { media: query, matches }));
-		}
-	}
 }
 
-const evaluators = new WeakMap<object, Evaluator>();
+const environments = new WeakMap<Window, MediaEnvironment>();
 
-observeColorScheme((view, scheme) => {
-	evaluators.get(view)?.setColorScheme(scheme);
-});
+/** `window`'s media environment, made the first time it is needed. */
+export function mediaEnvironment(window: Window): MediaEnvironment {
+	let environment = environments.get(window);
+	if (!environment) {
+		environment = new MediaEnvironment(window);
+		environments.set(window, environment);
+	}
+	return environment;
+}
 
 /**
- * `window.matchMedia(query)`: a new list for `query`, evaluated in `view`'s environment.
- * https://drafts.csswg.org/cssom-view/#dom-window-matchmedia
+ * Sets the color scheme `window`'s user prefers, which `prefers-color-scheme` and `light-dark()`
+ * read, and says whether it changed. Until it is set, the scheme is `light`, which is what a browser
+ * reports when there is no preference.
  */
-export function matchMedia(view: { readonly document: object }, query: string): MediaQueryList {
-	let evaluator = evaluators.get(view);
-	if (!evaluator) {
-		evaluator = new Evaluator(preferredColorScheme(view));
-		evaluators.set(view, evaluator);
+export function setColorScheme(window: Window, colorScheme: ColorScheme): boolean {
+	const environment = mediaEnvironment(window);
+	if (environment.environment.colorScheme === colorScheme) {
+		return false;
 	}
-	// A query that would close the rule is not a media query list, and so is `not all`.
-	const media = /[{};]/.test(query) ? 'not all' : query.trim();
-	const entry: Entry = { query: media, matches: media !== 'not all' && evaluator.evaluate(media) };
-	constructing = true;
-	let list: MediaQueryList;
-	try {
-		list = new MediaQueryList();
-	} finally {
-		constructing = false;
+	environment.setEnvironment({ colorScheme });
+	return true;
+}
+
+/**
+ * The terminal's color scheme: what it reports, or else whether its background is dark. Undefined
+ * until it has answered either.
+ */
+export function colorSchemeOfTheme(theme: RuntimeCapabilities['theme']): ColorScheme | undefined {
+	if (theme.scheme) {
+		return theme.scheme;
 	}
-	lists.set(list, entry);
-	evaluator.watch(list);
-	return list;
+	if (theme.background) {
+		const { r, g, b } = theme.background;
+		// Rec. 709 luma: a background darker than mid-gray is a dark theme.
+		return 0.2126 * r + 0.7152 * g + 0.0722 * b < 128 ? 'dark' : 'light';
+	}
+	return undefined;
 }

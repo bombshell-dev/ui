@@ -1,6 +1,6 @@
 /* oxlint-disable bombshell-dev/exported-function-async -- DOM apis are synchronous. */
 
-import { SelectorError, State, StyleDocument } from '@bomb.sh/css';
+import { SelectorError, State, StyleDocument, type Environment } from '@bomb.sh/css';
 import {
 	attributesOf,
 	type CharacterData,
@@ -15,7 +15,6 @@ import {
 	ProcessingInstruction,
 } from '../dom.ts';
 import { hasUserAgentState } from './element-state.ts';
-import { observeColorScheme, preferredColorScheme } from '../css/environment.ts';
 import { inclusiveDescendants } from './traverse.ts';
 import { HTML_NS } from './namespaces.ts';
 import { registerSteps } from './steps.ts';
@@ -53,7 +52,6 @@ class Mirror {
 
 	constructor(document: Document) {
 		this.style.tree.setXml(!(document instanceof HTMLDocument));
-		this.style.setEnvironment({ colorScheme: preferredColorScheme(document.defaultView) });
 		this.#remember(document, 0);
 		this.#append([0, document], focusPathOf(document));
 	}
@@ -235,11 +233,6 @@ function mirrorOf(node: Node): Mirror {
 	return copy;
 }
 
-// The copy answers `prefers-color-scheme` and `light-dark()` with its window's scheme.
-observeColorScheme((view, colorScheme) => {
-	mirrors.get(view.document as Document)?.style.setEnvironment({ colorScheme });
-});
-
 registerSteps({
 	inserted(node) {
 		const parent = entries.get(node.parentNode!);
@@ -310,6 +303,11 @@ function select<T>(run: () => T): T {
 		}
 		throw error;
 	}
+}
+
+/** Changes what the document's media queries and `light-dark()` read, such as its window's color scheme. */
+export function setStyleEnvironment(document: Document, changes: Partial<Environment>): void {
+	mirrorOf(document).style.setEnvironment(changes);
 }
 
 export function matches(element: Element, selector: string): boolean {
