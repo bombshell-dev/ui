@@ -1,8 +1,8 @@
 /** The built-in stylesheet, in the user-agent origin of every document's cascade. */
 export const stylesheet = /* css */ `
-/* Every box lays out as a flex row in the terminal, except inline elements. */
-* { display: flex; }
-span { display: inline; }
+html, body, address, article, aside, blockquote, center, dialog, dd, details, dir, div, dl, dt, fieldset, figcaption,
+figure, footer, form, h1, h2, h3, h4, h5, h6, header, hgroup, hr, legend, li, listing, main, menu, nav, ol, optgroup,
+option, p, plaintext, pre, search, section, summary, ul, xmp { display: block; }
 head, title, script, style, template { display: none; }
 
 /* Browsers' own UA stylesheets underline links and give them a pointer. */

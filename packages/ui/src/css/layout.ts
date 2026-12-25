@@ -1,6 +1,6 @@
 /* oxlint-disable bombshell-dev/max-params -- Layout helpers pass the element and rendering context explicitly. */
 import { type ComputedStyle, type CssValue, serializeValue } from '@bomb.sh/css';
-import { close, open, text, type BorderSide, type Op, type RenderInfo } from '@bomb.sh/tty';
+import { close, grow, open, text, type BorderSide, type Op, type RenderInfo } from '@bomb.sh/tty';
 import { Element, Text, type Node } from '../dom.ts';
 import { HTML_NS, SVG_NS } from '../dom/namespaces.ts';
 import { computedStyle, updateStyles } from './style-document.ts';
@@ -27,7 +27,7 @@ interface LayoutOptions {
 
 /** What the terminal needs from an element's computed style. */
 interface BoxStyle {
-	readonly display: 'inline' | 'flex' | 'none';
+	readonly display: 'inline' | 'block' | 'flex' | 'none';
 	readonly direction: 'row' | 'column';
 	readonly gap: number;
 	readonly padding: Sides<number>;
@@ -49,6 +49,8 @@ interface BoxStyle {
 interface OpenContainer {
 	readonly children: Iterator<Node, undefined>;
 	readonly decoration: Decoration;
+	readonly display: BoxStyle['display'];
+	readonly direction: BoxStyle['direction'];
 }
 
 export class Layout {
@@ -91,51 +93,56 @@ export class Layout {
 
 		// Decorations propagate to the text of every descendant, so each open container carries its attributes.
 		const decoration = textDecoration(style, NO_DECORATION);
-		const stack: OpenContainer[] = [{ children: element.childNodes.values(), decoration }];
+		const { display, direction } = style;
+		const stack: OpenContainer[] = [
+			{ children: element.childNodes.values(), decoration, display, direction },
+		];
 		try {
 			yield this.#open(element, style, decoration);
-			let content = '';
+			let line: InlineRun[] = [];
 			while (stack.length > 0) {
-				const { children, decoration: inherited } = stack.at(-1)!;
+				const parent = stack.at(-1)!;
+				const { children, decoration: inherited } = parent;
 				const next = children.next();
 				if (next.done) {
-					if (!isWhitespaceOnly(content)) {
-						yield text(content, { ...inherited });
-					}
-					content = '';
+					yield* flush(line, parent.display);
+					line = [];
 					stack.pop();
 					yield close();
 					continue;
 				}
 				const child = next.value;
 				if (child instanceof Text) {
-					content += child.data;
+					const last = line.at(-1);
+					if (last?.own) last.content += child.data;
+					else line.push({ content: child.data, options: { ...inherited }, own: true });
 				} else if (child instanceof Element && isRendered(child)) {
 					const childStyle = this.#style(child, options);
 					if (childStyle.display === 'none') {
 						continue;
 					}
-					if (!isWhitespaceOnly(content)) {
-						yield text(content, { ...inherited });
-					}
-					content = '';
 					if (childStyle.display === 'inline') {
-						const inlineContent = collectInlineText(child);
-						if (inlineContent !== '') {
-							yield text(
-								inlineContent,
-								ttyTextOptions(childStyle, textDecoration(childStyle, inherited)),
-							);
-						}
+						line.push({
+							content: collectInlineText(child),
+							options: ttyTextOptions(childStyle, textDecoration(childStyle, inherited)),
+							own: false,
+						});
+						continue;
+					}
+					yield* flush(line, parent.display);
+					line = [];
+					const childReplay = this.#replay(child, inherited, options);
+					if (childReplay) {
+						yield childReplay;
 					} else {
-						const childReplay = this.#replay(child, inherited, options);
-						if (childReplay) {
-							yield childReplay;
-						} else {
-							const childDecoration = textDecoration(childStyle, inherited);
-							stack.push({ children: child.childNodes.values(), decoration: childDecoration });
-							yield this.#open(child, childStyle, childDecoration);
-						}
+						const childDecoration = textDecoration(childStyle, inherited);
+						stack.push({
+							children: child.childNodes.values(),
+							decoration: childDecoration,
+							display: childStyle.display,
+							direction: childStyle.direction,
+						});
+						yield this.#open(child, childStyle, childDecoration, parent);
 					}
 				}
 			}
@@ -199,7 +206,7 @@ export class Layout {
 		return cached ?? boxStyle(element);
 	}
 
-	#open(element: Element, style: BoxStyle, decoration: Decoration): Op {
+	#open(element: Element, style: BoxStyle, decoration: Decoration, parent?: OpenContainer): Op {
 		let stableId = this.#stableIds.get(element);
 		if (!stableId) {
 			stableId = `${element.nodeName}: ${this.#lastIdNumber++}`;
@@ -207,8 +214,33 @@ export class Layout {
 		}
 		this.#styles.set(element, style);
 		this.#decorations.set(element, decoration);
-		return open(stableId, ttyContainerOptions(style));
+		return open(stableId, ttyContainerOptions(style, parent));
 	}
+}
+
+interface InlineRun {
+	content: string;
+	readonly options: TTYTextOptions;
+	readonly own: boolean;
+}
+
+/** The ops for a line of text and inline elements. Without line boxes in tty, more than one becomes a row of texts. */
+function* flush(line: InlineRun[], display: BoxStyle['display']): IterableIterator<Op> {
+	let space = true;
+	for (const run of line) {
+		if (display === 'flex') space = true;
+		run.content = run.content.replace(/[\t\n\f\r ]+/g, ' ');
+		if (space && run.content.startsWith(' ')) run.content = run.content.slice(1);
+		if (run.content !== '') space = run.content.endsWith(' ');
+		if (display === 'flex') run.content = run.content.trimEnd();
+	}
+	const runs = line.filter((run) => run.content !== '');
+	const last = runs.at(-1);
+	if (last !== undefined) last.content = last.content.trimEnd();
+	const row = display !== 'flex' && runs.length > 1;
+	if (row) yield open('', { layout: { width: grow() } });
+	for (const run of runs) if (run.content !== '') yield text(run.content, run.options);
+	if (row) yield close();
 }
 
 // Elements the UA stylesheet hides with `display: none` that can hold text.
@@ -243,16 +275,23 @@ function collectInlineText(element: Element): string {
  * Map a layout container element's styles to TTY options. The mapping is sparse so that even though we have a
  * completely known computed style, we only send through to WASM enough information to render.
  */
-function ttyContainerOptions(style: BoxStyle): TTYContainerOptions {
+function ttyContainerOptions(style: BoxStyle, parent?: OpenContainer): TTYContainerOptions {
 	const props: TTYContainerOptions = {};
 	if (style.color !== undefined) {
 		props.color = style.color;
 	}
 	const layout: NonNullable<typeof props.layout> = {};
-	if (style.direction === 'column') {
+	const flex = style.display === 'flex';
+	if (!flex || style.direction === 'column') {
 		layout.direction = 'ttb';
 	}
-	if (style.gap !== 0) {
+	// Blocks fill their container, and flex items stretch across their line.
+	if (parent === undefined || parent.display !== 'flex' || parent.direction === 'column') {
+		layout.width = grow();
+	} else {
+		layout.height = grow();
+	}
+	if (flex && style.gap !== 0) {
 		layout.gap = style.gap;
 	}
 
@@ -393,10 +432,10 @@ function lengthPx(style: ComputedStyle, property: string): number {
 	return style.usedLength(property);
 }
 
-/** A length in cells. Until tty takes CSS px, ui keeps one cell per px. */
-function lengthCells(style: ComputedStyle, property: string): number {
+/** A length in cells, rounded: tty takes whole ones. */
+function lengthCells(style: ComputedStyle, property: string, cell: number): number {
 	const px = lengthPx(style, property);
-	return Number.isFinite(px) ? Math.round(px) : 0;
+	return Number.isFinite(px) ? Math.round(px / cell) : 0;
 }
 
 function keyword(value: CssValue | undefined): string | undefined {
@@ -421,7 +460,7 @@ function displayOf(style: ComputedStyle): BoxStyle['display'] {
 	if (display === 'none') {
 		return 'none';
 	}
-	return display === 'inline' ? 'inline' : 'flex';
+	return display === 'inline' || display === 'block' ? display : 'flex';
 }
 
 const CURSORS: ReadonlySet<string> = new Set<string>(CURSOR_KEYWORDS);
@@ -440,12 +479,12 @@ function boxStyle(element: Element): BoxStyle {
 	return {
 		display: displayOf(style),
 		direction,
-		gap: lengthCells(style, direction === 'column' ? 'row-gap' : 'column-gap'),
+		gap: direction === 'column' ? lengthCells(style, 'row-gap', CELL.height) : lengthCells(style, 'column-gap', CELL.width),
 		padding: {
-			top: lengthCells(style, 'padding-top'),
-			right: lengthCells(style, 'padding-right'),
-			bottom: lengthCells(style, 'padding-bottom'),
-			left: lengthCells(style, 'padding-left'),
+			top: lengthCells(style, 'padding-top', CELL.height),
+			right: lengthCells(style, 'padding-right', CELL.width),
+			bottom: lengthCells(style, 'padding-bottom', CELL.height),
+			left: lengthCells(style, 'padding-left', CELL.width),
 		},
 		borderStyle: borderStyleOf(style),
 		border: {
