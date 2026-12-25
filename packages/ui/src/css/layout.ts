@@ -126,6 +126,7 @@ export class Layout {
 							content: collectInlineText(child),
 							options: ttyTextOptions(childStyle, textDecoration(childStyle, inherited)),
 							own: false,
+							box: parent.display === 'flex' ? undefined : this.#open(child, childStyle, textDecoration(childStyle, inherited), INLINE),
 						});
 						continue;
 					}
@@ -222,7 +223,10 @@ interface InlineRun {
 	content: string;
 	readonly options: TTYTextOptions;
 	readonly own: boolean;
+	readonly box?: Op;
 }
+
+const INLINE = { display: 'inline' } as OpenContainer;
 
 /** The ops for a line of text and inline elements. Without line boxes in tty, more than one becomes a row of texts. */
 function* flush(line: InlineRun[], display: BoxStyle['display']): IterableIterator<Op> {
@@ -237,9 +241,14 @@ function* flush(line: InlineRun[], display: BoxStyle['display']): IterableIterat
 	const runs = line.filter((run) => run.content !== '');
 	const last = runs.at(-1);
 	if (last !== undefined) last.content = last.content.trimEnd();
-	const row = display !== 'flex' && runs.length > 1;
+	const row = display !== 'flex' && (runs.length > 1 || runs[0]?.box !== undefined);
 	if (row) yield open('', { layout: { width: grow() } });
-	for (const run of runs) if (run.content !== '') yield text(run.content, run.options);
+	for (const run of runs) {
+		if (run.content === '') continue;
+		if (run.box) yield run.box;
+		yield text(run.content, run.options);
+		if (run.box) yield close();
+	}
 	if (row) yield close();
 }
 
@@ -286,7 +295,9 @@ function ttyContainerOptions(style: BoxStyle, parent?: OpenContainer): TTYContai
 		layout.direction = 'ttb';
 	}
 	// Blocks fill their container, and flex items stretch across their line.
-	if (parent === undefined || parent.display !== 'flex' || parent.direction === 'column') {
+	if (parent === INLINE) {
+		// As wide as its text.
+	} else if (parent === undefined || parent.display !== 'flex' || parent.direction === 'column') {
 		layout.width = grow();
 	} else {
 		layout.height = grow();
