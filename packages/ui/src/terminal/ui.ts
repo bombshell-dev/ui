@@ -81,10 +81,20 @@ export interface UIOptions {
 	 * terminal's own text selection without a modifier key.
 	 */
 	mouse?: boolean;
+	/**
+	 * How the first frame waits on the terminal's probe replies, after CSS `font-display`.
+	 * `'swap'`, the default, paints at once and paints again as replies change the theme or
+	 * color depth. `'block'` holds the first frame until the terminal has answered the probe,
+	 * for at most 200 milliseconds, then swaps.
+	 */
+	probe?: 'swap' | 'block';
 }
 
+/** The longest a `probe: 'block'` UI holds its first frame for a probe reply, in milliseconds. */
+const PROBE_BLOCK_PERIOD = 200;
+
 export async function createUI(options: UIOptions): Promise<UI> {
-	const { input, output, signal, clock = asap(), mouse = true } = options;
+	const { input, output, signal, clock = asap(), mouse = true, probe = 'swap' } = options;
 	let { width, height } = viewport(options);
 
 	const terminfo = await detectTerminal({ signal });
@@ -119,6 +129,27 @@ export async function createUI(options: UIOptions): Promise<UI> {
 	let declined = false;
 
 	let running: Promise<void> | undefined = undefined;
+	// Settles at the first probe's fence, when every reply to it has been folded in.
+	const probed = Promise.withResolvers<void>();
+	// A probe's replies arrive back to back, so while one is unanswered they repaint once, at its
+	// fence, or after the block period if the fence never comes.
+	let repaint: ReturnType<typeof setTimeout> | undefined = undefined;
+	lifetime.addEventListener('abort', () => clearTimeout(repaint), { once: true });
+
+	function repaintForReplies(): void {
+		if (fences >= probes) {
+			render.request();
+		} else {
+			repaint ??= setTimeout(flushRepaint, PROBE_BLOCK_PERIOD);
+		}
+	}
+
+	function flushRepaint(): void {
+		if (repaint === undefined) return;
+		clearTimeout(repaint);
+		repaint = undefined;
+		render.request();
+	}
 	const exit = Promise.withResolvers<void>();
 
 	/** Lay out again at a new size; replays re-run Clay layout, so unchanged subtrees reflow too. */
@@ -141,6 +172,9 @@ export async function createUI(options: UIOptions): Promise<UI> {
 				if (tty) {
 					probes++;
 					await write(output, terminfo.probe);
+					if (probe === 'block') {
+						await block(probed.promise, lifetime);
+					}
 				}
 				for await (const changes of render) {
 					const ops = [...layout.layout({ changes, info })];
@@ -179,13 +213,15 @@ export async function createUI(options: UIOptions): Promise<UI> {
 			// In-band size reports go through resize() so pinned dimensions hold.
 			term.update(events.filter((event) => event.type !== 'resize'));
 			if (events.some((event) => event.type === 'capability')) {
-				// A new scheme fires `change` at the media query lists it flips. Styles that read it
-				// (`@media`, `light-dark()`) paint from the css engine once it computes them, so
-				// render again for them.
+				// A new scheme fires `change` at the media query lists it flips.
 				const scheme = colorSchemeOfTheme(term.capabilities.theme);
-				if (scheme && setColorScheme(window, scheme)) {
-					render.request();
+				if (scheme) {
+					setColorScheme(window, scheme);
 				}
+				// A reply can change how the same tree paints (theme colors and the blends over
+				// them, color depth, `@media` and `light-dark()`), and term.update only takes effect
+				// on the next render.
+				repaintForReplies();
 			}
 			for (const event of events) {
 				if (event.type === 'resize') {
@@ -204,7 +240,12 @@ export async function createUI(options: UIOptions): Promise<UI> {
 					continue;
 				}
 				if (event.type === 'probe-complete') {
-					if (++fences === enhancementProbe) {
+					if (++fences === 1) {
+						probed.resolve();
+					}
+					// Every fence ends a batch, even with a later one already sent.
+					flushRepaint();
+					if (fences === enhancementProbe) {
 						const flags = term.capabilities.kittyKeyboardFlags;
 						if (releaseFlags.every((flag) => flags.includes(flag))) {
 							translateKey.reportReleases();
@@ -305,6 +346,20 @@ function viewport({ output, width, height }: UIOptions): { width: number; height
 
 function dimension(value: number | undefined): number | undefined {
 	return Number.isInteger(value) && value! > 0 ? value : undefined;
+}
+
+/** Settle when `reply` does, after the block period, or on abort, whichever comes first. */
+async function block(reply: Promise<void>, signal: AbortSignal): Promise<void> {
+	const settled = new AbortController();
+	const timeout = Promise.withResolvers<void>();
+	const timer = setTimeout(timeout.resolve, PROBE_BLOCK_PERIOD);
+	signal.addEventListener('abort', () => timeout.resolve(), { once: true, signal: settled.signal });
+	try {
+		await Promise.race([reply, timeout.promise]);
+	} finally {
+		clearTimeout(timer);
+		settled.abort();
+	}
 }
 
 function write(stream: Writable, bytes: Uint8Array): Promise<void> {
