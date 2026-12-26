@@ -737,6 +737,23 @@ describe('cursor', () => {
 		]);
 	});
 
+	it('paints a dimmed placeholder in empty text fields and text areas', () => {
+		const document = createHTMLDocument(() => {});
+		const body = document.body!;
+		body.innerHTML =
+			'<input placeholder="type\nhere"><textarea placeholder="line\r\nbreak"></textarea>';
+		const input = body.firstChild as HTMLInputElement;
+		const layout = new Layout(body);
+		const content = (): Op[] => [...layout.layout()].filter((op) => 'content' in op);
+		expect(content()).toEqual([
+			text('typehere', { wrap: 2, attrs: 0x02 }),
+			text('line\nbreak', { attrs: 0x02 }),
+			text('◢'),
+		]);
+		input.value = 'typed';
+		expect(content()[0]).toEqual(text('typed', { wrap: 2 }));
+	});
+
 	it('paints a drop-down as its selected option and an arrow, as wide as its widest option', () => {
 		const document = createHTMLDocument(() => {});
 		const body = document.body!;
