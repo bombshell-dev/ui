@@ -5,6 +5,7 @@ import {
 	type Element,
 	type HTMLInputElement,
 	type HTMLTemplateElement,
+	type HTMLTextAreaElement,
 } from '../dom.ts';
 import { asap } from '../terminal/frame-clock.ts';
 import { Layout } from './layout.ts';
@@ -686,6 +687,53 @@ describe('cursor', () => {
 		input.value = 'typed';
 		expect([...layout.layout()].filter((op) => 'content' in op)).toEqual([
 			text('typed', { wrap: 2 }),
+		]);
+	});
+
+	it('paints text areas as a cols by rows box that wraps its text, with a resize handle', () => {
+		const document = createHTMLDocument(() => {});
+		const body = document.body!;
+		body.innerHTML = '<textarea>hello</textarea><textarea cols="8" rows="0"></textarea>';
+		const ops = [...new Layout(body).layout()];
+		const ids = ops.slice(1).flatMap((op) => ('id' in op ? [op.id] : []));
+		const box = (width: number): Parameters<typeof open>[1] => ({
+			bg: '-ansi-bright-black',
+			cursor: 'text',
+			layout: { width: fixed(width + 2), height: fixed(2), padding: { left: 1, right: 1 } },
+			clip: { vertical: true },
+		});
+		const handle = (id: string): Op[] => [
+			open(`${id} corner`, {
+				floating: {
+					attachTo: 'parent',
+					attachPoints: { element: 'right-bottom', parent: 'right-bottom' },
+				},
+			}),
+			text('◢'),
+			close(),
+		];
+		expect(ops.slice(1)).toEqual([
+			open(ids[0]!, box(20)),
+			text('hello'),
+			...handle(ids[0]!),
+			close(),
+			open(ids[2]!, box(8)),
+			...handle(ids[2]!),
+			close(),
+			close(),
+		]);
+	});
+
+	it('paints a text area’s value once it is set', () => {
+		const document = createHTMLDocument(() => {});
+		const body = document.body!;
+		body.innerHTML = '<textarea>default</textarea>';
+		const textarea = body.firstChild as HTMLTextAreaElement;
+		const layout = new Layout(body);
+		textarea.value = 'edited\r\nvalue';
+		expect([...layout.layout()].filter((op) => 'content' in op)).toEqual([
+			text('edited\nvalue'),
+			text('◢'),
 		]);
 	});
 

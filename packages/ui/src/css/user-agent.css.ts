@@ -32,6 +32,9 @@ input:is([type=checkbox i], [type=radio i]) { background-color: transparent; pad
    stay one row tall. */
 select { background-color: -ansi-bright-black; padding-left: 1px; padding-right: 1px; }
 
+/* Text areas paint as filled cells with a cell of padding on each side rather than a bordered box. */
+textarea { background-color: -ansi-bright-black; padding-left: 1px; padding-right: 1px; }
+
 /* Buttons paint as a row filled with the accent rather than a bordered box, so they stay one row tall. */
 button { background-color: AccentColor; color: AccentColorText; padding-left: 1px; padding-right: 1px; }
 

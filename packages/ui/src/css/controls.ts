@@ -2,6 +2,7 @@ import { text, type Op } from '@bomb.sh/tty';
 import {
 	HTMLInputElement,
 	HTMLSelectElement,
+	HTMLTextAreaElement,
 	type Element,
 	type HTMLOptionElement,
 } from '../dom.ts';
@@ -18,6 +19,10 @@ export interface ControlPaint {
 	/** Default content height in cells. */
 	height: number;
 	content: Op[];
+	/** Whether the content wraps at the box's width, so only what overflows downward clips. */
+	wraps?: boolean;
+	/** A glyph pinned to the box's bottom-right corner. */
+	corner?: string;
 }
 
 /** What a control inherits from layout for painting. */
@@ -41,6 +46,9 @@ export function paintControl(element: Element, { accent }: PaintContext): Contro
 	}
 	if (element instanceof HTMLSelectElement && isDropDown(element)) {
 		return paintDropDown(element);
+	}
+	if (element instanceof HTMLTextAreaElement) {
+		return paintTextArea(element);
 	}
 	return undefined;
 }
@@ -111,4 +119,22 @@ function paintDropDown(select: HTMLSelectElement): ControlPaint {
 function optionLabel(option: HTMLOptionElement): string {
 	const label = option.getAttributeNS(null, 'label');
 	return label || stripAndCollapseAsciiWhitespace(option.textContent ?? '');
+}
+
+/**
+ * A text area paints its text in a box `cols` cells wide and `rows` tall (20 by 2 by
+ * default), wrapping at words, with a resize handle in the bottom-right corner.
+ */
+function paintTextArea(textarea: HTMLTextAreaElement): ControlPaint {
+	// https://html.spec.whatwg.org/multipage/form-elements.html#attr-textarea-cols
+	const cols = parseInteger(textarea.getAttributeNS(null, 'cols'));
+	const rows = parseInteger(textarea.getAttributeNS(null, 'rows'));
+	const { value } = textarea;
+	return {
+		width: cols !== null && cols > 0 ? cols : 20,
+		height: rows !== null && rows > 0 ? rows : 2,
+		content: value === '' ? [] : [text(value)],
+		wraps: true,
+		corner: '◢',
+	};
 }
