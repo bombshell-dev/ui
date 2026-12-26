@@ -81,6 +81,57 @@ describe('UI capability probes', () => {
 	});
 });
 
+describe('UI color scheme', () => {
+	it('subscribes to color scheme changes while running', async () => {
+		using io = setup();
+		const controller = new AbortController();
+		const ui = await createUI({ ...io, signal: controller.signal });
+		const running = ui.main();
+		await expect.poll(() => io.writes[0]).toContain('\x1b[?2031h');
+		controller.abort();
+		await running;
+		expect(io.writes.at(-1)).toContain('\x1b[?2031l');
+	});
+
+	it('fires change at media query lists when the terminal switches scheme', async () => {
+		using io = setup();
+		const controller = new AbortController();
+		const ui = await createUI({ ...io, signal: controller.signal });
+		const running = ui.main();
+		const dark = ui.window.matchMedia('(prefers-color-scheme: dark)');
+		const changes: boolean[] = [];
+		dark.addEventListener('change', (event) => {
+			changes.push((event as Event & { matches: boolean }).matches);
+		});
+		await expect.poll(() => io.writes).toContain(probe);
+
+		// A DSR 997 notice: the terminal is now dark, then light again.
+		io.input.write('\x1b[?997;1n');
+		await expect.poll(() => dark.matches).toBe(true);
+		io.input.write('\x1b[?997;2n');
+		await expect.poll(() => dark.matches).toBe(false);
+		expect(changes).toEqual([true, false]);
+		controller.abort();
+		await running;
+	});
+
+	it('takes a dark background as a dark scheme when the terminal names none', async () => {
+		using io = setup();
+		const controller = new AbortController();
+		const ui = await createUI({ ...io, signal: controller.signal });
+		const running = ui.main();
+		await expect.poll(() => io.writes).toContain(probe);
+
+		// An OSC 11 reply: the background is near black.
+		io.input.write('\x1b]11;rgb:1e1e/1e1e/2e2e\x1b\\');
+		await expect
+			.poll(() => ui.window.matchMedia('(prefers-color-scheme: dark)').matches)
+			.toBe(true);
+		controller.abort();
+		await running;
+	});
+});
+
 interface TestIO extends Disposable {
 	input: PassThrough & { isTTY: boolean };
 	output: Writable;

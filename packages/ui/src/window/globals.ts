@@ -10,6 +10,7 @@ import { MouseEvent, PointerEvent, UIEvent, WheelEvent } from '../events/ui-even
 import { Selection } from './selection.ts';
 import { CustomElementRegistry } from './custom-elements.ts';
 import { Window } from './window.ts';
+import { MediaQueryList, MediaQueryListEvent } from './match-media.ts';
 
 /** Mixins dom.ts exports for its own classes; a window has no interface objects for them. */
 const mixins = new Set(['ChildNode', 'Disablable', 'Focusable', 'FormControl', 'ParentNode']);
@@ -32,6 +33,8 @@ const interfaces: Record<string, unknown> = {
 	DOMParser,
 	DOMStringMap,
 	HTMLCollection,
+	MediaQueryList,
+	MediaQueryListEvent,
 	MouseEvent,
 	NamedNodeMap,
 	PointerEvent,
@@ -48,7 +51,7 @@ for (const [name, value] of Object.entries(interfaces)) {
 
 /**
  * Point `target`'s browser globals at `window` until disposed: `window`, `document`,
- * `requestAnimationFrame`, `cancelAnimationFrame`, `getSelection`, `customElements`, and the DOM
+ * `requestAnimationFrame`, `cancelAnimationFrame`, `getSelection`, `matchMedia`, `customElements`, and the DOM
  * interface objects. Shims on one target can be disposed in any order: the newest one still applied
  * wins, and disposing the last restores whatever `target` held before. Modules that captured a
  * global keep it.
@@ -94,16 +97,16 @@ export function applyShims(window: Window, target: object): Disposable {
 	};
 }
 
-/** The globals `applyShims` defines. */
-const names = [
-	'window',
-	'document',
+/** The window methods `applyShims` defines, bound to the window. */
+const methods = [
 	'requestAnimationFrame',
 	'cancelAnimationFrame',
 	'getSelection',
-	'customElements',
-	...Object.keys(interfaces),
-];
+	'matchMedia',
+] as const;
+
+/** The globals `applyShims` defines. */
+const names = ['window', 'document', ...methods, 'customElements', ...Object.keys(interfaces)];
 
 /**
  * The shims applied to each target, oldest first, with the globals the target held before the
@@ -120,7 +123,7 @@ function install(scope: Record<string, unknown>, window: Window): void {
 	}
 	define('window', { value: window, writable: true });
 	define('document', { get: () => window.document });
-	for (const name of ['requestAnimationFrame', 'cancelAnimationFrame', 'getSelection'] as const) {
+	for (const name of methods) {
 		define(name, { value: window[name].bind(window), writable: true });
 	}
 	define('customElements', { value: window.customElements, writable: true });

@@ -1,5 +1,6 @@
 import {
 	alternateBuffer,
+	colorSchemeTracking,
 	createInput,
 	createTerm,
 	cursor,
@@ -15,6 +16,7 @@ import type { Readable, Writable } from 'node:stream';
 import { createHTMLDocument, type HTMLDocument } from '../dom.ts';
 import { createWindow, type Window } from '../window/window.ts';
 import { applyShims } from '../window/globals.ts';
+import { colorSchemeOfTheme, setColorScheme } from '../window/match-media.ts';
 import { RenderApi } from './render.ts';
 import { Layout } from '../css/layout.ts';
 import { asap, type FrameClock } from './frame-clock.ts';
@@ -45,7 +47,7 @@ export interface UI {
 	window: Window;
 	/**
 	 * Point `target`'s browser globals at this UI until disposed: `window`, `document`,
-	 * `requestAnimationFrame`, `cancelAnimationFrame`, `getSelection`, and the DOM interface objects.
+	 * `requestAnimationFrame`, `cancelAnimationFrame`, `getSelection`, `matchMedia`, and the DOM interface objects.
 	 *
 	 * Frameworks such as React, Vue, Solid, and Svelte read these globals instead of the
 	 * container's document, often when they are first imported, so import them afterwards:
@@ -174,6 +176,15 @@ export async function createUI(options: UIOptions): Promise<UI> {
 		for await (const events of onTerminalEvents({ parser, readable: input, signal: lifetime })) {
 			// In-band size reports go through resize() so pinned dimensions hold.
 			term.update(events.filter((event) => event.type !== 'resize'));
+			if (events.some((event) => event.type === 'capability')) {
+				// A new scheme fires `change` at the media query lists it flips. Styles that read it
+				// (`@media`, `light-dark()`) paint from the css engine once it computes them, so
+				// render again for them.
+				const scheme = colorSchemeOfTheme(term.capabilities.theme);
+				if (scheme && setColorScheme(window, scheme)) {
+					render.request();
+				}
+			}
 			for (const event of events) {
 				if (event.type === 'resize') {
 					resize({ width: options.width ?? event.width, height: options.height ?? event.height });
@@ -308,7 +319,13 @@ function write(stream: Writable, bytes: Uint8Array): Promise<void> {
 
 /** The terminal settings a running UI applies, and reverts when it ends. */
 export function terminalSettings({ mouse }: { mouse: boolean }): Setting {
-	return settings(cursor(false), alternateBuffer(), ...(mouse ? [mouseTracking()] : []));
+	return settings(
+		cursor(false),
+		alternateBuffer(),
+		// Each switch between dark and light arrives as a `color-scheme` capability event.
+		colorSchemeTracking(),
+		...(mouse ? [mouseTracking()] : []),
+	);
 }
 
 async function withSettings(stream: Writable, setup: Setting): Promise<AsyncDisposable> {

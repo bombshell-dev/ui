@@ -1,8 +1,10 @@
 /* oxlint-disable bombshell-dev/exported-function-async -- DOM apis are synchronous. */
+/* oxlint-disable bombshell-dev/no-generic-error -- Web IDL requires TypeError for missing arguments. */
 
-import { Node, type Document } from '../dom.ts';
+import { inheritNodeEventTarget, type Document } from '../dom.ts';
 import type { Selection } from './selection.ts';
 import { CustomElementRegistry } from './custom-elements.ts';
+import { mediaEnvironment, type MediaQueryList } from './match-media.ts';
 import type { RequestAnimationFrame } from '../terminal/render.ts';
 import {
 	defineEventHandlers,
@@ -31,6 +33,14 @@ export class Window extends EventTarget implements RequestAnimationFrame {
 		return this.document.getSelection();
 	}
 
+	/** A live result for a media query, such as `(prefers-color-scheme: dark)`, in this terminal. */
+	matchMedia(query: string): MediaQueryList {
+		if (arguments.length === 0) {
+			throw new TypeError('matchMedia requires a query');
+		}
+		return mediaEnvironment(this).matchMedia(String(query));
+	}
+
 	static init(window: unknown, options: WindowOptions): Window {
 		const { document, requestAnimationFrame, cancelAnimationFrame } = options;
 		Object.defineProperty(window, 'requestAnimationFrame', { get: () => requestAnimationFrame });
@@ -41,13 +51,7 @@ export class Window extends EventTarget implements RequestAnimationFrame {
 	}
 }
 
-for (const name of ['addEventListener', 'removeEventListener', 'dispatchEvent'] as const) {
-	Object.defineProperty(
-		Window.prototype,
-		name,
-		Object.getOwnPropertyDescriptor(Node.prototype, name)!,
-	);
-}
+inheritNodeEventTarget(Window.prototype);
 
 // Types the on* accessors defined below.
 export interface Window extends GlobalEventHandlers {}

@@ -1,6 +1,6 @@
 /* oxlint-disable bombshell-dev/exported-function-async -- DOM apis are synchronous. */
 
-import { SelectorError, State, StyleDocument } from '@bomb.sh/css';
+import { SelectorError, State, StyleDocument, type Environment } from '@bomb.sh/css';
 import {
 	attributesOf,
 	type CharacterData,
@@ -303,6 +303,11 @@ function select<T>(run: () => T): T {
 		}
 		throw error;
 	}
+}
+
+/** Changes what the document's media queries and `light-dark()` read, such as its window's color scheme. */
+export function setStyleEnvironment(document: Document, changes: Partial<Environment>): void {
+	mirrorOf(document).style.setEnvironment(changes);
 }
 
 export function matches(element: Element, selector: string): boolean {

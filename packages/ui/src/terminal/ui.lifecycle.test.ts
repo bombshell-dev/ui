@@ -60,8 +60,11 @@ describe('UI lifecycle', () => {
 		controller.abort();
 		await running;
 
-		// Hide the cursor and enter the alternate buffer, then the reverse.
-		expect(io.writes).toEqual(['\x1b[?25l\x1b[?1049h', '\x1b[?1049l\x1b[?25h']);
+		// Hide the cursor, enter the alternate buffer and follow color scheme changes (2031), then the reverse.
+		expect(io.writes).toEqual([
+			'\x1b[?25l\x1b[?1049h\x1b[?2031h',
+			'\x1b[?2031l\x1b[?1049l\x1b[?25h',
+		]);
 	});
 
 	test('tracks the mouse by default', async () => {
@@ -74,8 +77,8 @@ describe('UI lifecycle', () => {
 
 		// The settings above plus any-event mouse tracking (1003) with SGR reports (1006).
 		expect(io.writes).toEqual([
-			'\x1b[?25l\x1b[?1049h\x1b[?1003h\x1b[?1006h',
-			'\x1b[?1006l\x1b[?1003l\x1b[?1049l\x1b[?25h',
+			'\x1b[?25l\x1b[?1049h\x1b[?2031h\x1b[?1003h\x1b[?1006h',
+			'\x1b[?1006l\x1b[?1003l\x1b[?2031l\x1b[?1049l\x1b[?25h',
 		]);
 	});
 
