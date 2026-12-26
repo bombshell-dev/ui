@@ -26,6 +26,9 @@ kbd {
    stay one row tall. */
 input { background-color: -ansi-bright-black; padding-left: 1px; padding-right: 1px; }
 
+/* Buttons paint as a row filled with the accent rather than a bordered box, so they stay one row tall. */
+button { background-color: AccentColor; color: AccentColorText; padding-left: 1px; padding-right: 1px; }
+
 /* Form control cursors from https://github.com/w3c/csswg-drafts/issues/14251. */
 button, select, option { cursor: pointer; }
 input:is([type=checkbox i], [type=radio i], [type=button i], [type=submit i], [type=reset i], [type=color i], [type=image i]) {
