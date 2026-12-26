@@ -1,9 +1,12 @@
 import { Disablable, Focusable, FormControl, HTMLElement } from '../dom.ts';
 import { mixin } from '../dom/mixins/mixin.ts';
+import { registerSteps } from '../dom/steps.ts';
 import { childTextContent } from '../dom/text-content.ts';
 
 /** The textarea reset algorithm, which `form.reset()` runs. */
 export let resetTextArea: (textarea: HTMLTextAreaElement) => void;
+
+let cloneTextArea: (textarea: HTMLTextAreaElement, copy: HTMLTextAreaElement) => void;
 
 export class HTMLTextAreaElement extends mixin(HTMLElement, [Disablable, Focusable, FormControl]) {
 	static {
@@ -14,6 +17,10 @@ export class HTMLTextAreaElement extends mixin(HTMLElement, [Disablable, Focusab
 			if (textarea.value !== previous) {
 				textarea.notify([textarea]);
 			}
+		};
+		// https://html.spec.whatwg.org/multipage/form-elements.html#the-textarea-element:concept-node-clone-ext
+		cloneTextArea = (textarea, copy) => {
+			copy.#value = textarea.#value;
 		};
 	}
 
@@ -49,6 +56,15 @@ export class HTMLTextAreaElement extends mixin(HTMLElement, [Disablable, Focusab
 		return this.value.length;
 	}
 }
+
+registerSteps({
+	// A clone keeps the raw value and the dirty value flag, so it doesn't fall back to its text.
+	cloned(node, { copy }) {
+		if (node instanceof HTMLTextAreaElement) {
+			cloneTextArea(node, copy as HTMLTextAreaElement);
+		}
+	},
+});
 
 /** https://infra.spec.whatwg.org/#normalize-newlines */
 function normalizeNewlines(value: string): string {

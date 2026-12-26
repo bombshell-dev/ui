@@ -357,6 +357,7 @@ const config: WPTConfig<Document> = {
 			// Checkedness remains unsupported.
 		],
 		'html/semantics/forms/the-textarea-element/value-defaultValue-textContent.html': true,
+		'html/semantics/forms/the-textarea-element/cloning-steps.html': true,
 		'html/semantics/forms/the-textarea-element/textarea-textLength.html': true,
 		'html/semantics/forms/the-input-element/text.html': [
 			/^Value returns the current value for (text|search)$/,
