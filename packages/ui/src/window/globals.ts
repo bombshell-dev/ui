@@ -6,6 +6,7 @@ import { DOMStringMap } from '../dom/attributes/dom-string-map.ts';
 import { HTMLCollection } from '../dom/html-collection.ts';
 import { NamedNodeMap } from '../dom/attributes/named-node-map.ts';
 import { StyleDeclaration } from '../css/style.ts';
+import { CSSStyleSheet } from '../css/style-sheet.ts';
 import { MouseEvent, PointerEvent, UIEvent, WheelEvent } from '../events/ui-events.ts';
 import { Selection } from './selection.ts';
 import { CustomElementRegistry } from './custom-elements.ts';
@@ -25,6 +26,7 @@ const interfaces: Record<string, unknown> = {
 		Object.entries(dom).filter(([name]) => /^[A-Z]/.test(name) && !mixins.has(name)),
 	),
 	CSSStyleDeclaration: StyleDeclaration,
+	CSSStyleSheet,
 	// Events are Node's own, which dom.ts dispatches and extends.
 	CustomEvent,
 	Event,
