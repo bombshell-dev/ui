@@ -243,9 +243,8 @@ export async function createUI(options: UIOptions): Promise<UI> {
 					if (++fences === 1) {
 						probed.resolve();
 					}
-					if (fences >= probes) {
-						flushRepaint();
-					}
+					// Every fence ends a batch, even with a later one already sent.
+					flushRepaint();
 					if (fences === enhancementProbe) {
 						const flags = term.capabilities.kittyKeyboardFlags;
 						if (releaseFlags.every((flag) => flags.includes(flag))) {

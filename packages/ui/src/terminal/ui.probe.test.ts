@@ -103,6 +103,26 @@ describe('UI capability probes', () => {
 		await running;
 	});
 
+	it('repaints at the first fence while a second probe is outstanding', async () => {
+		using io = setup();
+		const controller = new AbortController();
+		const ui = await createUI({ ...io, signal: controller.signal });
+		const running = ui.main();
+		ui.document.documentElement!.appendChild(ui.document.createTextNode('one'));
+		await expect.poll(() => io.writes.join('')).toContain('one');
+
+		// A kitty keyboard reply sends a second probe before the first one's fence.
+		io.input.write('\x1b]11;rgb:1111/2222/3333\x07\x1b[?0u');
+		await expect.poll(() => io.writes.filter((chunk) => chunk.includes(probe))).toHaveLength(2);
+		const frames = io.writes.length;
+
+		io.input.write('\x1b[?62;22c');
+
+		await expect.poll(() => io.writes.length, { timeout: 100 }).toBe(frames + 1);
+		controller.abort();
+		await running;
+	});
+
 	it('holds the first frame until the probe is answered with probe: block', async () => {
 		using io = setup();
 		const controller = new AbortController();
