@@ -4,6 +4,7 @@ import { createHTMLDocument, type HTMLTemplateElement } from '../dom.ts';
 import { asap } from '../terminal/frame-clock.ts';
 import { Layout } from './layout.ts';
 import { RenderApi } from '../terminal/render.ts';
+import type { ColorValue } from './style.ts';
 
 describe('Layout', () => {
 	it('drops whitespace-only text between boxes, as a flex container does', () => {
@@ -482,6 +483,42 @@ describe('sparse layout options', () => {
 		]);
 	});
 
+	it.each(['transparent', 'rgba(255, 0, 0, 0)', '#0000', 'hsl(0 100% 50% / 0)'] as const)(
+		'paints nothing for the fully transparent background %s',
+		(color) => {
+			const document = createHTMLDocument(() => {});
+			const body = document.body!;
+			body.innerHTML = '<div>box</div><span>inline</span>';
+			for (const child of body.children) {
+				child.style.backgroundColor = color;
+			}
+			const ops = [...new Layout(body).layout()];
+			expect(ops.filter((op) => 'bg' in op)).toEqual([]);
+		},
+	);
+
+	it('paints background-color on containers and inline text and omits transparent', () => {
+		const document = createHTMLDocument(() => {});
+		const body = document.body!;
+		const span = document.createElement('span');
+		span.appendChild(document.createTextNode('inline'));
+		body.appendChild(span);
+		const layout = new Layout(body);
+		const id = rootId([...layout.layout()]);
+
+		body.style.backgroundColor = '-ansi-bright-black';
+		span.style.backgroundColor = 'blue';
+		expect([...layout.layout()]).toEqual([
+			open(id, { bg: '-ansi-bright-black' }),
+			text('inline', { bg: 'blue' }),
+			close(),
+		]);
+
+		body.style.backgroundColor = 'Transparent' as ColorValue;
+		span.style.backgroundColor = '';
+		expect([...layout.layout()]).toEqual([open(id), text('inline'), close()]);
+	});
+
 	it('applies the user-agent span rule only in the HTML namespace', () => {
 		const document = createHTMLDocument(() => {});
 		const body = document.body!;
@@ -549,6 +586,23 @@ describe('cursor', () => {
 		expect(cursor()).toMatchObject({ cursor: 'not-allowed' });
 		button.style.cursor = 'help';
 		expect(cursor()).toMatchObject({ cursor: 'help' });
+	});
+});
+
+describe('kbd', () => {
+	it('draws a keycap that inline styles can override', () => {
+		const document = createHTMLDocument(() => {});
+		const body = document.body!;
+		body.innerHTML = '<kbd>Ctrl</kbd><kbd style="background-color: blue">K</kbd>';
+		const ops = [...new Layout(body).layout()];
+		const keycap = {
+			color: '#eee',
+			bg: '#444',
+			layout: { padding: { left: 1 } },
+			border: { color: '#949494', right: 'thin', bottom: 'thin' },
+		};
+		expect(ops).toContainEqual(expect.objectContaining(keycap));
+		expect(ops).toContainEqual(expect.objectContaining({ ...keycap, bg: 'blue' }));
 	});
 });
 
