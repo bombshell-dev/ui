@@ -64,6 +64,28 @@ describe('UI pointer shapes', () => {
 		await fixture.running;
 	});
 
+	it('follows the box under a still pointer after the page shifts under it', async () => {
+		using fixture = await setup({ pointerShape: true });
+		const { ui, io } = fixture;
+		const before = ui.document.createElement('div');
+		before.append('row');
+		ui.document.body!.prepend(before);
+		await expect.poll(() => io.writes.join('')).toContain('row');
+		// `row` fills cells 0 to 2 and the pointer box cells 3 to 8.
+		io.input.write(hover([7, 0]));
+		await expect.poll(() => shapes(io.writes)).toEqual(['pointer']);
+
+		// The pointer box shifts left out from under the pointer, which then moves over the body.
+		const frames = io.writes.length;
+		before.remove();
+		await expect.poll(() => io.writes.length).toBeGreaterThan(frames);
+		io.input.write(hover([8, 0]));
+		await expect.poll(() => shapes(io.writes).at(-1)).toBe('default');
+
+		fixture.controller.abort();
+		await fixture.running;
+	});
+
 	it('restores the default shape when the UI ends over a pointer box', async () => {
 		using fixture = await setup({ pointerShape: true });
 		const { io } = fixture;
