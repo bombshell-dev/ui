@@ -131,6 +131,25 @@ export async function createUI(options: UIOptions): Promise<UI> {
 	let running: Promise<void> | undefined = undefined;
 	// Settles at the first probe's fence, when every reply to it has been folded in.
 	const probed = Promise.withResolvers<void>();
+	// A probe's replies arrive back to back, so while one is unanswered they repaint once, at its
+	// fence, or after the block period if the fence never comes.
+	let repaint: ReturnType<typeof setTimeout> | undefined = undefined;
+	lifetime.addEventListener('abort', () => clearTimeout(repaint), { once: true });
+
+	function repaintForReplies(): void {
+		if (fences >= probes) {
+			render.request();
+		} else {
+			repaint ??= setTimeout(flushRepaint, PROBE_BLOCK_PERIOD);
+		}
+	}
+
+	function flushRepaint(): void {
+		if (repaint === undefined) return;
+		clearTimeout(repaint);
+		repaint = undefined;
+		render.request();
+	}
 	const exit = Promise.withResolvers<void>();
 
 	/** Lay out again at a new size; replays re-run Clay layout, so unchanged subtrees reflow too. */
@@ -202,7 +221,7 @@ export async function createUI(options: UIOptions): Promise<UI> {
 				// A reply can change how the same tree paints (theme colors and the blends over
 				// them, color depth, `@media` and `light-dark()`), and term.update only takes effect
 				// on the next render.
-				render.request();
+				repaintForReplies();
 			}
 			for (const event of events) {
 				if (event.type === 'resize') {
@@ -223,6 +242,9 @@ export async function createUI(options: UIOptions): Promise<UI> {
 				if (event.type === 'probe-complete') {
 					if (++fences === 1) {
 						probed.resolve();
+					}
+					if (fences >= probes) {
+						flushRepaint();
 					}
 					if (fences === enhancementProbe) {
 						const flags = term.capabilities.kittyKeyboardFlags;

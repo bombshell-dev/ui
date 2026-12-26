@@ -75,6 +75,34 @@ describe('UI capability probes', () => {
 		await running;
 	});
 
+	it('repaints once for back-to-back probe replies, at the fence', async () => {
+		using io = setup();
+		const controller = new AbortController();
+		const ui = await createUI({ ...io, signal: controller.signal });
+		const running = ui.main();
+		ui.document.documentElement!.appendChild(ui.document.createTextNode('one'));
+		await expect.poll(() => io.writes.join('')).toContain('one');
+		const frames = io.writes.length;
+
+		for (const reply of [
+			'\x1b]10;rgb:eeee/eeee/eeee\x07',
+			'\x1b]11;rgb:1111/2222/3333\x07',
+			'\x1bP1+r524742=382F382F38\x1b\\',
+		]) {
+			io.input.write(reply);
+			await new Promise((resolve) => setTimeout(resolve, 10));
+		}
+		expect(io.writes).toHaveLength(frames);
+
+		io.input.write('\x1b[?62;22c');
+
+		await expect.poll(() => io.writes.length).toBe(frames + 1);
+		await new Promise((resolve) => setTimeout(resolve, 50));
+		expect(io.writes).toHaveLength(frames + 1);
+		controller.abort();
+		await running;
+	});
+
 	it('holds the first frame until the probe is answered with probe: block', async () => {
 		using io = setup();
 		const controller = new AbortController();
