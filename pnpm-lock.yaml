@@ -282,8 +282,8 @@ importers:
   packages/ui:
     dependencies:
       '@bomb.sh/css':
-        specifier: ^0.2.0
-        version: 0.2.0
+        specifier: ^0.3.0
+        version: 0.3.0
       '@bomb.sh/html':
         specifier: ^0.2.0
         version: 0.2.0
@@ -462,8 +462,8 @@ packages:
   '@bomb.sh/args@0.3.1':
     resolution: {integrity: sha512-CwxKrfgcorUPP6KfYD59aRdBYWBTsfsxT+GmoLVnKo5Tmyoqbpo0UNcjngRMyU+6tiPbd18RuIYxhgAn44wU/Q==}
 
-  '@bomb.sh/css@0.2.0':
-    resolution: {integrity: sha512-3NFB1Eni5Y+QW75S6Fedk5ODMwQyLyn0LRloSwOtC2clSE2bESLq6e6Y/iiLq+iQ38PeBkU2nYAkD9+AWUvOyg==}
+  '@bomb.sh/css@0.3.0':
+    resolution: {integrity: sha512-u5EaLJefiGgchMg2qRkJHllyw8ZCkcnAfbVdPqA8rRPEN6UeUDrTp4o7EOhVPnz86jSWCJyyNhp1LG2kdjoSrw==}
     engines: {node: ^22.19.0 || >=24.15.0}
 
   '@bomb.sh/html@0.2.0':
@@ -3167,7 +3167,7 @@ snapshots:
 
   '@bomb.sh/args@0.3.1': {}
 
-  '@bomb.sh/css@0.2.0': {}
+  '@bomb.sh/css@0.3.0': {}
 
   '@bomb.sh/html@0.2.0': {}
 

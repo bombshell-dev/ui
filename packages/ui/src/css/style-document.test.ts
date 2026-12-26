@@ -8,7 +8,8 @@ import {
 	setInputModality,
 	type Text,
 } from '../dom.ts';
-import { getUserAgentStates } from './element-state.ts';
+import { getUserAgentStates } from '../dom/element-state.ts';
+import { computedStyle } from './style-document.ts';
 
 const names = (elements: Iterable<Element>): string[] =>
 	[...elements].map((element) => element.localName);
@@ -35,6 +36,22 @@ describe('selectors', () => {
 		expect(document.querySelector('p')!.textContent).toBe('two');
 		main.insertBefore(added, main.firstChild);
 		expect(document.querySelector('p:first-child')).toBe(added);
+	});
+
+	it('read the style attribute as written until script changes element.style', () => {
+		const { document } = setup();
+		document.body!.innerHTML = '<div style="color:red; display: none">a</div>';
+		const div = document.querySelector('div')!;
+		expect(document.querySelector('[style="color:red; display: none"]')).toBe(div);
+		expect(computedStyle(div).getPropertyValue('display')).toBe('none');
+		div.style.paddingLeft = '1px';
+		expect(computedStyle(div).getPropertyValue('display')).not.toBe('none');
+		expect(computedStyle(div).getPropertyValue('padding-left')).toBe('1px');
+		div.setAttribute('style', 'display: none; color: blue');
+		expect(computedStyle(div).getPropertyValue('display')).toBe('none');
+		div.removeAttribute('style');
+		expect(document.querySelector('[style]')).toBe(null);
+		expect(computedStyle(div).getPropertyValue('display')).not.toBe('none');
 	});
 
 	it('follow attribute and text changes', () => {

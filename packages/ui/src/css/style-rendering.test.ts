@@ -136,7 +136,7 @@ describe('style rendering', () => {
 		box.style.borderRightWidth = '0px';
 		box.style.borderBottomWidth = '0px';
 		box.style.borderLeftWidth = '0px';
-		box.style[side] = '1px';
+		box.style[side] = 'medium';
 		box.appendChild(document.createTextNode('X'));
 		document.body!.appendChild(box);
 
@@ -148,10 +148,10 @@ describe('style rendering', () => {
 		const { document, terminal } = ui;
 		const box = document.createElement('div');
 		box.style.borderColor = 'rgb(0 0 238)';
-		box.style.borderTopWidth = '1px';
-		box.style.borderRightWidth = '1px';
-		box.style.borderBottomWidth = '1px';
-		box.style.borderLeftWidth = '1px';
+		box.style.borderTopWidth = 'medium';
+		box.style.borderRightWidth = 'medium';
+		box.style.borderBottomWidth = 'medium';
+		box.style.borderLeftWidth = 'medium';
 		box.appendChild(document.createTextNode('X'));
 		document.body!.appendChild(box);
 
@@ -162,10 +162,10 @@ describe('style rendering', () => {
 
 		box.style.borderStyle = 'none';
 		await expect.poll(() => terminal.screen.getLines()).toEqual(['X', '', '', '']);
-		expect(box.style.borderTopWidth).toBe('1px');
-		expect(box.style.borderRightWidth).toBe('1px');
-		expect(box.style.borderBottomWidth).toBe('1px');
-		expect(box.style.borderLeftWidth).toBe('1px');
+		expect(box.style.borderTopWidth).toBe('medium');
+		expect(box.style.borderRightWidth).toBe('medium');
+		expect(box.style.borderBottomWidth).toBe('medium');
+		expect(box.style.borderLeftWidth).toBe('medium');
 
 		box.style.borderStyle = 'solid';
 		await expect.poll(() => terminal.screen.getLines()).toEqual(['┌─┐', '│X│', '└─┘', '']);
