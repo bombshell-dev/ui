@@ -786,6 +786,18 @@ describe('text-decoration', () => {
 		expect(ops).toContainEqual(text('e', {}));
 	});
 
+	it('draws b, strong, headings and table headers bold by default', () => {
+		const document = createHTMLDocument(() => {});
+		const body = document.body!;
+		body.innerHTML =
+			'<b>a</b><strong>b</strong><h1>c</h1><h6>d</h6><table><tr><th>e</th></tr></table><b style="font-weight: normal">f</b>';
+		const ops = [...new Layout(body).layout()];
+		for (const content of ['a', 'b', 'c', 'd', 'e']) {
+			expect(ops).toContainEqual(text(content, { attrs: 0x01 }));
+		}
+		expect(ops).toContainEqual(text('f', {}));
+	});
+
 	it('lays out an unchanged subtree again when an ancestor decoration changes', async () => {
 		const document = createHTMLDocument(() => {});
 		const root = document.createElement('document');
