@@ -1,12 +1,12 @@
 import { once } from 'node:events';
 import { PassThrough, Writable } from 'node:stream';
-import { alternateBuffer, cursor, detectTerminal, mouseTracking, settings } from '@bomb.sh/tty';
+import { detectTerminal } from '@bomb.sh/tty';
 import { describe, expect, test, vi } from 'vitest';
-import { createUI } from './ui.ts';
+import { createUI, terminalSettings } from './ui.ts';
 
-const terminalSettings = settings(cursor(false), alternateBuffer(), mouseTracking());
-const apply = Buffer.from(terminalSettings.apply).toString('utf8');
-const restore = Buffer.from(terminalSettings.revert).toString('utf8');
+const mouseSettings = terminalSettings({ mouse: true });
+const apply = Buffer.from(mouseSettings.apply).toString('utf8');
+const restore = Buffer.from(mouseSettings.revert).toString('utf8');
 const probe = Buffer.from((await detectTerminal()).probe).toString('utf8');
 
 describe('UI lifecycle', () => {
@@ -60,10 +60,22 @@ describe('UI lifecycle', () => {
 		controller.abort();
 		await running;
 
-		const plain = settings(cursor(false), alternateBuffer());
+		// Hide the cursor and enter the alternate buffer, then the reverse.
+		expect(io.writes).toEqual(['\x1b[?25l\x1b[?1049h', '\x1b[?1049l\x1b[?25h']);
+	});
+
+	test('tracks the mouse by default', async () => {
+		using io = setup();
+		const controller = new AbortController();
+		const ui = await createUI({ ...io, signal: controller.signal });
+		const running = ui.main();
+		controller.abort();
+		await running;
+
+		// The settings above plus any-event mouse tracking (1003) with SGR reports (1006).
 		expect(io.writes).toEqual([
-			Buffer.from(plain.apply).toString('utf8'),
-			Buffer.from(plain.revert).toString('utf8'),
+			'\x1b[?25l\x1b[?1049h\x1b[?1003h\x1b[?1006h',
+			'\x1b[?1006l\x1b[?1003l\x1b[?1049l\x1b[?25h',
 		]);
 	});
 
