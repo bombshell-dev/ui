@@ -1,11 +1,15 @@
 /* oxlint-disable bombshell-dev/max-params -- Layout helpers pass the element and rendering context explicitly. */
 import { close, open, text, type BorderSide, type Op, type RenderInfo } from '@bomb.sh/tty';
 import { convert, parse } from 'hueful';
-import { asciiLowercase } from '../dom/ascii.ts';
 import { Element, Text, type Node } from '../dom.ts';
 import { matches } from '../dom/selectors.ts';
 import { HTML_NS, SVG_NS } from '../dom/namespaces.ts';
-import { StyleDeclaration, type CursorValue, type StyleValues } from './style.ts';
+import {
+	StyleDeclaration,
+	type ColorComputedValue,
+	type CursorValue,
+	type StyleValues,
+} from './style.ts';
 import { stylesheet } from './user-agent.css.ts';
 
 type TTYContainerOptions = NonNullable<Parameters<typeof open>[1]>;
@@ -310,9 +314,9 @@ function ttyTextOptions(style: StyleValues, decoration: Decoration): TTYTextOpti
 	return options;
 }
 
-/** `transparent`, the initial value, paints nothing, so it isn't sent. */
+/** A fully transparent color, such as the initial value, paints nothing, so it isn't sent. */
 function hasBackground(style: StyleValues): boolean {
-	return asciiLowercase(style.backgroundColor.representation) !== 'transparent';
+	return !isTransparent(style.backgroundColor.value);
 }
 
 /** The text attribute bit for strikethrough. */
@@ -352,7 +356,7 @@ function textDecoration(style: StyleValues, inherited: Decoration): Decoration {
 	return decoration;
 }
 
-function isTransparent(color: StyleValues['textDecorationColor']['value']): boolean {
+function isTransparent(color: ColorComputedValue): boolean {
 	// System colors are opaque palette entries.
 	if (typeof color === 'string') {
 		return false;

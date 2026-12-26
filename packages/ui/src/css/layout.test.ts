@@ -483,6 +483,20 @@ describe('sparse layout options', () => {
 		]);
 	});
 
+	it.each(['transparent', 'rgba(255, 0, 0, 0)', '#0000', 'hsl(0 100% 50% / 0)'] as const)(
+		'paints nothing for the fully transparent background %s',
+		(color) => {
+			const document = createHTMLDocument(() => {});
+			const body = document.body!;
+			body.innerHTML = '<div>box</div><span>inline</span>';
+			for (const child of body.children) {
+				child.style.backgroundColor = color;
+			}
+			const ops = [...new Layout(body).layout()];
+			expect(ops.filter((op) => 'bg' in op)).toEqual([]);
+		},
+	);
+
 	it('paints background-color on containers and inline text and omits transparent', () => {
 		const document = createHTMLDocument(() => {});
 		const body = document.body!;
