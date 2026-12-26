@@ -1,5 +1,11 @@
 import { text, type Op } from '@bomb.sh/tty';
-import { HTMLInputElement, type Element } from '../dom.ts';
+import {
+	HTMLInputElement,
+	HTMLSelectElement,
+	type Element,
+	type HTMLOptionElement,
+} from '../dom.ts';
+import { stripAndCollapseAsciiWhitespace } from '../dom/ascii.ts';
 import { parseTabIndex as parseInteger } from '../focus/parse-tab-index.ts';
 
 /**
@@ -32,6 +38,9 @@ export function paintControl(element: Element, { accent }: PaintContext): Contro
 		if (element.type === 'radio') {
 			return paintMark(element, { marks: RADIO_MARKS, accent });
 		}
+	}
+	if (element instanceof HTMLSelectElement && isDropDown(element)) {
+		return paintDropDown(element);
 	}
 	return undefined;
 }
@@ -71,4 +80,35 @@ function paintMark(
 ): ControlPaint {
 	const content = input.checked ? text(checked, { color: accent }) : text(unchecked);
 	return { width: 1, height: 1, content: [content] };
+}
+
+/** Selects with `multiple` or a `size` over 1 are list boxes, which keep laying out their options. */
+function isDropDown(select: HTMLSelectElement): boolean {
+	return !select.multiple && select.size <= 1;
+}
+
+const ARROW = ' ▾';
+
+/**
+ * A drop-down shows its selected option and an arrow, and is as wide as its widest
+ * option, as in browsers.
+ */
+function paintDropDown(select: HTMLSelectElement): ControlPaint {
+	const options = [...select.options] as HTMLOptionElement[];
+	const selected = options[select.selectedIndex];
+	const labels = options.map(optionLabel);
+	const width = Math.max(0, ...labels.map((label) => [...label].length));
+	const label = selected ? optionLabel(selected) : '';
+	const padding = ' '.repeat(width - [...label].length);
+	return {
+		width: width + ARROW.length,
+		height: 1,
+		content: [text(`${label}${padding}${ARROW}`, { wrap: TEXT_WRAP_NONE })],
+	};
+}
+
+/** https://html.spec.whatwg.org/multipage/form-elements.html#concept-option-label */
+function optionLabel(option: HTMLOptionElement): string {
+	const label = option.getAttributeNS(null, 'label');
+	return label || stripAndCollapseAsciiWhitespace(option.textContent ?? '');
 }
