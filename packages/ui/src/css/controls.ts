@@ -29,6 +29,9 @@ export function paintControl(element: Element, { accent }: PaintContext): Contro
 		if (element.type === 'checkbox') {
 			return paintMark(element, { marks: CHECKBOX_MARKS, accent });
 		}
+		if (element.type === 'radio') {
+			return paintMark(element, { marks: RADIO_MARKS, accent });
+		}
 	}
 	return undefined;
 }
@@ -57,6 +60,7 @@ function paintTextField(input: HTMLInputElement): ControlPaint {
 type Marks = readonly [unchecked: string, checked: string];
 
 const CHECKBOX_MARKS: Marks = ['□', '■'];
+const RADIO_MARKS: Marks = ['○', '●'];
 
 /**
  * A one-cell mark that shows whether the input is checked, in its accent color when it is.
