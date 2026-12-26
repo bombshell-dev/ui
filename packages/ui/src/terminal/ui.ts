@@ -146,7 +146,9 @@ export async function createUI(options: UIOptions): Promise<UI> {
 					const ops = [...layout.layout({ changes, info })];
 					const result = term.render(ops, { title: document.title });
 					info = result.info;
-					await write(output, result.output);
+					// The output is a view of tty's memory, which the next update() can overwrite
+					// while the stream still holds it, so the stream gets its own copy.
+					await write(output, result.output.slice());
 				}
 				exit.resolve();
 			} catch (cause) {
@@ -162,7 +164,7 @@ export async function createUI(options: UIOptions): Promise<UI> {
 					// A frame without a title restores the terminal's own; replay keeps the cells.
 					const reset = term.render([...layout.layout({ changes: new Set(), info })]);
 					if (reset.output.length > 0) {
-						await write(output, reset.output);
+						await write(output, reset.output.slice());
 					}
 				}
 			},
