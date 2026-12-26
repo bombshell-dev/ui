@@ -687,7 +687,7 @@ function mixColor(element: Element, property: string, mix: ColorMix): string {
 		const rgba = color === undefined ? null : rgbaOf(color);
 		if (!rgba) {
 			// A palette color, or the terminal's own foreground.
-			return color === undefined ? unresolved : serializeValue(color);
+			return color === undefined ? unresolved : paletteColor(serializeValue(color));
 		}
 		colors.push(rgba);
 	}
