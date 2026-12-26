@@ -29,7 +29,7 @@ input:is([type=checkbox i], [type=radio i], [type=button i], [type=submit i], [t
 }
 /* Text fields show a text cursor; an input with a missing or unknown type is a text field. */
 textarea { cursor: text; }
-input:not([type=checkbox i], [type=radio i], [type=button i], [type=submit i], [type=reset i], [type=color i], [type=image i], [type=file i], [type=range i], [type=hidden i]) {
+input:not([type=checkbox i], [type=radio i], [type=button i], [type=submit i], [type=reset i], [type=color i], [type=image i], [type=file i], [type=range i], [type=hidden i], [type=date i], [type=month i], [type=week i], [type=time i], [type=datetime-local i]) {
 	cursor: text;
 }
 :is(input, textarea, select, button):disabled { cursor: not-allowed; }

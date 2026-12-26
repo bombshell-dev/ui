@@ -595,7 +595,7 @@ describe('cursor', () => {
 		const document = createHTMLDocument(() => {});
 		const body = document.body!;
 		body.innerHTML =
-			'<input><input type="Search"><input type="bogus"><textarea></textarea><input type="range"><input type="text" disabled><textarea disabled></textarea>';
+			'<input><input type="Search"><input type="bogus"><textarea></textarea><input type="range"><input type="date"><input type="text" disabled><textarea disabled></textarea>';
 		const ops = [...new Layout(body).layout()];
 		// Only the fields' own boxes: painted fields can open boxes of their own inside.
 		const cursors = ops.flatMap((op) =>
@@ -606,6 +606,7 @@ describe('cursor', () => {
 			'text',
 			'text',
 			'text',
+			undefined,
 			undefined,
 			'not-allowed',
 			'not-allowed',
