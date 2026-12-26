@@ -4,7 +4,7 @@
 import { StyleDocument, type Environment } from '@bomb.sh/css';
 import type { RuntimeCapabilities } from '@bomb.sh/tty';
 import { inheritNodeEventTarget, type EventOptions } from '../dom.ts';
-import type { ListenerCallback } from '../events/event-target.ts';
+import { hasEventListeners, type ListenerCallback } from '../events/event-target.ts';
 import { defineEventHandlers } from '../events/event-handlers.ts';
 import { HTML_NS } from '../dom/namespaces.ts';
 import { setStyleEnvironment } from '../dom/selectors.ts';
@@ -82,6 +82,21 @@ export class MediaQueryList extends EventTarget {
 
 inheritNodeEventTarget(MediaQueryList.prototype);
 
+/** The environment each list came from. */
+const owners = new WeakMap<MediaQueryList, MediaEnvironment>();
+
+// A list with a `change` listener stays alive, as in a browser, even when the page drops it.
+const { addEventListener } = MediaQueryList.prototype;
+Object.defineProperty(MediaQueryList.prototype, 'addEventListener', {
+	...Object.getOwnPropertyDescriptor(MediaQueryList.prototype, 'addEventListener'),
+	value: function (this: MediaQueryList, ...args: Parameters<EventTarget['addEventListener']>) {
+		Reflect.apply(addEventListener, this, args);
+		if (`${args[0]}` === 'change' && hasEventListeners(this, 'change')) {
+			owners.get(this)?.keepAlive(this);
+		}
+	},
+});
+
 export interface MediaQueryList {
 	onchange: ((this: MediaQueryList, event: MediaQueryListEvent) => unknown) | null;
 }
@@ -97,8 +112,12 @@ class MediaEnvironment {
 	readonly #window: Window;
 	readonly #style = new StyleDocument();
 	readonly #root: number;
-	/** Every list made by `matchMedia`, oldest first, while the page still holds it. */
+	/** Every list made by `matchMedia`, oldest first, while the page or a listener holds it. */
 	#lists: WeakRef<MediaQueryList>[] = [];
+	/** The lists that had a `change` listener at the last check, held so they keep firing. */
+	#listening = new Set<MediaQueryList>();
+	/** Each query's result in the current environment. */
+	readonly #results = new Map<string, boolean>();
 
 	constructor(window: Window) {
 		this.#window = window;
@@ -115,8 +134,13 @@ class MediaEnvironment {
 		// A query that would close the rule is not a media query list, and so is `not all`.
 		const media = /[{};]/.test(query) ? 'not all' : query.trim();
 		updateList(list, media, this.#evaluate(media));
+		owners.set(list, this);
 		this.#lists.push(new WeakRef(list));
 		return list;
+	}
+
+	keepAlive(list: MediaQueryList): void {
+		this.#listening.add(list);
 	}
 
 	/**
@@ -126,6 +150,11 @@ class MediaEnvironment {
 	setEnvironment(changes: Partial<Environment>): void {
 		this.#style.setEnvironment(changes);
 		setStyleEnvironment(this.#window.document, changes);
+		this.#results.clear();
+		// Lists whose listeners are all gone, by removal, `once` or an aborted signal, can go.
+		this.#listening = new Set(
+			[...this.#listening].filter((list) => hasEventListeners(list, 'change')),
+		);
 		const lists = this.#lists.flatMap((ref) => ref.deref() ?? []);
 		this.#lists = lists.map((list) => new WeakRef(list));
 		const changed = lists.filter((list) =>
@@ -142,12 +171,19 @@ class MediaEnvironment {
 		if (query === 'not all') {
 			return false;
 		}
-		const sheet = this.#style.addStyleSheet(`@media ${query} { :root { order: 1 } }`);
-		try {
-			return this.#style.computedStyle(this.#root).getPropertyValue('order') === '1';
-		} finally {
-			this.#style.removeStyleSheet(sheet);
+		let matches = this.#results.get(query);
+		if (matches === undefined) {
+			// Each sheet the engine compiles slows the next, even once removed, so a query compiles
+			// once per environment.
+			const sheet = this.#style.addStyleSheet(`@media ${query} { :root { order: 1 } }`);
+			try {
+				matches = this.#style.computedStyle(this.#root).getPropertyValue('order') === '1';
+			} finally {
+				this.#style.removeStyleSheet(sheet);
+			}
+			this.#results.set(query, matches);
 		}
+		return matches;
 	}
 }
 

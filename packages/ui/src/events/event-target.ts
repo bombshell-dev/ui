@@ -81,6 +81,12 @@ export function addEventListener(
 	}
 }
 
+/** Whether `target` has any listener for `type`, in either phase. */
+export function hasEventListeners(target: EventTarget, type: string): boolean {
+	const listeners = eventRegistries.get(target)?.get(type);
+	return listeners !== undefined && listeners.capture.size + listeners.bubble.size > 0;
+}
+
 export function removeEventListener(
 	target: EventTarget,
 	{

@@ -1,4 +1,7 @@
-import { describe, expect, it } from 'vitest';
+import { setFlagsFromString } from 'node:v8';
+import { runInNewContext } from 'node:vm';
+import { StyleDocument } from '@bomb.sh/css';
+import { describe, expect, it, vi } from 'vitest';
 import { createHTMLDocument } from '../dom.ts';
 import { colorSchemeOfTheme, MediaQueryListEvent, setColorScheme } from './match-media.ts';
 import { createWindow, type Window } from './window.ts';
@@ -72,6 +75,42 @@ describe('matchMedia', () => {
 		setColorScheme(one, 'dark');
 		expect(one.matchMedia('(prefers-color-scheme: dark)').matches).toBe(true);
 		expect(two.matchMedia('(prefers-color-scheme: dark)').matches).toBe(false);
+	});
+
+	it('keeps firing at a list the page dropped while it has a change listener', async () => {
+		setFlagsFromString('--expose-gc');
+		const gc = runInNewContext('gc') as () => void;
+		const window = setup();
+		const changes: boolean[] = [];
+		(() => {
+			window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', (event) => {
+				changes.push((event as MediaQueryListEvent).matches);
+			});
+			// Without a listener, a dropped list is free to go.
+			window.matchMedia('(prefers-color-scheme: dark)');
+		})();
+		// WeakRefs hold their targets until the current job ends.
+		await new Promise((resolve) => setImmediate(resolve));
+		gc();
+
+		setColorScheme(window, 'dark');
+		expect(changes).toEqual([true]);
+	});
+
+	it('compiles each query once per environment', () => {
+		const window = setup();
+		const compile = vi.spyOn(StyleDocument.prototype, 'addStyleSheet');
+		try {
+			for (let index = 0; index < 3; index++) {
+				window.matchMedia('(prefers-color-scheme: dark)');
+			}
+			expect(compile).toHaveBeenCalledTimes(1);
+			setColorScheme(window, 'dark');
+			window.matchMedia('(prefers-color-scheme: dark)');
+			expect(compile).toHaveBeenCalledTimes(2);
+		} finally {
+			compile.mockRestore();
+		}
 	});
 
 	it('requires a query', () => {
