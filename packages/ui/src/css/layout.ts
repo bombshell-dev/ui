@@ -1,9 +1,10 @@
 /* oxlint-disable bombshell-dev/max-params -- Layout helpers pass the element and rendering context explicitly. */
 import { type ComputedStyle, type CssValue, serializeValue } from '@bomb.sh/css';
-import { close, open, text, type BorderSide, type Op, type RenderInfo } from '@bomb.sh/tty';
+import { close, fixed, open, text, type BorderSide, type Op, type RenderInfo } from '@bomb.sh/tty';
 import { convert, parse } from 'hueful';
-import { Element, Text, type Node } from '../dom.ts';
+import { Element, HTMLInputElement, Text, type Node } from '../dom.ts';
 import { HTML_NS, SVG_NS } from '../dom/namespaces.ts';
+import { paintControl, type ControlPaint } from './controls.ts';
 import { computedStyle, updateStyles } from './style-document.ts';
 import {
 	CURSOR_KEYWORDS,
@@ -96,9 +97,15 @@ export class Layout {
 
 		// Decorations propagate to the text of every descendant, so each open container carries its attributes.
 		const decoration = textDecoration(style, NO_DECORATION);
-		const stack: OpenContainer[] = [{ children: element.childNodes.values(), decoration }];
+		const control = paintControl(element);
+		const stack: OpenContainer[] = [
+			{ children: control ? NO_CHILDREN : element.childNodes.values(), decoration },
+		];
 		try {
-			yield this.#open(element, style, decoration);
+			yield this.#open(element, style, { decoration, control });
+			if (control) {
+				yield* control.content;
+			}
 			let content = '';
 			while (stack.length > 0) {
 				const { children, decoration: inherited } = stack.at(-1)!;
@@ -138,8 +145,18 @@ export class Layout {
 							yield childReplay;
 						} else {
 							const childDecoration = textDecoration(childStyle, inherited);
-							stack.push({ children: child.childNodes.values(), decoration: childDecoration });
-							yield this.#open(child, childStyle, childDecoration);
+							const childControl = paintControl(child);
+							stack.push({
+								children: childControl ? NO_CHILDREN : child.childNodes.values(),
+								decoration: childDecoration,
+							});
+							yield this.#open(child, childStyle, {
+								decoration: childDecoration,
+								control: childControl,
+							});
+							if (childControl) {
+								yield* childControl.content;
+							}
 						}
 					}
 				}
@@ -214,7 +231,11 @@ export class Layout {
 		return style;
 	}
 
-	#open(element: Element, style: BoxStyle, decoration: Decoration): Op {
+	#open(
+		element: Element,
+		style: BoxStyle,
+		{ decoration, control }: { decoration: Decoration; control?: ControlPaint },
+	): Op {
 		let stableId = this.#stableIds.get(element);
 		if (!stableId) {
 			stableId = `${element.nodeName}: ${this.#lastIdNumber++}`;
@@ -222,14 +243,41 @@ export class Layout {
 		}
 		this.#styles.set(element, style);
 		this.#decorations.set(element, decoration);
-		return open(stableId, ttyContainerOptions(style));
+		const props = ttyContainerOptions(style);
+		if (control) {
+			// Controls clip what overflows their default size, as a browser's native widgets do.
+			// The default size is the content box, so padding and borders add to it.
+			const [horizontal, vertical] = boxEdges(style);
+			props.layout = {
+				...props.layout,
+				width: fixed(control.width + horizontal),
+				height: fixed(control.height + vertical),
+			};
+			props.clip = { horizontal: true, vertical: true };
+		}
+		return open(stableId, props);
 	}
 }
+
+/** The cells padding and borders take up across and down an element's box. A `thin` border takes none. */
+function boxEdges({ padding, border, borderStyle }: BoxStyle): [number, number] {
+	const cells = (width: number | 'thin'): number =>
+		borderStyle !== 'none' && width !== 'thin' ? width : 0;
+	return [
+		padding.left + padding.right + cells(border.left) + cells(border.right),
+		padding.top + padding.bottom + cells(border.top) + cells(border.bottom),
+	];
+}
+
+const NO_CHILDREN: Iterator<Node, undefined> = [][Symbol.iterator]();
 
 // Elements the UA stylesheet hides with `display: none` that can hold text.
 const UNRENDERED_HTML_ELEMENTS = new Set(['head', 'title', 'script', 'style', 'template']);
 
 function isRendered(element: Element): boolean {
+	if (element instanceof HTMLInputElement) {
+		return element.type !== 'hidden';
+	}
 	// A terminal can't paint SVG, so its text (`<title>`, `<text>`) isn't laid out either.
 	if (element.namespaceURI === SVG_NS) {
 		return false;

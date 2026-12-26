@@ -22,6 +22,10 @@ kbd {
 	border-width: 0 thin thin 0;
 }
 
+/* Text fields paint as filled cells with a cell of padding on each side rather than a bordered box, so they
+   stay one row tall. */
+input { background-color: -ansi-bright-black; padding-left: 1px; padding-right: 1px; }
+
 /* Form control cursors from https://github.com/w3c/csswg-drafts/issues/14251. */
 button, select, option { cursor: pointer; }
 input:is([type=checkbox i], [type=radio i], [type=button i], [type=submit i], [type=reset i], [type=color i], [type=image i]) {
