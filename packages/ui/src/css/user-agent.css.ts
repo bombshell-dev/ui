@@ -11,8 +11,9 @@ export const stylesheet: Record<string, string> = {
 	del: 'text-decoration: line-through',
 
 	// A keycap: a filled label with a dim line below and to the right. It sets its own
-	// text color, so it stays legible on light and dark terminals.
-	kbd: 'color: #eee; background-color: #444; padding-left: 1px; border-style: solid; border-color: #949494; border-top-width: 0px; border-right-width: thin; border-bottom-width: thin; border-left-width: 0px',
+	// text color, so it stays legible on light and dark terminals. The line is that color,
+	// translucent, so it dims against whatever fill is behind it.
+	kbd: 'color: #eee; background-color: #444; padding-left: 1px; border-style: solid; border-color: rgba(238, 238, 238, 0.47); border-top-width: 0px; border-right-width: thin; border-bottom-width: thin; border-left-width: 0px',
 
 	// Form control cursors from https://github.com/w3c/csswg-drafts/issues/14251.
 	button: 'cursor: pointer',

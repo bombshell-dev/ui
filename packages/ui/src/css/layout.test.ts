@@ -599,7 +599,7 @@ describe('kbd', () => {
 			color: '#eee',
 			bg: '#444',
 			layout: { padding: { left: 1 } },
-			border: { color: '#949494', right: 'thin', bottom: 'thin' },
+			border: { color: 'rgba(238, 238, 238, 0.47)', right: 'thin', bottom: 'thin' },
 		};
 		expect(ops).toContainEqual(expect.objectContaining(keycap));
 		expect(ops).toContainEqual(expect.objectContaining({ ...keycap, bg: 'blue' }));
