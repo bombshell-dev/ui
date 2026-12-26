@@ -9,8 +9,6 @@ head, title, script, style, template { display: none; }
 a:any-link { cursor: pointer; text-decoration: underline; }
 u, ins { text-decoration: underline; }
 s, strike, del { text-decoration: line-through; }
-/* Browsers draw these bolder; a terminal has one bold weight, so bold stands in. */
-b, strong, h1, h2, h3, h4, h5, h6, th { font-weight: bold; }
 
 /* A keycap: a filled label with a dim line below and to the right. It sets its own text color, so it stays
    legible on light and dark terminals. The line is that color, translucent, so it dims against whatever fill
