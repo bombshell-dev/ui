@@ -499,6 +499,10 @@ type ColorMix = Extract<CssValue, { type: 'color-mix' }>;
  * A color property as CSS text tty can read. tty reads neither `color-mix()`, which css leaves unresolved
  * when it names `currentcolor`, nor the `color(srgb …)` form css computes other mixes to, so both become
  * `rgb()` here.
+ *
+ * TEMPORARY: color conversion belongs in `@bomb.sh/css`. Remove this shim, with `mixColor()`,
+ * `rgbaOf()` and `currentColor()`, once css resolves `currentcolor` mixes and serializes computed colors
+ * in a form tty reads.
  */
 function colorText(element: Element, style: ComputedStyle, property: string): string {
 	const value = style.get(property);
