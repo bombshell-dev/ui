@@ -11,8 +11,16 @@ export interface FrameClock {
 	 * MUST clean up any resources and return immediately.
 	 *
 	 * Only one owner should call next()
+	 *
+	 * `requestedAt` is when the frame was first asked for, which can be well before this call when
+	 * the event loop was busy in between. It defaults to now.
 	 */
-	next(signal: AbortSignal): Promise<number>;
+	next(signal: AbortSignal, options?: FrameRequest): Promise<number>;
+}
+
+export interface FrameRequest {
+	/** The `performance.now()` time the frame was first asked for. */
+	requestedAt?: number;
 }
 
 /**
@@ -28,7 +36,9 @@ export function asap(): FrameClock {
 }
 
 /**
- * Wait for the next boundary at the given frames per second.
+ * Wait for the first boundary at the given frames per second after the frame was requested.
+ * When that boundary has already passed, as it does after the event loop was busy, the frame
+ * is delivered at once instead of waiting for another one.
  */
 export function fps(rate: number): FrameClock {
 	const maxTimerDelay = 2_147_483_647;
@@ -47,20 +57,55 @@ export function fps(rate: number): FrameClock {
 	// keep the last frame so we never return the same frame twice.
 	let last = frameAt(origin);
 
+	// Whether the event loop has had a turn since the last frame delivered late. Frames that are
+	// all late, because each takes longer than a period, would otherwise follow each other
+	// without one, and input and timers would never run.
+	let yielded = true;
+	const turn = (): void => {
+		yielded = true;
+	};
+
 	return {
-		async next(signal) {
+		async next(signal, { requestedAt: asked } = {}) {
+			const calledAt = performance.now();
 			if (signal.aborted) {
-				return performance.now();
+				return calledAt;
 			}
 
-			const requestedAt = performance.now();
+			const requestedAt = Math.min(asked ?? calledAt, calledAt);
 
 			const roundoff = Math.min(period / 2, 2 * Number.EPSILON * Math.max(requestedAt, period));
 			const target = Math.max(last, frameAt(requestedAt + roundoff)) + 1;
 			const hasExactIndex = Number.isSafeInteger(target);
 			// Once individual frame indices lose precision, wait one period from this request.
 			const deadline = hasExactIndex ? origin + target * period : requestedAt + period;
-			const delay = deadline - requestedAt;
+			const delay = deadline - calledAt;
+
+			// The boundary passed while the event loop was busy: the frame is late, so deliver it now,
+			// or after one turn of the event loop if the last late frame left it none.
+			if (delay <= 0) {
+				const deliver = (now: number): number => {
+					if (hasExactIndex) {
+						last = Math.max(last, frameAt(now));
+					}
+					yielded = false;
+					setImmediate(turn);
+					return now;
+				};
+				if (yielded) {
+					return deliver(calledAt);
+				}
+				return new Promise<number>((resolve) => {
+					const done = (): void => {
+						clearImmediate(immediate);
+						signal.removeEventListener('abort', done);
+						const now = performance.now();
+						resolve(signal.aborted ? now : deliver(now));
+					};
+					const immediate = setImmediate(done);
+					signal.addEventListener('abort', done, { once: true });
+				});
+			}
 
 			return new Promise<number>((resolve) => {
 				const done = (): void => {

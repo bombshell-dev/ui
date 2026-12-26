@@ -25,6 +25,8 @@ export class RenderApi {
 	#clock: FrameClock;
 	#callbacks = new Map<number, (timestamp: number) => void>();
 	#callbackIds = 0;
+	/** When the pending frame was first asked for, so the clock can tell whether it is late. */
+	#requestedAt: number | undefined = undefined;
 
 	constructor({ clock, signal }: RenderApiOptions) {
 		this.#clock = clock;
@@ -42,12 +44,14 @@ export class RenderApi {
 				this.#changes.add(current);
 			}
 		}
+		this.#requestedAt ??= performance.now();
 		this.#requested.resolve();
 	}
 
 	requestAnimationFrame(callback: (timestamp: number) => void): number {
 		const id = ++this.#callbackIds;
 		this.#callbacks.set(id, callback);
+		this.#requestedAt ??= performance.now();
 		this.#requested.resolve();
 		return id;
 	}
@@ -63,11 +67,14 @@ export class RenderApi {
 				break;
 			}
 
-			const timestamp = await this.#clock.next(this.#signal);
+			const timestamp = await this.#clock.next(this.#signal, { requestedAt: this.#requestedAt });
 
 			if (this.#signal.aborted) {
 				break;
 			}
+
+			// This frame serves every request so far; the next one counts from the first after this.
+			this.#requestedAt = undefined;
 
 			// Collect callbacks to run in this frame.
 			const ids = [...this.#callbacks.keys()];

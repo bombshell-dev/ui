@@ -142,7 +142,9 @@ describe('RenderApi', () => {
 
 		const document = createHTMLDocument((nodes) => renderer.request(nodes));
 		await expectPending(pending);
-		expect(clock.next).toHaveBeenCalledExactlyOnceWith(fixture.controller.signal);
+		expect(clock.next).toHaveBeenCalledExactlyOnceWith(fixture.controller.signal, {
+			requestedAt: expect.any(Number),
+		});
 
 		const text = document.createTextNode('during frame wait');
 		document.body!.appendChild(text);
@@ -164,6 +166,28 @@ describe('RenderApi', () => {
 		expect(clock.next).toHaveBeenCalledTimes(1);
 		fixture.controller.abort();
 		await expect(next).resolves.toEqual({ done: true, value: undefined });
+	});
+
+	test('tells the clock when the pending frame was first asked for', async () => {
+		let now = 100;
+		vi.spyOn(performance, 'now').mockImplementation(() => now);
+		const clock = { next: vi.fn(asap().next) };
+		using fixture = setup(clock);
+		const { renderer, iterator } = fixture;
+
+		renderer.request();
+		now = 150;
+		renderer.request();
+		await iterator.next();
+		expect(clock.next).toHaveBeenLastCalledWith(fixture.controller.signal, { requestedAt: 100 });
+
+		// An animation frame asked for during a frame counts from then, however late the loop gets back.
+		now = 160;
+		renderer.requestAnimationFrame(() => {});
+		now = 400;
+		await iterator.next();
+		expect(clock.next).toHaveBeenLastCalledWith(fixture.controller.signal, { requestedAt: 160 });
+		vi.restoreAllMocks();
 	});
 
 	test('retains one follow-up request while the consumer awaits slow output', async () => {
@@ -267,7 +291,9 @@ describe('RenderApi', () => {
 		renderer.requestAnimationFrame(callback);
 		const pending = iterator.next();
 		await expectPending(pending);
-		expect(clock.next).toHaveBeenCalledExactlyOnceWith(controller.signal);
+		expect(clock.next).toHaveBeenCalledExactlyOnceWith(controller.signal, {
+			requestedAt: expect.any(Number),
+		});
 
 		controller.abort();
 		await expect(pending).resolves.toEqual({ done: true, value: undefined });
