@@ -51,13 +51,14 @@ describe('inline style declarations', () => {
 
 	it('accepts font-weight keywords and numbers from 1 to 1000', () => {
 		const style = new StyleDeclaration();
-		for (const value of ['normal', 'bold', '1', '650', '1000']) {
-			style.fontWeight = value as never;
+		for (const value of ['normal', 'bold', '1', '650', '1000'] as const) {
+			style.fontWeight = value;
 			expect(style.fontWeight).toBe(value);
 		}
+		// Through setProperty, since the typed setter doesn't take most invalid values.
 		for (const value of ['0', '1001', 'bolder', 'heavy', '-5']) {
 			style.fontWeight = 'bold';
-			style.fontWeight = value as never;
+			style.setProperty('font-weight', value);
 			expect(style.fontWeight, value).toBe('bold');
 		}
 	});
