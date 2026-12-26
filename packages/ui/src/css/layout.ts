@@ -195,10 +195,20 @@ export class Layout {
 		return id ? info.get(id)?.replay : undefined;
 	}
 
-	/** Unchanged elements keep the style they were last opened with. */
+	/**
+	 * Unchanged elements keep the style they were last laid out with. A changed one is cached even when it isn't
+	 * opened, so an element that turned `display: none` or inline stays that way in later frames.
+	 */
 	#style(element: Element, { changes }: LayoutOptions): BoxStyle {
-		const cached = changes?.has(element) ? undefined : this.#styles.get(element);
-		return cached ?? boxStyle(element);
+		// Without changes, the whole tree is laid out from fresh styles.
+		const cached =
+			changes === undefined || changes.has(element) ? undefined : this.#styles.get(element);
+		if (cached !== undefined) {
+			return cached;
+		}
+		const style = boxStyle(element);
+		this.#styles.set(element, style);
+		return style;
 	}
 
 	#open(element: Element, style: BoxStyle, decoration: Decoration): Op {
