@@ -33,6 +33,50 @@ describe('UI lifecycle', () => {
 		expect(io.writes).toEqual([]);
 	});
 
+	test('keeps a frame intact when the terminal resizes while it is being written', async () => {
+		// A stream may hold a chunk until it has written it, after tty's next update.
+		const held: { bytes: Uint8Array; sent: string; complete: () => void }[] = [];
+		let holding = true;
+		const input = Object.assign(new PassThrough(), { isTTY: false });
+		const output = Object.assign(
+			new Writable({
+				write(bytes: Buffer, _encoding, complete) {
+					if (!holding) return complete();
+					held.push({
+						bytes,
+						sent: Buffer.from(bytes).toString('utf8'),
+						complete: () => complete(),
+					});
+				},
+			}),
+			{ columns: 20, rows: 4 },
+		);
+		const controller = new AbortController();
+		const ui = await createUI({ input, output, signal: controller.signal });
+		const running = ui.main();
+		const release = async (): Promise<void> => {
+			await expect.poll(() => held.length).toBeGreaterThan(0);
+			held.pop()!.complete();
+		};
+		// The terminal settings.
+		await release();
+		ui.document.documentElement!.appendChild(ui.document.createTextNode('frame'));
+		await expect.poll(() => held.some(({ sent }) => sent.includes('frame'))).toBe(true);
+		const frame = held.at(-1)!;
+
+		output.columns = 30;
+		output.rows = 6;
+		output.emit('resize');
+
+		expect(Buffer.from(frame.bytes).toString('utf8')).toBe(frame.sent);
+		holding = false;
+		for (const { complete } of held.splice(0)) complete();
+		controller.abort();
+		await running;
+		input.destroy();
+		output.destroy();
+	});
+
 	test('repeated main calls return the same running task', async () => {
 		using io = setup();
 		const { writes } = io;
