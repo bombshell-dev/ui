@@ -273,7 +273,7 @@ describe('Layout', () => {
 		other.append('other');
 		root.append(hidden, other);
 		const layout = new Layout(root);
-		[...layout.layout()];
+		Array.from(layout.layout());
 		hidden.setAttribute('style', 'display: none');
 		const texts = (ops: Op[]) => ops.flatMap((op) => ('content' in op ? [op.content] : []));
 		expect(texts([...layout.layout({ changes: new Set([root, hidden]) })])).toEqual(['other']);
@@ -617,7 +617,7 @@ describe('kbd', () => {
 			color: 'rgb(238, 238, 238)',
 			bg: 'rgb(68, 68, 68)',
 			layout: { padding: { left: 1 } },
-			border: { color: 'rgb(148, 148, 148)', right: 'thin', bottom: 'thin' },
+			border: { color: 'rgba(238, 238, 238, 0.47)', right: 'thin', bottom: 'thin' },
 		};
 		expect(ops).toContainEqual(expect.objectContaining(keycap));
 		expect(ops).toContainEqual(expect.objectContaining({ ...keycap, bg: 'blue' }));

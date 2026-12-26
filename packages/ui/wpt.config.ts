@@ -356,6 +356,9 @@ const config: WPTConfig<Document> = {
 			'Parsed input type attribute is reflected in both property and attribute',
 			// Checkedness remains unsupported.
 		],
+		'html/semantics/forms/the-textarea-element/value-defaultValue-textContent.html': true,
+		'html/semantics/forms/the-textarea-element/cloning-steps.html': true,
+		'html/semantics/forms/the-textarea-element/textarea-textLength.html': true,
 		'html/semantics/forms/the-input-element/text.html': [
 			/^Value returns the current value for (text|search)$/,
 			/^Setting value changes the current value for (text|search)$/,
@@ -385,9 +388,10 @@ const config: WPTConfig<Document> = {
 		'html/semantics/forms/form-control-infrastructure/association.window.js': true,
 		'html/semantics/forms/resetting-a-form/reset-event.html': true,
 		'html/semantics/forms/resetting-a-form/reset-form.html': [
-			/^Resetting <(?:input|select)> by calling the reset\(\) method$/,
-			// textarea values, output, and reset buttons remain unsupported.
+			/^Resetting <(?:input|select|textarea)> by calling the reset\(\) method$/,
+			// output and reset buttons remain unsupported.
 		],
+		'html/semantics/forms/resetting-a-form/reset-form-2.html': true,
 		'html/semantics/forms/the-form-element/form-attribute-form-owner.html': [
 			'The form attribute only matches null-namespace ID attributes',
 			// object and output are not implemented, and shadow roots are not supported.
