@@ -18,7 +18,7 @@ kbd {
 	background-color: #444;
 	padding-left: 1px;
 	border-style: solid;
-	border-color: rgba(238, 238, 238, 0.47);
+	border-color: color-mix(in srgb, currentcolor 47%, transparent);
 	border-width: 0 thin thin 0;
 }
 

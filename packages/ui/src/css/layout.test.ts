@@ -617,10 +617,83 @@ describe('kbd', () => {
 			color: 'rgb(238, 238, 238)',
 			bg: 'rgb(68, 68, 68)',
 			layout: { padding: { left: 1 } },
-			border: { color: 'rgba(238, 238, 238, 0.47)', right: 'thin', bottom: 'thin' },
+			border: { color: 'rgb(238 238 238 / 0.47)', right: 'thin', bottom: 'thin' },
 		};
 		expect(ops).toContainEqual(expect.objectContaining(keycap));
 		expect(ops).toContainEqual(expect.objectContaining({ ...keycap, bg: 'blue' }));
+	});
+
+	it('draws the edge in a translucent text color', () => {
+		const document = createHTMLDocument(() => {});
+		const body = document.body!;
+		body.innerHTML = '<kbd style="color: #111; background-color: #eee">K</kbd>';
+		const ops = [...new Layout(body).layout()];
+		expect(ops).toContainEqual(
+			expect.objectContaining({
+				border: expect.objectContaining({ color: 'rgb(17 17 17 / 0.47)' }),
+			}),
+		);
+	});
+});
+
+describe('color-mix()', () => {
+	const borderColors = (html: string): unknown[] => {
+		const document = createHTMLDocument(() => {});
+		document.body!.innerHTML = html;
+		const ops = [...new Layout(document.body!).layout()];
+		return ops.flatMap((op) => ('border' in op && op.border ? [op.border.color] : []));
+	};
+
+	it.each([
+		['color-mix(in srgb, red, blue)', 'rgb(128 0 128 / 1)'],
+		['color-mix(in srgb, red 25%, blue)', 'rgb(64 0 191 / 1)'],
+		['color-mix(in srgb, 25% red, blue 75%)', 'rgb(64 0 191 / 1)'],
+		['color-mix(in srgb, red 30%, blue 30%)', 'rgb(128 0 128 / 0.6)'],
+		['color-mix(in srgb, rgb(255, 0, 0) 40%, transparent)', 'rgb(255 0 0 / 0.4)'],
+	])('mixes %s', (value, expected) => {
+		expect(
+			borderColors(`<div style="border-style: solid; border-color: ${value}">x</div>`),
+		).toEqual([expected]);
+	});
+
+	it('mixes currentcolor from the nearest ancestor that sets a color', () => {
+		expect(
+			borderColors(
+				'<div style="color: #102030"><div style="border-style: solid; border-color: color-mix(in srgb, currentcolor 50%, transparent)">x</div></div>',
+			),
+		).toEqual(['rgb(16 32 48 / 0.5)']);
+	});
+
+	it('mixes currentcolor in color itself from the parent', () => {
+		const document = createHTMLDocument(() => {});
+		document.body!.innerHTML =
+			'<div style="color: #102030"><div style="color: color-mix(in srgb, currentcolor, white)">x</div></div>';
+		const ops = [...new Layout(document.body!).layout()];
+		expect(ops).toContainEqual(expect.objectContaining({ color: 'rgb(136 144 152 / 1)' }));
+	});
+
+	it('keeps a palette color, which cannot be mixed', () => {
+		expect(
+			borderColors(
+				'<div style="color: -ansi-red; border-style: solid; border-color: color-mix(in srgb, currentcolor 50%, transparent)">x</div>',
+			),
+		).toEqual(['-ansi-red']);
+	});
+
+	it('passes on a mix in another space that css computes', () => {
+		expect(
+			borderColors(
+				'<div style="border-style: solid; border-color: color-mix(in oklch, red, blue)">x</div>',
+			),
+		).toEqual(['oklch(0.539985 0.285449 326.642951)']);
+	});
+
+	it('leaves a currentcolor mix in another space to the text color', () => {
+		expect(
+			borderColors(
+				'<div style="color: red; border-style: solid; border-color: color-mix(in oklch, currentcolor, blue)">x</div>',
+			),
+		).toEqual([undefined]);
 	});
 });
 
