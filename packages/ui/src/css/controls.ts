@@ -69,7 +69,7 @@ function paintTextField(input: HTMLInputElement): ControlPaint {
 	return {
 		width: size !== null && size > 0 ? size : DEFAULT_SIZE,
 		height: 1,
-		content: value === '' ? [] : [text(value, { wrap: TEXT_WRAP_NONE })],
+		content: value !== '' ? [text(value, { wrap: TEXT_WRAP_NONE })] : placeholderText(input),
 	};
 }
 
@@ -133,8 +133,25 @@ function paintTextArea(textarea: HTMLTextAreaElement): ControlPaint {
 	return {
 		width: cols !== null && cols > 0 ? cols : 20,
 		height: rows !== null && rows > 0 ? rows : 2,
-		content: value === '' ? [] : [text(value)],
+		content: value !== '' ? [text(value)] : placeholderText(textarea),
 		wraps: true,
 		corner: '◢',
 	};
+}
+
+/** tty's dim text attribute, `ATTR_DIM` in its cell.h. tty doesn't export its attribute bits. */
+const TEXT_DIM = 0x02;
+
+/**
+ * The dimmed placeholder an empty text control shows. A text field strips line breaks from
+ * it and clips it to one row; a text area wraps it and keeps its line breaks.
+ * https://html.spec.whatwg.org/multipage/input.html#attr-input-placeholder
+ */
+function placeholderText(control: HTMLInputElement | HTMLTextAreaElement): Op[] {
+	const hint = control.getAttributeNS(null, 'placeholder') ?? '';
+	if (control instanceof HTMLInputElement) {
+		const line = hint.replace(/[\r\n]/g, '');
+		return line === '' ? [] : [text(line, { wrap: TEXT_WRAP_NONE, attrs: TEXT_DIM })];
+	}
+	return hint === '' ? [] : [text(hint.replace(/\r\n?/g, '\n'), { attrs: TEXT_DIM })];
 }
