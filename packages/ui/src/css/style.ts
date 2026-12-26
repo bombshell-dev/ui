@@ -7,10 +7,14 @@ import { asciiLowercase } from '../dom/ascii.ts';
  * The terminal's own colors, which follow its theme: `canvas` and `canvastext` name its
  * default background and foreground, and `-ansi-*` its 16-color palette. They pass
  * through to `@bomb.sh/tty` as keywords, so the terminal resolves them, not Hueful.
+ * `accentcolor` and `accentcolortext` name the user agent's accent and the text drawn on
+ * it, which layout maps to palette colors.
  */
 const SYSTEM_COLOR_KEYWORDS = [
 	'canvas',
 	'canvastext',
+	'accentcolor',
+	'accentcolortext',
 	'-ansi-black',
 	'-ansi-red',
 	'-ansi-green',
@@ -132,6 +136,7 @@ export interface StyleValues {
 	borderLeftWidth: StyleValue<number | BorderWidthKeyword, BorderWidthValue>;
 	borderColor: StyleValue<ColorComputedValue, ColorValue>;
 	backgroundColor: StyleValue<ColorComputedValue, ColorValue>;
+	accentColor: StyleValue<ColorComputedValue | 'auto', ColorValue | 'auto'>;
 	cursor: StyleValue<CursorValue>;
 	fontWeight: StyleValue<number, FontWeightValue>;
 	textDecorationLine: StyleValue<TextDecorationLines, TextDecorationLineValue>;
@@ -161,6 +166,7 @@ const propertyNames = {
 	'border-left-width': 'borderLeftWidth',
 	'border-color': 'borderColor',
 	'background-color': 'backgroundColor',
+	'accent-color': 'accentColor',
 	cursor: 'cursor',
 	'font-weight': 'fontWeight',
 	'text-decoration-line': 'textDecorationLine',
@@ -603,6 +609,8 @@ const propertyParsers = {
 	borderLeftWidth: parseBorderWidth,
 	borderColor: parseColor,
 	backgroundColor: parseColor,
+	accentColor: (representation) =>
+		asciiLowercase(representation) === 'auto' ? 'auto' : parseColor(representation),
 	cursor: oneOf(...CURSOR_KEYWORDS),
 	fontWeight: parseFontWeight,
 	textDecorationLine: (representation) => parseTextDecorationLines(tokens(representation)),
