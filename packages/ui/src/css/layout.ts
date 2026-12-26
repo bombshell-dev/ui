@@ -551,7 +551,7 @@ function mixColor(element: Element, property: string, mix: ColorMix): string {
 	}
 	const colors: Rgba[] = [];
 	for (const item of mix.items) {
-		const color = isCurrentColor(item.color) ? currentColor(element, property) : item.color;
+		const color = operand(element, property, item.color);
 		const rgba = color === undefined ? null : rgbaOf(color);
 		if (!rgba) {
 			// A palette color, or the terminal's own foreground.
@@ -581,20 +581,40 @@ function isCurrentColor(value: CssValue): boolean {
 	return value.type === 'keyword' && value.value === 'currentcolor';
 }
 
-/** The color `currentcolor` names for `property`, or undefined for the terminal's own foreground. */
+/** A mix's color with `currentcolor` and any nested mix resolved, or undefined for the terminal's own foreground. */
+function operand(element: Element, property: string, value: CssValue): CssValue | undefined {
+	if (isCurrentColor(value)) {
+		return currentColor(element, property);
+	}
+	return value.type === 'color-mix' ? colorValue(mixColor(element, property, value)) : value;
+}
+
+/**
+ * The color `currentcolor` names for `property`, or undefined for the terminal's own foreground. A
+ * `currentcolor` mix in `color` inherits unresolved, so it is resolved where it was declared, against
+ * that element's parent, not again at each descendant.
+ */
 function currentColor(element: Element, property: string): CssValue | undefined {
-	const owner = property === 'color' ? element.parentElement : element;
-	const color = owner ? computedStyle(owner).get('color') : undefined;
-	if (color === undefined || isCurrentColor(color)) {
-		return undefined;
+	for (
+		let owner = property === 'color' ? element.parentElement : element;
+		owner;
+		owner = owner.parentElement
+	) {
+		const own = computedStyle(owner, { inherit: false }).get('color');
+		// No declaration, or `color: currentcolor`, which is `inherit`.
+		if (own === undefined || isCurrentColor(own)) continue;
+		return own.type === 'color-mix' ? colorValue(mixColor(owner, 'color', own)) : own;
 	}
-	if (color.type !== 'color-mix') {
-		return color;
-	}
-	const mixed = mixColor(owner!, 'color', color);
-	const parsed = parse(mixed);
+	return undefined;
+}
+
+/** A resolved mix, given as CSS text, as a color value; a palette keyword stays a keyword. */
+function colorValue(serialized: string): CssValue | undefined {
+	const parsed = parse(serialized);
 	if (!parsed) {
-		return mixed === '' ? undefined : { type: 'keyword', value: mixed };
+		return serialized === '' || serialized === 'currentcolor'
+			? undefined
+			: { type: 'keyword', value: serialized };
 	}
 	const [r, g, b, a = 1] = convert(parsed.space, 'rgb', parsed.value as never);
 	return {

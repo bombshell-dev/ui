@@ -672,6 +672,22 @@ describe('color-mix()', () => {
 		expect(ops).toContainEqual(expect.objectContaining({ color: 'rgb(136 144 152 / 1)' }));
 	});
 
+	it('resolves an inherited currentcolor mix in color once, where it is declared', () => {
+		expect(
+			borderColors(
+				'<div style="color: black"><div style="color: color-mix(in srgb, currentcolor 50%, white)"><div style="border-style: solid; border-color: color-mix(in srgb, currentcolor, transparent)">x</div></div></div>',
+			),
+		).toEqual(['rgb(128 128 128 / 0.5)']);
+	});
+
+	it('mixes a nested currentcolor mix', () => {
+		expect(
+			borderColors(
+				'<div style="color: black; border-style: solid; border-color: color-mix(in srgb, color-mix(in srgb, currentcolor, red), blue)">x</div>',
+			),
+		).toEqual(['rgb(64 0 128 / 1)']);
+	});
+
 	it('keeps a palette color, which cannot be mixed', () => {
 		expect(
 			borderColors(
