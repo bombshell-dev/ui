@@ -588,7 +588,28 @@ describe('cursor', () => {
 			'<a href="/">link</a><a>anchor</a><button>go</button><input type="CHECKBOX"><input type="text"><select disabled></select>';
 		const ops = [...new Layout(body).layout()];
 		const cursors = ops.flatMap((op) => ('id' in op && op !== ops[0] ? [op.cursor] : []));
-		expect(cursors).toEqual(['pointer', undefined, 'pointer', 'pointer', undefined, 'not-allowed']);
+		expect(cursors).toEqual(['pointer', undefined, 'pointer', 'pointer', 'text', 'not-allowed']);
+	});
+
+	it('gives text fields a text cursor', () => {
+		const document = createHTMLDocument(() => {});
+		const body = document.body!;
+		body.innerHTML =
+			'<input><input type="Search"><input type="bogus"><textarea></textarea><input type="range"><input type="text" disabled><textarea disabled></textarea>';
+		const ops = [...new Layout(body).layout()];
+		// Only the fields' own boxes: painted fields can open boxes of their own inside.
+		const cursors = ops.flatMap((op) =>
+			'id' in op && /^(?:INPUT|TEXTAREA): \d+$/.test(op.id) ? [op.cursor] : [],
+		);
+		expect(cursors).toEqual([
+			'text',
+			'text',
+			'text',
+			'text',
+			undefined,
+			'not-allowed',
+			'not-allowed',
+		]);
 	});
 
 	it('lets inline styles override the user-agent cursor and follows disabled changes', () => {
