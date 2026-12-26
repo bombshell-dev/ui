@@ -1,6 +1,7 @@
 /* oxlint-disable bombshell-dev/max-params -- Layout helpers pass the element and rendering context explicitly. */
 import { type ComputedStyle, type CssValue, serializeValue } from '@bomb.sh/css';
 import { close, open, text, type BorderSide, type Op, type RenderInfo } from '@bomb.sh/tty';
+import { convert, parse } from 'hueful';
 import { Element, Text, type Node } from '../dom.ts';
 import { HTML_NS, SVG_NS } from '../dom/namespaces.ts';
 import { computedStyle, updateStyles } from './style-document.ts';
@@ -489,16 +490,151 @@ function boxStyle(element: Element): BoxStyle {
 			bottom: borderCells(lengthPx(style, 'border-bottom-width'), CELL.height),
 			left: borderCells(lengthPx(style, 'border-left-width'), CELL.width),
 		},
-		borderColor: style.getPropertyValue('border-top-color'),
-		color: color === undefined ? undefined : serializeValue(color),
-		background: isTransparent(background) ? undefined : style.getPropertyValue('background-color'),
+		borderColor: colorText(element, style, 'border-top-color'),
+		color: color === undefined ? undefined : colorText(element, style, 'color') || undefined,
+		background: isTransparent(background)
+			? undefined
+			: colorText(element, style, 'background-color'),
 		cursor: (CURSORS.has(cursor) ? cursor : 'auto') as CursorValue,
 		underline: lineKeywords.includes('underline'),
 		lineThrough: lineKeywords.includes('line-through'),
 		bold: weight?.type === 'number' ? weight.value >= BOLD_WEIGHT : undefined,
 		textDecorationStyle: decorationStyle as TextDecorationStyleValue,
-		textDecorationColor: style.getPropertyValue('text-decoration-color'),
+		textDecorationColor: colorText(element, style, 'text-decoration-color'),
 		textDecorationTransparent: isTransparent(decorationColor),
+	};
+}
+
+type ColorMix = Extract<CssValue, { type: 'color-mix' }>;
+
+/**
+ * A color property as CSS text tty can read. tty reads neither `color-mix()`, which css leaves unresolved
+ * when it names `currentcolor`, nor the `color(srgb …)` form css computes other mixes to, so both become
+ * `rgb()` here.
+ *
+ * TEMPORARY: color conversion belongs in `@bomb.sh/css`. Remove this shim, with `mixColor()`,
+ * `rgbaOf()` and `currentColor()`, once css resolves `currentcolor` mixes and serializes computed colors
+ * in a form tty reads.
+ */
+function colorText(element: Element, style: ComputedStyle, property: string): string {
+	const value = style.get(property);
+	if (value?.type === 'color-mix') {
+		return mixColor(element, property, value);
+	}
+	if (value?.type === 'color' && value.space === 'srgb' && !value.legacy) {
+		return rgbText(srgbChannels(value));
+	}
+	return style.getPropertyValue(property);
+}
+
+type Rgba = [number, number, number, number];
+
+function rgbText([r, g, b, a]: Rgba): string {
+	return `rgb(${Math.round(r)} ${Math.round(g)} ${Math.round(b)} / ${Math.round(a * 1000) / 1000})`;
+}
+
+function srgbChannels(value: Extract<CssValue, { type: 'color' }>): Rgba {
+	const [r, g, b] = value.channels.map((channel) => (channel ?? 0) * 255);
+	return [r!, g!, b!, value.alpha ?? 1];
+}
+
+/** A color's sRGB channels (0–255) and alpha, or null for a palette color or one hueful can't read. */
+function rgbaOf(value: CssValue): Rgba | null {
+	if (value.type === 'color' && value.space === 'srgb' && !value.legacy) {
+		return srgbChannels(value);
+	}
+	const parsed = parse(serializeValue(value));
+	if (!parsed || parsed.space === 'cmyk') {
+		return null;
+	}
+	const [r, g, b, a = 1] = convert(parsed.space, 'rgb', parsed.value as never);
+	return [r, g, b, a];
+}
+
+/**
+ * Mix in sRGB with premultiplied alpha (CSS Color 5 §2). `currentcolor` is the element's color, or the
+ * parent's in `color` itself. A palette color can't take part in a mix, so a mix with one paints that
+ * color. A mix in another space is left to tty's inherited color.
+ */
+function mixColor(element: Element, property: string, mix: ColorMix): string {
+	const unresolved = property === 'color' ? '' : 'currentcolor';
+	if (mix.space !== 'srgb' || mix.items.length !== 2 || mix.items.some((item) => item.calc)) {
+		return unresolved;
+	}
+	const colors: Rgba[] = [];
+	for (const item of mix.items) {
+		const color = operand(element, property, item.color);
+		const rgba = color === undefined ? null : rgbaOf(color);
+		if (!rgba) {
+			// A palette color, or the terminal's own foreground.
+			return color === undefined ? unresolved : serializeValue(color);
+		}
+		colors.push(rgba);
+	}
+	const [given1, given2] = mix.items.map((item) => item.percentage);
+	const p1 = given1 ?? (given2 === null || given2 === undefined ? 50 : 100 - given2);
+	const p2 = given2 ?? 100 - p1;
+	const total = p1 + p2;
+	if (total === 0) {
+		return unresolved;
+	}
+	const weights = [p1 / total, p2 / total];
+	const alpha = colors[0]![3] * weights[0]! + colors[1]![3] * weights[1]!;
+	const channel = (index: number): number =>
+		alpha === 0
+			? 0
+			: (colors[0]![index]! * colors[0]![3] * weights[0]! +
+					colors[1]![index]! * colors[1]![3] * weights[1]!) /
+				alpha;
+	return rgbText([channel(0), channel(1), channel(2), alpha * (Math.min(total, 100) / 100)]);
+}
+
+function isCurrentColor(value: CssValue): boolean {
+	return value.type === 'keyword' && value.value === 'currentcolor';
+}
+
+/** A mix's color with `currentcolor` and any nested mix resolved, or undefined for the terminal's own foreground. */
+function operand(element: Element, property: string, value: CssValue): CssValue | undefined {
+	if (isCurrentColor(value)) {
+		return currentColor(element, property);
+	}
+	return value.type === 'color-mix' ? colorValue(mixColor(element, property, value)) : value;
+}
+
+/**
+ * The color `currentcolor` names for `property`, or undefined for the terminal's own foreground. A
+ * `currentcolor` mix in `color` inherits unresolved, so it is resolved where it was declared, against
+ * that element's parent, not again at each descendant.
+ */
+function currentColor(element: Element, property: string): CssValue | undefined {
+	for (
+		let owner = property === 'color' ? element.parentElement : element;
+		owner;
+		owner = owner.parentElement
+	) {
+		const own = computedStyle(owner, { inherit: false }).get('color');
+		// No declaration, or `color: currentcolor`, which is `inherit`.
+		if (own === undefined || isCurrentColor(own)) continue;
+		return own.type === 'color-mix' ? colorValue(mixColor(owner, 'color', own)) : own;
+	}
+	return undefined;
+}
+
+/** A resolved mix, given as CSS text, as a color value; a palette keyword stays a keyword. */
+function colorValue(serialized: string): CssValue | undefined {
+	const parsed = parse(serialized);
+	if (!parsed) {
+		return serialized === '' || serialized === 'currentcolor'
+			? undefined
+			: { type: 'keyword', value: serialized };
+	}
+	const [r, g, b, a = 1] = convert(parsed.space, 'rgb', parsed.value as never);
+	return {
+		type: 'color',
+		space: 'srgb',
+		channels: [r / 255, g / 255, b / 255],
+		alpha: a,
+		legacy: false,
 	};
 }
 

@@ -61,6 +61,18 @@ describe('style rendering', () => {
 		});
 	});
 
+	it('keeps the kbd edge visible on a light keycap', async () => {
+		await using ui = await createTestUI({ cols: 12, rows: 2 });
+		const { document, terminal } = ui;
+		document.body!.innerHTML = '<kbd style="color: #111; background-color: #eee">K</kbd>';
+
+		await expect.poll(() => terminal.screen.getLines()).toEqual([' K▕', '']);
+		expect(terminal.getCell(0, 2)).toMatchObject({
+			bg: { r: 0xee, g: 0xee, b: 0xee },
+			fg: { r: 0x86, g: 0x86, b: 0x86 },
+		});
+	});
+
 	it('lets a span become a flex container', async () => {
 		await using ui = await createTestUI({ cols: 12, rows: 4 });
 		const { document, terminal } = ui;
