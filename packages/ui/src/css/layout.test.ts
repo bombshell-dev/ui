@@ -1,6 +1,6 @@
-import { close, createTerm, open, pack, text, type Op } from '@bomb.sh/tty';
+import { close, createTerm, fixed, open, pack, text, type Op } from '@bomb.sh/tty';
 import { assert, describe, expect, it, vi } from 'vitest';
-import { createHTMLDocument, type HTMLTemplateElement } from '../dom.ts';
+import { createHTMLDocument, type HTMLInputElement, type HTMLTemplateElement } from '../dom.ts';
 import { asap } from '../terminal/frame-clock.ts';
 import { Layout } from './layout.ts';
 import { RenderApi } from '../terminal/render.ts';
@@ -610,6 +610,57 @@ describe('cursor', () => {
 			undefined,
 			'not-allowed',
 			'not-allowed',
+		]);
+	});
+
+	it('paints text fields as a padded, filled row sized by the size attribute, clipping the value', () => {
+		const document = createHTMLDocument(() => {});
+		const body = document.body!;
+		body.innerHTML =
+			'<input><input size="4" value="hello"><input type="password" value="pass" size="0">';
+		const ops = [...new Layout(body).layout()];
+		const ids = ops.slice(1).flatMap((op) => ('id' in op ? [op.id] : []));
+		const field = (width: number): Parameters<typeof open>[1] => ({
+			bg: '-ansi-bright-black',
+			cursor: 'text',
+			layout: { width: fixed(width + 2), height: fixed(1), padding: { left: 1, right: 1 } },
+			clip: { horizontal: true, vertical: true },
+		});
+		expect(ops.slice(1)).toEqual([
+			open(ids[0]!, field(20)),
+			close(),
+			open(ids[1]!, field(4)),
+			text('hello', { wrap: 2 }),
+			close(),
+			open(ids[2]!, field(20)),
+			text('••••', { wrap: 2 }),
+			close(),
+			close(),
+		]);
+	});
+
+	it('adds padding and borders to a text field’s default size and skips hidden inputs', () => {
+		const document = createHTMLDocument(() => {});
+		const body = document.body!;
+		body.innerHTML =
+			'<input type="hidden" value="secret"><input size="4" style="padding-left: 1px; border-style: solid">';
+		const ops = [...new Layout(body).layout()];
+		const field = ops[1];
+		assert(field && 'id' in field);
+		expect(ops).toHaveLength(4);
+		expect(field.layout).toMatchObject({ width: fixed(8), height: fixed(3) });
+	});
+
+	it('repaints a text field when its value changes', () => {
+		const document = createHTMLDocument(() => {});
+		const body = document.body!;
+		body.innerHTML = '<input>';
+		const input = body.firstChild as HTMLInputElement;
+		const layout = new Layout(body);
+		expect([...layout.layout()].filter((op) => 'content' in op)).toEqual([]);
+		input.value = 'typed';
+		expect([...layout.layout()].filter((op) => 'content' in op)).toEqual([
+			text('typed', { wrap: 2 }),
 		]);
 	});
 
