@@ -773,6 +773,19 @@ describe('text-decoration', () => {
 		expect(output).not.toContain('58:');
 	});
 
+	it('draws bold text from font-weight 600 up, inherited and overridable', () => {
+		const document = createHTMLDocument(() => {});
+		const body = document.body!;
+		body.innerHTML =
+			'<span style="font-weight: bold">a</span><div style="font-weight: 600">b<span style="text-decoration: line-through">c</span><span style="font-weight: normal">d</span></div><span style="font-weight: 599">e</span>';
+		const ops = [...new Layout(body).layout()];
+		expect(ops).toContainEqual(text('a', { attrs: 0x01 }));
+		expect(ops).toContainEqual(text('b', { attrs: 0x01 }));
+		expect(ops).toContainEqual(text('c', { attrs: 0x41 }));
+		expect(ops).toContainEqual(text('d', {}));
+		expect(ops).toContainEqual(text('e', {}));
+	});
+
 	it('lays out an unchanged subtree again when an ancestor decoration changes', async () => {
 		const document = createHTMLDocument(() => {});
 		const root = document.createElement('document');

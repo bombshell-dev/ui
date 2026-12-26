@@ -42,6 +42,8 @@ interface BoxStyle {
 	readonly cursor: CursorValue;
 	readonly underline: boolean;
 	readonly lineThrough: boolean;
+	/** Whether the element's own `font-weight` draws bold, or undefined when it inherits its parent's. */
+	readonly bold: boolean | undefined;
 	readonly textDecorationStyle: TextDecorationStyleValue;
 	readonly textDecorationColor: string;
 	readonly textDecorationTransparent: boolean;
@@ -349,6 +351,10 @@ function ttyTextOptions(style: BoxStyle, decoration: Decoration): TTYTextOptions
 
 /** The text attribute bit for strikethrough. */
 const ATTR_STRIKE = 0x40;
+/** The text attribute bit for bold. */
+const ATTR_BOLD = 0x01;
+/** The lightest weight a terminal draws bold, CSS's `semi-bold`. */
+const BOLD_WEIGHT = 600;
 
 /**
  * The lines for an element's text. An element's own underline replaces the one its ancestors
@@ -358,7 +364,10 @@ const ATTR_STRIKE = 0x40;
  * underline's alone.
  */
 function textDecoration(style: BoxStyle, inherited: Decoration): Decoration {
-	if (!style.underline && !style.lineThrough) {
+	const inheritedAttrs = inherited.attrs ?? 0;
+	// `font-weight` is inherited: an element that doesn't set one keeps its parent's.
+	const bold = style.bold === undefined ? inheritedAttrs & ATTR_BOLD : style.bold ? ATTR_BOLD : 0;
+	if (!style.underline && !style.lineThrough && bold === (inheritedAttrs & ATTR_BOLD)) {
 		return inherited;
 	}
 	const decoration: { -readonly [K in keyof Decoration]: Decoration[K] } = {};
@@ -376,8 +385,9 @@ function textDecoration(style: BoxStyle, inherited: Decoration): Decoration {
 			decoration.underlineColor = inherited.underlineColor;
 		}
 	}
-	if (style.lineThrough || inherited.attrs !== undefined) {
-		decoration.attrs = ATTR_STRIKE;
+	const attrs = (style.lineThrough ? ATTR_STRIKE : inheritedAttrs & ATTR_STRIKE) | bold;
+	if (attrs !== 0) {
+		decoration.attrs = attrs;
 	}
 	return decoration;
 }
@@ -461,6 +471,7 @@ function boxStyle(element: Element): BoxStyle {
 	const color = style.get('color');
 	const background = style.get('background-color');
 	const decorationStyle = keyword(style.get('text-decoration-style')) ?? 'solid';
+	const weight = style.get('font-weight');
 	return {
 		display: displayOf(style),
 		direction,
@@ -484,6 +495,7 @@ function boxStyle(element: Element): BoxStyle {
 		cursor: (CURSORS.has(cursor) ? cursor : 'auto') as CursorValue,
 		underline: lineKeywords.includes('underline'),
 		lineThrough: lineKeywords.includes('line-through'),
+		bold: weight?.type === 'number' ? weight.value >= BOLD_WEIGHT : undefined,
 		textDecorationStyle: decorationStyle as TextDecorationStyleValue,
 		textDecorationColor: style.getPropertyValue('text-decoration-color'),
 		textDecorationTransparent: isTransparent(decorationColor),
