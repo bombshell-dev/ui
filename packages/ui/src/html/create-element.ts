@@ -8,7 +8,7 @@ import {
 	HTMLDetailsElement,
 	HTMLDivElement,
 	HTMLDocument,
-	type HTMLElement,
+	HTMLElement,
 	HTMLFieldSetElement,
 	HTMLFormElement,
 	HTMLHeadElement,
@@ -57,6 +57,40 @@ const HTML_ELEMENTS = new Map<string, typeof HTMLElement>([
 	['video', HTMLVideoElement],
 ]);
 
+/** The elements HTML defines without an interface of their own, obsolete ones included. */
+const PLAIN_HTML_ELEMENTS =
+	'abbr acronym address article aside b basefont bdi bdo big center cite code dd dfn dt em figcaption figure footer header hgroup i kbd main mark nav nobr noembed noframes noscript plaintext rb rp rt rtc ruby s samp search section small strike strong sub sup tt u var wbr';
+for (const localName of PLAIN_HTML_ELEMENTS.split(' ')) {
+	HTML_ELEMENTS.set(localName, HTMLElement);
+}
+
+/** Names with a hyphen that SVG and MathML already use. */
+const RESERVED_NAMES = new Set([
+	'annotation-xml',
+	'color-profile',
+	'font-face',
+	'font-face-src',
+	'font-face-uri',
+	'font-face-format',
+	'font-face-name',
+	'missing-glyph',
+]);
+
+/** https://html.spec.whatwg.org/multipage/custom-elements.html#valid-custom-element-name */
+function isValidCustomElementName(name: string): boolean {
+	return (
+		/^[a-z][^A-Z\0\t\n\f\r />]*$/.test(name) && name.includes('-') && !RESERVED_NAMES.has(name)
+	);
+}
+
+/** https://html.spec.whatwg.org/multipage/dom.html#elements-in-the-dom:element-interface */
+function htmlElementInterface(localName: string): typeof HTMLElement {
+	return (
+		HTML_ELEMENTS.get(localName) ??
+		(isValidCustomElementName(localName) ? HTMLElement : HTMLUnknownElement)
+	);
+}
+
 /**
  * @internal
  * [Creates an element](https://dom.spec.whatwg.org/#concept-create-element) without validating its name.
@@ -67,7 +101,7 @@ export function createElementUnchecked(
 	name: ElementNamespace & { localName: string },
 ): Element {
 	if (name.namespaceURI === HTML_NS && document instanceof HTMLDocument) {
-		const ElementConstructor = HTML_ELEMENTS.get(name.localName) ?? HTMLUnknownElement;
+		const ElementConstructor = htmlElementInterface(name.localName);
 		return new ElementConstructor(document, name.localName, name);
 	}
 	if (name.namespaceURI === SVG_NS) {
