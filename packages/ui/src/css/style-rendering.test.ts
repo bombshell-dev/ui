@@ -38,7 +38,7 @@ describe('style rendering', () => {
 		const { document, terminal } = ui;
 		document.body!.innerHTML = 'a<kbd>Ctrl</kbd>b';
 
-		await expect.poll(() => terminal.screen.getLines()).toEqual(['a Ctrl│b', '']);
+		await expect.poll(() => terminal.screen.getLines()).toEqual(['a Ctrl▕b', '']);
 		for (let col = 1; col <= 6; col++) {
 			expect(terminal.getCell(0, col)).toMatchObject({
 				bg: { r: 0x44, g: 0x44, b: 0x44 },
@@ -48,6 +48,18 @@ describe('style rendering', () => {
 		expect(terminal.getCell(0, 2).fg).toMatchObject({ r: 0xee, g: 0xee, b: 0xee });
 		expect(terminal.getCell(0, 6).fg).toMatchObject({ r: 0x94, g: 0x94, b: 0x94 });
 		expect(terminal.getCell(0, 7).underline).toBe(false);
+	});
+
+	it('dims the kbd edge against an overridden background', async () => {
+		await using ui = await createTestUI({ cols: 12, rows: 2 });
+		const { document, terminal } = ui;
+		document.body!.innerHTML = '<kbd style="background-color: #004488">K</kbd>';
+
+		await expect.poll(() => terminal.screen.getLines()).toEqual([' K▕', '']);
+		expect(terminal.getCell(0, 2)).toMatchObject({
+			bg: { r: 0x00, g: 0x44, b: 0x88 },
+			fg: { r: 0x70, g: 0x94, b: 0xb8 },
+		});
 	});
 
 	it('lets a span become a flex container', async () => {

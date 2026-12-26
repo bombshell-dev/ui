@@ -281,6 +281,9 @@ registerSteps({
 		}
 	},
 	attributeChanged(element, { name, value }) {
+		if (name === 'style') {
+			scripted.delete(element);
+		}
 		const entry = entries.get(element);
 		if (entry === undefined) {
 			return;
@@ -300,14 +303,27 @@ export function dataChanged(node: CharacterData): void {
 	entry?.mirror.style.tree.setData(entry.id, node.data);
 }
 
-/** The inline style css reads: `element.style`'s declarations, or the attribute's text when it holds none ui keeps. */
+/**
+ * Elements whose inline style script changed through `element.style` since their `style` attribute was last set.
+ * `element.style` keeps only the declarations ui knows, so the attribute's own text is css's source until then.
+ */
+const scripted = new WeakSet<Element>();
+
+/** The inline style css reads: the `style` attribute as written, or `element.style` once script changed it. */
 function inlineStyleOf(element: Element): string | null {
 	const declarations = element.style.cssText;
-	return declarations === '' ? element.getAttribute('style') : declarations;
+	if (scripted.has(element)) {
+		return declarations === '' ? null : declarations;
+	}
+	return element.getAttribute('style') ?? (declarations === '' ? null : declarations);
 }
 
-/** Writes an element's inline style to its copy, as the `style` attribute css reads. */
+/**
+ * Writes an element's inline style to its copy, as the `style` attribute css reads, after `element.style`
+ * changed. Setting the attribute changes `element.style` too, and its own step then writes the attribute's text.
+ */
 export function inlineStyleChanged(element: Element): void {
+	scripted.add(element);
 	const entry = entries.get(element);
 	if (entry === undefined) {
 		return;

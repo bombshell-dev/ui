@@ -264,6 +264,23 @@ describe('Layout', () => {
 		);
 	});
 
+	it('keeps an element hidden by display: none when other elements change', () => {
+		const document = createHTMLDocument(() => {});
+		const root = document.createElement('document');
+		const hidden = document.createElement('document');
+		const other = document.createElement('document');
+		hidden.append('hidden');
+		other.append('other');
+		root.append(hidden, other);
+		const layout = new Layout(root);
+		Array.from(layout.layout());
+		hidden.setAttribute('style', 'display: none');
+		const texts = (ops: Op[]) => ops.flatMap((op) => ('content' in op ? [op.content] : []));
+		expect(texts([...layout.layout({ changes: new Set([root, hidden]) })])).toEqual(['other']);
+		other.style.paddingLeft = '1px';
+		expect(texts([...layout.layout({ changes: new Set([root, other]) })])).toEqual(['other']);
+	});
+
 	it('rebuilds elements when switching between flex and inline display', async () => {
 		const document = createHTMLDocument(() => {});
 		const root = document.createElement('document');
@@ -600,7 +617,7 @@ describe('kbd', () => {
 			color: 'rgb(238, 238, 238)',
 			bg: 'rgb(68, 68, 68)',
 			layout: { padding: { left: 1 } },
-			border: { color: 'rgb(148, 148, 148)', right: 'thin', bottom: 'thin' },
+			border: { color: 'rgba(238, 238, 238, 0.47)', right: 'thin', bottom: 'thin' },
 		};
 		expect(ops).toContainEqual(expect.objectContaining(keycap));
 		expect(ops).toContainEqual(expect.objectContaining({ ...keycap, bg: 'blue' }));

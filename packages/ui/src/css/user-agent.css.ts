@@ -11,13 +11,14 @@ u, ins { text-decoration: underline; }
 s, strike, del { text-decoration: line-through; }
 
 /* A keycap: a filled label with a dim line below and to the right. It sets its own text color, so it stays
-   legible on light and dark terminals. */
+   legible on light and dark terminals. The line is that color, translucent, so it dims against whatever fill
+   is behind it. */
 kbd {
 	color: #eee;
 	background-color: #444;
 	padding-left: 1px;
 	border-style: solid;
-	border-color: #949494;
+	border-color: rgba(238, 238, 238, 0.47);
 	border-width: 0 thin thin 0;
 }
 
