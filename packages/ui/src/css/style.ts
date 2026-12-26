@@ -113,6 +113,9 @@ export const CURSOR_KEYWORDS = [
 
 export type CursorValue = (typeof CURSOR_KEYWORDS)[number];
 
+/** `normal`, `bold`, or a number from 1 to 1000. Relative weights are not supported. */
+export type FontWeightValue = 'normal' | 'bold' | `${number}`;
+
 export interface StyleValues {
 	color: StyleValue<ColorComputedValue, ColorValue>;
 	display: StyleValue<DisplayValue>;
@@ -130,6 +133,7 @@ export interface StyleValues {
 	borderColor: StyleValue<ColorComputedValue, ColorValue>;
 	backgroundColor: StyleValue<ColorComputedValue, ColorValue>;
 	cursor: StyleValue<CursorValue>;
+	fontWeight: StyleValue<number, FontWeightValue>;
 	textDecorationLine: StyleValue<TextDecorationLines, TextDecorationLineValue>;
 	textDecorationStyle: StyleValue<TextDecorationStyleValue>;
 	textDecorationColor: StyleValue<ColorComputedValue, ColorValue>;
@@ -158,6 +162,7 @@ const propertyNames = {
 	'border-color': 'borderColor',
 	'background-color': 'backgroundColor',
 	cursor: 'cursor',
+	'font-weight': 'fontWeight',
 	'text-decoration-line': 'textDecorationLine',
 	'text-decoration-style': 'textDecorationStyle',
 	'text-decoration-color': 'textDecorationColor',
@@ -563,6 +568,20 @@ function parseTextDecorationColor(representation: string): ColorComputedValue | 
 		: parseColor(representation);
 }
 
+/** https://drafts.csswg.org/css-fonts-4/#font-weight-prop */
+function parseFontWeight(representation: string): number | null {
+	const keyword = asciiLowercase(representation);
+	const value =
+		keyword === 'normal'
+			? 400
+			: keyword === 'bold'
+				? 700
+				: /^\d+(?:\.\d+)?$/.test(keyword)
+					? Number(keyword)
+					: Number.NaN;
+	return value >= 1 && value <= 1000 ? value : null;
+}
+
 function oneOf<const T extends string>(...values: T[]): (representation: string) => T | null {
 	return (representation) => values.find((value) => value === representation) ?? null;
 }
@@ -585,6 +604,7 @@ const propertyParsers = {
 	borderColor: parseColor,
 	backgroundColor: parseColor,
 	cursor: oneOf(...CURSOR_KEYWORDS),
+	fontWeight: parseFontWeight,
 	textDecorationLine: (representation) => parseTextDecorationLines(tokens(representation)),
 	textDecorationStyle: oneOf(...TEXT_DECORATION_STYLES),
 	textDecorationColor: parseTextDecorationColor,
