@@ -76,6 +76,7 @@ export type {
 	LengthValue,
 	BorderStyleValue,
 } from './css/style.ts';
+export { CSSStyleSheet } from './css/style-sheet.ts';
 export { Window } from './window/window.ts';
 export { Selection } from './window/selection.ts';
 export { CustomElementRegistry } from './window/custom-elements.ts';

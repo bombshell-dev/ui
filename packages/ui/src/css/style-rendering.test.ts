@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createTestUI } from '../../test/ui.ts';
 import type { UI } from '../terminal/ui.ts';
 import type { Element } from '../dom.ts';
+import { CSSStyleSheet } from './style-sheet.ts';
 
 const green = { r: 0, g: 205, b: 0 };
 const blue = { r: 0, g: 0, b: 238 };
@@ -384,3 +385,23 @@ function label(document: UI['document'], content: string): Element {
 	element.appendChild(document.createTextNode(content));
 	return element;
 }
+
+describe('adopted stylesheets', () => {
+	it('render when a sheet is adopted and when its rules change', async () => {
+		await using ui = await createTestUI({ cols: 8, rows: 3 });
+		const { document, terminal } = ui;
+		const box = document.createElement('div');
+		box.className = 'box';
+		box.append('X');
+		document.body!.append(box);
+		await expect.poll(() => terminal.screen.getLines()).toEqual(['X', '', '']);
+
+		const sheet = new CSSStyleSheet();
+		sheet.replaceSync('.box { border-style: solid }');
+		document.adoptedStyleSheets = [sheet];
+		await expect.poll(() => terminal.screen.getLines()).toEqual(['┌─┐', '│X│', '└─┘']);
+
+		sheet.replaceSync('.box { padding-left: 2px }');
+		await expect.poll(() => terminal.screen.getLines()).toEqual(['  X', '', '']);
+	});
+});

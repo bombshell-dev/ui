@@ -361,6 +361,11 @@ function select<T>(run: () => T): T {
 	}
 }
 
+/** The css document that holds `document`'s copy and cascade. */
+export function styleDocumentOf(document: Document): StyleDocument {
+	return mirrorOf(document).style;
+}
+
 /** Changes what the document's media queries and `light-dark()` read, such as its window's color scheme. */
 export function setStyleEnvironment(document: Document, changes: Partial<Environment>): void {
 	mirrorOf(document).style.setEnvironment(changes);

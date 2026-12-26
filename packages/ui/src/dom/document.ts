@@ -28,6 +28,7 @@ import {
 	type GlobalEventHandlers,
 } from '../events/event-handlers.ts';
 import { createEvent } from '../events/event-target.ts';
+import { adoptStyleSheets, CSSStyleSheet } from '../css/style-sheet.ts';
 import { getActiveElement } from '../focus/active-element.ts';
 import { HTMLCollection } from './html-collection.ts';
 import { mixin } from './mixins/mixin.ts';
@@ -109,6 +110,43 @@ export class Document extends mixin(Node, [ParentNode]) {
 
 	override notify(nodes: Iterable<Node>): void {
 		this.#notify(nodes);
+	}
+
+	#adoptedStyleSheets: CSSStyleSheet[] = this.#observeStyleSheets([]);
+
+	/**
+	 * The constructed sheets in the document's cascade, after its built-in sheet. Like the DOM's observable
+	 * array, it can be assigned or changed in place.
+	 */
+	get adoptedStyleSheets(): CSSStyleSheet[] {
+		return this.#adoptedStyleSheets;
+	}
+
+	set adoptedStyleSheets(sheets: Iterable<CSSStyleSheet>) {
+		const next = [...sheets];
+		checkStyleSheets(next);
+		this.#adoptedStyleSheets = this.#observeStyleSheets(next);
+		adoptStyleSheets(this, next);
+	}
+
+	/** An array that writes each change through to the cascade, as an observable array does. */
+	#observeStyleSheets(sheets: CSSStyleSheet[]): CSSStyleSheet[] {
+		const sync = (): void => adoptStyleSheets(this, sheets);
+		return new Proxy(sheets, {
+			set(target, property, value: unknown) {
+				if (typeof property === 'string' && /^\d+$/.test(property)) {
+					checkStyleSheets([value]);
+				}
+				const done = Reflect.set(target, property, value);
+				sync();
+				return done;
+			},
+			deleteProperty(target, property) {
+				const done = Reflect.deleteProperty(target, property);
+				sync();
+				return done;
+			},
+		});
 	}
 
 	get nodeType(): number {
@@ -402,4 +440,12 @@ function isElement(node: Node | null, name: ElementName): node is Element & Elem
 
 function childElement(parent: Element, name: ElementName): Element | null {
 	return parent.childNodes.find((child) => isElement(child, name)) ?? null;
+}
+
+function checkStyleSheets(sheets: readonly unknown[]): asserts sheets is CSSStyleSheet[] {
+	for (const sheet of sheets) {
+		if (!(sheet instanceof CSSStyleSheet)) {
+			throw new TypeError('adoptedStyleSheets only holds CSSStyleSheet objects');
+		}
+	}
 }
