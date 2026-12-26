@@ -7,6 +7,7 @@ import {
 	type HTMLTemplateElement,
 	type HTMLTextAreaElement,
 } from '../dom.ts';
+import { getUserAgentStates } from '../dom/element-state.ts';
 import { asap } from '../terminal/frame-clock.ts';
 import { Layout } from './layout.ts';
 import { RenderApi } from '../terminal/render.ts';
@@ -780,6 +781,24 @@ describe('cursor', () => {
 			text('hint', { wrap: 2, attrs: 0x02 }),
 			text('', { caret: 0 }),
 		]);
+	});
+
+	it('brightens filled controls on hover and fills them with white on focus', () => {
+		const document = createHTMLDocument(() => {});
+		const body = document.body!;
+		body.innerHTML = '<input><input type="checkbox">';
+		const [field, checkbox] = body.children as unknown as HTMLInputElement[];
+		const layout = new Layout(body);
+		const changes = new Set([body, field!, checkbox!]);
+		const opened = (): Op[] => [...layout.layout({ changes })].filter((op) => 'id' in op).slice(1);
+
+		getUserAgentStates(field!).add('hover');
+		getUserAgentStates(checkbox!).add('hover');
+		expect(opened()[0]).toMatchObject({ bg: '-ansi-bright-black', color: '-ansi-bright-white' });
+		expect(opened()[1]).not.toHaveProperty('color');
+
+		field!.focus();
+		expect(opened()[0]).toMatchObject({ bg: '-ansi-white', color: '-ansi-black' });
 	});
 
 	it('paints a drop-down as its selected option and an arrow, as wide as its widest option', () => {
