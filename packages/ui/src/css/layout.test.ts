@@ -587,7 +587,9 @@ describe('cursor', () => {
 		body.innerHTML =
 			'<a href="/">link</a><a>anchor</a><button>go</button><input type="CHECKBOX"><input type="text"><select disabled></select>';
 		const ops = [...new Layout(body).layout()];
-		const cursors = ops.flatMap((op) => ('id' in op && op !== ops[0] ? [op.cursor] : []));
+		const cursors = ops.flatMap((op) =>
+			'id' in op && op !== ops[0] && !op.id.endsWith(' content') ? [op.cursor] : [],
+		);
 		expect(cursors).toEqual(['pointer', undefined, 'pointer', 'pointer', 'text', 'not-allowed']);
 	});
 
@@ -619,23 +621,48 @@ describe('cursor', () => {
 		body.innerHTML =
 			'<input><input size="4" value="hello"><input type="password" value="pass" size="0">';
 		const ops = [...new Layout(body).layout()];
-		const ids = ops.slice(1).flatMap((op) => ('id' in op ? [op.id] : []));
+		const ids = ops
+			.slice(1)
+			.flatMap((op) => ('id' in op && !op.id.endsWith(' content') ? [op.id] : []));
 		const field = (width: number): Parameters<typeof open>[1] => ({
 			bg: '-ansi-bright-black',
 			cursor: 'text',
 			layout: { width: fixed(width + 2), height: fixed(1), padding: { left: 1, right: 1 } },
-			clip: { horizontal: true, vertical: true },
 		});
+		// The value clips to the content box, so it stops at the padding.
+		const content = (id: string, width: number): Op =>
+			open(`${id} content`, {
+				layout: { width: fixed(width), height: fixed(1) },
+				clip: { horizontal: true, vertical: true },
+			});
 		expect(ops.slice(1)).toEqual([
 			open(ids[0]!, field(20)),
+			content(ids[0]!, 20),
+			close(),
 			close(),
 			open(ids[1]!, field(4)),
+			content(ids[1]!, 4),
 			text('hello', { wrap: 2 }),
 			close(),
+			close(),
 			open(ids[2]!, field(20)),
+			content(ids[2]!, 20),
 			text('••••', { wrap: 2 }),
 			close(),
 			close(),
+			close(),
+		]);
+	});
+
+	it('paints a text field’s value with its own font-weight and text-decoration, not its ancestors’', () => {
+		const document = createHTMLDocument(() => {});
+		const body = document.body!;
+		body.innerHTML =
+			'<div style="text-decoration: line-through"><input value="a" style="font-weight: bold; text-decoration: underline"><input value="b"></div>';
+		const content = [...new Layout(body).layout()].filter((op) => 'content' in op);
+		expect(content).toEqual([
+			text('a', { wrap: 2, attrs: 0x01, underline: 'solid' }),
+			text('b', { wrap: 2 }),
 		]);
 	});
 
@@ -647,7 +674,7 @@ describe('cursor', () => {
 		const ops = [...new Layout(body).layout()];
 		const field = ops[1];
 		assert(field && 'id' in field);
-		expect(ops).toHaveLength(4);
+		expect(ops).toHaveLength(6);
 		expect(field.layout).toMatchObject({ width: fixed(8), height: fixed(3) });
 	});
 

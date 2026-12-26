@@ -104,7 +104,7 @@ export class Layout {
 		try {
 			yield this.#open(element, style, { decoration, control });
 			if (control) {
-				yield* control.content;
+				yield* this.#paint(element, style, control);
 			}
 			let content = '';
 			while (stack.length > 0) {
@@ -155,7 +155,7 @@ export class Layout {
 								control: childControl,
 							});
 							if (childControl) {
-								yield* childControl.content;
+								yield* this.#paint(child, childStyle, childControl);
 							}
 						}
 					}
@@ -245,18 +245,40 @@ export class Layout {
 		this.#decorations.set(element, decoration);
 		const props = ttyContainerOptions(style);
 		if (control) {
-			// Controls clip what overflows their default size, as a browser's native widgets do.
-			// The default size is the content box, so padding and borders add to it.
+			// A control's default size is its content box, so padding and borders add to it.
 			const [horizontal, vertical] = boxEdges(style);
 			props.layout = {
 				...props.layout,
 				width: fixed(control.width + horizontal),
 				height: fixed(control.height + vertical),
 			};
-			props.clip = { horizontal: true, vertical: true };
 		}
 		return open(stableId, props);
 	}
+
+	/**
+	 * The ops a control paints inside the box `#open` gave it. Its content sits in a box of
+	 * the control's default size that clips what overflows, as a browser's native widgets do,
+	 * so long values stop at the padding. The text takes the control's own decoration, not
+	 * its ancestors', as form controls don't inherit text decoration in browsers.
+	 */
+	*#paint(element: Element, style: BoxStyle, control: ControlPaint): IterableIterator<Op> {
+		yield open(`${this.#stableIds.get(element)} content`, {
+			layout: { width: fixed(control.width), height: fixed(control.height) },
+			clip: { horizontal: true, vertical: true },
+		});
+		const decoration = textDecoration(style, NO_DECORATION);
+		for (const op of control.content) {
+			yield 'content' in op ? decorate(op, decoration) : op;
+		}
+		yield close();
+	}
+}
+
+/** A control's text op with `decoration` added, keeping the op's own attributes. */
+function decorate(op: Op & { attrs?: number }, decoration: Decoration): Op {
+	const attrs = (op.attrs ?? 0) | (decoration.attrs ?? 0);
+	return { ...decoration, ...op, ...(attrs === 0 ? {} : { attrs }) };
 }
 
 /** The cells padding and borders take up across and down an element's box. A `thin` border takes none. */
