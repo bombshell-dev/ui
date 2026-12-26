@@ -1043,6 +1043,19 @@ describe('kbd', () => {
 			}),
 		);
 	});
+
+	it('draws the edge of an AccentColorText keycap in the palette color', () => {
+		const document = createHTMLDocument(() => {});
+		const body = document.body!;
+		body.innerHTML = '<kbd style="color: AccentColorText">K</kbd>';
+		const ops = [...new Layout(body).layout()];
+		expect(ops).toContainEqual(
+			expect.objectContaining({
+				color: '-ansi-black',
+				border: expect.objectContaining({ color: '-ansi-black' }),
+			}),
+		);
+	});
 });
 
 describe('color-mix()', () => {
