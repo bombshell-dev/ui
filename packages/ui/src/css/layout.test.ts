@@ -575,6 +575,23 @@ describe('cursor', () => {
 	});
 });
 
+describe('kbd', () => {
+	it('draws a keycap that inline styles can override', () => {
+		const document = createHTMLDocument(() => {});
+		const body = document.body!;
+		body.innerHTML = '<kbd>Ctrl</kbd><kbd style="background-color: blue">K</kbd>';
+		const ops = [...new Layout(body).layout()];
+		const keycap = {
+			color: '#eee',
+			bg: '#444',
+			layout: { padding: { left: 1 } },
+			border: { color: '#949494', right: 'thin', bottom: 'thin' },
+		};
+		expect(ops).toContainEqual(expect.objectContaining(keycap));
+		expect(ops).toContainEqual(expect.objectContaining({ ...keycap, bg: 'blue' }));
+	});
+});
+
 describe('text-decoration', () => {
 	it('underlines inline text and propagates to the text of descendants', () => {
 		const document = createHTMLDocument(() => {});

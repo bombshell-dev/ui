@@ -32,6 +32,23 @@ describe('style rendering', () => {
 		await expect.poll(() => terminal.screen.getLines()).toEqual(['AB', '', '', '']);
 	});
 
+	it('renders kbd as a one-row keycap two cells wider than its label', async () => {
+		await using ui = await createTestUI({ cols: 12, rows: 2 });
+		const { document, terminal } = ui;
+		document.body!.innerHTML = 'a<kbd>Ctrl</kbd>b';
+
+		await expect.poll(() => terminal.screen.getLines()).toEqual(['a Ctrl│b', '']);
+		for (let col = 1; col <= 6; col++) {
+			expect(terminal.getCell(0, col)).toMatchObject({
+				bg: { r: 0x44, g: 0x44, b: 0x44 },
+				underline: 'single',
+			});
+		}
+		expect(terminal.getCell(0, 2).fg).toMatchObject({ r: 0xee, g: 0xee, b: 0xee });
+		expect(terminal.getCell(0, 6).fg).toMatchObject({ r: 0x94, g: 0x94, b: 0x94 });
+		expect(terminal.getCell(0, 7).underline).toBe(false);
+	});
+
 	it('lets a span become a flex container', async () => {
 		await using ui = await createTestUI({ cols: 12, rows: 4 });
 		const { document, terminal } = ui;
