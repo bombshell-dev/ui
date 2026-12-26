@@ -196,8 +196,8 @@ settings:
 catalogs:
   default:
     '@bomb.sh/tty':
-      specifier: ^0.14.1
-      version: 0.14.1
+      specifier: ^0.15.0
+      version: 0.15.0
 
 importers:
 
@@ -289,7 +289,7 @@ importers:
         version: 0.2.0
       '@bomb.sh/tty':
         specifier: 'catalog:'
-        version: 0.14.1
+        version: 0.15.0
       hueful:
         specifier: ^0.8.1
         version: 0.8.1
@@ -477,8 +477,8 @@ packages:
     resolution: {integrity: sha512-iaWws8S5kMuS6zImKXPSguUoQYA5M8XlK4ObVJI5jvubNeSlCI6feGPwex9GHyO+eIsi6izv/swO1ceO2MWEvw==}
     hasBin: true
 
-  '@bomb.sh/tty@0.14.1':
-    resolution: {integrity: sha512-aoZ9KtoV5an/P4f/LozrS9tSFnLe5BGIRRMGtKouvy5Olt2LrrnKEFJH688ijU+S5BYm10W9sHQyJs8ILFtH8w==}
+  '@bomb.sh/tty@0.15.0':
+    resolution: {integrity: sha512-qAGEkseYw7HckP2sK0Pl5bsGJQO5xBrbQJ5OPR0GLzzvedKRLC9/R9LQa95A8Phu9nyQ4yhM34cc37WjUBStKw==}
     engines: {node: '>= 22'}
 
   '@changesets/apply-release-plan@8.1.1':
@@ -3221,7 +3221,7 @@ snapshots:
       - vite-plus
       - vue-tsc
 
-  '@bomb.sh/tty@0.14.1':
+  '@bomb.sh/tty@0.15.0':
     dependencies:
       hueful: 0.8.1
 
