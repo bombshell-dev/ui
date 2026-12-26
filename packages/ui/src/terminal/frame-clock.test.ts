@@ -93,6 +93,48 @@ describe('fps', () => {
 		await expect(next).resolves.toBe(60);
 	});
 
+	test('back-to-back late frames leave the event loop a turn between them', async () => {
+		let now = 5;
+		vi.spyOn(performance, 'now').mockImplementation(() => now);
+		const clock = fps(50);
+		const { signal } = new AbortController();
+
+		// Each frame takes longer than a period, so every one is late when the next is asked for.
+		now = 47;
+		await expect(clock.next(signal, { requestedAt: 5 })).resolves.toBe(47);
+
+		now = 95;
+		const second = clock.next(signal, { requestedAt: 50 });
+		const delivered = vi.fn();
+		void second.then(delivered);
+		await Promise.resolve();
+		await Promise.resolve();
+		expect(delivered).not.toHaveBeenCalled();
+		await nextTurn();
+		await expect(second).resolves.toBe(95);
+		expect(getEventListeners(signal, 'abort')).toHaveLength(0);
+
+		// Once the loop has had its turn, the next late frame goes at once again.
+		await nextTurn();
+		now = 143;
+		await expect(clock.next(signal, { requestedAt: 100 })).resolves.toBe(143);
+	});
+
+	test('abort releases a late frame waiting for its turn', async () => {
+		let now = 5;
+		vi.spyOn(performance, 'now').mockImplementation(() => now);
+		const clock = fps(50);
+		now = 47;
+		await clock.next(new AbortController().signal, { requestedAt: 5 });
+
+		const controller = new AbortController();
+		now = 95;
+		const frame = clock.next(controller.signal, { requestedAt: 50 });
+		controller.abort();
+		await expect(frame).resolves.toBe(95);
+		expect(getEventListeners(controller.signal, 'abort')).toHaveLength(0);
+	});
+
 	test('a request whose boundary is still ahead waits for it', async () => {
 		const clock = fps(50);
 		await vi.advanceTimersByTimeAsync(5);
@@ -253,3 +295,7 @@ describe('asap', () => {
 		expect(vi.getTimerCount()).toBe(0);
 	});
 });
+
+function nextTurn(): Promise<void> {
+	return new Promise((resolve) => setImmediate(resolve));
+}

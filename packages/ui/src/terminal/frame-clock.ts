@@ -57,6 +57,14 @@ export function fps(rate: number): FrameClock {
 	// keep the last frame so we never return the same frame twice.
 	let last = frameAt(origin);
 
+	// Whether the event loop has had a turn since the last frame delivered late. Frames that are
+	// all late, because each takes longer than a period, would otherwise follow each other
+	// without one, and input and timers would never run.
+	let yielded = true;
+	const turn = (): void => {
+		yielded = true;
+	};
+
 	return {
 		async next(signal, { requestedAt: asked } = {}) {
 			const calledAt = performance.now();
@@ -73,12 +81,30 @@ export function fps(rate: number): FrameClock {
 			const deadline = hasExactIndex ? origin + target * period : requestedAt + period;
 			const delay = deadline - calledAt;
 
-			// The boundary passed while the event loop was busy: the frame is late, so deliver it now.
+			// The boundary passed while the event loop was busy: the frame is late, so deliver it now,
+			// or after one turn of the event loop if the last late frame left it none.
 			if (delay <= 0) {
-				if (hasExactIndex) {
-					last = Math.max(last, frameAt(calledAt));
+				const deliver = (now: number): number => {
+					if (hasExactIndex) {
+						last = Math.max(last, frameAt(now));
+					}
+					yielded = false;
+					setImmediate(turn);
+					return now;
+				};
+				if (yielded) {
+					return deliver(calledAt);
 				}
-				return calledAt;
+				return new Promise<number>((resolve) => {
+					const done = (): void => {
+						clearImmediate(immediate);
+						signal.removeEventListener('abort', done);
+						const now = performance.now();
+						resolve(signal.aborted ? now : deliver(now));
+					};
+					const immediate = setImmediate(done);
+					signal.addEventListener('abort', done, { once: true });
+				});
 			}
 
 			return new Promise<number>((resolve) => {
