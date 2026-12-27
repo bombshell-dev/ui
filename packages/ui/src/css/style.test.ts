@@ -28,6 +28,7 @@ describe('inline style declarations', () => {
 			['borderStyle', 'border-style', 'none', 'solid'],
 			['borderColor', 'border-color', 'red', 'blue'],
 			['backgroundColor', 'background-color', 'red', '-ansi-bright-black'],
+			['accentColor', 'accent-color', 'auto', 'AccentColor'],
 			['cursor', 'cursor', 'pointer', 'text'],
 			['fontWeight', 'font-weight', 'bold', '300'],
 			['textDecorationLine', 'text-decoration-line', 'underline', 'none'],

@@ -23,10 +23,13 @@ export interface ControlPaint {
 	ops: Op[];
 }
 
-interface PaintContext {
+/** What a control takes from layout for painting. */
+export interface PaintContext {
 	/** The control's own box id; boxes inside it take ids under it. */
 	readonly id: string;
 	readonly decoration: ControlDecoration;
+	/** The TTY color of the element's inherited `accent-color`. */
+	readonly accent: string;
 }
 
 /** The paint for a form control, or undefined to lay the element out from its children. */

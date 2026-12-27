@@ -61,6 +61,8 @@ interface BoxStyle {
 	readonly textDecorationStyle: TextDecorationStyleValue;
 	readonly textDecorationColor: string;
 	readonly textDecorationTransparent: boolean;
+	/** The TTY color of the element's own `accent-color`, or undefined when it inherits its parent's. */
+	readonly accent: string | undefined;
 	/** The box's sizing across and down, or undefined where CSS leaves it to its content. */
 	readonly width: SizingAxis | undefined;
 	readonly height: SizingAxis | undefined;
@@ -72,6 +74,12 @@ interface BoxStyle {
 interface OpenContainer {
 	readonly children: Iterator<Node, undefined>;
 	readonly decoration: Decoration;
+	/**
+	 * The TTY color of the container's inherited `accent-color`. Layout carries it down the tree instead of
+	 * asking css for the inherited value, because css's inheriting `computedStyle()` copies every
+	 * ancestor's style on each call, which makes deep trees lay out in quadratic time.
+	 */
+	readonly accent: string;
 }
 
 export class Layout {
@@ -80,6 +88,8 @@ export class Layout {
 	#styles = new WeakMap<Element, BoxStyle>();
 	/** The decoration each container was opened with, from its own and its ancestors' styles. */
 	#decorations = new WeakMap<Element, Decoration>();
+	/** The inherited accent color each element was last opened with. */
+	#accents = new WeakMap<Element, string>();
 	#root: Element;
 
 	constructor(root: Element) {
@@ -106,7 +116,8 @@ export class Layout {
 			return;
 		}
 
-		const replay = this.#replay(element, NO_DECORATION, options);
+		const accent = style.accent ?? inheritedAccent(element);
+		const replay = this.#replay(element, { inherited: NO_DECORATION, accent }, options);
 		if (replay) {
 			yield replay;
 			return;
@@ -114,18 +125,18 @@ export class Layout {
 
 		// Decorations propagate to the text of every descendant, so each open container carries its attributes.
 		const decoration = textDecoration(style, NO_DECORATION);
-		const control = this.#control(element, style);
+		const control = this.#control(element, style, accent);
 		const stack: OpenContainer[] = [
-			{ children: control ? NO_CHILDREN : element.childNodes.values(), decoration },
+			{ children: control ? NO_CHILDREN : element.childNodes.values(), decoration, accent },
 		];
 		try {
-			yield this.#open(element, style, { decoration, control });
+			yield this.#open(element, style, { decoration, control, accent });
 			if (control) {
 				yield* control.ops;
 			}
 			let content = '';
 			while (stack.length > 0) {
-				const { children, decoration: inherited } = stack.at(-1)!;
+				const { children, decoration: inherited, accent: parentAccent } = stack.at(-1)!;
 				const next = children.next();
 				if (next.done) {
 					if (!isWhitespaceOnly(content)) {
@@ -157,19 +168,22 @@ export class Layout {
 							);
 						}
 					} else {
-						const childReplay = this.#replay(child, inherited, options);
+						const childAccent = childStyle.accent ?? parentAccent;
+						const childReplay = this.#replay(child, { inherited, accent: childAccent }, options);
 						if (childReplay) {
 							yield childReplay;
 						} else {
 							const childDecoration = textDecoration(childStyle, inherited);
-							const childControl = this.#control(child, childStyle);
+							const childControl = this.#control(child, childStyle, childAccent);
 							stack.push({
 								children: childControl ? NO_CHILDREN : child.childNodes.values(),
 								decoration: childDecoration,
+								accent: childAccent,
 							});
 							yield this.#open(child, childStyle, {
 								decoration: childDecoration,
 								control: childControl,
+								accent: childAccent,
 							});
 							if (childControl) {
 								yield* childControl.ops;
@@ -214,10 +228,13 @@ export class Layout {
 
 	#replay(
 		element: Element,
-		inherited: Decoration,
+		{ inherited, accent }: { inherited: Decoration; accent: string },
 		{ changes, info }: LayoutOptions,
 	): Op | undefined {
-		if (!changes || changes.has(element) || !info) return;
+		// A subtree replays only if it is unchanged and inherits the decoration and accent it was painted with.
+		if (!changes || changes.has(element) || !info || this.#accents.get(element) !== accent) {
+			return;
+		}
 		// A replay keeps the decoration its text was packed with, so a changed ancestor decoration re-lays it out.
 		const style = this.#styles.get(element);
 		const opened = this.#decorations.get(element);
@@ -251,11 +268,16 @@ export class Layout {
 	#open(
 		element: Element,
 		style: BoxStyle,
-		{ decoration, control }: { decoration: Decoration; control?: ControlPaint },
+		{
+			decoration,
+			control,
+			accent,
+		}: { decoration: Decoration; control?: ControlPaint; accent: string },
 	): Op {
 		const stableId = this.#idOf(element);
 		this.#styles.set(element, style);
 		this.#decorations.set(element, decoration);
+		this.#accents.set(element, accent);
 		const props = ttyContainerOptions(style);
 		// The root element fills the viewport, as in a browser, so every cell has a box under it.
 		if (element === element.ownerDocument.documentElement) {
@@ -291,10 +313,11 @@ export class Layout {
 	 * What a form control paints in place of its children. Its text takes the control's own
 	 * decoration, not its ancestors', as form controls don't inherit text decoration in browsers.
 	 */
-	#control(element: Element, style: BoxStyle): ControlPaint | undefined {
+	#control(element: Element, style: BoxStyle, accent: string): ControlPaint | undefined {
 		return paintControl(element, {
 			id: this.#idOf(element),
 			decoration: textDecoration(style, NO_DECORATION),
+			accent,
 		});
 	}
 }
@@ -632,6 +655,7 @@ function boxStyle(element: Element): BoxStyle {
 		textDecorationStyle: decorationStyle as TextDecorationStyleValue,
 		textDecorationColor: colorText(element, style, 'text-decoration-color'),
 		textDecorationTransparent: isTransparent(decorationColor),
+		accent: accentOf(element, style),
 		width: sizing(style, 'width'),
 		height: sizing(style, 'height'),
 		clip: { horizontal: clips(style, 'overflow-x'), vertical: clips(style, 'overflow-y') },
@@ -657,7 +681,38 @@ function colorText(element: Element, style: ComputedStyle, property: string): st
 	if (value?.type === 'color' && value.space === 'srgb' && !value.legacy) {
 		return rgbText(srgbChannels(value));
 	}
-	return style.getPropertyValue(property);
+	return paletteColor(style.getPropertyValue(property));
+}
+
+/** The user agent's accent, which `accent-color: auto` and `AccentColor` resolve to. */
+const UA_ACCENT = '-ansi-cyan';
+/** Text drawn on the user agent's accent, which `AccentColorText` resolves to. */
+const UA_ACCENT_TEXT = '-ansi-black';
+
+/** A color as tty reads it: the accent system colors resolve to the palette, the rest pass through. */
+function paletteColor(color: string): string {
+	return color === 'accentcolor' ? UA_ACCENT : color === 'accentcolortext' ? UA_ACCENT_TEXT : color;
+}
+
+/** An element's own `accent-color`, or undefined when it doesn't set one; `auto` is the UA accent. */
+function accentOf(element: Element, style: ComputedStyle): string | undefined {
+	const value = style.get('accent-color');
+	if (value === undefined) {
+		return undefined;
+	}
+	return keyword(value) === 'auto' ? UA_ACCENT : colorText(element, style, 'accent-color');
+}
+
+/** The accent an element inherits from its ancestors outside the layout root. */
+function inheritedAccent(element: Element): string {
+	const ancestors: Element[] = [];
+	for (let parent = element.parentElement; parent; parent = parent.parentElement) {
+		ancestors.unshift(parent);
+	}
+	return ancestors.reduce(
+		(accent, ancestor) => accentOf(ancestor, computedStyle(ancestor, { inherit: false })) ?? accent,
+		UA_ACCENT,
+	);
 }
 
 type Rgba = [number, number, number, number];
@@ -700,7 +755,7 @@ function mixColor(element: Element, property: string, mix: ColorMix): string {
 		const rgba = color === undefined ? null : rgbaOf(color);
 		if (!rgba) {
 			// A palette color, or the terminal's own foreground.
-			return color === undefined ? unresolved : serializeValue(color);
+			return color === undefined ? unresolved : paletteColor(serializeValue(color));
 		}
 		colors.push(rgba);
 	}
