@@ -1,4 +1,4 @@
-import { close, createTerm, open, pack, text, type Op } from '@bomb.sh/tty';
+import { close, createTerm, fit, fixed, open, pack, percent, text, type Op } from '@bomb.sh/tty';
 import { assert, describe, expect, it, vi } from 'vitest';
 import { createHTMLDocument, type HTMLTemplateElement } from '../dom.ts';
 import { asap } from '../terminal/frame-clock.ts';
@@ -958,5 +958,39 @@ describe('root element', () => {
 		expect(events).toContainEqual({ type: 'pointerenter', id: root.id });
 		expect(layout.elementFromPoint(30, 10, info)).toBe(document.documentElement);
 		expect(layout.elementFromPoint(2, 0, info)).toBe(div);
+	});
+});
+
+describe('box size and overflow', () => {
+	it('sizes boxes from width, height, their min and max, and clips overflow', async () => {
+		const document = createHTMLDocument(() => {});
+		const body = document.body!;
+		body.innerHTML = [
+			'<div style="width: 6px; height: 2px">fixed</div>',
+			'<div style="width: 50%">half</div>',
+			'<div style="min-width: 3px; max-height: 4px">bounded</div>',
+			'<div style="overflow: hidden">clipped</div>',
+			'<div style="overflow-x: clip">sideways</div>',
+		].join('');
+		const opened = [...new Layout(body).layout()].filter(
+			(op) => 'id' in op && op.id.startsWith('DIV'),
+		);
+		expect(opened).toEqual([
+			open('DIV: 1', { layout: { width: fixed(6), height: fixed(2) } }),
+			open('DIV: 2', { layout: { width: percent(0.5) } }),
+			open('DIV: 3', { layout: { width: fit(3, 0), height: fit(0, 4) } }),
+			open('DIV: 4', { clip: { horizontal: true, vertical: true } }),
+			open('DIV: 5', { clip: { horizontal: true } }),
+		]);
+
+		const term = await createTerm({ width: 20, height: 4 });
+		body.innerHTML = '<div style="width: 4px; overflow: clip">abcdefgh</div><div>X</div>';
+		const layout = new Layout(body);
+		const ops = [...layout.layout()];
+		const box = ops.find((op) => 'id' in op && op.id.startsWith('DIV'));
+		assert(box && 'id' in box);
+		const { info } = term.render(ops);
+		expect(info.get(box.id)?.bounds.width).toBe(4);
+		expect(layout.elementFromPoint(4, 0, info)).toBe(body.lastChild);
 	});
 });

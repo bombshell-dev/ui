@@ -1,6 +1,18 @@
 /* oxlint-disable bombshell-dev/max-params -- Layout helpers pass the element and rendering context explicitly. */
 import { type ComputedStyle, type CssValue, serializeValue } from '@bomb.sh/css';
-import { close, grow, open, text, type BorderSide, type Op, type RenderInfo } from '@bomb.sh/tty';
+import {
+	close,
+	fit,
+	fixed,
+	grow,
+	open,
+	percent,
+	text,
+	type BorderSide,
+	type Op,
+	type RenderInfo,
+	type SizingAxis,
+} from '@bomb.sh/tty';
 import { convert, parse } from 'hueful';
 import { Element, Text, type Node } from '../dom.ts';
 import { HTML_NS, SVG_NS } from '../dom/namespaces.ts';
@@ -48,6 +60,11 @@ interface BoxStyle {
 	readonly textDecorationStyle: TextDecorationStyleValue;
 	readonly textDecorationColor: string;
 	readonly textDecorationTransparent: boolean;
+	/** The box's sizing across and down, or undefined where CSS leaves it to its content. */
+	readonly width: SizingAxis | undefined;
+	readonly height: SizingAxis | undefined;
+	/** Whether overflowing content is clipped across and down: any `overflow` but `visible`. */
+	readonly clip: { readonly horizontal: boolean; readonly vertical: boolean };
 }
 
 /** A container being laid out: the children still to visit and the decoration their text inherits. */
@@ -225,7 +242,11 @@ export class Layout {
 		const options = ttyContainerOptions(style);
 		// The root element fills the viewport, as in a browser, so every cell has a box under it.
 		if (element === element.ownerDocument.documentElement) {
-			options.layout = { ...options.layout, width: grow(), height: grow() };
+			options.layout = {
+				...options.layout,
+				width: style.width ?? grow(),
+				height: style.height ?? grow(),
+			};
 		}
 		return open(stableId, options);
 	}
@@ -298,6 +319,16 @@ function ttyContainerOptions(style: BoxStyle): TTYContainerOptions {
 	const { top, right, bottom, left } = style.padding;
 	if (top || right || bottom || left) {
 		layout.padding = nonZeroSides(style.padding);
+	}
+	if (style.width !== undefined) {
+		layout.width = style.width;
+	}
+	if (style.height !== undefined) {
+		layout.height = style.height;
+	}
+	const { horizontal, vertical } = style.clip;
+	if (horizontal || vertical) {
+		props.clip = { ...(horizontal ? { horizontal } : {}), ...(vertical ? { vertical } : {}) };
 	}
 
 	const cursor = pointerShape(style.cursor);
@@ -433,6 +464,41 @@ function lengthCells(style: ComputedStyle, property: string): number {
 	return Number.isFinite(px) ? Math.round(px) : 0;
 }
 
+/**
+ * A box's sizing on one axis from `width`, `min-width` and `max-width` (or the height ones), or undefined
+ * when all three leave it to the content. A percentage is of the parent's size, as tty's `percent()` is.
+ */
+function sizing(style: ComputedStyle, axis: 'width' | 'height'): SizingAxis | undefined {
+	const size = lengthOrPercent(style, axis);
+	if (size !== undefined) {
+		return typeof size === 'number' ? fixed(size) : size;
+	}
+	const min = lengthOrPercent(style, `min-${axis}`);
+	const max = lengthOrPercent(style, `max-${axis}`);
+	// tty's fit() bounds are cells; a percentage bound has no fit() form, so it is left to the content.
+	const minCells = typeof min === 'number' ? min : 0;
+	const maxCells = typeof max === 'number' ? max : 0;
+	return minCells === 0 && maxCells === 0 ? undefined : fit(minCells, maxCells);
+}
+
+/** A length in cells, a percentage as tty's `percent()`, or undefined for `auto` and `none`. */
+function lengthOrPercent(style: ComputedStyle, property: string): number | SizingAxis | undefined {
+	const value = style.get(property);
+	if (value === undefined || value.type === 'keyword') {
+		return undefined;
+	}
+	if (value.type === 'number' && value.unit === '%') {
+		return percent(value.value / 100);
+	}
+	return lengthCells(style, property);
+}
+
+/** Whether `overflow-x` or `overflow-y` clips: every value but `visible` does. */
+function clips(style: ComputedStyle, property: string): boolean {
+	const value = keyword(style.get(property));
+	return value !== undefined && value !== 'visible';
+}
+
 /** Whether a computed color paints nothing. System colors are opaque palette entries. */
 function isTransparent(color: CssValue | undefined): boolean {
 	return color === undefined || (color.type === 'color' && color.alpha === 0);
@@ -507,6 +573,9 @@ function boxStyle(element: Element): BoxStyle {
 		textDecorationStyle: decorationStyle as TextDecorationStyleValue,
 		textDecorationColor: colorText(element, style, 'text-decoration-color'),
 		textDecorationTransparent: isTransparent(decorationColor),
+		width: sizing(style, 'width'),
+		height: sizing(style, 'height'),
+		clip: { horizontal: clips(style, 'overflow-x'), vertical: clips(style, 'overflow-y') },
 	};
 }
 
