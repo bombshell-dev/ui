@@ -7,6 +7,7 @@ import {
 	type HTMLOptionElement,
 } from '../dom.ts';
 import { stripAndCollapseAsciiWhitespace } from '../dom/ascii.ts';
+import { hasUserAgentState } from '../dom/element-state.ts';
 import { listOfOptions } from '../forms/selectedness.ts';
 import { parseTabIndex as parseInteger } from '../focus/parse-tab-index.ts';
 
@@ -113,13 +114,22 @@ function paintTextField(input: HTMLInputElement, context: PaintContext): Control
 	// https://html.spec.whatwg.org/multipage/input.html#attr-input-size
 	const size = parseInteger(input.getAttributeNS(null, 'size'));
 	const value = input.type === 'password' ? '•'.repeat([...input.value].length) : input.value;
+	const caret = hasUserAgentState(input, 'focus') ? caretOffset(input) : undefined;
+	let content: Op[];
+	if (value !== '') {
+		content = [text(value, { wrap: TEXT_WRAP_NONE, ...(caret === undefined ? {} : { caret }) })];
+	} else {
+		content = placeholderText(input);
+		if (caret !== undefined) {
+			// The caret sits before the placeholder, or alone in an empty field.
+			content =
+				content.length > 0 ? content.map((op) => ({ ...op, caret: 0 })) : [text('', { caret: 0 })];
+		}
+	}
 	return {
 		width: size !== null && size > 0 ? size : DEFAULT_SIZE,
 		height: 1,
-		ops: contentBox(
-			value !== '' ? [text(value, { wrap: TEXT_WRAP_NONE })] : placeholderText(input),
-			context,
-		),
+		ops: contentBox(content, context),
 	};
 }
 
@@ -213,6 +223,24 @@ function paintTextArea(textarea: HTMLTextAreaElement, context: PaintContext): Co
 			close(),
 		],
 	};
+}
+
+/**
+ * Where a focused field's caret sits, in code points as tty counts them: at the focus end of
+ * the selection, which is its start when the selection runs backward. Fields that have no
+ * selection, such as `email` and `number`, can't be typed in yet, so they show no caret.
+ */
+function caretOffset(input: HTMLInputElement): number | undefined {
+	const offset =
+		input.selectionDirection === 'backward' ? input.selectionStart : input.selectionEnd;
+	if (offset === null) {
+		return undefined;
+	}
+	let codePoints = 0;
+	for (const _ of input.value.slice(0, offset)) {
+		codePoints++;
+	}
+	return codePoints;
 }
 
 /** tty's dim text attribute, `ATTR_DIM` in its cell.h. tty doesn't export its attribute bits. */

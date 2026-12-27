@@ -822,6 +822,47 @@ describe('cursor', () => {
 		expect(content()[0]).toEqual(text('typed', { wrap: 2 }));
 	});
 
+	it('places the caret in a focused text field at the selection’s focus end', () => {
+		const document = createHTMLDocument(() => {});
+		const body = document.body!;
+		body.innerHTML = '<input value="a😀bc"><input placeholder="hint"><input>';
+		const [field, hinted, empty] = body.children as unknown as HTMLInputElement[];
+		const layout = new Layout(body);
+		const content = (): Op[] => [...layout.layout()].filter((op) => 'content' in op);
+		expect(content()).toEqual([text('a😀bc', { wrap: 2 }), text('hint', { wrap: 2, attrs: 0x02 })]);
+
+		field!.focus();
+		field!.setSelectionRange(1, 3);
+		expect(content()[0]).toEqual(text('a😀bc', { wrap: 2, caret: 2 }));
+		field!.setSelectionRange(1, 3, 'backward');
+		expect(content()[0]).toEqual(text('a😀bc', { wrap: 2, caret: 1 }));
+
+		hinted!.focus();
+		expect(content()).toEqual([
+			text('a😀bc', { wrap: 2 }),
+			text('hint', { wrap: 2, attrs: 0x02, caret: 0 }),
+		]);
+		empty!.focus();
+		expect(content()).toEqual([
+			text('a😀bc', { wrap: 2 }),
+			text('hint', { wrap: 2, attrs: 0x02 }),
+			text('', { caret: 0 }),
+		]);
+	});
+
+	it('shows no caret in fields without a selection, which take no typing yet', () => {
+		const document = createHTMLDocument(() => {});
+		const body = document.body!;
+		body.innerHTML = '<input type="email" value="a@b.c"><input type="number">';
+		const [email, number] = body.children as unknown as HTMLInputElement[];
+		const layout = new Layout(body);
+		const content = (): Op[] => [...layout.layout()].filter((op) => 'content' in op);
+		email!.focus();
+		expect(content()).toEqual([text('a@b.c', { wrap: 2 })]);
+		number!.focus();
+		expect(content()).toEqual([text('a@b.c', { wrap: 2 })]);
+	});
+
 	it('stops a word wider than a text area at its edge, and hits the text area under its handle', async () => {
 		const document = createHTMLDocument(() => {});
 		const body = document.body!;
