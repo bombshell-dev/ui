@@ -719,6 +719,22 @@ describe('cursor', () => {
 		]);
 	});
 
+	it('fades disabled checkboxes, checked or not', () => {
+		const document = createHTMLDocument(() => {});
+		const body = document.body!;
+		body.innerHTML = '<input type="checkbox" disabled><input type="checkbox" checked disabled>';
+		const ops = [...new Layout(body).layout()];
+		const boxes = ops.filter((op) => 'id' in op && /^INPUT: \d+$/.test(op.id));
+		expect(boxes).toMatchObject([
+			{ color: '-ansi-bright-black', cursor: 'not-allowed' },
+			{ color: '-ansi-bright-black', cursor: 'not-allowed' },
+		]);
+		expect(ops.filter((op) => 'content' in op)).toEqual([
+			text('□'),
+			text('■', { color: '-ansi-bright-black' }),
+		]);
+	});
+
 	it('paints checkboxes as a one-cell mark in the accent color when checked', () => {
 		const document = createHTMLDocument(() => {});
 		const body = document.body!;
