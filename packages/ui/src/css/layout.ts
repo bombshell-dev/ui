@@ -114,17 +114,9 @@ export class Layout {
 			return;
 		}
 
-		// Decorations propagate to the text of every descendant, so each open container carries its attributes.
-		const decoration = textDecoration(style, NO_DECORATION);
-		const control = this.#control(element, style);
-		const stack: OpenContainer[] = [
-			{ children: control ? NO_CHILDREN : element.childNodes.values(), decoration },
-		];
+		const stack: OpenContainer[] = [];
 		try {
-			yield this.#open(element, style, { decoration, control });
-			if (control) {
-				yield* control.ops;
-			}
+			yield* this.#open(element, style, { inherited: NO_DECORATION, stack });
 			let content = '';
 			while (stack.length > 0) {
 				const { children, decoration: inherited } = stack.at(-1)!;
@@ -163,19 +155,7 @@ export class Layout {
 						if (childReplay) {
 							yield childReplay;
 						} else {
-							const childDecoration = textDecoration(childStyle, inherited);
-							const childControl = this.#control(child, childStyle);
-							stack.push({
-								children: childControl ? NO_CHILDREN : child.childNodes.values(),
-								decoration: childDecoration,
-							});
-							yield this.#open(child, childStyle, {
-								decoration: childDecoration,
-								control: childControl,
-							});
-							if (childControl) {
-								yield* childControl.ops;
-							}
+							yield* this.#open(child, childStyle, { inherited, stack });
 						}
 					}
 				}
@@ -254,11 +234,19 @@ export class Layout {
 		return style;
 	}
 
-	#open(
+	/**
+	 * Opens a container and pushes it on `stack`, then paints a form control's content in place of its children.
+	 * Decorations propagate to the text of every descendant, so each open container carries its attributes, from
+	 * its own style and the `inherited` decoration of its parent.
+	 */
+	*#open(
 		element: Element,
 		style: BoxStyle,
-		{ decoration, control }: { decoration: Decoration; control?: ControlPaint },
-	): Op {
+		{ inherited, stack }: { inherited: Decoration; stack: OpenContainer[] },
+	): IterableIterator<Op> {
+		const decoration = textDecoration(style, inherited);
+		const control = this.#control(element, style);
+		stack.push({ children: control ? NO_CHILDREN : element.childNodes.values(), decoration });
 		const stableId = this.#idOf(element);
 		this.#styles.set(element, style);
 		this.#decorations.set(element, decoration);
@@ -284,7 +272,10 @@ export class Layout {
 				height: style.height ?? fixed(control.height + vertical),
 			};
 		}
-		return open(stableId, props);
+		yield open(stableId, props);
+		if (control) {
+			yield* control.ops;
+		}
 	}
 
 	#idOf(element: Element): string {
