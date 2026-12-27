@@ -1,4 +1,4 @@
-import { text, type Op } from '@bomb.sh/tty';
+import { close, fixed, open, text, type Op } from '@bomb.sh/tty';
 import {
 	HTMLInputElement,
 	HTMLSelectElement,
@@ -8,6 +8,7 @@ import {
 } from '../dom.ts';
 import { stripAndCollapseAsciiWhitespace } from '../dom/ascii.ts';
 import { hasUserAgentState } from '../dom/element-state.ts';
+import { listOfOptions } from '../forms/selectedness.ts';
 import { parseTabIndex as parseInteger } from '../focus/parse-tab-index.ts';
 
 /**
@@ -15,10 +16,14 @@ import { parseTabIndex as parseInteger } from '../focus/parse-tab-index.ts';
  * controls take their default size from attributes such as `size`, not from CSS.
  */
 export interface ControlPaint {
-	/** Default content width in cells. */
-	width: number;
+	/**
+	 * Default content width in cells, or undefined for as wide as the content, which tty
+	 * measures, so wide characters count as the cells they take.
+	 */
+	width?: number;
 	/** Default content height in cells. */
 	height: number;
+	/** The ops inside the control's content box. Layout scopes the ids of boxes they open to the control. */
 	content: Op[];
 	/** Whether the content wraps at the box's width, so only what overflows downward clips. */
 	wraps?: boolean;
@@ -115,19 +120,26 @@ const ARROW = ' ▾';
 
 /**
  * A drop-down shows its selected option and an arrow, and is as wide as its widest
- * option, as in browsers.
+ * option, as in browsers. Every distinct label is stacked in a one-row column under the
+ * selected one, so tty sizes the column to the widest label in cells and clips the rest.
  */
 function paintDropDown(select: HTMLSelectElement): ControlPaint {
-	const options = [...select.options] as HTMLOptionElement[];
+	const options = listOfOptions(select);
 	const selected = options[select.selectedIndex];
-	const labels = options.map(optionLabel);
-	const width = Math.max(0, ...labels.map((label) => [...label].length));
 	const label = selected ? optionLabel(selected) : '';
-	const padding = ' '.repeat(width - [...label].length);
+	const labels = new Set([label, ...options.map(optionLabel)]);
+	labels.delete('');
 	return {
-		width: width + ARROW.length,
 		height: 1,
-		content: [text(`${label}${padding}${ARROW}`, { wrap: TEXT_WRAP_NONE })],
+		content: [
+			open('labels', {
+				layout: { direction: 'ttb', height: fixed(1) },
+				clip: { vertical: true },
+			}),
+			...[...labels].map((each) => text(each, { wrap: TEXT_WRAP_NONE })),
+			close(),
+			text(ARROW, { wrap: TEXT_WRAP_NONE }),
+		],
 	};
 }
 

@@ -267,7 +267,7 @@ export class Layout {
 			const [horizontal, vertical] = boxEdges(style);
 			props.layout = {
 				...props.layout,
-				width: fixed(control.width + horizontal),
+				...(control.width === undefined ? {} : { width: fixed(control.width + horizontal) }),
 				height: fixed(control.height + vertical),
 			};
 		}
@@ -283,17 +283,25 @@ export class Layout {
 	 * text decoration in browsers.
 	 */
 	*#paint(element: Element, style: BoxStyle, control: ControlPaint): IterableIterator<Op> {
-		yield open(`${this.#stableIds.get(element)} content`, {
-			layout: { width: fixed(control.width), height: fixed(control.height) },
+		const id = this.#stableIds.get(element);
+		yield open(`${id} content`, {
+			layout: {
+				...(control.width === undefined ? {} : { width: fixed(control.width) }),
+				height: fixed(control.height),
+			},
 			clip: control.wraps ? { vertical: true } : { horizontal: true, vertical: true },
 		});
 		const decoration = textDecoration(style, NO_DECORATION);
 		for (const op of control.content) {
-			yield 'content' in op ? decorate(op, decoration) : op;
+			if ('content' in op) {
+				yield decorate(op, decoration);
+			} else {
+				yield 'id' in op ? { ...op, id: `${id} ${op.id}` } : op;
+			}
 		}
 		yield close();
 		if (control.corner !== undefined) {
-			yield open(`${this.#stableIds.get(element)} corner`, {
+			yield open(`${id} corner`, {
 				floating: {
 					attachTo: 'parent',
 					attachPoints: { element: 'right-bottom', parent: 'right-bottom' },
