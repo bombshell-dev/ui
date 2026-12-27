@@ -2,16 +2,19 @@
 import { type ComputedStyle, type CssValue, serializeValue } from '@bomb.sh/css';
 import {
 	close,
+	fit,
 	fixed,
 	grow,
 	open,
+	percent,
 	text,
 	type BorderSide,
 	type Op,
 	type RenderInfo,
+	type SizingAxis,
 } from '@bomb.sh/tty';
 import { convert, parse } from 'hueful';
-import { Element, HTMLInputElement, Text, type Node } from '../dom.ts';
+import { Element, Text, type Node } from '../dom.ts';
 import { HTML_NS, SVG_NS } from '../dom/namespaces.ts';
 import { paintControl, type ControlPaint } from './controls.ts';
 import { computedStyle, updateStyles } from './style-document.ts';
@@ -58,6 +61,11 @@ interface BoxStyle {
 	readonly textDecorationStyle: TextDecorationStyleValue;
 	readonly textDecorationColor: string;
 	readonly textDecorationTransparent: boolean;
+	/** The box's sizing across and down, or undefined where CSS leaves it to its content. */
+	readonly width: SizingAxis | undefined;
+	readonly height: SizingAxis | undefined;
+	/** Whether overflowing content is clipped across and down: any `overflow` but `visible`. */
+	readonly clip: { readonly horizontal: boolean; readonly vertical: boolean };
 }
 
 /** A container being laid out: the children still to visit and the decoration their text inherits. */
@@ -106,14 +114,14 @@ export class Layout {
 
 		// Decorations propagate to the text of every descendant, so each open container carries its attributes.
 		const decoration = textDecoration(style, NO_DECORATION);
-		const control = paintControl(element);
+		const control = this.#control(element, style);
 		const stack: OpenContainer[] = [
 			{ children: control ? NO_CHILDREN : element.childNodes.values(), decoration },
 		];
 		try {
 			yield this.#open(element, style, { decoration, control });
 			if (control) {
-				yield* this.#paint(element, style, control);
+				yield* control.ops;
 			}
 			let content = '';
 			while (stack.length > 0) {
@@ -154,7 +162,7 @@ export class Layout {
 							yield childReplay;
 						} else {
 							const childDecoration = textDecoration(childStyle, inherited);
-							const childControl = paintControl(child);
+							const childControl = this.#control(child, childStyle);
 							stack.push({
 								children: childControl ? NO_CHILDREN : child.childNodes.values(),
 								decoration: childDecoration,
@@ -164,7 +172,7 @@ export class Layout {
 								control: childControl,
 							});
 							if (childControl) {
-								yield* this.#paint(child, childStyle, childControl);
+								yield* childControl.ops;
 							}
 						}
 					}
@@ -245,53 +253,50 @@ export class Layout {
 		style: BoxStyle,
 		{ decoration, control }: { decoration: Decoration; control?: ControlPaint },
 	): Op {
-		let stableId = this.#stableIds.get(element);
-		if (!stableId) {
-			stableId = `${element.nodeName}: ${this.#lastIdNumber++}`;
-			this.#stableIds.set(element, stableId);
-		}
+		const stableId = this.#idOf(element);
 		this.#styles.set(element, style);
 		this.#decorations.set(element, decoration);
 		const props = ttyContainerOptions(style);
 		// The root element fills the viewport, as in a browser, so every cell has a box under it.
 		if (element === element.ownerDocument.documentElement) {
-			props.layout = { ...props.layout, width: grow(), height: grow() };
+			props.layout = {
+				...props.layout,
+				width: style.width ?? grow(),
+				height: style.height ?? grow(),
+			};
 		}
 		if (control) {
-			// A control's default size is its content box, so padding and borders add to it.
+			// A control's default size is its content box, so padding and borders add to it. A CSS
+			// `width` or `height` overrides it, as in browsers.
 			const [horizontal, vertical] = boxEdges(style);
 			props.layout = {
 				...props.layout,
-				width: fixed(control.width + horizontal),
-				height: fixed(control.height + vertical),
+				width: style.width ?? fixed(control.width + horizontal),
+				height: style.height ?? fixed(control.height + vertical),
 			};
 		}
 		return open(stableId, props);
 	}
 
-	/**
-	 * The ops a control paints inside the box `#open` gave it. Its content sits in a box of
-	 * the control's default size that clips what overflows, as a browser's native widgets do,
-	 * so long values stop at the padding. The text takes the control's own decoration, not
-	 * its ancestors', as form controls don't inherit text decoration in browsers.
-	 */
-	*#paint(element: Element, style: BoxStyle, control: ControlPaint): IterableIterator<Op> {
-		yield open(`${this.#stableIds.get(element)} content`, {
-			layout: { width: fixed(control.width), height: fixed(control.height) },
-			clip: { horizontal: true, vertical: true },
-		});
-		const decoration = textDecoration(style, NO_DECORATION);
-		for (const op of control.content) {
-			yield 'content' in op ? decorate(op, decoration) : op;
+	#idOf(element: Element): string {
+		let stableId = this.#stableIds.get(element);
+		if (!stableId) {
+			stableId = `${element.nodeName}: ${this.#lastIdNumber++}`;
+			this.#stableIds.set(element, stableId);
 		}
-		yield close();
+		return stableId;
 	}
-}
 
-/** A control's text op with `decoration` added, keeping the op's own attributes. */
-function decorate(op: Op & { attrs?: number }, decoration: Decoration): Op {
-	const attrs = (op.attrs ?? 0) | (decoration.attrs ?? 0);
-	return { ...decoration, ...op, ...(attrs === 0 ? {} : { attrs }) };
+	/**
+	 * What a form control paints in place of its children. Its text takes the control's own
+	 * decoration, not its ancestors', as form controls don't inherit text decoration in browsers.
+	 */
+	#control(element: Element, style: BoxStyle): ControlPaint | undefined {
+		return paintControl(element, {
+			id: this.#idOf(element),
+			decoration: textDecoration(style, NO_DECORATION),
+		});
+	}
 }
 
 /** The cells padding and borders take up across and down an element's box. A `thin` border takes none. */
@@ -310,9 +315,6 @@ const NO_CHILDREN: Iterator<Node, undefined> = [][Symbol.iterator]();
 const UNRENDERED_HTML_ELEMENTS = new Set(['head', 'title', 'script', 'style', 'template']);
 
 function isRendered(element: Element): boolean {
-	if (element instanceof HTMLInputElement) {
-		return element.type !== 'hidden';
-	}
 	// A terminal can't paint SVG, so its text (`<title>`, `<text>`) isn't laid out either.
 	if (element.namespaceURI === SVG_NS) {
 		return false;
@@ -376,6 +378,16 @@ function ttyContainerOptions(style: BoxStyle): TTYContainerOptions {
 	const { top, right, bottom, left } = style.padding;
 	if (top || right || bottom || left) {
 		layout.padding = nonZeroSides(style.padding);
+	}
+	if (style.width !== undefined) {
+		layout.width = style.width;
+	}
+	if (style.height !== undefined) {
+		layout.height = style.height;
+	}
+	const { horizontal, vertical } = style.clip;
+	if (horizontal || vertical) {
+		props.clip = { ...(horizontal ? { horizontal } : {}), ...(vertical ? { vertical } : {}) };
 	}
 
 	const cursor = pointerShape(style.cursor);
@@ -511,6 +523,41 @@ function lengthCells(style: ComputedStyle, property: string): number {
 	return Number.isFinite(px) ? Math.round(px) : 0;
 }
 
+/**
+ * A box's sizing on one axis from `width`, `min-width` and `max-width` (or the height ones), or undefined
+ * when all three leave it to the content. A percentage is of the parent's size, as tty's `percent()` is.
+ */
+function sizing(style: ComputedStyle, axis: 'width' | 'height'): SizingAxis | undefined {
+	const size = lengthOrPercent(style, axis);
+	if (size !== undefined) {
+		return typeof size === 'number' ? fixed(size) : size;
+	}
+	const min = lengthOrPercent(style, `min-${axis}`);
+	const max = lengthOrPercent(style, `max-${axis}`);
+	// tty's fit() bounds are cells; a percentage bound has no fit() form, so it is left to the content.
+	const minCells = typeof min === 'number' ? min : 0;
+	const maxCells = typeof max === 'number' ? max : 0;
+	return minCells === 0 && maxCells === 0 ? undefined : fit(minCells, maxCells);
+}
+
+/** A length in cells, a percentage as tty's `percent()`, or undefined for `auto` and `none`. */
+function lengthOrPercent(style: ComputedStyle, property: string): number | SizingAxis | undefined {
+	const value = style.get(property);
+	if (value === undefined || value.type === 'keyword') {
+		return undefined;
+	}
+	if (value.type === 'number' && value.unit === '%') {
+		return percent(value.value / 100);
+	}
+	return lengthCells(style, property);
+}
+
+/** Whether `overflow-x` or `overflow-y` clips: every value but `visible` does. */
+function clips(style: ComputedStyle, property: string): boolean {
+	const value = keyword(style.get(property));
+	return value !== undefined && value !== 'visible';
+}
+
 /** Whether a computed color paints nothing. System colors are opaque palette entries. */
 function isTransparent(color: CssValue | undefined): boolean {
 	return color === undefined || (color.type === 'color' && color.alpha === 0);
@@ -585,6 +632,9 @@ function boxStyle(element: Element): BoxStyle {
 		textDecorationStyle: decorationStyle as TextDecorationStyleValue,
 		textDecorationColor: colorText(element, style, 'text-decoration-color'),
 		textDecorationTransparent: isTransparent(decorationColor),
+		width: sizing(style, 'width'),
+		height: sizing(style, 'height'),
+		clip: { horizontal: clips(style, 'overflow-x'), vertical: clips(style, 'overflow-y') },
 	};
 }
 
