@@ -34,8 +34,13 @@ export interface PaintContext {
 
 /** The paint for a form control, or undefined to lay the element out from its children. */
 export function paintControl(element: Element, context: PaintContext): ControlPaint | undefined {
-	if (element instanceof HTMLInputElement && TEXT_FIELD_TYPES.has(element.type)) {
-		return paintTextField(element, context);
+	if (element instanceof HTMLInputElement) {
+		if (TEXT_FIELD_TYPES.has(element.type)) {
+			return paintTextField(element, context);
+		}
+		if (element.type === 'checkbox') {
+			return paintMark(element, { marks: CHECKBOX_MARKS, context });
+		}
 	}
 	return undefined;
 }
@@ -79,4 +84,20 @@ function paintTextField(input: HTMLInputElement, context: PaintContext): Control
 		height: 1,
 		ops: contentBox(value === '' ? [] : [text(value, { wrap: TEXT_WRAP_NONE })], context),
 	};
+}
+
+/** The marks an input shows when unchecked and checked. */
+type Marks = readonly [unchecked: string, checked: string];
+
+const CHECKBOX_MARKS: Marks = ['□', '■'];
+
+/**
+ * A one-cell mark that shows whether the input is checked, in its accent color when it is.
+ */
+function paintMark(
+	input: HTMLInputElement,
+	{ marks: [unchecked, checked], context }: { marks: Marks; context: PaintContext },
+): ControlPaint {
+	const mark = input.checked ? text(checked, { color: context.accent }) : text(unchecked);
+	return { width: 1, height: 1, ops: contentBox([mark], context) };
 }
