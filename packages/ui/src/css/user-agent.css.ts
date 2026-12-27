@@ -33,6 +33,8 @@ input:is([type=checkbox i], [type=radio i]):disabled { color: -ansi-bright-black
 /* Drop-downs paint as filled cells with a cell of padding on each side rather than a bordered box, so they
    stay one row tall. */
 select { background-color: -ansi-bright-black; padding-left: 1px; padding-right: 1px; }
+/* Disabled fields and drop-downs fade their text, as disabled buttons do. */
+:is(input, textarea, select):disabled { color: -ansi-black; }
 
 /* Buttons paint as a row filled with the accent rather than a bordered box, so they stay one row tall. */
 button { background-color: AccentColor; color: AccentColorText; padding-left: 1px; padding-right: 1px; }
