@@ -234,6 +234,15 @@ importers:
         specifier: workspace:*
         version: link:../../packages/ui
 
+  examples/preact:
+    dependencies:
+      '@clack/ui':
+        specifier: workspace:*
+        version: link:../../packages/ui
+      preact:
+        specifier: 11.2.0
+        version: 11.2.0
+
   packages/framework-baseline:
     devDependencies:
       '@bomb.sh/web-platform-tests':
@@ -1515,6 +1524,7 @@ packages:
   '@termless/core@0.10.2':
     resolution: {integrity: sha512-xr/TvnhzB0R7g24W3EcwP8UQ+ztYd5ybk4oxR/PkcEh92O5NRjl9mCkqz/wvTcGX3u77AcmA8w5Ox16T22DOCA==}
     engines: {bun: '>=1.0.0', node: '>=23.6.0'}
+    deprecated: Opening an untrusted recording could write files or run commands. Update to 0.15.3.
     peerDependencies:
       '@termless/ghostty': ^0.10.2
       node-pty: '>=1.0.0'
