@@ -1,6 +1,15 @@
 /* oxlint-disable bombshell-dev/max-params -- Layout helpers pass the element and rendering context explicitly. */
 import { type ComputedStyle, type CssValue, serializeValue } from '@bomb.sh/css';
-import { close, fixed, open, text, type BorderSide, type Op, type RenderInfo } from '@bomb.sh/tty';
+import {
+	close,
+	fixed,
+	grow,
+	open,
+	text,
+	type BorderSide,
+	type Op,
+	type RenderInfo,
+} from '@bomb.sh/tty';
 import { convert, parse } from 'hueful';
 import { Element, HTMLInputElement, Text, type Node } from '../dom.ts';
 import { HTML_NS, SVG_NS } from '../dom/namespaces.ts';
@@ -244,6 +253,10 @@ export class Layout {
 		this.#styles.set(element, style);
 		this.#decorations.set(element, decoration);
 		const props = ttyContainerOptions(style);
+		// The root element fills the viewport, as in a browser, so every cell has a box under it.
+		if (element === element.ownerDocument.documentElement) {
+			props.layout = { ...props.layout, width: grow(), height: grow() };
+		}
 		if (control) {
 			// A control's default size is its content box, so padding and borders add to it.
 			const [horizontal, vertical] = boxEdges(style);
