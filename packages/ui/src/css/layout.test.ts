@@ -18,6 +18,7 @@ import {
 	type HTMLTemplateElement,
 	type HTMLTextAreaElement,
 } from '../dom.ts';
+import { getUserAgentStates } from '../dom/element-state.ts';
 import { asap } from '../terminal/frame-clock.ts';
 import { Layout } from './layout.ts';
 import { RenderApi } from '../terminal/render.ts';
@@ -848,6 +849,48 @@ describe('cursor', () => {
 			text('hint', { wrap: 2, attrs: 0x02 }),
 			text('', { caret: 0 }),
 		]);
+	});
+
+	it('brightens filled controls on hover and fills them with white on focus', () => {
+		const document = createHTMLDocument(() => {});
+		const body = document.body!;
+		body.innerHTML = '<input><input type="checkbox">';
+		const [field, checkbox] = body.children as unknown as HTMLInputElement[];
+		const layout = new Layout(body);
+		const changes = new Set([body, field!, checkbox!]);
+		const opened = (): Op[] =>
+			[...layout.layout({ changes })]
+				.filter((op) => 'id' in op && !op.id.endsWith(' content'))
+				.slice(1);
+
+		getUserAgentStates(field!).add('hover');
+		getUserAgentStates(checkbox!).add('hover');
+		expect(opened()[0]).toMatchObject({ bg: '-ansi-bright-black', color: '-ansi-bright-white' });
+		expect(opened()[1]).not.toHaveProperty('color');
+
+		field!.focus();
+		expect(opened()[0]).toMatchObject({ bg: '-ansi-white', color: '-ansi-black' });
+	});
+
+	it('keeps disabled fields faded on hover, and fills focused checkboxes and radios', () => {
+		const document = createHTMLDocument(() => {});
+		const body = document.body!;
+		body.innerHTML = '<input disabled><input type="checkbox" checked><input type="radio">';
+		const [field, checkbox, radio] = body.children as unknown as HTMLInputElement[];
+		const layout = new Layout(body);
+		const changes = new Set([body, field!, checkbox!, radio!]);
+		const ops = (): Op[] => [...layout.layout({ changes })];
+		const opened = (): Op[] => ops().filter((op) => 'id' in op && /^INPUT: \d+$/.test(op.id));
+
+		getUserAgentStates(field!).add('hover');
+		expect(opened()[0]).toMatchObject({ color: '-ansi-black' });
+
+		checkbox!.focus();
+		expect(opened()[1]).toMatchObject({ bg: '-ansi-white', color: '-ansi-black' });
+		expect(ops()).toContainEqual(text('■', { color: '-ansi-black' }));
+		radio!.focus();
+		expect(opened()[1]).not.toHaveProperty('bg');
+		expect(opened()[2]).toMatchObject({ bg: '-ansi-white', color: '-ansi-black' });
 	});
 
 	it('shows no caret in fields without a selection, which take no typing yet', () => {

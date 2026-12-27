@@ -49,6 +49,19 @@ button { background-color: AccentColor; color: AccentColorText; padding-left: 1p
 /* Disabled buttons lose the accent, as browsers fade them. */
 button:disabled { background-color: -ansi-bright-black; }
 
+/* Filled controls brighten their text on hover, unless disabled; focused controls take a white fill. */
+:is(input:not([type=checkbox i], [type=radio i]), textarea, select):where(:enabled):hover { color: -ansi-bright-white; }
+:is(input:not([type=checkbox i], [type=radio i]), textarea, select, button):focus {
+	background-color: -ansi-white;
+	color: -ansi-black;
+}
+/* A focused checkbox or radio button takes the same white fill, with its mark in black, checked or not. */
+input:is([type=checkbox i], [type=radio i]):focus {
+	background-color: -ansi-white;
+	color: -ansi-black;
+	accent-color: -ansi-black;
+}
+
 /* Form control cursors from https://github.com/w3c/csswg-drafts/issues/14251. */
 button, select, option { cursor: pointer; }
 input:is([type=checkbox i], [type=radio i], [type=button i], [type=submit i], [type=reset i], [type=color i], [type=image i]) {
