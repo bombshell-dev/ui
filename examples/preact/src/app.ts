@@ -65,9 +65,9 @@ export function App({ tasks: initialTasks = [], darkScheme }: AppProps) {
 		if (!document) {
 			return;
 		}
-		const record = (text: string, x?: number, y?: number): void => {
-			if (x !== undefined && y !== undefined) {
-				setPointer([x, y]);
+		const record = (text: string, point?: readonly [x: number, y: number]): void => {
+			if (point) {
+				setPointer(point);
 			}
 			const at = performance.now();
 			const id = nextEntry.current++;
@@ -80,19 +80,19 @@ export function App({ tasks: initialTasks = [], darkScheme }: AppProps) {
 		};
 		const onDown = (event: Event): void => {
 			const { button, clientX, clientY } = event as PointerEvent;
-			record(`down ${button} ${coords(clientX, clientY)}`, clientX, clientY);
+			record(`down ${button} ${coords(clientX, clientY)}`, [clientX, clientY]);
 		};
 		const onUp = (event: Event): void => {
 			const { button, clientX, clientY } = event as PointerEvent;
-			record(`up   ${button} ${coords(clientX, clientY)}`, clientX, clientY);
+			record(`up   ${button} ${coords(clientX, clientY)}`, [clientX, clientY]);
 		};
 		const onClick = (event: Event): void => {
 			const { clientX, clientY } = event as MouseEvent;
-			record(`click  ${coords(clientX, clientY)}`, clientX, clientY);
+			record(`click  ${coords(clientX, clientY)}`, [clientX, clientY]);
 		};
 		const onWheel = (event: Event): void => {
 			const { deltaY, clientX, clientY } = event as WheelEvent;
-			record(`wheel${deltaY < 0 ? '↑' : '↓'} ${coords(clientX, clientY)}`, clientX, clientY);
+			record(`wheel${deltaY < 0 ? '↑' : '↓'} ${coords(clientX, clientY)}`, [clientX, clientY]);
 		};
 		const onKey = (event: Event): void => {
 			record(`key  ${(event as KeyboardEvent).key}`);
@@ -213,8 +213,8 @@ export function App({ tasks: initialTasks = [], darkScheme }: AppProps) {
 				h('span', { style: { color: ink.subtle } }, `· ${remaining} left`),
 			),
 			field(
-				'new',
 				{
+					text: 'new',
 					...hoverable('draft'),
 					style: labelStyle(ink, {
 						hovered: hoveredField === 'draft',
@@ -242,8 +242,8 @@ export function App({ tasks: initialTasks = [], darkScheme }: AppProps) {
 				h('button', { name: 'add', onClick: add }, `${ICON_ADD} add`),
 			),
 			field(
-				'show',
 				{
+					text: 'show',
 					...hoverable(`tab-${filter}`),
 					style: labelStyle(ink, {
 						hovered: hoveredField?.startsWith('tab-') ?? false,
@@ -384,19 +384,19 @@ function faded(ink: Ink, age: number): ColorValue {
  * https://drafts.csswg.org/css-easing/#cubic-bezier-easing-functions
  */
 function easeIn(t: number): number {
-	const bezier = (u: number, p1: number, p2: number): number =>
+	const bezier = (u: number, [p1, p2]: readonly [number, number]): number =>
 		3 * (1 - u) ** 2 * u * p1 + 3 * (1 - u) * u ** 2 * p2 + u ** 3;
 	let low = 0;
 	let high = 1;
 	for (let i = 0; i < 20; i++) {
 		const mid = (low + high) / 2;
-		if (bezier(mid, 0.42, 1) < t) {
+		if (bezier(mid, [0.42, 1]) < t) {
 			low = mid;
 		} else {
 			high = mid;
 		}
 	}
-	return bezier((low + high) / 2, 0, 1);
+	return bezier((low + high) / 2, [0, 1]);
 }
 
 const FILTERS: readonly Filter[] = ['all', 'active', 'done'];
@@ -432,8 +432,7 @@ const KEYLINE = `${LABEL_WIDTH + 1}px` as const;
 
 /** A row with a label in the left gutter and its controls on the keyline. */
 function field(
-	label: string,
-	labelProps: Record<string, unknown>,
+	{ text, ...labelProps }: { text: string } & Record<string, unknown>,
 	...controls: ComponentChildren[]
 ): ComponentChildren {
 	return h(
@@ -447,7 +446,7 @@ function field(
 				...labelProps,
 				style: { display: 'flex', ...(labelProps.style as object) },
 			},
-			label.padEnd(LABEL_WIDTH),
+			text.padEnd(LABEL_WIDTH),
 		),
 		...controls,
 	);
@@ -484,15 +483,23 @@ interface Ink {
 	alpha(opacity: number): ColorValue;
 }
 
-function inkFrom(channels: string, named: ColorValue, strong: ColorValue): Ink {
+function inkFrom({
+	channels,
+	named,
+	strong,
+}: {
+	channels: string;
+	named: ColorValue;
+	strong: ColorValue;
+}): Ink {
 	const alpha = (opacity: number): ColorValue => `rgb(${channels} / ${opacity.toFixed(2)})`;
 	return { text: named, subtle: `rgb(${channels} / 0.5)`, bright: named, strong, alpha };
 }
 
-const DARK = inkFrom('255 255 255', 'white', '-ansi-bright-white');
+const DARK = inkFrom({ channels: '255 255 255', named: 'white', strong: '-ansi-bright-white' });
 // Light terminals: black ink. -ansi-black is the palette's darkest color, which most light themes
 // keep dark.
-const LIGHT = inkFrom('0 0 0', 'black', '-ansi-black');
+const LIGHT = inkFrom({ channels: '0 0 0', named: 'black', strong: '-ansi-black' });
 
 /**
  * The resting rule under fields and tabs. Terminals draw underline colors opaque, so this is a

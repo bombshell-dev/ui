@@ -51,6 +51,7 @@ async function setup(initial: AppProps = props, background = DARK_BACKGROUND) {
 		type: (input: string) =>
 			ui.terminal.type(
 				input.replace(
+					// oxlint-disable-next-line eslint/no-control-regex -- SGR mouse reports start with ESC.
 					/\x1b\[<(\d+);(\d+);(\d+)([Mm])/g,
 					(_, code: string, x: string, y: string, end: string) =>
 						`\x1b[<${code};${Number(x) + PAD_X};${Number(y) + PAD_Y}${end}`,
