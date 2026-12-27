@@ -1,4 +1,4 @@
-import { close, fixed, open, text, type Op } from '@bomb.sh/tty';
+import { close, fixed, grow, open, text, type Op } from '@bomb.sh/tty';
 import {
 	HTMLInputElement,
 	HTMLSelectElement,
@@ -9,9 +9,17 @@ import { stripAndCollapseAsciiWhitespace } from '../dom/ascii.ts';
 import { listOfOptions } from '../forms/selectedness.ts';
 import { parseTabIndex as parseInteger } from '../focus/parse-tab-index.ts';
 
+type TextOptions = NonNullable<Parameters<typeof text>[1]>;
+
+/** The text decoration a control's own style gives it. */
+export type ControlDecoration = Readonly<
+	Pick<TextOptions, 'underline' | 'underlineColor' | 'attrs'>
+>;
+
 /**
  * What a form control paints in place of its children. Like a browser's native widgets,
- * controls take their default size from attributes such as `size`, not from CSS.
+ * controls take their default size from attributes such as `size`, not from CSS, and CSS
+ * `width` and `height` override it.
  */
 export interface ControlPaint {
 	/**
@@ -21,33 +29,57 @@ export interface ControlPaint {
 	width?: number;
 	/** Default content height in cells. */
 	height: number;
-	/** The ops inside the control's content box. Layout scopes the ids of boxes they open to the control. */
-	content: Op[];
+	/** The ops drawn inside the control's box. */
+	ops: Op[];
 }
 
-/** What a control inherits from layout for painting. */
+/** What a control takes from layout for painting. */
 export interface PaintContext {
+	/** The control's own box id; boxes inside it take ids under it. */
+	readonly id: string;
+	readonly decoration: ControlDecoration;
 	/** The TTY color of the element's inherited `accent-color`. */
-	accent: string;
+	readonly accent: string;
 }
 
 /** The paint for a form control, or undefined to lay the element out from its children. */
-export function paintControl(element: Element, { accent }: PaintContext): ControlPaint | undefined {
+export function paintControl(element: Element, context: PaintContext): ControlPaint | undefined {
 	if (element instanceof HTMLInputElement) {
 		if (TEXT_FIELD_TYPES.has(element.type)) {
-			return paintTextField(element);
+			return paintTextField(element, context);
 		}
 		if (element.type === 'checkbox') {
-			return paintMark(element, { marks: CHECKBOX_MARKS, accent });
+			return paintMark(element, { marks: CHECKBOX_MARKS, context });
 		}
 		if (element.type === 'radio') {
-			return paintMark(element, { marks: RADIO_MARKS, accent });
+			return paintMark(element, { marks: RADIO_MARKS, context });
 		}
 	}
 	if (element instanceof HTMLSelectElement && isDropDown(element)) {
-		return paintDropDown(element);
+		return paintDropDown(element, context);
 	}
 	return undefined;
+}
+
+/**
+ * A box that fills the control's content box and clips what overflows it, as a browser's
+ * native widgets do, so long values stop at the padding. Its text takes `decoration`.
+ */
+function contentBox(content: Op[], { id, decoration }: PaintContext): Op[] {
+	return [
+		open(`${id} content`, {
+			layout: { width: grow(), height: grow() },
+			clip: { horizontal: true, vertical: true },
+		}),
+		...content.map((op) => ('content' in op ? decorate(op, decoration) : op)),
+		close(),
+	];
+}
+
+/** A text op with `decoration` added, keeping the op's own attributes. */
+function decorate(op: Op & { attrs?: number }, decoration: ControlDecoration): Op {
+	const attrs = (op.attrs ?? 0) | (decoration.attrs ?? 0);
+	return { ...decoration, ...op, ...(attrs === 0 ? {} : { attrs }) };
 }
 
 /** Input types that paint as a single-line text field. */
@@ -59,14 +91,14 @@ const TEXT_WRAP_NONE = 2;
 /** The default number of cells a text field shows, from the HTML `size` attribute. */
 const DEFAULT_SIZE = 20;
 
-function paintTextField(input: HTMLInputElement): ControlPaint {
+function paintTextField(input: HTMLInputElement, context: PaintContext): ControlPaint {
 	// https://html.spec.whatwg.org/multipage/input.html#attr-input-size
 	const size = parseInteger(input.getAttributeNS(null, 'size'));
 	const value = input.type === 'password' ? '•'.repeat([...input.value].length) : input.value;
 	return {
 		width: size !== null && size > 0 ? size : DEFAULT_SIZE,
 		height: 1,
-		content: value === '' ? [] : [text(value, { wrap: TEXT_WRAP_NONE })],
+		ops: contentBox(value === '' ? [] : [text(value, { wrap: TEXT_WRAP_NONE })], context),
 	};
 }
 
@@ -81,10 +113,10 @@ const RADIO_MARKS: Marks = ['○', '●'];
  */
 function paintMark(
 	input: HTMLInputElement,
-	{ marks: [unchecked, checked], accent }: { marks: Marks; accent: string },
+	{ marks: [unchecked, checked], context }: { marks: Marks; context: PaintContext },
 ): ControlPaint {
-	const content = input.checked ? text(checked, { color: accent }) : text(unchecked);
-	return { width: 1, height: 1, content: [content] };
+	const mark = input.checked ? text(checked, { color: context.accent }) : text(unchecked);
+	return { width: 1, height: 1, ops: contentBox([mark], context) };
 }
 
 /** Selects with `multiple` or a `size` over 1 are list boxes, which keep laying out their options. */
@@ -99,7 +131,7 @@ const ARROW = ' ▾';
  * option, as in browsers. Every distinct label is stacked in a one-row column under the
  * selected one, so tty sizes the column to the widest label in cells and clips the rest.
  */
-function paintDropDown(select: HTMLSelectElement): ControlPaint {
+function paintDropDown(select: HTMLSelectElement, context: PaintContext): ControlPaint {
 	const options = listOfOptions(select);
 	const selected = options[select.selectedIndex];
 	const label = selected ? optionLabel(selected) : '';
@@ -107,15 +139,18 @@ function paintDropDown(select: HTMLSelectElement): ControlPaint {
 	labels.delete('');
 	return {
 		height: 1,
-		content: [
-			open('labels', {
-				layout: { direction: 'ttb', height: fixed(1) },
-				clip: { vertical: true },
-			}),
-			...[...labels].map((each) => text(each, { wrap: TEXT_WRAP_NONE })),
-			close(),
-			text(ARROW, { wrap: TEXT_WRAP_NONE }),
-		],
+		ops: contentBox(
+			[
+				open(`${context.id} labels`, {
+					layout: { direction: 'ttb', height: fixed(1) },
+					clip: { vertical: true },
+				}),
+				...[...labels].map((each) => text(each, { wrap: TEXT_WRAP_NONE })),
+				close(),
+				text(ARROW, { wrap: TEXT_WRAP_NONE }),
+			],
+			context,
+		),
 	};
 }
 
