@@ -196,7 +196,6 @@ export function App({ tasks: initialTasks = [], darkScheme }: AppProps) {
 			ref: app,
 			style: {
 				gap: '3px',
-				color: ink.text,
 				paddingTop: '1px',
 				paddingBottom: '1px',
 				paddingLeft: '2px',
@@ -453,53 +452,41 @@ function field(
 }
 
 /**
- * A label follows its controls: bold in the accent while one is focused, bold bright white while
- * one or the label itself is hovered, and subtle otherwise.
+ * A label follows its controls: bold in the accent while one is focused, bold in the terminal's
+ * own text color while one or the label itself is hovered, and subtle otherwise.
  */
 function labelStyle(
 	ink: Ink,
 	{ hovered, focused }: { hovered: boolean; focused: boolean },
-): { color: ColorValue; fontWeight: 'bold' | 'normal' } {
+): { color?: ColorValue; fontWeight: 'bold' | 'normal' } {
 	return {
-		color: focused ? 'accentcolor' : hovered ? ink.strong : ink.subtle,
+		color: focused ? 'accentcolor' : hovered ? undefined : ink.subtle,
 		fontWeight: focused || hovered ? 'bold' : 'normal',
 	};
 }
 
 /**
- * The colors the app draws with on one kind of terminal: white on dark, black on light. Translucent
- * ink is the same color at a lower opacity, which tty blends over what is behind it.
+ * The ink the app draws subtle text, rules and fills with: white on dark terminals, black on light
+ * ones. Translucent ink is the same color at a lower opacity, which tty blends over what is behind
+ * it. Body text sets no color at all, so it stays the terminal's own, even on a terminal that
+ * doesn't report its background and so can't say whether it's dark.
  */
 interface Ink {
-	/** Body text. */
-	text: ColorValue;
 	/** Subtle text: the ink at half opacity. */
 	subtle: ColorValue;
-	/** The rule under a hovered or filled field or tab, and hovered tab text. */
+	/** The rule under a hovered or filled field or tab. */
 	bright: ColorValue;
-	/** A hovered label. */
-	strong: ColorValue;
 	/** The ink at an opacity from 0 to 1. */
 	alpha(opacity: number): ColorValue;
 }
 
-function inkFrom({
-	channels,
-	named,
-	strong,
-}: {
-	channels: string;
-	named: ColorValue;
-	strong: ColorValue;
-}): Ink {
+function inkFrom({ channels, named }: { channels: string; named: ColorValue }): Ink {
 	const alpha = (opacity: number): ColorValue => `rgb(${channels} / ${opacity.toFixed(2)})`;
-	return { text: named, subtle: `rgb(${channels} / 0.5)`, bright: named, strong, alpha };
+	return { subtle: `rgb(${channels} / 0.5)`, bright: named, alpha };
 }
 
-const DARK = inkFrom({ channels: '255 255 255', named: 'white', strong: '-ansi-bright-white' });
-// Light terminals: black ink. -ansi-black is the palette's darkest color, which most light themes
-// keep dark.
-const LIGHT = inkFrom({ channels: '0 0 0', named: 'black', strong: '-ansi-black' });
+const DARK = inkFrom({ channels: '255 255 255', named: 'white' });
+const LIGHT = inkFrom({ channels: '0 0 0', named: 'black' });
 
 /**
  * The resting rule under fields and tabs. Terminals draw underline colors opaque, so this is a
@@ -546,7 +533,7 @@ function tabStyle(
 	return {
 		...rule(hovered ? ink.bright : SUBTLE_RULE),
 		backgroundColor: 'transparent',
-		color: hovered ? ink.bright : ink.subtle,
+		color: hovered ? undefined : ink.subtle,
 	};
 }
 
@@ -560,8 +547,8 @@ function complete(tasks: Task[], event: Task['completesOn']): Task[] {
 	);
 }
 
-function rowColor(ink: Ink, task: Task): ColorValue {
-	return task.done ? ink.subtle : ink.text;
+function rowColor(ink: Ink, task: Task): ColorValue | undefined {
+	return task.done ? ink.subtle : undefined;
 }
 
 /* oxlint-disable bombshell-dev/exported-function-async -- Preact renders synchronously. */

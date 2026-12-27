@@ -77,6 +77,9 @@ const EMPTY_DRAFT = draftRow('what needs doing?');
 /** The app's subtle text color, which labels rest in. */
 const SUBTLE = 'rgb(255 255 255 / 0.5)';
 
+/** The column task text starts on, past the label gutter: the checkbox, then a gap. */
+const KEYLINE_CELLS = 6;
+
 /** The demo's padding: one cell above and below, two either side. */
 const PAD_X = 2;
 const PAD_Y = 1;
@@ -211,9 +214,9 @@ describe('preact example', () => {
 
 		// Hovering the field brightens its label, and hovering the label rules the field white.
 		ui.type(`\x1b[<35;10;${row + 1}M`);
-		await expect.poll(labels).toEqual(['-ansi-bright-white', SUBTLE]);
+		await expect.poll(labels).toEqual(['', SUBTLE]);
 		ui.type(`\x1b[<35;2;${row + 1}M`);
-		await expect.poll(labels).toEqual(['-ansi-bright-white', SUBTLE]);
+		await expect.poll(labels).toEqual(['', SUBTLE]);
 		expect(ui.cell(row, 10).underline).toBe('single');
 		expect(ui.cell(row, 0).bold).toBe(true);
 		expect(ui.cell(row + 2, 0).bold).toBeFalsy();
@@ -235,22 +238,21 @@ describe('preact example', () => {
 		expect(focused()).toBe('all');
 	});
 
-	it('draws in black on a light terminal, and follows the terminal between schemes', async () => {
+	it('draws subtle text in black on a light terminal, and follows the terminal between schemes', async () => {
 		await using ui = await setup(props, LIGHT_BACKGROUND);
 		await expect.poll(ui.lines).toContain(EMPTY_DRAFT);
-		const app = ui.root.querySelector('.app') as unknown as {
-			parentNode: { style: { color: string } };
-		};
 		const labels = (): string[] =>
 			[...ui.root.querySelectorAll('.label')].map(
 				(label) => (label as unknown as { style: { color: string } }).style.color,
 			);
-		expect(app.parentNode.style.color).toBe('black');
 		expect(labels()).toEqual(['rgb(0 0 0 / 0.5)', 'rgb(0 0 0 / 0.5)']);
+		// Body text keeps the terminal's own color.
+		const row = ui.lines().findIndex((line) => line.includes('demo @clack/ui'));
+		expect(ui.cell(row, KEYLINE_CELLS + 2).fg).toBeNull();
 
 		ui.terminal.input.write(DARK_BACKGROUND);
 		await expect.poll(labels).toEqual([SUBTLE, SUBTLE]);
-		expect(app.parentNode.style.color).toBe('white');
+		expect(ui.cell(row, KEYLINE_CELLS + 2).fg).toBeNull();
 	});
 
 	it('moves between tabs with arrow keys, and indicates focus only from the keyboard', async () => {
