@@ -27,6 +27,8 @@ kbd {
 input { background-color: -ansi-bright-black; padding-left: 1px; padding-right: 1px; }
 /* Checkboxes and radio buttons paint only their mark, which takes the accent color when checked. */
 input:is([type=checkbox i], [type=radio i]) { background-color: transparent; padding-left: 0px; padding-right: 0px; }
+/* Disabled checkboxes and radio buttons fade, checked or not. */
+input:is([type=checkbox i], [type=radio i]):disabled { color: -ansi-bright-black; accent-color: -ansi-bright-black; }
 
 /* Drop-downs paint as filled cells with a cell of padding on each side rather than a bordered box, so they
    stay one row tall. */
