@@ -216,7 +216,10 @@ export function App({ tasks: initialTasks = [], darkScheme }: AppProps) {
 				'new',
 				{
 					...hoverable('draft'),
-					style: labelStyle(ink, hoveredField === 'draft', focusedField === 'draft'),
+					style: labelStyle(ink, {
+						hovered: hoveredField === 'draft',
+						focused: focusedField === 'draft',
+					}),
 					onClick: () => draftInput.current?.focus(),
 				},
 				h('input', {
@@ -242,11 +245,10 @@ export function App({ tasks: initialTasks = [], darkScheme }: AppProps) {
 				'show',
 				{
 					...hoverable(`tab-${filter}`),
-					style: labelStyle(
-						ink,
-						hoveredField?.startsWith('tab-') ?? false,
-						focusedField?.startsWith('tab-') ?? false,
-					),
+					style: labelStyle(ink, {
+						hovered: hoveredField?.startsWith('tab-') ?? false,
+						focused: focusedField?.startsWith('tab-') ?? false,
+					}),
 					onClick: () => tabs.current[filter]?.focus(),
 				},
 				// The tabs sit flush against each other.
@@ -267,7 +269,10 @@ export function App({ tasks: initialTasks = [], darkScheme }: AppProps) {
 								value: option,
 								'aria-pressed': String(option === filter),
 								...hoverable(`tab-${option}`),
-								style: tabStyle(ink, option === filter, hoveredField === `tab-${option}`),
+								style: tabStyle(ink, {
+									selected: option === filter,
+									hovered: hoveredField === `tab-${option}`,
+								}),
 								onFocus: () => setFocusedField(`tab-${option}`),
 								onBlur: () =>
 									setFocusedField((current) => (current === `tab-${option}` ? null : current)),
@@ -454,8 +459,7 @@ function field(
  */
 function labelStyle(
 	ink: Ink,
-	hovered: boolean,
-	focused: boolean,
+	{ hovered, focused }: { hovered: boolean; focused: boolean },
 ): { color: ColorValue; fontWeight: 'bold' | 'normal' } {
 	return {
 		color: focused ? 'accentcolor' : hovered ? ink.strong : ink.subtle,
@@ -496,7 +500,6 @@ const LIGHT = inkFrom('0 0 0', 'black', '-ansi-black');
  */
 const SUBTLE_RULE: ColorValue = 'gray';
 
-
 interface Rule {
 	borderStyle: 'solid';
 	borderColor: ColorValue;
@@ -528,8 +531,7 @@ function rule(color: ColorValue): Rule {
  */
 function tabStyle(
 	ink: Ink,
-	selected: boolean,
-	hovered: boolean,
+	{ selected, hovered }: { selected: boolean; hovered: boolean },
 ): Partial<Rule> & { backgroundColor?: ColorValue; color?: ColorValue } {
 	if (selected) {
 		return { color: 'accentcolortext' };

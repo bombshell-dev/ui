@@ -237,7 +237,9 @@ describe('preact example', () => {
 	it('draws in black on a light terminal, and follows the terminal between schemes', async () => {
 		await using ui = await setup(props, LIGHT_BACKGROUND);
 		await expect.poll(ui.lines).toContain(EMPTY_DRAFT);
-		const app = ui.root.querySelector('.app') as unknown as { parentNode: { style: { color: string } } };
+		const app = ui.root.querySelector('.app') as unknown as {
+			parentNode: { style: { color: string } };
+		};
 		const labels = (): string[] =>
 			[...ui.root.querySelectorAll('.label')].map(
 				(label) => (label as unknown as { style: { color: string } }).style.color,
