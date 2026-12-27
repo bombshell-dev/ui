@@ -26,6 +26,9 @@ kbd {
    stay one row tall. */
 input { background-color: -ansi-bright-black; padding-left: 1px; padding-right: 1px; }
 
+/* Hidden inputs aren't rendered. */
+input[type=hidden i] { display: none; }
+
 /* Buttons paint as a row filled with the accent rather than a bordered box, so they stay one row tall. */
 button { background-color: AccentColor; color: AccentColorText; padding-left: 1px; padding-right: 1px; }
 /* Disabled buttons lose the accent, as browsers fade them. */
