@@ -73,6 +73,32 @@ describe('style rendering', () => {
 		});
 	});
 
+	it('blends control fills over the background the terminal reports, and paints them opaque until then', async () => {
+		await using ui = await createTestUI({ cols: 6, rows: 1 });
+		const { document, terminal } = ui;
+		document.body!.innerHTML = '<input size="2">';
+
+		await expect.poll(() => terminal.getCell(0, 0).bg).toMatchObject({ r: 128, g: 128, b: 128 });
+
+		// An OSC 11 reply: a near-black background, under an 8% white layer.
+		terminal.input.write('\x1b]11;rgb:1e1e/1e1e/2e2e\x1b\\');
+		await expect.poll(() => terminal.getCell(0, 0).bg).toMatchObject({ r: 48, g: 48, b: 62 });
+
+		terminal.input.write('\x1b]11;rgb:f0f0/f0f0/f0f0\x1b\\');
+		await expect.poll(() => terminal.getCell(0, 0).bg).toMatchObject({ r: 221, g: 221, b: 221 });
+	});
+
+	it('keeps control fills opaque without truecolor, which has nothing to blend them in', async () => {
+		vi.stubEnv('COLORTERM', '');
+		await using ui = await createTestUI({ cols: 6, rows: 1 });
+		const { document, terminal } = ui;
+		document.body!.innerHTML = '<input size="2"><span>x</span>';
+		terminal.input.write('\x1b]11;rgb:1e1e/1e1e/2e2e\x1b\\');
+		await expect.poll(() => terminal.screen.getLines()).toEqual(['    x']);
+		await new Promise((resolve) => setTimeout(resolve, 50));
+		expect(terminal.getCell(0, 0).bg).toMatchObject({ r: 128, g: 128, b: 128 });
+	});
+
 	it('lets a span become a flex container', async () => {
 		await using ui = await createTestUI({ cols: 12, rows: 4 });
 		const { document, terminal } = ui;

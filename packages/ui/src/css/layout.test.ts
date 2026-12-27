@@ -19,6 +19,7 @@ import {
 	type HTMLTextAreaElement,
 } from '../dom.ts';
 import { getUserAgentStates } from '../dom/element-state.ts';
+import { setStyleEnvironment, setTranslucentFills } from './style-document.ts';
 import { asap } from '../terminal/frame-clock.ts';
 import { Layout } from './layout.ts';
 import { RenderApi } from '../terminal/render.ts';
@@ -700,6 +701,7 @@ describe('cursor', () => {
 			.flatMap((op) => ('id' in op && !op.id.endsWith(' content') ? [op.id] : []));
 		const field = (width: number): Parameters<typeof open>[1] => ({
 			bg: '-ansi-bright-black',
+			color: '-ansi-black',
 			cursor: 'text',
 			layout: { width: fixed(width + 2), height: fixed(1), padding: { left: 1, right: 1 } },
 		});
@@ -784,6 +786,7 @@ describe('cursor', () => {
 			.flatMap((op) => ('id' in op && /^TEXTAREA: \d+$/.test(op.id) ? [op.id] : []));
 		const box = (width: number): Parameters<typeof open>[1] => ({
 			bg: '-ansi-bright-black',
+			color: '-ansi-black',
 			cursor: 'text',
 			layout: { width: fixed(width + 2), height: fixed(2), padding: { left: 1, right: 1 } },
 			clip: { horizontal: true },
@@ -879,7 +882,7 @@ describe('cursor', () => {
 		]);
 	});
 
-	it('brightens filled controls on hover and fills them with white on focus', () => {
+	it('lightens opaque filled controls on hover and focus', () => {
 		const document = createHTMLDocument(() => {});
 		const body = document.body!;
 		body.innerHTML = '<input><input type="checkbox">';
@@ -893,11 +896,78 @@ describe('cursor', () => {
 
 		getUserAgentStates(field!).add('hover');
 		getUserAgentStates(checkbox!).add('hover');
-		expect(opened()[0]).toMatchObject({ bg: '-ansi-bright-black', color: '-ansi-bright-white' });
+		expect(opened()[0]).toMatchObject({ bg: '-ansi-white', color: '-ansi-black' });
 		expect(opened()[1]).not.toHaveProperty('color');
 
 		field!.focus();
+		expect(opened()[0]).toMatchObject({ bg: '-ansi-bright-white', color: '-ansi-black' });
+	});
+
+	it('lays translucent state layers on filled controls where the terminal can blend them', () => {
+		const document = createHTMLDocument(() => {});
+		setTranslucentFills(document, true);
+		setStyleEnvironment(document, { colorScheme: 'dark' });
+		const body = document.body!;
+		body.innerHTML = '<input><select><option>a</option></select><input disabled>';
+		const [field, select, disabled] = body.children as unknown as Element[];
+		const layout = new Layout(body);
+		const changes = new Set([body, field!, select!, disabled!]);
+		const opened = (): Op[] =>
+			[...layout.layout({ changes })].filter(
+				(op) => 'id' in op && /^(INPUT|SELECT): \d+$/.test(op.id),
+			);
+		const layer = (alpha: number, channel = 255): { bg: string } => ({
+			bg: `rgba(${channel}, ${channel}, ${channel}, ${alpha})`,
+		});
+
+		expect(opened()).toMatchObject([layer(0.08), layer(0.08), layer(0.08)]);
+		expect(opened()[2]).toMatchObject({ color: '-ansi-bright-black' });
+		getUserAgentStates(field!).add('hover');
+		getUserAgentStates(disabled!).add('hover');
+		expect(opened()[0]).toEqual(expect.objectContaining(layer(0.16)));
+		expect(opened()[0]).not.toHaveProperty('color');
+		expect(opened()[2]).toMatchObject(layer(0.08));
+		(field as HTMLInputElement).focus();
+		expect(opened()[0]).toMatchObject(layer(0.2));
+		expect(opened()[0]).not.toHaveProperty('color');
+
+		setStyleEnvironment(document, { colorScheme: 'light' });
+		expect(opened()).toMatchObject([layer(0.2, 0), layer(0.08, 0), layer(0.08, 0)]);
+		getUserAgentStates(select!).add('hover');
+		expect(opened()[1]).toMatchObject(layer(0.16, 0));
+		(select as HTMLInputElement).focus();
+		expect(opened()[1]).toMatchObject(layer(0.2, 0));
+
+		setTranslucentFills(document, false);
+		expect(opened()).toMatchObject([
+			{ bg: '-ansi-white', color: '-ansi-black' },
+			{ bg: '-ansi-bright-white', color: '-ansi-black' },
+			{ bg: '-ansi-bright-black', color: '-ansi-white' },
+		]);
+	});
+
+	it("brightens a button's accent on hover, and fills it with white only while focus is indicated", () => {
+		const document = createHTMLDocument(() => {});
+		const body = document.body!;
+		body.innerHTML = '<button>a</button><input type="submit" disabled>';
+		const [button, submit] = body.children as unknown as Element[];
+		const layout = new Layout(body);
+		const changes = new Set([body, button!, submit!]);
+		const opened = (): Op[] =>
+			[...layout.layout({ changes })].filter(
+				(op) => 'id' in op && /^(BUTTON|INPUT): \d+$/.test(op.id),
+			);
+		getUserAgentStates(button!).add('hover');
+		getUserAgentStates(submit!).add('hover');
+		expect(opened()).toMatchObject([
+			{ bg: '-ansi-bright-cyan', color: '-ansi-black' },
+			{ bg: '-ansi-bright-black' },
+		]);
+
+		(button as HTMLInputElement).focus();
 		expect(opened()[0]).toMatchObject({ bg: '-ansi-white', color: '-ansi-black' });
+		getUserAgentStates(button!).delete('focus-visible');
+		expect(opened()[0]).toMatchObject({ bg: '-ansi-bright-cyan', color: '-ansi-black' });
 	});
 
 	it('keeps disabled fields faded on hover, and fills focused checkboxes and radios', () => {
@@ -911,7 +981,7 @@ describe('cursor', () => {
 		const opened = (): Op[] => ops().filter((op) => 'id' in op && /^INPUT: \d+$/.test(op.id));
 
 		getUserAgentStates(field!).add('hover');
-		expect(opened()[0]).toMatchObject({ color: '-ansi-black' });
+		expect(opened()[0]).toMatchObject({ bg: '-ansi-bright-black', color: '-ansi-white' });
 
 		checkbox!.focus();
 		expect(opened()[1]).toMatchObject({ bg: '-ansi-white', color: '-ansi-black' });
@@ -919,6 +989,9 @@ describe('cursor', () => {
 		radio!.focus();
 		expect(opened()[1]).not.toHaveProperty('bg');
 		expect(opened()[2]).toMatchObject({ bg: '-ansi-white', color: '-ansi-black' });
+		// A click focuses it without indicating focus, so it keeps its bare mark.
+		getUserAgentStates(radio!).delete('focus-visible');
+		expect(opened()[2]).not.toHaveProperty('bg');
 	});
 
 	it('shows no caret in fields without a selection, which take no typing yet', () => {
@@ -974,6 +1047,7 @@ describe('cursor', () => {
 		expect(ops.slice(1)).toEqual([
 			open(id.id, {
 				bg: '-ansi-bright-black',
+				color: '-ansi-black',
 				cursor: 'pointer',
 				layout: { height: fixed(1), padding: { left: 1, right: 1 } },
 			}),
@@ -1004,7 +1078,7 @@ describe('cursor', () => {
 		body.innerHTML = '<input disabled value="a"><select disabled><option>b</option></select>';
 		const ops = [...new Layout(body).layout()];
 		const boxes = ops.filter((op) => 'id' in op && /^[A-Z]+: \d+$/.test(op.id));
-		const faded = { bg: '-ansi-bright-black', color: '-ansi-black', cursor: 'not-allowed' };
+		const faded = { bg: '-ansi-bright-black', color: '-ansi-white', cursor: 'not-allowed' };
 		expect(boxes.slice(1)).toMatchObject([faded, faded]);
 	});
 
