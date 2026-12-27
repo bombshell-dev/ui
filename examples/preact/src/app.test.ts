@@ -13,9 +13,18 @@ const props: AppProps = {
 	],
 };
 
-async function setup(initial: AppProps = props) {
+/** A dark background color report, as a terminal answers OSC 11. */
+const DARK_BACKGROUND = '\x1b]11;rgb:1e1e/1e1e/1e1e\x1b\\';
+/** A light background color report. */
+const LIGHT_BACKGROUND = '\x1b]11;rgb:ffff/ffff/ffff\x1b\\';
+
+async function setup(initial: AppProps = props, background = DARK_BACKGROUND) {
 	const ui = await createTestUI({ cols: 64, rows: 16, clock: fps(60) });
 	const { document } = ui;
+	// The test terminal doesn't answer the color probe, so report its background as it would.
+	ui.terminal.input.write(background);
+	const dark = document.defaultView!.matchMedia('(prefers-color-scheme: dark)');
+	await expect.poll(() => dark.matches).toBe(background === DARK_BACKGROUND);
 	const root = document.createElement('div');
 	document.documentElement!.appendChild(root);
 	const unmount = mount(root, initial);
@@ -223,6 +232,22 @@ describe('preact example', () => {
 		ui.type(`\x1b[<0;2;${tabs + 1}M\x1b[<0;2;${tabs + 1}m`);
 		await expect.poll(labels).toEqual([SUBTLE, 'accentcolor']);
 		expect(focused()).toBe('all');
+	});
+
+	it('draws in black on a light terminal, and follows the terminal between schemes', async () => {
+		await using ui = await setup(props, LIGHT_BACKGROUND);
+		await expect.poll(ui.lines).toContain(EMPTY_DRAFT);
+		const app = ui.root.querySelector('.app') as unknown as { parentNode: { style: { color: string } } };
+		const labels = (): string[] =>
+			[...ui.root.querySelectorAll('.label')].map(
+				(label) => (label as unknown as { style: { color: string } }).style.color,
+			);
+		expect(app.parentNode.style.color).toBe('black');
+		expect(labels()).toEqual(['rgb(0 0 0 / 0.5)', 'rgb(0 0 0 / 0.5)']);
+
+		ui.terminal.input.write(DARK_BACKGROUND);
+		await expect.poll(labels).toEqual([SUBTLE, SUBTLE]);
+		expect(app.parentNode.style.color).toBe('white');
 	});
 
 	it('moves between tabs with arrow keys, and indicates focus only from the keyboard', async () => {
