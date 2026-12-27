@@ -11,7 +11,12 @@ import {
 	type Op,
 } from '@bomb.sh/tty';
 import { assert, describe, expect, it, vi } from 'vitest';
-import { createHTMLDocument, type HTMLInputElement, type HTMLTemplateElement } from '../dom.ts';
+import {
+	createHTMLDocument,
+	type Element,
+	type HTMLInputElement,
+	type HTMLTemplateElement,
+} from '../dom.ts';
 import { asap } from '../terminal/frame-clock.ts';
 import { Layout } from './layout.ts';
 import { RenderApi } from '../terminal/render.ts';
@@ -599,7 +604,7 @@ describe('cursor', () => {
 			'<a href="/">link</a><a>anchor</a><button>go</button><input type="CHECKBOX"><input type="text"><select disabled></select>';
 		const ops = [...new Layout(body).layout()];
 		const cursors = ops.flatMap((op) =>
-			'id' in op && op !== ops[0] && !op.id.endsWith(' content') ? [op.cursor] : [],
+			'id' in op && op !== ops[0] && /^[A-Z]+: \d+$/.test(op.id) ? [op.cursor] : [],
 		);
 		expect(cursors).toEqual(['pointer', undefined, 'pointer', 'pointer', 'text', 'not-allowed']);
 	});
@@ -737,6 +742,86 @@ describe('cursor', () => {
 		expect([...layout.layout()].filter((op) => 'content' in op)).toEqual([
 			text('typed', { wrap: 2 }),
 		]);
+	});
+
+	it('paints a drop-down as its selected option and an arrow, as wide as its widest option', async () => {
+		const document = createHTMLDocument(() => {});
+		const body = document.body!;
+		body.innerHTML =
+			'<select><option disabled>no</option><option> two\n words </option><optgroup><option label="widest one">x</option></optgroup></select>';
+		const select = body.firstChild as Element;
+		const layout = new Layout(body);
+		const ops = [...layout.layout()];
+		const id = ops.slice(1).find((op) => 'id' in op);
+		assert(id && 'id' in id);
+		const labels = (...each: string[]): Op[] => [
+			open(`${id.id} labels`, {
+				layout: { direction: 'ttb', height: fixed(1) },
+				clip: { vertical: true },
+			}),
+			...each.map((label) => text(label, { wrap: 2 })),
+			close(),
+			text(' ▾', { wrap: 2 }),
+		];
+		expect(ops.slice(1)).toEqual([
+			open(id.id, {
+				bg: '-ansi-bright-black',
+				cursor: 'pointer',
+				layout: { height: fixed(1), padding: { left: 1, right: 1 } },
+			}),
+			open(`${id.id} content`, {
+				layout: { width: grow(), height: grow() },
+				clip: { horizontal: true, vertical: true },
+			}),
+			...labels('two words', 'no', 'widest one'),
+			close(),
+			close(),
+			close(),
+		]);
+		const term = await createTerm({ width: 40, height: 4 });
+		const { info, errors } = term.render(ops);
+		expect(errors).toEqual([]);
+		// The widest label is 10 cells, the arrow 2 and the padding 2.
+		expect(info.get(id.id)?.bounds).toMatchObject({ width: 14, height: 1 });
+
+		select.querySelector('[label]')!.setAttribute('selected', '');
+		expect([...layout.layout()].filter((op) => 'content' in op)[0]).toEqual(
+			text('widest one', { wrap: 2 }),
+		);
+	});
+
+	it('fades disabled text fields and drop-downs', () => {
+		const document = createHTMLDocument(() => {});
+		const body = document.body!;
+		body.innerHTML = '<input disabled value="a"><select disabled><option>b</option></select>';
+		const ops = [...new Layout(body).layout()];
+		const boxes = ops.filter((op) => 'id' in op && /^[A-Z]+: \d+$/.test(op.id));
+		const faded = { bg: '-ansi-bright-black', color: '-ansi-black', cursor: 'not-allowed' };
+		expect(boxes.slice(1)).toMatchObject([faded, faded]);
+	});
+
+	it('sizes a drop-down by the cells its labels take', async () => {
+		const document = createHTMLDocument(() => {});
+		const body = document.body!;
+		body.innerHTML = '<select><option>a</option><option>日本語</option></select>';
+		const ops = [...new Layout(body).layout()];
+		const id = ops.slice(1).find((op) => 'id' in op);
+		assert(id && 'id' in id);
+		const term = await createTerm({ width: 40, height: 4 });
+		const { info, errors } = term.render(ops);
+		expect(errors).toEqual([]);
+		expect(info.get(id.id)?.bounds).toMatchObject({ width: 6 + 2 + 2 });
+		expect(info.get(`${id.id} content`)?.bounds).toMatchObject({ width: 8 });
+	});
+
+	it('leaves list boxes to lay out their options', () => {
+		const document = createHTMLDocument(() => {});
+		const body = document.body!;
+		body.innerHTML =
+			'<select multiple><option>a</option></select><select size="2"><option>b</option></select>';
+		const ops = [...new Layout(body).layout()];
+		expect(ops.filter((op) => 'content' in op)).toEqual([text('a'), text('b')]);
+		expect(ops.some((op) => 'layout' in op && op.layout?.width)).toBe(false);
 	});
 
 	it('fades disabled checkboxes and radio buttons, checked or not', () => {

@@ -1,5 +1,12 @@
-import { close, grow, open, text, type Op } from '@bomb.sh/tty';
-import { HTMLInputElement, type Element } from '../dom.ts';
+import { close, fixed, grow, open, text, type Op } from '@bomb.sh/tty';
+import {
+	HTMLInputElement,
+	HTMLSelectElement,
+	type Element,
+	type HTMLOptionElement,
+} from '../dom.ts';
+import { stripAndCollapseAsciiWhitespace } from '../dom/ascii.ts';
+import { listOfOptions } from '../forms/selectedness.ts';
 import { parseTabIndex as parseInteger } from '../focus/parse-tab-index.ts';
 
 type TextOptions = NonNullable<Parameters<typeof text>[1]>;
@@ -15,8 +22,11 @@ export type ControlDecoration = Readonly<
  * `width` and `height` override it.
  */
 export interface ControlPaint {
-	/** Default content width in cells. */
-	width: number;
+	/**
+	 * Default content width in cells, or undefined for as wide as the content, which tty
+	 * measures, so wide characters count as the cells they take.
+	 */
+	width?: number;
 	/** Default content height in cells. */
 	height: number;
 	/** The ops drawn inside the control's box. */
@@ -44,6 +54,9 @@ export function paintControl(element: Element, context: PaintContext): ControlPa
 		if (element.type === 'radio') {
 			return paintMark(element, { marks: RADIO_MARKS, context });
 		}
+	}
+	if (element instanceof HTMLSelectElement && isDropDown(element)) {
+		return paintDropDown(element, context);
 	}
 	return undefined;
 }
@@ -104,4 +117,45 @@ function paintMark(
 ): ControlPaint {
 	const mark = input.checked ? text(checked, { color: context.accent }) : text(unchecked);
 	return { width: 1, height: 1, ops: contentBox([mark], context) };
+}
+
+/** Selects with `multiple` or a `size` over 1 are list boxes, which keep laying out their options. */
+function isDropDown(select: HTMLSelectElement): boolean {
+	return !select.multiple && select.size <= 1;
+}
+
+const ARROW = ' ▾';
+
+/**
+ * A drop-down shows its selected option and an arrow, and is as wide as its widest
+ * option, as in browsers. Every distinct label is stacked in a one-row column under the
+ * selected one, so tty sizes the column to the widest label in cells and clips the rest.
+ */
+function paintDropDown(select: HTMLSelectElement, context: PaintContext): ControlPaint {
+	const options = listOfOptions(select);
+	const selected = options[select.selectedIndex];
+	const label = selected ? optionLabel(selected) : '';
+	const labels = new Set([label, ...options.map(optionLabel)]);
+	labels.delete('');
+	return {
+		height: 1,
+		ops: contentBox(
+			[
+				open(`${context.id} labels`, {
+					layout: { direction: 'ttb', height: fixed(1) },
+					clip: { vertical: true },
+				}),
+				...[...labels].map((each) => text(each, { wrap: TEXT_WRAP_NONE })),
+				close(),
+				text(ARROW, { wrap: TEXT_WRAP_NONE }),
+			],
+			context,
+		),
+	};
+}
+
+/** https://html.spec.whatwg.org/multipage/form-elements.html#concept-option-label */
+function optionLabel(option: HTMLOptionElement): string {
+	const label = option.getAttributeNS(null, 'label');
+	return label || stripAndCollapseAsciiWhitespace(option.textContent ?? '');
 }

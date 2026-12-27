@@ -291,9 +291,12 @@ export class Layout {
 			// A control's default size is its content box, so padding and borders add to it. A CSS
 			// `width` or `height` overrides it, as in browsers.
 			const [horizontal, vertical] = boxEdges(style);
+			const width =
+				style.width ??
+				(control.width === undefined ? undefined : fixed(control.width + horizontal));
 			props.layout = {
 				...props.layout,
-				width: style.width ?? fixed(control.width + horizontal),
+				...(width === undefined ? {} : { width }),
 				height: style.height ?? fixed(control.height + vertical),
 			};
 		}
