@@ -880,6 +880,19 @@ describe('cursor', () => {
 		expect(opened()[0]).toMatchObject({ bg: '-ansi-white', color: '-ansi-black' });
 	});
 
+	it('shows no caret in fields without a selection, which take no typing yet', () => {
+		const document = createHTMLDocument(() => {});
+		const body = document.body!;
+		body.innerHTML = '<input type="email" value="a@b.c"><input type="number">';
+		const [email, number] = body.children as unknown as HTMLInputElement[];
+		const layout = new Layout(body);
+		const content = (): Op[] => [...layout.layout()].filter((op) => 'content' in op);
+		email!.focus();
+		expect(content()).toEqual([text('a@b.c', { wrap: 2 })]);
+		number!.focus();
+		expect(content()).toEqual([text('a@b.c', { wrap: 2 })]);
+	});
+
 	it('stops a word wider than a text area at its edge, and hits the text area under its handle', async () => {
 		const document = createHTMLDocument(() => {});
 		const body = document.body!;

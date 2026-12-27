@@ -169,11 +169,15 @@ function paintTextArea(textarea: HTMLTextAreaElement): ControlPaint {
 
 /**
  * Where a focused field's caret sits, in code points as tty counts them: at the focus end of
- * the selection, which is its start when the selection runs backward.
+ * the selection, which is its start when the selection runs backward. Fields that have no
+ * selection, such as `email` and `number`, can't be typed in yet, so they show no caret.
  */
-function caretOffset(input: HTMLInputElement): number {
+function caretOffset(input: HTMLInputElement): number | undefined {
 	const offset =
-		input.selectionDirection === 'backward' ? input.selectionStart! : input.selectionEnd!;
+		input.selectionDirection === 'backward' ? input.selectionStart : input.selectionEnd;
+	if (offset === null) {
+		return undefined;
+	}
 	let codePoints = 0;
 	for (const _ of input.value.slice(0, offset)) {
 		codePoints++;
