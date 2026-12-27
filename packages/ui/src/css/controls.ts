@@ -57,7 +57,7 @@ export function paintControl(element: Element, context: PaintContext): ControlPa
 			return paintMark(element, { marks: RADIO_MARKS, context });
 		}
 		if (BUTTON_LABELS.has(element.type)) {
-			return paintInputButton(element);
+			return paintInputButton(element, context);
 		}
 	}
 	if (element instanceof HTMLSelectElement && isDropDown(element)) {
@@ -274,11 +274,11 @@ const BUTTON_LABELS = new Map([
 ]);
 
 /** A button input shows its `value`, or its type's default label, on one row as wide as the label. */
-function paintInputButton(input: HTMLInputElement): ControlPaint {
+function paintInputButton(input: HTMLInputElement, context: PaintContext): ControlPaint {
 	const label = input.getAttributeNS(null, 'value') ?? BUTTON_LABELS.get(input.type) ?? '';
 	return {
 		width: [...label].length,
 		height: 1,
-		content: label === '' ? [] : [text(label, { wrap: TEXT_WRAP_NONE })],
+		ops: contentBox(label === '' ? [] : [text(label, { wrap: TEXT_WRAP_NONE })], context),
 	};
 }
