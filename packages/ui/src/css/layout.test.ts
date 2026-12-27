@@ -626,6 +626,34 @@ describe('cursor', () => {
 		]);
 	});
 
+	it('paints buttons as a row filled with the accent with a cell of padding on each side', () => {
+		const document = createHTMLDocument(() => {});
+		const body = document.body!;
+		body.innerHTML = '<button>go</button>';
+		const ops = [...new Layout(body).layout()];
+		const button = ops[1];
+		assert(button && 'id' in button);
+		expect(ops.slice(1)).toEqual([
+			open(button.id, {
+				bg: '-ansi-cyan',
+				color: '-ansi-black',
+				cursor: 'pointer',
+				layout: { padding: { left: 1, right: 1 } },
+			}),
+			text('go'),
+			close(),
+			close(),
+		]);
+	});
+
+	it('paints disabled buttons without the accent', () => {
+		const document = createHTMLDocument(() => {});
+		const body = document.body!;
+		body.innerHTML = '<button disabled>go</button>';
+		const [, button] = [...new Layout(body).layout()];
+		expect(button).toMatchObject({ bg: '-ansi-bright-black', cursor: 'not-allowed' });
+	});
+
 	it('paints text fields as a padded, filled row sized by the size attribute, clipping the value', () => {
 		const document = createHTMLDocument(() => {});
 		const body = document.body!;
