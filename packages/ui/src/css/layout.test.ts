@@ -737,6 +737,7 @@ describe('cursor', () => {
 			bg: '-ansi-bright-black',
 			cursor: 'text',
 			layout: { width: fixed(width + 2), height: fixed(2), padding: { left: 1, right: 1 } },
+			clip: { horizontal: true },
 		});
 		// The text wraps at the content box, so it clips only what overflows downward.
 		const content = (id: string, width: number): Op =>
@@ -749,6 +750,7 @@ describe('cursor', () => {
 				floating: {
 					attachTo: 'parent',
 					attachPoints: { element: 'right-bottom', parent: 'right-bottom' },
+					pointerCaptureMode: 'passthrough',
 				},
 			}),
 			text('◢'),
@@ -781,6 +783,24 @@ describe('cursor', () => {
 			text('edited\nvalue'),
 			text('◢'),
 		]);
+	});
+
+	it('stops a word wider than a text area at its edge, and hits the text area under its handle', async () => {
+		const document = createHTMLDocument(() => {});
+		const body = document.body!;
+		body.innerHTML =
+			'<textarea cols="6" rows="2">ab https://example.com cd</textarea><span>X</span>';
+		const layout = new Layout(body);
+		const term = await createTerm({ width: 12, height: 2 });
+		const { info, output } = term.render([...layout.layout()]);
+		// The rows as they show, without the escape sequences that move and color the cells.
+		const screen = new TextDecoder()
+			.decode(output)
+			.split('\u001b')
+			.map((part) => part.replace(/^\[[\d;]*[A-Za-z]/, ''))
+			.join('');
+		expect(screen).toBe(' ab     X    https:◢    ');
+		expect(layout.elementFromPoint(7, 1, info)).toBe(body.firstChild);
 	});
 
 	it('paints a drop-down as its selected option and an arrow, as wide as its widest option', async () => {

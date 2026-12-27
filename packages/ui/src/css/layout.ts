@@ -270,6 +270,11 @@ export class Layout {
 				...(control.width === undefined ? {} : { width: fixed(control.width + horizontal) }),
 				height: fixed(control.height + vertical),
 			};
+			if (control.wraps) {
+				// Text wraps at the content box, which can't clip sideways without stopping the
+				// wrap, so a word wider than the box stops at the control's own edge instead.
+				props.clip = { horizontal: true };
+			}
 		}
 		return open(stableId, props);
 	}
@@ -278,7 +283,8 @@ export class Layout {
 	 * The ops a control paints inside the box `#open` gave it. Its content sits in a box of
 	 * the control's default size that clips what overflows, as a browser's native widgets do,
 	 * so long values stop at the padding. A horizontal clip lets text run past the box
-	 * instead of wrapping, so wrapping controls clip only what overflows downward. The text
+	 * instead of wrapping, so wrapping controls clip only what overflows downward, and `#open`
+	 * clips their sides. The corner lets pointer hits through to the control. The text
 	 * takes the control's own decoration, not its ancestors', as form controls don't inherit
 	 * text decoration in browsers.
 	 */
@@ -305,6 +311,7 @@ export class Layout {
 				floating: {
 					attachTo: 'parent',
 					attachPoints: { element: 'right-bottom', parent: 'right-bottom' },
+					pointerCaptureMode: 'passthrough',
 				},
 			});
 			yield text(control.corner);
