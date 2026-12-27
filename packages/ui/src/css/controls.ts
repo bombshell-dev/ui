@@ -1,31 +1,64 @@
-import { text, type Op } from '@bomb.sh/tty';
+import { close, grow, open, text, type Op } from '@bomb.sh/tty';
 import { HTMLInputElement, type Element } from '../dom.ts';
 import { parseTabIndex as parseInteger } from '../focus/parse-tab-index.ts';
 
+type TextOptions = NonNullable<Parameters<typeof text>[1]>;
+
+/** The text decoration a control's own style gives it. */
+export type ControlDecoration = Readonly<
+	Pick<TextOptions, 'underline' | 'underlineColor' | 'attrs'>
+>;
+
 /**
  * What a form control paints in place of its children. Like a browser's native widgets,
- * controls take their default size from attributes such as `size`, not from CSS.
+ * controls take their default size from attributes such as `size`, not from CSS, and CSS
+ * `width` and `height` override it.
  */
 export interface ControlPaint {
 	/** Default content width in cells. */
 	width: number;
 	/** Default content height in cells. */
 	height: number;
-	content: Op[];
+	/** The ops drawn inside the control's box. */
+	ops: Op[];
 }
 
-/** What a control inherits from layout for painting. */
+/** What a control takes from layout for painting. */
 export interface PaintContext {
+	/** The control's own box id; boxes inside it take ids under it. */
+	readonly id: string;
+	readonly decoration: ControlDecoration;
 	/** The TTY color of the element's inherited `accent-color`. */
-	accent: string;
+	readonly accent: string;
 }
 
 /** The paint for a form control, or undefined to lay the element out from its children. */
-export function paintControl(element: Element, _context: PaintContext): ControlPaint | undefined {
+export function paintControl(element: Element, context: PaintContext): ControlPaint | undefined {
 	if (element instanceof HTMLInputElement && TEXT_FIELD_TYPES.has(element.type)) {
-		return paintTextField(element);
+		return paintTextField(element, context);
 	}
 	return undefined;
+}
+
+/**
+ * A box that fills the control's content box and clips what overflows it, as a browser's
+ * native widgets do, so long values stop at the padding. Its text takes `decoration`.
+ */
+function contentBox(content: Op[], { id, decoration }: PaintContext): Op[] {
+	return [
+		open(`${id} content`, {
+			layout: { width: grow(), height: grow() },
+			clip: { horizontal: true, vertical: true },
+		}),
+		...content.map((op) => ('content' in op ? decorate(op, decoration) : op)),
+		close(),
+	];
+}
+
+/** A text op with `decoration` added, keeping the op's own attributes. */
+function decorate(op: Op & { attrs?: number }, decoration: ControlDecoration): Op {
+	const attrs = (op.attrs ?? 0) | (decoration.attrs ?? 0);
+	return { ...decoration, ...op, ...(attrs === 0 ? {} : { attrs }) };
 }
 
 /** Input types that paint as a single-line text field. */
@@ -37,13 +70,13 @@ const TEXT_WRAP_NONE = 2;
 /** The default number of cells a text field shows, from the HTML `size` attribute. */
 const DEFAULT_SIZE = 20;
 
-function paintTextField(input: HTMLInputElement): ControlPaint {
+function paintTextField(input: HTMLInputElement, context: PaintContext): ControlPaint {
 	// https://html.spec.whatwg.org/multipage/input.html#attr-input-size
 	const size = parseInteger(input.getAttributeNS(null, 'size'));
 	const value = input.type === 'password' ? '•'.repeat([...input.value].length) : input.value;
 	return {
 		width: size !== null && size > 0 ? size : DEFAULT_SIZE,
 		height: 1,
-		content: value === '' ? [] : [text(value, { wrap: TEXT_WRAP_NONE })],
+		ops: contentBox(value === '' ? [] : [text(value, { wrap: TEXT_WRAP_NONE })], context),
 	};
 }
