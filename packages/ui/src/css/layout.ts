@@ -66,7 +66,11 @@ interface BoxStyle {
 interface OpenContainer {
 	readonly children: Iterator<Node, undefined>;
 	readonly decoration: Decoration;
-	/** The TTY color of the container's inherited `accent-color`. */
+	/**
+	 * The TTY color of the container's inherited `accent-color`. Layout carries it down the tree instead of
+	 * asking css for the inherited value, because css's inheriting `computedStyle()` copies every
+	 * ancestor's style on each call, which makes deep trees lay out in quadratic time.
+	 */
 	readonly accent: string;
 }
 
