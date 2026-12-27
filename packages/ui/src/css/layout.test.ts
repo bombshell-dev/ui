@@ -640,6 +640,14 @@ describe('cursor', () => {
 		]);
 	});
 
+	it('paints disabled buttons without the accent', () => {
+		const document = createHTMLDocument(() => {});
+		const body = document.body!;
+		body.innerHTML = '<button disabled>go</button>';
+		const [, button] = [...new Layout(body).layout()];
+		expect(button).toMatchObject({ bg: '-ansi-bright-black', cursor: 'not-allowed' });
+	});
+
 	it('paints text fields as a padded, filled row sized by the size attribute, clipping the value', () => {
 		const document = createHTMLDocument(() => {});
 		const body = document.body!;
