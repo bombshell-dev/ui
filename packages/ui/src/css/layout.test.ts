@@ -642,6 +642,34 @@ describe('cursor', () => {
 		]);
 	});
 
+	it('paints submit, reset and button inputs as buttons labelled with their value', () => {
+		const document = createHTMLDocument(() => {});
+		const body = document.body!;
+		body.innerHTML =
+			'<input type="submit"><input type="RESET"><input type="button" value="go"><input type="button"><input type="submit" disabled>';
+		const ops = [...new Layout(body).layout()];
+		const boxes = ops.filter((op) => 'id' in op && /^INPUT: \d+$/.test(op.id));
+		const button = (width: number): object => ({
+			bg: '-ansi-cyan',
+			color: '-ansi-black',
+			cursor: 'pointer',
+			layout: { width: fixed(width + 2), height: fixed(1), padding: { left: 1, right: 1 } },
+		});
+		expect(boxes).toMatchObject([
+			button(6),
+			button(5),
+			button(2),
+			button(0),
+			{ bg: '-ansi-bright-black', cursor: 'not-allowed' },
+		]);
+		expect(ops.filter((op) => 'content' in op)).toEqual([
+			text('Submit', { wrap: 2 }),
+			text('Reset', { wrap: 2 }),
+			text('go', { wrap: 2 }),
+			text('Submit', { wrap: 2 }),
+		]);
+	});
+
 	it('paints disabled buttons without the accent', () => {
 		const document = createHTMLDocument(() => {});
 		const body = document.body!;
