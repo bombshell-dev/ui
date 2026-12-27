@@ -825,6 +825,22 @@ describe('cursor', () => {
 		expect(ops.some((op) => 'layout' in op && op.layout?.width)).toBe(false);
 	});
 
+	it('fades disabled checkboxes and radio buttons, checked or not', () => {
+		const document = createHTMLDocument(() => {});
+		const body = document.body!;
+		body.innerHTML =
+			'<input type="checkbox" disabled><input type="checkbox" checked disabled><input type="radio" checked disabled>';
+		const ops = [...new Layout(body).layout()];
+		const boxes = ops.filter((op) => 'id' in op && /^INPUT: \d+$/.test(op.id));
+		const faded = { color: '-ansi-bright-black', cursor: 'not-allowed' };
+		expect(boxes).toMatchObject([faded, faded, faded]);
+		expect(ops.filter((op) => 'content' in op)).toEqual([
+			text('□'),
+			text('■', { color: '-ansi-bright-black' }),
+			text('●', { color: '-ansi-bright-black' }),
+		]);
+	});
+
 	it('paints radio buttons as a one-cell mark in the accent color when checked', () => {
 		const document = createHTMLDocument(() => {});
 		const body = document.body!;
