@@ -45,12 +45,19 @@ textarea { background-color: -ansi-bright-black; padding-left: 1px; padding-righ
 input[type=hidden i] { display: none; }
 
 /* Buttons paint as a row filled with the accent rather than a bordered box, so they stay one row tall. */
-button { background-color: AccentColor; color: AccentColorText; padding-left: 1px; padding-right: 1px; }
+button, input:is([type=submit i], [type=reset i], [type=button i]) {
+	background-color: AccentColor;
+	color: AccentColorText;
+	padding-left: 1px;
+	padding-right: 1px;
+}
 /* Disabled buttons lose the accent, as browsers fade them. */
-button:disabled { background-color: -ansi-bright-black; }
+:is(button, input:is([type=submit i], [type=reset i], [type=button i])):disabled {
+	background-color: -ansi-bright-black;
+}
 
 /* Filled controls brighten their text on hover, unless disabled; focused controls take a white fill. */
-:is(input:not([type=checkbox i], [type=radio i]), textarea, select):where(:enabled):hover { color: -ansi-bright-white; }
+:is(input:not([type=checkbox i], [type=radio i], [type=submit i], [type=reset i], [type=button i]), textarea, select):where(:enabled):hover { color: -ansi-bright-white; }
 :is(input:not([type=checkbox i], [type=radio i]), textarea, select, button):focus {
 	background-color: -ansi-white;
 	color: -ansi-black;

@@ -56,6 +56,9 @@ export function paintControl(element: Element, context: PaintContext): ControlPa
 		if (element.type === 'radio') {
 			return paintMark(element, { marks: RADIO_MARKS, context });
 		}
+		if (BUTTON_LABELS.has(element.type)) {
+			return paintInputButton(element, context);
+		}
 	}
 	if (element instanceof HTMLSelectElement && isDropDown(element)) {
 		return paintDropDown(element, context);
@@ -258,4 +261,24 @@ function placeholderText(control: HTMLInputElement | HTMLTextAreaElement): Op[] 
 		return line === '' ? [] : [text(line, { wrap: TEXT_WRAP_NONE, attrs: TEXT_DIM })];
 	}
 	return hint === '' ? [] : [text(hint.replace(/\r\n?/g, '\n'), { attrs: TEXT_DIM })];
+}
+
+/**
+ * Input types that paint as a button, with the label each shows when it has no `value`.
+ * https://html.spec.whatwg.org/multipage/input.html#submit-button-state-(type=submit)
+ */
+const BUTTON_LABELS = new Map([
+	['submit', 'Submit'],
+	['reset', 'Reset'],
+	['button', ''],
+]);
+
+/** A button input shows its `value`, or its type's default label, on one row as wide as the label. */
+function paintInputButton(input: HTMLInputElement, context: PaintContext): ControlPaint {
+	const label = input.getAttributeNS(null, 'value') ?? BUTTON_LABELS.get(input.type) ?? '';
+	return {
+		width: [...label].length,
+		height: 1,
+		ops: contentBox(label === '' ? [] : [text(label, { wrap: TEXT_WRAP_NONE })], context),
+	};
 }
