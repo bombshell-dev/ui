@@ -1,6 +1,17 @@
-import { close, createTerm, open, pack, text, type Op } from '@bomb.sh/tty';
+import {
+	close,
+	createTerm,
+	fit,
+	fixed,
+	grow,
+	open,
+	pack,
+	percent,
+	text,
+	type Op,
+} from '@bomb.sh/tty';
 import { assert, describe, expect, it, vi } from 'vitest';
-import { createHTMLDocument, type HTMLTemplateElement } from '../dom.ts';
+import { createHTMLDocument, type HTMLInputElement, type HTMLTemplateElement } from '../dom.ts';
 import { asap } from '../terminal/frame-clock.ts';
 import { Layout } from './layout.ts';
 import { RenderApi } from '../terminal/render.ts';
@@ -587,7 +598,9 @@ describe('cursor', () => {
 		body.innerHTML =
 			'<a href="/">link</a><a>anchor</a><button>go</button><input type="CHECKBOX"><input type="text"><select disabled></select>';
 		const ops = [...new Layout(body).layout()];
-		const cursors = ops.flatMap((op) => ('id' in op && op !== ops[0] ? [op.cursor] : []));
+		const cursors = ops.flatMap((op) =>
+			'id' in op && op !== ops[0] && !op.id.endsWith(' content') ? [op.cursor] : [],
+		);
 		expect(cursors).toEqual(['pointer', undefined, 'pointer', 'pointer', 'text', 'not-allowed']);
 	});
 
@@ -610,6 +623,91 @@ describe('cursor', () => {
 			undefined,
 			'not-allowed',
 			'not-allowed',
+		]);
+	});
+
+	it('paints text fields as a padded, filled row sized by the size attribute, clipping the value', () => {
+		const document = createHTMLDocument(() => {});
+		const body = document.body!;
+		body.innerHTML =
+			'<input><input size="4" value="hello"><input type="password" value="pass" size="0">';
+		const ops = [...new Layout(body).layout()];
+		const ids = ops
+			.slice(1)
+			.flatMap((op) => ('id' in op && !op.id.endsWith(' content') ? [op.id] : []));
+		const field = (width: number): Parameters<typeof open>[1] => ({
+			bg: '-ansi-bright-black',
+			cursor: 'text',
+			layout: { width: fixed(width + 2), height: fixed(1), padding: { left: 1, right: 1 } },
+		});
+		// The value clips to the content box, so it stops at the padding.
+		const content = (id: string, _width: number): Op =>
+			open(`${id} content`, {
+				layout: { width: grow(), height: grow() },
+				clip: { horizontal: true, vertical: true },
+			});
+		expect(ops.slice(1)).toEqual([
+			open(ids[0]!, field(20)),
+			content(ids[0]!, 20),
+			close(),
+			close(),
+			open(ids[1]!, field(4)),
+			content(ids[1]!, 4),
+			text('hello', { wrap: 2 }),
+			close(),
+			close(),
+			open(ids[2]!, field(20)),
+			content(ids[2]!, 20),
+			text('••••', { wrap: 2 }),
+			close(),
+			close(),
+			close(),
+		]);
+	});
+
+	it('paints a text field’s value with its own font-weight and text-decoration, not its ancestors’', () => {
+		const document = createHTMLDocument(() => {});
+		const body = document.body!;
+		body.innerHTML =
+			'<div style="text-decoration: line-through"><input value="a" style="font-weight: bold; text-decoration: underline"><input value="b"></div>';
+		const content = [...new Layout(body).layout()].filter((op) => 'content' in op);
+		expect(content).toEqual([
+			text('a', { wrap: 2, attrs: 0x01, underline: 'solid' }),
+			text('b', { wrap: 2 }),
+		]);
+	});
+
+	it('adds padding and borders to a text field’s default size and skips hidden inputs', () => {
+		const document = createHTMLDocument(() => {});
+		const body = document.body!;
+		body.innerHTML =
+			'<input type="hidden" value="secret"><input size="4" style="padding-left: 1px; border-style: solid">';
+		const ops = [...new Layout(body).layout()];
+		const field = ops[1];
+		assert(field && 'id' in field);
+		expect(ops).toHaveLength(6);
+		expect(field.layout).toMatchObject({ width: fixed(8), height: fixed(3) });
+	});
+
+	it('lets CSS width and height override a text field’s default size', () => {
+		const document = createHTMLDocument(() => {});
+		const body = document.body!;
+		body.innerHTML = '<input size="4" style="width: 10px; height: 2px">';
+		const field = [...new Layout(body).layout()][1];
+		assert(field && 'id' in field);
+		expect(field.layout).toMatchObject({ width: fixed(10), height: fixed(2) });
+	});
+
+	it('repaints a text field when its value changes', () => {
+		const document = createHTMLDocument(() => {});
+		const body = document.body!;
+		body.innerHTML = '<input>';
+		const input = body.firstChild as HTMLInputElement;
+		const layout = new Layout(body);
+		expect([...layout.layout()].filter((op) => 'content' in op)).toEqual([]);
+		input.value = 'typed';
+		expect([...layout.layout()].filter((op) => 'content' in op)).toEqual([
+			text('typed', { wrap: 2 }),
 		]);
 	});
 
@@ -958,5 +1056,39 @@ describe('root element', () => {
 		expect(events).toContainEqual({ type: 'pointerenter', id: root.id });
 		expect(layout.elementFromPoint(30, 10, info)).toBe(document.documentElement);
 		expect(layout.elementFromPoint(2, 0, info)).toBe(div);
+	});
+});
+
+describe('box size and overflow', () => {
+	it('sizes boxes from width, height, their min and max, and clips overflow', async () => {
+		const document = createHTMLDocument(() => {});
+		const body = document.body!;
+		body.innerHTML = [
+			'<div style="width: 6px; height: 2px">fixed</div>',
+			'<div style="width: 50%">half</div>',
+			'<div style="min-width: 3px; max-height: 4px">bounded</div>',
+			'<div style="overflow: hidden">clipped</div>',
+			'<div style="overflow-x: clip">sideways</div>',
+		].join('');
+		const opened = [...new Layout(body).layout()].filter(
+			(op) => 'id' in op && op.id.startsWith('DIV'),
+		);
+		expect(opened).toEqual([
+			open('DIV: 1', { layout: { width: fixed(6), height: fixed(2) } }),
+			open('DIV: 2', { layout: { width: percent(0.5) } }),
+			open('DIV: 3', { layout: { width: fit(3, 0), height: fit(0, 4) } }),
+			open('DIV: 4', { clip: { horizontal: true, vertical: true } }),
+			open('DIV: 5', { clip: { horizontal: true } }),
+		]);
+
+		const term = await createTerm({ width: 20, height: 4 });
+		body.innerHTML = '<div style="width: 4px; overflow: clip">abcdefgh</div><div>X</div>';
+		const layout = new Layout(body);
+		const ops = [...layout.layout()];
+		const box = ops.find((op) => 'id' in op && op.id.startsWith('DIV'));
+		assert(box && 'id' in box);
+		const { info } = term.render(ops);
+		expect(info.get(box.id)?.bounds.width).toBe(4);
+		expect(layout.elementFromPoint(4, 0, info)).toBe(body.lastChild);
 	});
 });
