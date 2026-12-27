@@ -30,6 +30,9 @@ input:is([type=checkbox i], [type=radio i]) { background-color: transparent; pad
 /* Disabled checkboxes and radio buttons fade, checked or not. */
 input:is([type=checkbox i], [type=radio i]):disabled { color: -ansi-bright-black; accent-color: -ansi-bright-black; }
 
+/* Hidden inputs aren't rendered. */
+input[type=hidden i] { display: none; }
+
 /* Buttons paint as a row filled with the accent rather than a bordered box, so they stay one row tall. */
 button { background-color: AccentColor; color: AccentColorText; padding-left: 1px; padding-right: 1px; }
 /* Disabled buttons lose the accent, as browsers fade them. */
