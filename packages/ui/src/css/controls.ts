@@ -42,7 +42,7 @@ export function paintControl(element: Element, context: PaintContext): ControlPa
 			return paintMark(element, { marks: CHECKBOX_MARKS, context });
 		}
 		if (element.type === 'radio') {
-			return paintMark(element, { marks: RADIO_MARKS, accent });
+			return paintMark(element, { marks: RADIO_MARKS, context });
 		}
 	}
 	return undefined;

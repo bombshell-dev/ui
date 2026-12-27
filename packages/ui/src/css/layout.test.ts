@@ -768,7 +768,7 @@ describe('cursor', () => {
 		const mark = { cursor: 'pointer', layout: { width: fixed(1), height: fixed(1) } } as const;
 		const cell = (id: string): Op =>
 			open(`${id} content`, {
-				layout: { width: fixed(1), height: fixed(1) },
+				layout: { width: grow(), height: grow() },
 				clip: { horizontal: true, vertical: true },
 			});
 		expect(ops.slice(1)).toEqual([
