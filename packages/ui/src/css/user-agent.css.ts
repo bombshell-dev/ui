@@ -51,11 +51,17 @@ button, input:is([type=submit i], [type=reset i], [type=button i]) {
 	background-color: -ansi-bright-black;
 }
 
-/* Filled controls brighten their text on hover; focused controls take a white fill. */
-:is(input:not([type=checkbox i], [type=radio i], [type=submit i], [type=reset i], [type=button i]), textarea, select):hover { color: -ansi-bright-white; }
+/* Filled controls brighten their text on hover, unless disabled; focused controls take a white fill. */
+:is(input:not([type=checkbox i], [type=radio i], [type=submit i], [type=reset i], [type=button i]), textarea, select):where(:enabled):hover { color: -ansi-bright-white; }
 :is(input:not([type=checkbox i], [type=radio i]), textarea, select, button):focus {
 	background-color: -ansi-white;
 	color: -ansi-black;
+}
+/* A focused checkbox or radio button takes the same white fill, with its mark in black, checked or not. */
+input:is([type=checkbox i], [type=radio i]):focus {
+	background-color: -ansi-white;
+	color: -ansi-black;
+	accent-color: -ansi-black;
 }
 
 /* Form control cursors from https://github.com/w3c/csswg-drafts/issues/14251. */
