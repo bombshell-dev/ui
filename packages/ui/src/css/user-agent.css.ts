@@ -37,6 +37,8 @@ textarea { background-color: -ansi-bright-black; padding-left: 1px; padding-righ
 
 /* Buttons paint as a row filled with the accent rather than a bordered box, so they stay one row tall. */
 button { background-color: AccentColor; color: AccentColorText; padding-left: 1px; padding-right: 1px; }
+/* Disabled buttons lose the accent, as browsers fade them. */
+button:disabled { background-color: -ansi-bright-black; }
 
 /* Form control cursors from https://github.com/w3c/csswg-drafts/issues/14251. */
 button, select, option { cursor: pointer; }
