@@ -22,6 +22,9 @@ kbd {
 	border-width: 0 thin thin 0;
 }
 
+/* Form controls take the user agent's font weight rather than their parent's, as browsers give them their own
+   font. */
+input, textarea, select { font-weight: normal; }
 /* Text fields paint as filled cells with a cell of padding on each side rather than a bordered box, so they
    stay one row tall. */
 input { background-color: -ansi-bright-black; padding-left: 1px; padding-right: 1px; }

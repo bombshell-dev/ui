@@ -53,7 +53,14 @@ const released = new FinalizationRegistry<{ mirror: WeakRef<Mirror>; id: number 
  * under a copied parent is copied with it, so every child of a copied node is copied too.
  */
 class Mirror {
-	readonly style = new StyleDocument();
+	/**
+	 * css resolves the inherited properties layout reads into each element's own style, so a read with
+	 * `inherit: false` holds them and costs nothing per ancestor. tty inherits `color` and `cursor` itself,
+	 * so those stay out.
+	 */
+	readonly style = new StyleDocument({
+		environment: { inherited: ['accent-color', 'font-weight'] },
+	});
 	/** Each store id's node. Weak, so a node the page drops can be collected and its id released. */
 	readonly #nodes: WeakRef<Node>[] = [];
 	/** Fragments have no store node of their own, so each one is a template's contents. Their hosts, by fragment id. */
