@@ -36,6 +36,11 @@ select { background-color: -ansi-bright-black; padding-left: 1px; padding-right:
 /* Disabled fields and drop-downs fade their text, as disabled buttons do. */
 :is(input, textarea, select):disabled { color: -ansi-black; }
 
+/* Text areas paint as filled cells with a cell of padding on each side rather than a bordered box. Their
+   text wraps at the content box, which can't clip sideways without stopping the wrap, so a word wider
+   than the box stops at the text area's own edge instead. */
+textarea { background-color: -ansi-bright-black; padding-left: 1px; padding-right: 1px; overflow-x: clip; }
+
 /* Hidden inputs aren't rendered. */
 input[type=hidden i] { display: none; }
 

@@ -16,6 +16,7 @@ import {
 	type Element,
 	type HTMLInputElement,
 	type HTMLTemplateElement,
+	type HTMLTextAreaElement,
 } from '../dom.ts';
 import { asap } from '../terminal/frame-clock.ts';
 import { Layout } from './layout.ts';
@@ -674,23 +675,23 @@ describe('cursor', () => {
 			layout: { width: fixed(width + 2), height: fixed(1), padding: { left: 1, right: 1 } },
 		});
 		// The value clips to the content box, so it stops at the padding.
-		const content = (id: string, _width: number): Op =>
+		const content = (id: string): Op =>
 			open(`${id} content`, {
 				layout: { width: grow(), height: grow() },
 				clip: { horizontal: true, vertical: true },
 			});
 		expect(ops.slice(1)).toEqual([
 			open(ids[0]!, field(20)),
-			content(ids[0]!, 20),
+			content(ids[0]!),
 			close(),
 			close(),
 			open(ids[1]!, field(4)),
-			content(ids[1]!, 4),
+			content(ids[1]!),
 			text('hello', { wrap: 2 }),
 			close(),
 			close(),
 			open(ids[2]!, field(20)),
-			content(ids[2]!, 20),
+			content(ids[2]!),
 			text('••••', { wrap: 2 }),
 			close(),
 			close(),
@@ -742,6 +743,84 @@ describe('cursor', () => {
 		expect([...layout.layout()].filter((op) => 'content' in op)).toEqual([
 			text('typed', { wrap: 2 }),
 		]);
+	});
+
+	it('paints text areas as a cols by rows box that wraps its text, with a resize handle', () => {
+		const document = createHTMLDocument(() => {});
+		const body = document.body!;
+		body.innerHTML = '<textarea>hello</textarea><textarea cols="8" rows="0"></textarea>';
+		const ops = [...new Layout(body).layout()];
+		const ids = ops
+			.slice(1)
+			.flatMap((op) => ('id' in op && /^TEXTAREA: \d+$/.test(op.id) ? [op.id] : []));
+		const box = (width: number): Parameters<typeof open>[1] => ({
+			bg: '-ansi-bright-black',
+			cursor: 'text',
+			layout: { width: fixed(width + 2), height: fixed(2), padding: { left: 1, right: 1 } },
+			clip: { horizontal: true },
+		});
+		// The text wraps at the content box, so it clips only what overflows downward.
+		const content = (id: string): Op =>
+			open(`${id} content`, {
+				layout: { width: percent(1), height: grow() },
+				clip: { vertical: true },
+			});
+		const handle = (id: string): Op[] => [
+			open(`${id} corner`, {
+				floating: {
+					attachTo: 'parent',
+					attachPoints: { element: 'right-bottom', parent: 'right-bottom' },
+					pointerCaptureMode: 'passthrough',
+				},
+			}),
+			text('◢'),
+			close(),
+		];
+		expect(ops.slice(1)).toEqual([
+			open(ids[0]!, box(20)),
+			content(ids[0]!),
+			text('hello'),
+			close(),
+			...handle(ids[0]!),
+			close(),
+			open(ids[1]!, box(8)),
+			content(ids[1]!),
+			close(),
+			...handle(ids[1]!),
+			close(),
+			close(),
+		]);
+	});
+
+	it('paints a text area’s value once it is set', () => {
+		const document = createHTMLDocument(() => {});
+		const body = document.body!;
+		body.innerHTML = '<textarea>default</textarea>';
+		const textarea = body.firstChild as HTMLTextAreaElement;
+		const layout = new Layout(body);
+		textarea.value = 'edited\r\nvalue';
+		expect([...layout.layout()].filter((op) => 'content' in op)).toEqual([
+			text('edited\nvalue'),
+			text('◢'),
+		]);
+	});
+
+	it('stops a word wider than a text area at its edge, and hits the text area under its handle', async () => {
+		const document = createHTMLDocument(() => {});
+		const body = document.body!;
+		body.innerHTML =
+			'<textarea cols="6" rows="2">ab https://example.com cd</textarea><span>X</span>';
+		const layout = new Layout(body);
+		const term = await createTerm({ width: 12, height: 2 });
+		const { info, output } = term.render([...layout.layout()]);
+		// The rows as they show, without the escape sequences that move and color the cells.
+		const screen = new TextDecoder()
+			.decode(output)
+			.split('\u001b')
+			.map((part) => part.replace(/^\[[\d;]*[A-Za-z]/, ''))
+			.join('');
+		expect(screen).toBe(' ab     X    https:◢    ');
+		expect(layout.elementFromPoint(7, 1, info)).toBe(body.firstChild);
 	});
 
 	it('paints a drop-down as its selected option and an arrow, as wide as its widest option', async () => {

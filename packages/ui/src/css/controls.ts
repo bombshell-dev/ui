@@ -1,7 +1,8 @@
-import { close, fixed, grow, open, text, type Op } from '@bomb.sh/tty';
+import { close, fixed, grow, open, percent, text, type Op, type SizingAxis } from '@bomb.sh/tty';
 import {
 	HTMLInputElement,
 	HTMLSelectElement,
+	HTMLTextAreaElement,
 	type Element,
 	type HTMLOptionElement,
 } from '../dom.ts';
@@ -58,6 +59,9 @@ export function paintControl(element: Element, context: PaintContext): ControlPa
 	if (element instanceof HTMLSelectElement && isDropDown(element)) {
 		return paintDropDown(element, context);
 	}
+	if (element instanceof HTMLTextAreaElement) {
+		return paintTextArea(element, context);
+	}
 	return undefined;
 }
 
@@ -65,16 +69,30 @@ export function paintControl(element: Element, context: PaintContext): ControlPa
  * A box that fills the control's content box and clips what overflows it, as a browser's
  * native widgets do, so long values stop at the padding. Its text takes `decoration`.
  */
-function contentBox(content: Op[], { id, decoration }: PaintContext): Op[] {
+function contentBox(content: Op[], context: PaintContext): Op[] {
+	return clippedBox(content, {
+		context,
+		clip: { horizontal: true, vertical: true },
+		width: grow(),
+	});
+}
+
+function clippedBox(
+	content: Op[],
+	{
+		context: { id, decoration },
+		clip,
+		width,
+	}: { context: PaintContext; clip: Clip; width: SizingAxis },
+): Op[] {
 	return [
-		open(`${id} content`, {
-			layout: { width: grow(), height: grow() },
-			clip: { horizontal: true, vertical: true },
-		}),
+		open(`${id} content`, { layout: { width, height: grow() }, clip }),
 		...content.map((op) => ('content' in op ? decorate(op, decoration) : op)),
 		close(),
 	];
 }
+
+type Clip = NonNullable<NonNullable<Parameters<typeof open>[1]>['clip']>;
 
 /** A text op with `decoration` added, keeping the op's own attributes. */
 function decorate(op: Op & { attrs?: number }, decoration: ControlDecoration): Op {
@@ -158,4 +176,38 @@ function paintDropDown(select: HTMLSelectElement, context: PaintContext): Contro
 function optionLabel(option: HTMLOptionElement): string {
 	const label = option.getAttributeNS(null, 'label');
 	return label || stripAndCollapseAsciiWhitespace(option.textContent ?? '');
+}
+
+/**
+ * A text area paints its text in a box `cols` cells wide and `rows` tall (20 by 2 by
+ * default), wrapping at words, with a resize handle in the bottom-right corner.
+ */
+function paintTextArea(textarea: HTMLTextAreaElement, context: PaintContext): ControlPaint {
+	// https://html.spec.whatwg.org/multipage/form-elements.html#attr-textarea-cols
+	const cols = parseInteger(textarea.getAttributeNS(null, 'cols'));
+	const rows = parseInteger(textarea.getAttributeNS(null, 'rows'));
+	const { value } = textarea;
+	return {
+		width: cols !== null && cols > 0 ? cols : 20,
+		height: rows !== null && rows > 0 ? rows : 2,
+		ops: [
+			// A horizontal clip stops text wrapping, so only what overflows downward clips here. The
+			// box takes the text area's full content width, so a word wider than it doesn't widen it.
+			...clippedBox(value === '' ? [] : [text(value)], {
+				context,
+				clip: { vertical: true },
+				width: percent(1),
+			}),
+			// The resize handle lets pointer hits through to the text area.
+			open(`${context.id} corner`, {
+				floating: {
+					attachTo: 'parent',
+					attachPoints: { element: 'right-bottom', parent: 'right-bottom' },
+					pointerCaptureMode: 'passthrough',
+				},
+			}),
+			text('◢'),
+			close(),
+		],
+	};
 }
