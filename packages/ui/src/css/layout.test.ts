@@ -739,19 +739,58 @@ describe('cursor', () => {
 		]);
 	});
 
-	it('fades disabled checkboxes, checked or not', () => {
+	it('fades disabled checkboxes and radio buttons, checked or not', () => {
 		const document = createHTMLDocument(() => {});
 		const body = document.body!;
-		body.innerHTML = '<input type="checkbox" disabled><input type="checkbox" checked disabled>';
+		body.innerHTML =
+			'<input type="checkbox" disabled><input type="checkbox" checked disabled><input type="radio" checked disabled>';
 		const ops = [...new Layout(body).layout()];
 		const boxes = ops.filter((op) => 'id' in op && /^INPUT: \d+$/.test(op.id));
-		expect(boxes).toMatchObject([
-			{ color: '-ansi-bright-black', cursor: 'not-allowed' },
-			{ color: '-ansi-bright-black', cursor: 'not-allowed' },
-		]);
+		const faded = { color: '-ansi-bright-black', cursor: 'not-allowed' };
+		expect(boxes).toMatchObject([faded, faded, faded]);
 		expect(ops.filter((op) => 'content' in op)).toEqual([
 			text('□'),
 			text('■', { color: '-ansi-bright-black' }),
+			text('●', { color: '-ansi-bright-black' }),
+		]);
+	});
+
+	it('paints radio buttons as a one-cell mark in the accent color when checked', () => {
+		const document = createHTMLDocument(() => {});
+		const body = document.body!;
+		body.innerHTML = '<input type="radio"><input type="RADIO" checked>';
+		const [unchecked, checked] = body.children as unknown as HTMLInputElement[];
+		const layout = new Layout(body);
+		const ops = [...layout.layout()];
+		const ids = ops
+			.slice(1)
+			.flatMap((op) => ('id' in op && !op.id.endsWith(' content') ? [op.id] : []));
+		const mark = { cursor: 'pointer', layout: { width: fixed(1), height: fixed(1) } } as const;
+		const cell = (id: string): Op =>
+			open(`${id} content`, {
+				layout: { width: grow(), height: grow() },
+				clip: { horizontal: true, vertical: true },
+			});
+		expect(ops.slice(1)).toEqual([
+			open(ids[0]!, mark),
+			cell(ids[0]!),
+			text('○'),
+			close(),
+			close(),
+			open(ids[1]!, mark),
+			cell(ids[1]!),
+			text('●', { color: '-ansi-cyan' }),
+			close(),
+			close(),
+			close(),
+		]);
+
+		unchecked!.toggleAttribute('checked', true);
+		checked!.toggleAttribute('checked', false);
+		body.style.accentColor = '-ansi-magenta';
+		expect([...layout.layout()].filter((op) => 'content' in op)).toEqual([
+			text('●', { color: '-ansi-magenta' }),
+			text('○'),
 		]);
 	});
 

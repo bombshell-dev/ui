@@ -41,6 +41,9 @@ export function paintControl(element: Element, context: PaintContext): ControlPa
 		if (element.type === 'checkbox') {
 			return paintMark(element, { marks: CHECKBOX_MARKS, context });
 		}
+		if (element.type === 'radio') {
+			return paintMark(element, { marks: RADIO_MARKS, context });
+		}
 	}
 	return undefined;
 }
@@ -90,6 +93,7 @@ function paintTextField(input: HTMLInputElement, context: PaintContext): Control
 type Marks = readonly [unchecked: string, checked: string];
 
 const CHECKBOX_MARKS: Marks = ['□', '■'];
+const RADIO_MARKS: Marks = ['○', '●'];
 
 /**
  * A one-cell mark that shows whether the input is checked, in its accent color when it is.
