@@ -34,6 +34,12 @@ async function setup(initial: AppProps = props, background = DARK_BACKGROUND) {
 	const root = document.createElement('div');
 	document.documentElement!.appendChild(root);
 	const unmount = mount(root, initial);
+	/** The sidebar's lines, right of the app, without blank ones. */
+	const sidebar = (): string[] =>
+		ui.terminal.screen
+			.getLines()
+			.map((line) => line.slice(PANE).trimEnd())
+			.filter(Boolean);
 
 	return {
 		...ui,
@@ -45,12 +51,21 @@ async function setup(initial: AppProps = props, background = DARK_BACKGROUND) {
 				.getLines()
 				.slice(PAD_Y)
 				.map((line) => line.slice(PAD_X, PANE).trimEnd()),
-		/** The event pane: the pointer readout, then the log, newest first. */
-		pane: () =>
-			ui.terminal.screen
-				.getLines()
-				.map((line) => line.slice(PANE).trimEnd())
-				.filter(Boolean),
+		/** The event pane, below the shortcuts: the pointer readout, then the log, newest first. */
+		pane: () => {
+			const lines = sidebar();
+			return lines.slice(lines.findIndex((line) => line.startsWith('pointer')));
+		},
+		/** The shortcuts at the top of the sidebar, one to a line. */
+		hints: () => {
+			const lines = sidebar();
+			return lines.slice(
+				0,
+				lines.findIndex((line) => line.startsWith('pointer')),
+			);
+		},
+		/** The first cell of the `index`th shortcut's keycap. */
+		keycap: (index: number) => ui.terminal.getCell(PAD_Y + index, PANE + 1),
 		/** A cell of the app, counted from inside the demo's padding. */
 		cell: (row: number, col: number) => ui.terminal.getCell(row + PAD_Y, col + PAD_X),
 		/** Type input whose SGR mouse reports count cells from inside the demo's padding. */
@@ -73,9 +88,13 @@ async function setup(initial: AppProps = props, background = DARK_BACKGROUND) {
 	} satisfies TestUI & Record<string, unknown>;
 }
 
-/** The draft row: a label, the padded 20-cell input showing `value`, and the add button. */
-function draftRow(value: string): string {
-	return `new    ${value.padEnd(20)}   \uf067 add`;
+/**
+ * The draft row: a label, the padded 20-cell input showing `value`, and the add button. While the draft has focus,
+ * its ring's sides sit in the cells either side of it.
+ */
+function draftRow(value: string, focused = false): string {
+	const [left, right] = focused ? ['│', '│'] : [' ', ' '];
+	return `new  ${left} ${value.padEnd(20)} ${right} \uf067 add`;
 }
 
 const EMPTY_DRAFT = draftRow('what needs doing?');
@@ -120,12 +139,14 @@ describe('preact example', () => {
 			'      □ type into an input',
 			'      ■ render with preact',
 			'',
-			// Shortcuts for the focused control, each key in a keycap whose edge is a thin right border.
-			' ⇥▕ focus   t▕ accent   ^c▕ quit',
+			'',
 			'',
 			'',
 			'',
 		]);
+		// The sidebar stacks the shortcuts for the focused control, each key in a keycap whose edge is a thin
+		// right border.
+		expect(ui.hints()).toEqual([' ⇥▕ focus', ' t▕ accent', ' ^c▕ quit']);
 	});
 
 	it('types a task through the terminal and adds it with Enter', async () => {
@@ -136,7 +157,7 @@ describe('preact example', () => {
 		await expect.poll(() => ui.document.activeElement).toBe(draft);
 
 		ui.terminal.type('ship it');
-		await expect.poll(ui.lines).toContain(draftRow('ship it'));
+		await expect.poll(ui.lines).toContain(draftRow('ship it', true));
 		// Typing into the input checks off the task that asks for it.
 		expect(ui.lines()).toContain('      ■ type into an input');
 
@@ -144,7 +165,7 @@ describe('preact example', () => {
 		await expect.poll(ui.lines).toContain('      □ ship it');
 		expect(ui.lines().indexOf('      □ ship it')).toBe(6);
 		expect(ui.lines()).toContain('tasks · 3 left');
-		expect(ui.lines()).toContain(EMPTY_DRAFT);
+		expect(ui.lines()).toContain(draftRow('what needs doing?', true));
 		expect(draft.value).toBe('');
 	});
 
@@ -176,7 +197,7 @@ describe('preact example', () => {
 
 		ui.terminal.press('Tab');
 		ui.terminal.type('by mouse');
-		await expect.poll(ui.lines).toContain(draftRow('by mouse'));
+		await expect.poll(ui.lines).toContain(draftRow('by mouse', true));
 		click(31, 2);
 		await expect.poll(ui.lines).toContain('      □ by mouse');
 		// The filter tabs are buttons too: showing only finished tasks hides the new one.
@@ -343,11 +364,13 @@ describe('preact example', () => {
 
 		ui.terminal.type('\x1b[<0;2;2M');
 		// The entry's first cell, under the pointer readout.
+		const logRow = (): number =>
+			ui.terminal.screen.getLines().findIndex((line) => line.slice(PANE).startsWith('pointer')) + 1;
 		const inks = new Set<string>();
 		await expect
 			.poll(
 				() => {
-					const { char, fg } = ui.terminal.getCell(PAD_Y + 1, PANE);
+					const { char, fg } = ui.terminal.getCell(logRow(), PANE);
 					if (char === 'd') {
 						inks.add(JSON.stringify(fg));
 					}
@@ -362,25 +385,23 @@ describe('preact example', () => {
 
 	it('shows the shortcuts of the focused control', async () => {
 		await using ui = await setup();
-		const hints = (): string | undefined => ui.lines().find((line) => line.includes('quit'));
-		await expect.poll(hints).toBe(' ⇥▕ focus   t▕ accent   ^c▕ quit');
+		await expect.poll(ui.hints).toEqual([' ⇥▕ focus', ' t▕ accent', ' ^c▕ quit']);
 
 		// Tab moves focus to the draft first.
 		ui.type('\t');
-		await expect.poll(hints).toBe(' ↵▕ add   ⇥▕ next   ^c▕ quit');
+		await expect.poll(ui.hints).toEqual([' ↵▕ add', ' ⇥▕ next', ' ^c▕ quit']);
 		ui.type('\t');
-		await expect.poll(hints).toBe(' ⇥▕ next   t▕ accent   ^c▕ quit');
+		await expect.poll(ui.hints).toEqual([' ⇥▕ next', ' t▕ accent', ' ^c▕ quit']);
 		ui.type('\t');
-		await expect.poll(hints).toBe(' ←→▕ filter   ⇥▕ next   ^c▕ quit');
+		await expect.poll(ui.hints).toEqual([' ←→▕ filter', ' ⇥▕ next', ' ^c▕ quit']);
 	});
 
 	it('inverts a keycap while its key is held', async () => {
 		vi.stubEnv('COLORTERM', 'truecolor');
 		await using ui = await setup();
-		const row = (): number => ui.lines().findIndex((line) => line.includes('quit'));
-		const keycap = () => ui.cell(row(), 1);
+		const keycap = () => ui.keycap(0);
 		ui.query<HTMLInputElement>('input[name=draft]').focus();
-		await expect.poll(() => ui.lines()[row()]).toBe(' ↵▕ add   ⇥▕ next   ^c▕ quit');
+		await expect.poll(ui.hints).toEqual([' ↵▕ add', ' ⇥▕ next', ' ^c▕ quit']);
 		expect(keycap()).toMatchObject({ char: '↵', bg: { r: 0x44, g: 0x44, b: 0x44 } });
 
 		// The test terminal reports no releases, so the keyup comes at once and the press shows briefly.
@@ -403,9 +424,7 @@ describe('preact example', () => {
 
 		ui.type('t');
 		await expect.poll(picker).toBeDefined();
-		await expect
-			.poll(() => ui.lines().find((line) => line.includes('pick')))
-			.toBe(' ←→▕ pick   ↵▕ keep   esc▕ undo');
+		await expect.poll(ui.hints).toEqual([' ←→▕ pick', ' ↵▕ keep', ' esc▕ undo']);
 
 		ui.type('\x1b[C');
 		await expect.poll(() => root.getAttribute('data-accent')).toBe('teal');
@@ -431,12 +450,35 @@ describe('preact example', () => {
 		vi.unstubAllEnvs();
 	});
 
+	it('puts focus back where it was when the picker closes', async () => {
+		await using ui = await setup();
+		await expect.poll(ui.lines).toContain(EMPTY_DRAFT);
+		const picker = (): string | undefined => ui.lines().find((line) => line.startsWith('hue'));
+		const tab = ui.query<HTMLButtonElement>('button[aria-pressed=true]');
+
+		tab.focus();
+		ui.type('t');
+		await expect.poll(picker).toBeDefined();
+		expect(ui.document.activeElement).not.toBe(tab);
+		ui.type('\r');
+		await expect.poll(picker).toBeUndefined();
+		expect(ui.document.activeElement).toBe(tab);
+
+		// Opened with nothing focused, it leaves nothing focused.
+		tab.blur();
+		ui.type('t');
+		await expect.poll(picker).toBeDefined();
+		ui.type('\x1b');
+		await expect.poll(picker).toBeUndefined();
+		expect(['body', undefined]).toContain(ui.document.activeElement?.localName);
+	});
+
 	it('types t into the draft instead of opening the picker', async () => {
 		await using ui = await setup();
 		await expect.poll(ui.lines).toContain(EMPTY_DRAFT);
 		ui.query<HTMLInputElement>('input[name=draft]').focus();
 		ui.type('tea');
-		await expect.poll(ui.lines).toContain(draftRow('tea'));
+		await expect.poll(ui.lines).toContain(draftRow('tea', true));
 		expect(ui.lines().some((line) => line.startsWith('hue'))).toBe(false);
 	});
 

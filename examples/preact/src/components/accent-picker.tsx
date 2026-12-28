@@ -60,12 +60,18 @@ function Swatches({ accent, onClose }: { accent: Signal<Accent>; onClose: () => 
 		row.current?.focus();
 	}, []);
 
+	// Focus goes back where it was before `t`, or nowhere if it was nowhere.
 	const close = (keep: boolean): void => {
 		if (!keep) {
 			accent.value = before.current.accent;
 		}
+		const previous = before.current.focus;
+		if (previous && previous.localName !== 'body' && previous !== window.document.documentElement) {
+			(previous as unknown as HTMLElement).focus();
+		} else {
+			row.current?.blur();
+		}
 		onClose();
-		(before.current.focus as unknown as HTMLElement | null)?.focus();
 	};
 
 	return (

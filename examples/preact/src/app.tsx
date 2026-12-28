@@ -16,7 +16,10 @@ export interface AppProps {
 	tasks?: readonly Task[];
 }
 
-/** A small task list beside a live log of the terminal's pointer and key events. */
+/**
+ * A small task list, beside a sidebar with the focused control's shortcuts and a live log of the terminal's
+ * pointer and key events.
+ */
 export function App({ tasks = [] }: AppProps) {
 	const list = useMemo(() => createTaskList(tasks), []);
 	return (
@@ -27,9 +30,11 @@ export function App({ tasks = [] }: AppProps) {
 				<FilterTabs list={list} />
 				<Tasks list={list} />
 				<AccentPicker />
-				<Hints />
 			</div>
-			<EventPane />
+			<div class="sidebar">
+				<Hints />
+				<EventPane />
+			</div>
 		</div>
 	);
 }

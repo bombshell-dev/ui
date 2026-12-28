@@ -117,8 +117,16 @@
 	}
 }
 
+/* The sidebar: the focused control's shortcuts, stacked, then the event log. */
+.sidebar {
+	flex-direction: column;
+	gap: 1px;
+}
+
+/* Room for the most shortcuts a control has, so the log below doesn't move as focus does. */
 .hints {
-	gap: 2px;
+	flex-direction: column;
+	min-height: 3px;
 }
 
 /* A shortcut's keys sit in a keycap, which the user-agent stylesheet draws, with what they do beside it. */
@@ -214,4 +222,34 @@
 	border-style: solid;
 	border-color: light-dark(black, white);
 	border-width: 0 0 thin 0;
+}
+
+/* Focus rings, as browsers draw them: only where focus should show (from the keyboard, or in a text field), around
+   the control, in the accent. A ring takes no space, so it overlaps the cells around the control. */
+:focus-visible {
+	outline: 1px solid accentcolor;
+}
+
+/* A button keeps its own fill under the ring, in place of the user agent's white one. */
+button:focus-visible {
+	background-color: accentcolor;
+	color: accentcolortext;
+}
+
+.tabs > button[aria-pressed='false']:focus-visible {
+	background-color: transparent;
+	color: accentcolor;
+}
+
+/* Task rows sit flush, so a ring would cover the next row: a focused checkbox colors its row in the accent
+   instead. */
+.task input:focus-visible {
+	outline: none;
+	background-color: transparent;
+	color: inherit;
+	accent-color: accentcolor;
+}
+
+.task:has(input:focus-visible) > * {
+	color: accentcolor;
 }
