@@ -217,6 +217,9 @@ function stateOf(element: Element, focusWithin: boolean): number {
 	if (hasUserAgentState(element, 'hover')) {
 		state |= State.Hover;
 	}
+	if (hasUserAgentState(element, 'active')) {
+		state |= State.Active;
+	}
 	if (hasUserAgentState(element, 'focus')) {
 		state |= State.Focus;
 	}
