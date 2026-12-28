@@ -946,28 +946,32 @@ describe('cursor', () => {
 		]);
 	});
 
-	it("brightens a button's accent on hover, and fills it with white only while focus is indicated", () => {
+	it("mixes a button's accent toward its text on hover, and fills it with white only while focus is indicated", () => {
 		const document = createHTMLDocument(() => {});
 		const body = document.body!;
-		body.innerHTML = '<button>a</button><input type="submit" disabled>';
-		const [button, submit] = body.children as unknown as Element[];
+		body.innerHTML =
+			'<button>a</button><input type="submit" disabled><button style="accent-color: rgb(200 160 0)">b</button>';
+		const [button, submit, yellow] = body.children as unknown as Element[];
 		const layout = new Layout(body);
-		const changes = new Set([body, button!, submit!]);
+		const changes = new Set([body, button!, submit!, yellow!]);
 		const opened = (): Op[] =>
 			[...layout.layout({ changes })].filter(
 				(op) => 'id' in op && /^(BUTTON|INPUT): \d+$/.test(op.id),
 			);
 		getUserAgentStates(button!).add('hover');
 		getUserAgentStates(submit!).add('hover');
+		getUserAgentStates(yellow!).add('hover');
+		// The accent mixed 80% with the text drawn on it: xterm's cyan (0 205 205) and black.
 		expect(opened()).toMatchObject([
-			{ bg: '-ansi-bright-cyan', color: '-ansi-black' },
+			{ bg: 'rgb(0 164 164 / 1)', color: '-ansi-black' },
 			{ bg: '-ansi-bright-black' },
+			{ bg: 'rgb(160 128 0 / 1)', color: '-ansi-black' },
 		]);
 
 		(button as HTMLInputElement).focus();
 		expect(opened()[0]).toMatchObject({ bg: '-ansi-white', color: '-ansi-black' });
 		getUserAgentStates(button!).delete('focus-visible');
-		expect(opened()[0]).toMatchObject({ bg: '-ansi-bright-cyan', color: '-ansi-black' });
+		expect(opened()[0]).toMatchObject({ bg: 'rgb(0 164 164 / 1)', color: '-ansi-black' });
 	});
 
 	it('keeps disabled fields faded on hover, and fills focused checkboxes and radios', () => {
