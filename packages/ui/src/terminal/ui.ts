@@ -20,7 +20,7 @@ import { applyShims } from '../window/globals.ts';
 import { colorSchemeOfTheme, setColorScheme } from '../window/match-media.ts';
 import { RenderApi } from './render.ts';
 import { Layout } from '../css/layout.ts';
-import { setTerminalColors, type TerminalColors } from '../css/style-document.ts';
+import { setTerminalColors, styleDocumentOf, type TerminalColors } from '../css/style-document.ts';
 import { asap, type FrameClock } from './frame-clock.ts';
 import { createNativeDispatch } from '../events/native-dispatch.ts';
 import {
@@ -91,6 +91,12 @@ export interface UIOptions {
 	 */
 	probe?: 'swap' | 'block';
 }
+
+/**
+ * The shortest time between two frames that only advance CSS animations and transitions, in milliseconds: 60 fps,
+ * so a running animation doesn't paint as fast as the default `asap()` clock allows.
+ */
+const ANIMATION_FRAME_PERIOD = 1000 / 60;
 
 /** The longest a `probe: 'block'` UI holds its first frame for a probe reply, in milliseconds. */
 const PROBE_BLOCK_PERIOD = 200;
@@ -181,13 +187,27 @@ export async function createUI(options: UIOptions): Promise<UI> {
 						await block(probed.promise, lifetime);
 					}
 				}
+				const style = styleDocumentOf(document);
+				let tick: ReturnType<typeof setTimeout> | undefined;
+				lifetime.addEventListener('abort', () => clearTimeout(tick), { once: true });
 				for await (const changes of render) {
+					// css has no clock: each frame moves its animations and transitions to the frame's time,
+					// before layout reads the styles they change.
+					style.setTime(render.timestamp);
 					const ops = [...layout.layout({ changes, info })];
 					const result = term.render(ops, { title: document.title, pointer: pointerAt });
 					info = result.info;
 					// The output is a view of tty's memory, which the next update() can overwrite
 					// while the stream still holds it, so the stream gets its own copy.
 					await write(output, result.output.slice());
+					// Keep painting while an animation or transition runs, including one this frame's styles started.
+					if (style.animating && tick === undefined) {
+						const wait = Math.max(0, render.timestamp + ANIMATION_FRAME_PERIOD - performance.now());
+						tick = setTimeout(() => {
+							tick = undefined;
+							render.request();
+						}, wait);
+					}
 				}
 				exit.resolve();
 			} catch (cause) {
