@@ -19,7 +19,7 @@ import {
 	type HTMLTextAreaElement,
 } from '../dom.ts';
 import { getUserAgentStates } from '../dom/element-state.ts';
-import { setStyleEnvironment, setTranslucentFills } from './style-document.ts';
+import { setStyleEnvironment, setTerminalBackground } from './style-document.ts';
 import { asap } from '../terminal/frame-clock.ts';
 import { Layout } from './layout.ts';
 import { RenderApi } from '../terminal/render.ts';
@@ -905,7 +905,7 @@ describe('cursor', () => {
 
 	it('lays translucent state layers on filled controls where the terminal can blend them', () => {
 		const document = createHTMLDocument(() => {});
-		setTranslucentFills(document, true);
+		setTerminalBackground(document, { r: 0x1e, g: 0x1e, b: 0x2e });
 		setStyleEnvironment(document, { colorScheme: 'dark' });
 		const body = document.body!;
 		body.innerHTML = '<input><select><option>a</option></select><input disabled>';
@@ -921,7 +921,7 @@ describe('cursor', () => {
 		});
 
 		expect(opened()).toMatchObject([layer(0.08), layer(0.08), layer(0.08)]);
-		expect(opened()[2]).toMatchObject({ color: '-ansi-bright-black' });
+		expect(opened()[2]).toMatchObject({ color: 'rgba(255, 255, 255, 0.4)' });
 		getUserAgentStates(field!).add('hover');
 		getUserAgentStates(disabled!).add('hover');
 		expect(opened()[0]).toEqual(expect.objectContaining(layer(0.16)));
@@ -938,7 +938,7 @@ describe('cursor', () => {
 		(select as HTMLInputElement).focus();
 		expect(opened()[1]).toMatchObject(layer(0.2, 0));
 
-		setTranslucentFills(document, false);
+		setTerminalBackground(document, undefined);
 		expect(opened()).toMatchObject([
 			{ bg: '-ansi-white', color: '-ansi-black' },
 			{ bg: '-ansi-bright-white', color: '-ansi-black' },
@@ -946,7 +946,7 @@ describe('cursor', () => {
 		]);
 	});
 
-	it("mixes a button's accent toward its text on hover, and fills it with white only while focus is indicated", () => {
+	it("mixes a button's accent away from the background on hover, and fills it with white only while focus is indicated", () => {
 		const document = createHTMLDocument(() => {});
 		const body = document.body!;
 		body.innerHTML =
@@ -961,17 +961,53 @@ describe('cursor', () => {
 		getUserAgentStates(button!).add('hover');
 		getUserAgentStates(submit!).add('hover');
 		getUserAgentStates(yellow!).add('hover');
-		// The accent mixed 80% with the text drawn on it: xterm's cyan (0 205 205) and black.
+		// The accent mixed 70% with black, away from the default light scheme's background: xterm's cyan is 0 205 205.
 		expect(opened()).toMatchObject([
-			{ bg: 'rgb(0 164 164 / 1)', color: '-ansi-black' },
+			{ bg: 'rgb(0 144 144 / 1)', color: '-ansi-black' },
 			{ bg: '-ansi-bright-black' },
-			{ bg: 'rgb(160 128 0 / 1)', color: 'rgb(0, 0, 0)' },
+			{ bg: 'rgb(140 112 0 / 1)', color: 'rgb(0, 0, 0)' },
 		]);
 
 		(button as HTMLInputElement).focus();
 		expect(opened()[0]).toMatchObject({ bg: '-ansi-white', color: '-ansi-black' });
 		getUserAgentStates(button!).delete('focus-visible');
-		expect(opened()[0]).toMatchObject({ bg: 'rgb(0 164 164 / 1)', color: '-ansi-black' });
+		expect(opened()[0]).toMatchObject({ bg: 'rgb(0 144 144 / 1)', color: '-ansi-black' });
+	});
+
+	it("draws accent text, focus and disabled controls in the terminal's own colors once it reports its background", () => {
+		const document = createHTMLDocument(() => {});
+		setTerminalBackground(document, { r: 0x1e, g: 0x1e, b: 0x2e });
+		setStyleEnvironment(document, { colorScheme: 'dark' });
+		const body = document.body!;
+		body.innerHTML =
+			'<button>a</button><button disabled>b</button><input type="checkbox" checked><kbd>K</kbd>';
+		const [button, disabled, checkbox, kbd] = body.children as unknown as HTMLInputElement[];
+		const layout = new Layout(body);
+		const changes = new Set([body, button!, disabled!, checkbox!, kbd!]);
+		const ops = (): Op[] => [...layout.layout({ changes })];
+		const opened = (): Op[] =>
+			ops().filter((op) => 'id' in op && /^(BUTTON|INPUT|KBD): \d+$/.test(op.id));
+
+		// Text on the accent is the background, which a theme's palette is picked to read on.
+		expect(opened()[0]).toMatchObject({ bg: '-ansi-cyan', color: 'rgb(30, 30, 46)' });
+		expect(opened()[1]).toMatchObject({
+			bg: 'rgba(255, 255, 255, 0.08)',
+			color: 'rgba(255, 255, 255, 0.4)',
+		});
+		expect(opened()[3]).toMatchObject({ bg: 'rgba(255, 255, 255, 0.12)' });
+		expect(opened()[3]).not.toHaveProperty('color');
+
+		button!.focus();
+		expect(opened()[0]).toMatchObject({ bg: 'canvastext', color: 'canvas' });
+		checkbox!.focus();
+		expect(opened()[2]).toMatchObject({ bg: 'canvastext', color: 'canvas' });
+		expect(ops()).toContainEqual(text('■', { color: 'canvas' }));
+
+		// Until it reports one again, they fall back to the palette.
+		setTerminalBackground(document, undefined);
+		expect(opened()[2]).toMatchObject({ bg: '-ansi-white', color: '-ansi-black' });
+		expect(opened()[0]).toMatchObject({ color: '-ansi-black' });
+		expect(opened()[3]).toMatchObject({ bg: 'rgb(68, 68, 68)', color: 'rgb(238, 238, 238)' });
 	});
 
 	it('keeps disabled fields faded on hover, and fills focused checkboxes and radios', () => {
