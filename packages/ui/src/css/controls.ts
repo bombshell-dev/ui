@@ -42,7 +42,12 @@ export interface PaintContext {
 	readonly decoration: ControlDecoration;
 	/** The TTY color of the element's inherited `accent-color`. */
 	readonly accent: string;
+	/** How a text control's placeholder draws, from its `::placeholder` style. */
+	readonly placeholder: PlaceholderStyle;
 }
+
+/** A placeholder's text color, and whether it draws faint, as an opacity under 1 can in a terminal. */
+export type PlaceholderStyle = Readonly<Pick<TextOptions, 'color' | 'attrs'>>;
 
 /** The paint for a form control, or undefined to lay the element out from its children. */
 export function paintControl(element: Element, context: PaintContext): ControlPaint | undefined {
@@ -122,7 +127,7 @@ function paintTextField(input: HTMLInputElement, context: PaintContext): Control
 	if (value !== '') {
 		content = [text(value, { wrap: TEXT_WRAP_NONE, ...(caret === undefined ? {} : { caret }) })];
 	} else {
-		content = placeholderText(input);
+		content = placeholderText(input, context.placeholder);
 		if (caret !== undefined) {
 			// The caret sits before the placeholder, or alone in an empty field.
 			content =
@@ -209,7 +214,7 @@ function paintTextArea(textarea: HTMLTextAreaElement, context: PaintContext): Co
 		ops: [
 			// A horizontal clip stops text wrapping, so only what overflows downward clips here. The
 			// box takes the text area's full content width, so a word wider than it doesn't widen it.
-			...clippedBox(value !== '' ? [text(value)] : placeholderText(textarea), {
+			...clippedBox(value !== '' ? [text(value)] : placeholderText(textarea, context.placeholder), {
 				context,
 				clip: { vertical: true },
 				width: percent(1),
@@ -247,20 +252,23 @@ function caretOffset(input: HTMLInputElement): number | undefined {
 }
 
 /** tty's dim text attribute, `ATTR_DIM` in its cell.h. tty doesn't export its attribute bits. */
-const TEXT_DIM = 0x02;
+export const TEXT_DIM = 0x02;
 
 /**
- * The dimmed placeholder an empty text control shows. A text field strips line breaks from
- * it and clips it to one row; a text area wraps it and keeps its line breaks.
+ * The placeholder an empty text control shows, in its `::placeholder` style. A text field strips line breaks from it
+ * and clips it to one row; a text area wraps it and keeps its line breaks.
  * https://html.spec.whatwg.org/multipage/input.html#attr-input-placeholder
  */
-function placeholderText(control: HTMLInputElement | HTMLTextAreaElement): Op[] {
+function placeholderText(
+	control: HTMLInputElement | HTMLTextAreaElement,
+	style: PlaceholderStyle,
+): Op[] {
 	const hint = control.getAttributeNS(null, 'placeholder') ?? '';
 	if (control instanceof HTMLInputElement) {
 		const line = hint.replace(/[\r\n]/g, '');
-		return line === '' ? [] : [text(line, { wrap: TEXT_WRAP_NONE, attrs: TEXT_DIM })];
+		return line === '' ? [] : [text(line, { wrap: TEXT_WRAP_NONE, ...style })];
 	}
-	return hint === '' ? [] : [text(hint.replace(/\r\n?/g, '\n'), { attrs: TEXT_DIM })];
+	return hint === '' ? [] : [text(hint.replace(/\r\n?/g, '\n'), style)];
 }
 
 /**

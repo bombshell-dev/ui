@@ -16,7 +16,7 @@ import {
 import { convert, parse } from 'hueful';
 import { Element, Text, type Node } from '../dom.ts';
 import { HTML_NS, SVG_NS } from '../dom/namespaces.ts';
-import { paintControl, type ControlPaint } from './controls.ts';
+import { paintControl, TEXT_DIM, type ControlPaint, type PlaceholderStyle } from './controls.ts';
 import { computedStyle, updateStyles } from './style-document.ts';
 import {
 	CURSOR_KEYWORDS,
@@ -321,6 +321,7 @@ export class Layout {
 			id: this.#idOf(element),
 			decoration: textDecoration(style, NO_DECORATION),
 			accent,
+			placeholder: placeholderStyle(element),
 		});
 	}
 }
@@ -685,6 +686,26 @@ function colorText(element: Element, style: ComputedStyle, property: string): st
 		return rgbText(srgbChannels(value));
 	}
 	return paletteColor(style.getPropertyValue(property));
+}
+
+/**
+ * How a text control's placeholder draws, from its `::placeholder` style: its color, and faint where its opacity is
+ * under 1, as a terminal can only fade text that way. Faint, in the control's own color, where no rule styles it.
+ */
+function placeholderStyle(element: Element): PlaceholderStyle {
+	if (!element.hasAttributeNS(null, 'placeholder')) {
+		return {};
+	}
+	const style = computedStyle(element, { pseudo: '::placeholder' });
+	if (!style) {
+		return { attrs: TEXT_DIM };
+	}
+	const opacity = style.get('opacity');
+	const faint = opacity?.type === 'number' && opacity.value < 1;
+	// The control's own color already paints its content, so only a different one is passed on.
+	const color = colorText(element, style, 'color');
+	const own = colorText(element, computedStyle(element), 'color');
+	return { ...(color && color !== own ? { color } : {}), ...(faint ? { attrs: TEXT_DIM } : {}) };
 }
 
 /** The user agent's accent, which `accent-color: auto` and `AccentColor` resolve to. */
