@@ -81,7 +81,7 @@ describe('TypeScript', () => {
 	});
 });
 
-describe('TSX', () => {
+describe('TSX and JSX', () => {
 	const app = `
 		const Greeting = (props: { name: string }) => <p>{props.name}</p>;
 		console.log(JSON.stringify(<Greeting name="Ada" />));
@@ -112,6 +112,22 @@ describe('TSX', () => {
 			'app.tsx': app,
 		});
 		expect(await run(directory, 'app.tsx')).toMatchObject({ runtime: 'preact', type: 'p' });
+	});
+
+	it('writes the JSX in a .jsx file the same way', async () => {
+		const directory = await project({
+			...fakeRuntime('preact'),
+			'package.json': '{ "type": "module", "dependencies": { "preact": "*" } }',
+			'app.jsx': `
+				const Greeting = (props) => <p>{props.name}</p>;
+				console.log(JSON.stringify(<Greeting name="Ada" />));
+			`,
+		});
+		expect(await run(directory, 'app.jsx')).toEqual({
+			runtime: 'preact',
+			type: 'p',
+			props: { children: 'Ada' },
+		});
 	});
 
 	it("lets a file's pragma override the project", async () => {
