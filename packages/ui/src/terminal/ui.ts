@@ -11,6 +11,7 @@ import {
 	type KittyKeyboardFlag,
 	type RenderInfo,
 	type Setting,
+	type RuntimeCapabilities,
 } from '@bomb.sh/tty';
 import type { Readable, Writable } from 'node:stream';
 import { createHTMLDocument, type HTMLDocument } from '../dom.ts';
@@ -19,6 +20,7 @@ import { applyShims } from '../window/globals.ts';
 import { colorSchemeOfTheme, setColorScheme } from '../window/match-media.ts';
 import { RenderApi } from './render.ts';
 import { Layout } from '../css/layout.ts';
+import { setTranslucentFills } from '../css/style-document.ts';
 import { asap, type FrameClock } from './frame-clock.ts';
 import { createNativeDispatch } from '../events/native-dispatch.ts';
 import {
@@ -111,6 +113,7 @@ export async function createUI(options: UIOptions): Promise<UI> {
 		cancelAnimationFrame: render.cancelAnimationFrame.bind(render),
 	});
 	const layout = new Layout(document.documentElement!);
+	setTranslucentFills(document, canBlend(term.capabilities));
 	// Pointer input targets what is on screen: the boxes of the last rendered frame.
 	let info: RenderInfo | undefined = undefined;
 	const dispatch = createNativeDispatch(document, {
@@ -220,6 +223,7 @@ export async function createUI(options: UIOptions): Promise<UI> {
 				if (scheme) {
 					setColorScheme(window, scheme);
 				}
+				setTranslucentFills(document, canBlend(term.capabilities));
 				// A reply can change how the same tree paints (theme colors and the blends over
 				// them, color depth, `@media` and `light-dark()`), and term.update only takes effect
 				// on the next render.
@@ -402,4 +406,9 @@ async function withSettings(stream: Writable, setup: Setting): Promise<AsyncDisp
 			return write(stream, setup.revert);
 		},
 	};
+}
+
+/** Whether tty can blend a translucent fill: it needs truecolor and the background to blend over. */
+function canBlend({ trueColor, theme }: RuntimeCapabilities): boolean {
+	return trueColor && theme.background !== undefined;
 }

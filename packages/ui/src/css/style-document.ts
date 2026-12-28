@@ -8,6 +8,7 @@ import {
 	State,
 	StyleDocument,
 	type Environment,
+	type StyleSheet,
 } from '@bomb.sh/css';
 import {
 	attributesOf,
@@ -26,7 +27,7 @@ import { hasUserAgentState } from '../dom/element-state.ts';
 import { inclusiveDescendants } from '../dom/traverse.ts';
 import { HTML_NS } from '../dom/namespaces.ts';
 import { registerSteps } from '../dom/steps.ts';
-import { stylesheet } from './user-agent.css.ts';
+import { opaqueFills, stylesheet } from './user-agent.css.ts';
 
 /** Where a node sits in a document's copy: the copy, and the node's id in its store. */
 interface Entry {
@@ -61,6 +62,8 @@ class Mirror {
 	readonly style = new StyleDocument({
 		environment: { inherited: ['accent-color', 'font-weight'] },
 	});
+	/** The opaque control fills, emptied while the terminal can blend translucent ones. */
+	readonly opaqueFills: StyleSheet;
 	/** Each store id's node. Weak, so a node the page drops can be collected and its id released. */
 	readonly #nodes: WeakRef<Node>[] = [];
 	/** Fragments have no store node of their own, so each one is a template's contents. Their hosts, by fragment id. */
@@ -69,6 +72,9 @@ class Mirror {
 	constructor(document: Document) {
 		this.style.tree.setXml(!(document instanceof HTMLDocument));
 		this.style.addStyleSheet(stylesheet, { origin: 'user-agent' });
+		this.opaqueFills = this.style.addStyleSheet(translucentFills.get(document) ? '' : opaqueFills, {
+			origin: 'user-agent',
+		});
 		this.#remember(document, 0);
 		this.#append([0, document], focusPathOf(document));
 	}
@@ -393,6 +399,23 @@ export function styleDocumentOf(document: Document): StyleDocument {
 export function setStyleEnvironment(document: Document, changes: Partial<Environment>): void {
 	mirrorOf(document).style.setEnvironment(changes);
 }
+
+/**
+ * Whether filled form controls paint their translucent state layers, which needs a terminal that can blend them, or
+ * opaque fills. Opaque until set.
+ */
+export function setTranslucentFills(document: Document, translucent: boolean): void {
+	if (translucentFills.get(document) === translucent) {
+		return;
+	}
+	translucentFills.set(document, translucent);
+	// A document whose copy isn't made yet reads the setting when it is.
+	const copy = mirrors.get(document);
+	copy?.style.replaceStyleSheet(copy.opaqueFills, translucent ? '' : opaqueFills);
+}
+
+/** Each document's last setTranslucentFills() value. */
+const translucentFills = new WeakMap<Document, boolean>();
 
 export function matches(element: Element, selector: string): boolean {
 	const copy = mirrorOf(element);
