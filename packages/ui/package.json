@@ -25,6 +25,10 @@
 			"types": "./dist/index.d.mts",
 			"import": "./dist/index.mjs"
 		},
+		"./css-modules": {
+			"types": "./dist/css-modules.d.mts",
+			"import": "./dist/css-modules.mjs"
+		},
 		"./package.json": "./package.json"
 	},
 	"publishConfig": {
@@ -35,7 +39,7 @@
 	],
 	"scripts": {
 		"dev": "bsh dev",
-		"build": "bsh build src/index.ts --bundle --dts",
+		"build": "bsh build src/index.ts src/css-modules.ts --bundle --dts",
 		"format": "bsh format",
 		"lint": "bsh lint",
 		"test:wpt": "pnpm -r --filter '{.}...' run .wpt",
