@@ -18,8 +18,9 @@ export interface Task {
 export interface AppProps {
 	tasks?: Task[];
 	/**
-	 * Whether the terminal is dark, as `(prefers-color-scheme: dark)` reports it. `mount` passes the
-	 * query, and the app follows its changes. Without one, the app assumes a dark terminal.
+	 * Whether the terminal is dark, as `(prefers-color-scheme: dark)` reports it, for the event log's
+	 * fade, which steps an inline color in JS. `mount` passes the query, and the app follows its
+	 * changes. Without one, the app assumes a dark terminal.
 	 */
 	darkScheme?: MediaQueryList;
 }
@@ -36,12 +37,9 @@ export function App({ tasks: initialTasks = [], darkScheme }: AppProps) {
 	const [tasks, setTasks] = useState(initialTasks);
 	const [draft, setDraft] = useState('');
 	const [filter, setFilter] = useState<Filter>('all');
-	const [hoveredField, setHoveredField] = useState<string | null>(null);
-	const [focusedField, setFocusedField] = useState<string | null>(null);
 	const [pointer, setPointer] = useState<readonly [x: number, y: number] | null>(null);
 	const [log, setLog] = useState<readonly LogEntry[]>([]);
 	const [dark, setDark] = useState(() => darkScheme?.matches ?? true);
-	const ink = dark ? DARK : LIGHT;
 	const [now, setNow] = useState(() => performance.now());
 	const app = useRef<Element>(null);
 	const nextEntry = useRef(0);
@@ -147,38 +145,6 @@ export function App({ tasks: initialTasks = [], darkScheme }: AppProps) {
 		setDraft('');
 	}
 
-	/** Tracks the pointer over a field or tab, whose rule brightens while it is hovered. */
-	function hoverable(name: string): {
-		onPointerEnter: () => void;
-		onPointerLeave: () => void;
-	} {
-		return {
-			onPointerEnter: () => setHoveredField(name),
-			onPointerLeave: () => setHoveredField((current) => (current === name ? null : current)),
-		};
-	}
-
-	/**
-	 * A field's rule: the accent while focused, solid white while hovered or holding a value, and
-	 * subtle gray while it shows its placeholder.
-	 */
-	function fieldRule(
-		name: string,
-		value: string,
-	): { style: Rule; onFocus: () => void; onBlur: () => void } {
-		const color =
-			focusedField === name
-				? 'accentcolor'
-				: hoveredField === name || value !== ''
-					? ink.bright
-					: SUBTLE_RULE;
-		return {
-			style: rule(color),
-			onFocus: () => setFocusedField(name),
-			onBlur: () => setFocusedField((current) => (current === name ? null : current)),
-		};
-	}
-
 	function toggle(id: number) {
 		setTasks(tasks.map((task) => (task.id === id ? { ...task, done: !task.done } : task)));
 	}
@@ -192,39 +158,22 @@ export function App({ tasks: initialTasks = [], darkScheme }: AppProps) {
 
 	return h(
 		'div',
-		{
-			ref: app,
-			style: {
-				gap: '3px',
-				paddingTop: '1px',
-				paddingBottom: '1px',
-				paddingLeft: '2px',
-				paddingRight: '2px',
-			},
-		},
+		{ ref: app, class: 'demo' },
 		h(
 			'div',
-			{ class: 'app', style: { flexDirection: 'column', gap: '1px' } },
+			{ class: 'app' },
 			h(
 				'div',
-				{ style: { gap: '1px' } },
-				h('span', { style: { color: 'cyan' } }, 'tasks'),
-				h('span', { style: { color: ink.subtle } }, `· ${remaining} left`),
+				{ class: 'title' },
+				h('span', { class: 'name' }, 'tasks'),
+				h('span', { class: 'subtle' }, `· ${remaining} left`),
 			),
 			field(
-				{
-					text: 'new',
-					...hoverable('draft'),
-					style: labelStyle(ink, {
-						hovered: hoveredField === 'draft',
-						focused: focusedField === 'draft',
-					}),
-					onClick: () => draftInput.current?.focus(),
-				},
+				{ text: 'new', onClick: () => draftInput.current?.focus() },
 				h('input', {
 					ref: draftInput,
-					...hoverable('draft'),
-					...fieldRule('draft', draft),
+					// Stands in for `:not(:placeholder-shown)`, which follows the `value` attribute.
+					class: draft === '' ? undefined : 'filled',
 					name: 'draft',
 					placeholder: 'what needs doing?',
 					value: draft,
@@ -241,19 +190,11 @@ export function App({ tasks: initialTasks = [], darkScheme }: AppProps) {
 				h('button', { name: 'add', onClick: add }, `${ICON_ADD} add`),
 			),
 			field(
-				{
-					text: 'show',
-					...hoverable(`tab-${filter}`),
-					style: labelStyle(ink, {
-						hovered: hoveredField?.startsWith('tab-') ?? false,
-						focused: focusedField?.startsWith('tab-') ?? false,
-					}),
-					onClick: () => tabs.current[filter]?.focus(),
-				},
+				{ text: 'show', onClick: () => tabs.current[filter]?.focus() },
 				// The tabs sit flush against each other.
 				h(
 					'div',
-					{},
+					{ class: 'tabs' },
 					...FILTERS.map((option) =>
 						h(
 							'button',
@@ -267,14 +208,6 @@ export function App({ tasks: initialTasks = [], darkScheme }: AppProps) {
 								name: 'filter',
 								value: option,
 								'aria-pressed': String(option === filter),
-								...hoverable(`tab-${option}`),
-								style: tabStyle(ink, {
-									selected: option === filter,
-									hovered: hoveredField === `tab-${option}`,
-								}),
-								onFocus: () => setFocusedField(`tab-${option}`),
-								onBlur: () =>
-									setFocusedField((current) => (current === `tab-${option}` ? null : current)),
 								onClick: () => selectFilter(option),
 								onKeyDown: (event: KeyboardEvent) => {
 									const next = adjacentFilter(option, event.key);
@@ -292,55 +225,41 @@ export function App({ tasks: initialTasks = [], darkScheme }: AppProps) {
 			),
 			h(
 				'div',
-				{ class: 'tasks', style: { flexDirection: 'column', paddingLeft: KEYLINE } },
+				{ class: 'tasks' },
 				visible.length === 0
-					? h('span', { style: { color: ink.subtle } }, 'nothing here')
+					? h('span', { class: 'subtle' }, 'nothing here')
 					: visible.map((task) =>
 							h(
 								'div',
 								{
 									key: task.id,
 									class: task.done ? 'task done' : 'task',
-									...hoverable(`task-${task.id}`),
-									style: { gap: '1px', cursor: 'pointer' },
 									// Clicking a checkbox does not toggle it yet, so the whole row does.
 									onClick: () => toggle(task.id),
 								},
 								h('input', {
 									type: 'checkbox',
-									// Its mark takes the row's color, checked or not.
-									style: { color: rowColor(ink, task) },
 									name: `task-${task.id}`,
 									checked: task.done,
 									onChange: () => toggle(task.id),
 								}),
-								h(
-									'span',
-									{
-										style: {
-											color: rowColor(ink, task),
-											textDecoration: task.done ? 'line-through' : '',
-											fontWeight: hoveredField === `task-${task.id}` ? 'bold' : 'normal',
-										},
-									},
-									task.text,
-								),
+								h('span', {}, task.text),
 							),
 						),
 			),
 		),
 		h(
 			'div',
-			{ class: 'events', style: { flexDirection: 'column' } },
+			{ class: 'events' },
 			h(
 				'div',
-				{ class: 'pointer', style: { gap: '1px' } },
-				h('span', { style: { color: ink.subtle } }, 'pointer'),
-				coordinate(ink, pointer?.[0]),
-				coordinate(ink, pointer?.[1]),
+				{ class: 'pointer' },
+				h('span', { class: 'subtle' }, 'pointer'),
+				coordinate(pointer?.[0]),
+				coordinate(pointer?.[1]),
 			),
 			...log.map((entry) =>
-				h('span', { key: entry.id, style: { color: faded(ink, now - entry.at) } }, entry.text),
+				h('span', { key: entry.id, style: { color: faded(dark, now - entry.at) } }, entry.text),
 			),
 		),
 	);
@@ -368,13 +287,13 @@ function coords(x: number, y: number): string {
 }
 
 /** One coordinate of the readout, on a subtle fill. */
-function coordinate(ink: Ink, value: number | undefined): ComponentChildren {
-	return h('span', { style: { display: 'flex', backgroundColor: ink.alpha(0.12) } }, padded(value));
+function coordinate(value: number | undefined): ComponentChildren {
+	return h('span', { class: 'coordinate' }, padded(value));
 }
 
 /** The app's ink, fading out with CSS `ease-in` over the log's lifetime. */
-function faded(ink: Ink, age: number): ColorValue {
-	return ink.alpha(1 - easeIn(Math.min(1, Math.max(0, age / LOG_LIFETIME))));
+function faded(dark: boolean, age: number): ColorValue {
+	return ink(dark, 1 - easeIn(Math.min(1, Math.max(0, age / LOG_LIFETIME))));
 }
 
 /**
@@ -423,11 +342,8 @@ function adjacentFilter(option: Filter, key: string): Filter | undefined {
 /** Nerd Font `nf-fa-plus`. */
 const ICON_ADD = '\uf067';
 
-/** Labels are padded to one width so every control starts on the same column. */
+/** Labels are padded to one width so every control starts on the same column (app.css's `.tasks`). */
 const LABEL_WIDTH = 5;
-
-/** The column controls start on: the label plus the one-cell gap after it. */
-const KEYLINE = `${LABEL_WIDTH + 1}px` as const;
 
 /** A row with a label in the left gutter and its controls on the keyline. */
 function field(
@@ -436,105 +352,20 @@ function field(
 ): ComponentChildren {
 	return h(
 		'div',
-		{ style: { gap: '1px' } },
-		// A flex box rather than inline text, so the label is a pointer target of its own.
-		h(
-			'span',
-			{
-				class: 'label',
-				...labelProps,
-				style: { display: 'flex', ...(labelProps.style as object) },
-			},
-			text.padEnd(LABEL_WIDTH),
-		),
+		{ class: 'field' },
+		h('span', { class: 'label', ...labelProps }, text.padEnd(LABEL_WIDTH)),
 		...controls,
 	);
 }
 
 /**
- * A label follows its controls: bold in the accent while one is focused, bold in the terminal's
- * own text color while one or the label itself is hovered, and subtle otherwise.
+ * The event log's ink, which fades in JS: white on dark terminals, black on light ones, at an
+ * opacity that tty blends over the terminal's background. The rest of the app's colors are in
+ * app.css, which picks its ink with `light-dark()`.
  */
-function labelStyle(
-	ink: Ink,
-	{ hovered, focused }: { hovered: boolean; focused: boolean },
-): { color?: ColorValue; fontWeight: 'bold' | 'normal' } {
-	return {
-		color: focused ? 'accentcolor' : hovered ? undefined : ink.subtle,
-		fontWeight: focused || hovered ? 'bold' : 'normal',
-	};
-}
-
-/**
- * The ink the app draws subtle text, rules and fills with: white on dark terminals, black on light
- * ones. Translucent ink is the same color at a lower opacity, which tty blends over what is behind
- * it. Body text sets no color at all, so it stays the terminal's own, even on a terminal that
- * doesn't report its background and so can't say whether it's dark.
- */
-interface Ink {
-	/** Subtle text: the ink at half opacity. */
-	subtle: ColorValue;
-	/** The rule under a hovered or filled field or tab. */
-	bright: ColorValue;
-	/** The ink at an opacity from 0 to 1. */
-	alpha(opacity: number): ColorValue;
-}
-
-function inkFrom({ channels, named }: { channels: string; named: ColorValue }): Ink {
-	const alpha = (opacity: number): ColorValue => `rgb(${channels} / ${opacity.toFixed(2)})`;
-	return { subtle: `rgb(${channels} / 0.5)`, bright: named, alpha };
-}
-
-const DARK = inkFrom({ channels: '255 255 255', named: 'white' });
-const LIGHT = inkFrom({ channels: '0 0 0', named: 'black' });
-
-/**
- * The resting rule under fields and tabs. Terminals draw underline colors opaque, so this is a
- * solid gray rather than the subtle ink.
- */
-const SUBTLE_RULE: ColorValue = 'gray';
-
-interface Rule {
-	borderStyle: 'solid';
-	borderColor: ColorValue;
-	borderTopWidth: '0px';
-	borderRightWidth: '0px';
-	borderLeftWidth: '0px';
-	borderBottomWidth: 'thin';
-}
-
-/**
- * A thin bottom border, which a terminal draws as an underline across the box's bottom row, so it
- * takes no space. Every other side's width is zeroed, since border widths start at one cell.
- */
-function rule(color: ColorValue): Rule {
-	return {
-		borderStyle: 'solid',
-		borderColor: color,
-		borderTopWidth: '0px',
-		borderRightWidth: '0px',
-		borderLeftWidth: '0px',
-		borderBottomWidth: 'thin',
-	};
-}
-
-/**
- * Inactive tabs sit flat on a subtle rule, and their rule and text brighten while hovered. The
- * selected tab keeps the button's accent fill with no rule, and its text stays AccentColorText even
- * once clicking it has focused it, where the UA's focused-button text would otherwise turn it white.
- */
-function tabStyle(
-	ink: Ink,
-	{ selected, hovered }: { selected: boolean; hovered: boolean },
-): Partial<Rule> & { backgroundColor?: ColorValue; color?: ColorValue } {
-	if (selected) {
-		return { color: 'accentcolortext' };
-	}
-	return {
-		...rule(hovered ? ink.bright : SUBTLE_RULE),
-		backgroundColor: 'transparent',
-		color: hovered ? undefined : ink.subtle,
-	};
+function ink(dark: boolean, opacity: number): ColorValue {
+	const channels = dark ? '255 255 255' : '0 0 0';
+	return `rgb(${channels} / ${opacity.toFixed(2)})`;
 }
 
 /** `tasks` with every unfinished task that completes on `event` checked off. */
@@ -545,10 +376,6 @@ function complete(tasks: Task[], event: Task['completesOn']): Task[] {
 	return tasks.map((task) =>
 		!task.done && task.completesOn === event ? { ...task, done: true } : task,
 	);
-}
-
-function rowColor(ink: Ink, task: Task): ColorValue | undefined {
-	return task.done ? ink.subtle : undefined;
 }
 
 /* oxlint-disable bombshell-dev/exported-function-async -- Preact renders synchronously. */

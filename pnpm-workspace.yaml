@@ -19,7 +19,7 @@ minimumReleaseAgeExclude:
   - '@bomb.sh/tty@0.15.0'
   - '@bomb.sh/html@0.2.0'
   - '@bomb.sh/css@0.3.0'
-# Preview only: css main (light-dark(), pseudo-elements, attr()) through css#24's build, and tty#235's clip offset.
+# Preview only: the next css release (css#29: light-dark(), pseudo-elements, attr()), and tty#235's clip offset.
 overrides:
-  '@bomb.sh/css': https://pkg.pr.new/@bomb.sh/css@0646e1f
+  '@bomb.sh/css': https://pkg.pr.new/@bomb.sh/css@29
   '@bomb.sh/tty': https://pkg.pr.new/@bomb.sh/tty@99db061

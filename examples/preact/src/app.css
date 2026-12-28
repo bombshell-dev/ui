@@ -1,0 +1,113 @@
+/*
+ * The task list's styles. Text that sets no color keeps the terminal's own. Subtle text and fills are
+ * the ink at a lower opacity: white on dark terminals and black on light ones, which tty blends over
+ * the terminal's background.
+ */
+
+.demo {
+	gap: 3px;
+	padding: 1px 2px;
+}
+
+.app {
+	flex-direction: column;
+	gap: 1px;
+}
+
+.title,
+.field,
+.pointer {
+	gap: 1px;
+}
+
+.title > .name {
+	color: cyan;
+}
+
+.subtle {
+	color: light-dark(rgb(0 0 0 / 0.5), rgb(255 255 255 / 0.5));
+}
+
+/* A label is a flex box rather than inline text, so it's a pointer target of its own. */
+.label {
+	display: flex;
+	color: light-dark(rgb(0 0 0 / 0.5), rgb(255 255 255 / 0.5));
+}
+
+/* A label follows its controls: bold while one or the label itself is hovered, and bold in the
+   accent while one is focused. */
+.field:hover > .label {
+	color: inherit;
+	font-weight: bold;
+}
+
+.field:focus-within > .label {
+	color: accentcolor;
+	font-weight: bold;
+}
+
+/* A thin bottom border, which a terminal draws as an underline across the box's bottom row, so it
+   takes no space. Terminals draw underline colors opaque, so the resting rule is a solid gray. */
+.field input,
+.tabs > button[aria-pressed='false'] {
+	border-style: solid;
+	border-color: gray;
+	border-width: 0 0 thin 0;
+}
+
+/* A field's rule is solid while it's hovered or holds a value, and takes the accent while focused.
+   `.filled` stands in for `:not(:placeholder-shown)`, which follows the `value` attribute rather
+   than what's typed. */
+.field:hover input,
+.field input.filled {
+	border-color: light-dark(black, white);
+}
+
+.field input:focus {
+	border-color: accentcolor;
+}
+
+/* Inactive tabs sit flat on the subtle rule, and their rule and text brighten while hovered. The
+   selected tab keeps the button's accent fill. */
+.tabs > button[aria-pressed='false'] {
+	background-color: transparent;
+	color: light-dark(rgb(0 0 0 / 0.5), rgb(255 255 255 / 0.5));
+}
+
+.tabs > button[aria-pressed='false']:hover {
+	color: inherit;
+	border-color: light-dark(black, white);
+}
+
+.tasks {
+	flex-direction: column;
+	padding-left: 6px;
+}
+
+.task {
+	gap: 1px;
+	cursor: pointer;
+}
+
+.task:hover > span {
+	font-weight: bold;
+}
+
+/* A done task's checkbox and text fade, and its text is struck out. */
+.task.done > * {
+	color: light-dark(rgb(0 0 0 / 0.5), rgb(255 255 255 / 0.5));
+}
+
+.task.done > span {
+	text-decoration: line-through;
+}
+
+.events {
+	flex-direction: column;
+}
+
+/* A pointer coordinate, on a subtle fill. */
+.coordinate {
+	display: flex;
+	background-color: light-dark(rgb(0 0 0 / 0.12), rgb(255 255 255 / 0.12));
+}

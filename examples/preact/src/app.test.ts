@@ -1,4 +1,6 @@
-import { describe, expect, it } from 'vitest';
+import { readFileSync } from 'node:fs';
+import { describe, expect, it, vi } from 'vitest';
+import { CSSStyleSheet } from '../../../packages/ui/src/index.ts';
 import { createTestUI, type TestUI } from '../../../packages/ui/test/ui.ts';
 import { fps } from '../../../packages/ui/src/terminal/frame-clock.ts';
 import type { HTMLInputElement } from '@clack/ui';
@@ -25,6 +27,10 @@ async function setup(initial: AppProps = props, background = DARK_BACKGROUND) {
 	ui.terminal.input.write(background);
 	const dark = document.defaultView!.matchMedia('(prefers-color-scheme: dark)');
 	await expect.poll(() => dark.matches).toBe(background === DARK_BACKGROUND);
+	// What `import sheet from './app.css' with { type: 'css' }` gives index.ts.
+	const sheet = new CSSStyleSheet();
+	sheet.replaceSync(readFileSync(new URL('./app.css', import.meta.url), 'utf8'));
+	document.adoptedStyleSheets = [sheet];
 	const root = document.createElement('div');
 	document.documentElement!.appendChild(root);
 	const unmount = mount(root, initial);
@@ -74,8 +80,18 @@ function draftRow(value: string): string {
 
 const EMPTY_DRAFT = draftRow('what needs doing?');
 
-/** The app's subtle text color, which labels rest in. */
-const SUBTLE = 'rgb(255 255 255 / 0.5)';
+/**
+ * How a label's first cell paints: subtle at rest, bold in the terminal's own color while hovered,
+ * and bold in the accent while its control is focused.
+ */
+type Label = 'subtle' | 'bright' | 'accent';
+
+function label(cell: { fg: unknown; bold: boolean }): Label {
+	if (!cell.bold) {
+		return 'subtle';
+	}
+	return cell.fg === null ? 'bright' : 'accent';
+}
 
 /** The column task text starts on, past the label gutter: the checkbox, then a gap. */
 const KEYLINE_CELLS = 6;
@@ -204,22 +220,17 @@ describe('preact example', () => {
 	it('syncs labels with their controls and focuses the control when clicked', async () => {
 		await using ui = await setup();
 		await expect.poll(ui.lines).toContain(EMPTY_DRAFT);
-		const labels = (): string[] =>
-			[...ui.root.querySelectorAll('.label')].map(
-				(label) => (label as unknown as { style: { color: string } }).style.color,
-			);
 		const row = ui.lines().indexOf(EMPTY_DRAFT);
 		const tabs = ui.lines().findIndex((line) => line.startsWith('show'));
-		expect(labels()).toEqual([SUBTLE, SUBTLE]);
+		const labels = (): Label[] => [label(ui.cell(row, 0)), label(ui.cell(tabs, 0))];
+		expect(labels()).toEqual(['subtle', 'subtle']);
 
 		// Hovering the field brightens its label, and hovering the label rules the field white.
 		ui.type(`\x1b[<35;10;${row + 1}M`);
-		await expect.poll(labels).toEqual(['', SUBTLE]);
+		await expect.poll(labels).toEqual(['bright', 'subtle']);
 		ui.type(`\x1b[<35;2;${row + 1}M`);
-		await expect.poll(labels).toEqual(['', SUBTLE]);
+		await expect.poll(labels).toEqual(['bright', 'subtle']);
 		expect(ui.cell(row, 10).underline).toBe('single');
-		expect(ui.cell(row, 0).bold).toBe(true);
-		expect(ui.cell(row + 2, 0).bold).toBeFalsy();
 
 		// Clicking a label focuses its control, and the label takes the accent.
 		ui.type(`\x1b[<0;2;${row + 1}M\x1b[<0;2;${row + 1}m`);
@@ -229,29 +240,30 @@ describe('preact example', () => {
 			return active?.getAttributeNS(null, 'value') ?? active?.getAttributeNS(null, 'name');
 		};
 		await expect.poll(focused).toBe('draft');
-		expect(labels()).toEqual(['accentcolor', SUBTLE]);
-		const row0 = ui.lines().indexOf(EMPTY_DRAFT);
-		expect(ui.cell(row0, 0).bold).toBe(true);
-		expect(ui.cell(row0 + 2, 0).bold).toBeFalsy();
-		ui.type(`\x1b[<0;2;${tabs + 1}M\x1b[<0;2;${tabs + 1}m`);
-		await expect.poll(labels).toEqual([SUBTLE, 'accentcolor']);
+		await expect.poll(labels).toEqual(['accent', 'subtle']);
+		// Move off the label first, so hovering doesn't hold it bright.
+		ui.type(`\x1b[<35;2;${tabs + 1}M\x1b[<0;2;${tabs + 1}M\x1b[<0;2;${tabs + 1}m`);
+		await expect.poll(labels).toEqual(['subtle', 'accent']);
 		expect(focused()).toBe('all');
 	});
 
 	it('draws subtle text in black on a light terminal, and follows the terminal between schemes', async () => {
+		// tty only blends translucent ink in truecolor; in 16 colors both schemes' ink is one gray.
+		vi.stubEnv('COLORTERM', 'truecolor');
 		await using ui = await setup(props, LIGHT_BACKGROUND);
+		vi.unstubAllEnvs();
 		await expect.poll(ui.lines).toContain(EMPTY_DRAFT);
-		const labels = (): string[] =>
-			[...ui.root.querySelectorAll('.label')].map(
-				(label) => (label as unknown as { style: { color: string } }).style.color,
-			);
-		expect(labels()).toEqual(['rgb(0 0 0 / 0.5)', 'rgb(0 0 0 / 0.5)']);
+		const draft = ui.lines().indexOf(EMPTY_DRAFT);
+		// The subtle ink's red channel: darker on light terminals than on dark ones.
+		const ink = (): number => ui.cell(draft, 0).fg?.r ?? Number.NaN;
+		const light = ink();
+		expect(light).toBeLessThan(255);
 		// Body text keeps the terminal's own color.
 		const row = ui.lines().findIndex((line) => line.includes('demo @clack/ui'));
 		expect(ui.cell(row, KEYLINE_CELLS + 2).fg).toBeNull();
 
 		ui.terminal.input.write(DARK_BACKGROUND);
-		await expect.poll(labels).toEqual([SUBTLE, SUBTLE]);
+		await expect.poll(ink).toBeGreaterThan(light);
 		expect(ui.cell(row, KEYLINE_CELLS + 2).fg).toBeNull();
 	});
 
