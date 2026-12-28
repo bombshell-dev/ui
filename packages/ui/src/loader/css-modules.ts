@@ -21,16 +21,27 @@ function isStyleSheet(url: string): boolean {
 
 const decoder = new TextDecoder();
 
-/**
- * A load hook for `type: 'css'` imports. `sheetClassURL` is the URL of a module that exports `CSSStyleSheet`:
- * the modules the hook writes import the class from it, so their sheets are the app's own class.
- */
-export function cssModules(sheetClassURL: string): NonNullable<RegisterHooksOptions['load']> {
-	const sheetModule = (text: string): string =>
+export interface CSSModulesOptions {
+	/**
+	 * The URL of a module that exports `CSSStyleSheet`, and `hotStyleSheet` when `hot` is set. The modules the
+	 * hook writes import from it, so their sheets are the app's own class.
+	 */
+	runtime: string;
+	/** Whether each sheet from a file follows the file's changes, through `hotStyleSheet`. */
+	hot?: boolean;
+}
+
+/** A load hook for `type: 'css'` imports. */
+export function cssModules({
+	runtime,
+	hot = false,
+}: CSSModulesOptions): NonNullable<RegisterHooksOptions['load']> {
+	const sheetModule = (url: string, text: string): string =>
 		[
-			`import { CSSStyleSheet } from ${JSON.stringify(sheetClassURL)};`,
+			`import { CSSStyleSheet${hot ? ', hotStyleSheet' : ''} } from ${JSON.stringify(runtime)};`,
 			'const sheet = new CSSStyleSheet();',
 			`sheet.replaceSync(${JSON.stringify(text)});`,
+			...(hot && url.startsWith('file:') ? [`hotStyleSheet(sheet, ${JSON.stringify(url)});`] : []),
 			'export default sheet;',
 		].join('\n');
 
@@ -45,6 +56,6 @@ export function cssModules(sheetClassURL: string): NonNullable<RegisterHooksOpti
 		// Node's own loader rejects `type: 'css'`, so it reads the bytes as a module with no attributes.
 		const { source } = nextLoad(url, { ...context, format: 'module', importAttributes: {} });
 		const text = typeof source === 'string' ? source : decoder.decode(source);
-		return { format: 'module', source: sheetModule(text), shortCircuit: true };
+		return { format: 'module', source: sheetModule(url, text), shortCircuit: true };
 	};
 }
