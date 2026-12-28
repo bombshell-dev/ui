@@ -21,7 +21,8 @@
 }
 
 .title > .name {
-	color: cyan;
+	color: accentcolor;
+	font-weight: bold;
 }
 
 .subtle {
@@ -75,8 +76,8 @@
 }
 
 .tabs > button[aria-pressed='false']:hover {
-	color: inherit;
-	border-color: light-dark(black, white);
+	color: accentcolor;
+	border-color: accentcolor;
 }
 
 .tasks {
