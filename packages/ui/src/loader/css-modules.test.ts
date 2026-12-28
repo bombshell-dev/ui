@@ -5,10 +5,10 @@ import { pathToFileURL, fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
-const hook = new URL('./css-modules.ts', import.meta.url).href;
-const styleSheet = new URL('./css/style-sheet.ts', import.meta.url).href;
-const dom = new URL('./dom.ts', import.meta.url).href;
-const styleDocument = new URL('./css/style-document.ts', import.meta.url).href;
+const hook = new URL('../loader.ts', import.meta.url).href;
+const styleSheet = new URL('../css/style-sheet.ts', import.meta.url).href;
+const dom = new URL('../dom.ts', import.meta.url).href;
+const styleDocument = new URL('../css/style-document.ts', import.meta.url).href;
 
 let directory: URL;
 
