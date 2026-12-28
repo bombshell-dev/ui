@@ -8,6 +8,7 @@
 	},
 	"dependencies": {
 		"@clack/ui": "workspace:*",
+		"@preact/signals": "2.12.0",
 		"preact": "11.2.0"
 	}
 }

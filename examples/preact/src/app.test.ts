@@ -4,7 +4,7 @@ import { CSSStyleSheet } from '../../../packages/ui/src/index.ts';
 import { createTestUI, type TestUI } from '../../../packages/ui/test/ui.ts';
 import { fps } from '../../../packages/ui/src/terminal/frame-clock.ts';
 import type { HTMLInputElement } from '@clack/ui';
-import { mount, type AppProps } from './app.ts';
+import { mount, type AppProps } from './app.tsx';
 
 const props: AppProps = {
 	tasks: [

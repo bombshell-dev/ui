@@ -1,5 +1,5 @@
 import { createUI, fps } from '@clack/ui';
-import { mount } from './app.ts';
+import { mount } from './app.tsx';
 // Run with `node --import @clack/ui/loader`, which loads CSS module scripts, as Node itself can't.
 import sheet from './app.css' with { type: 'css' };
 
