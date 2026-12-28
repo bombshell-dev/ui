@@ -732,7 +732,7 @@ describe('cursor', () => {
 		const document = createHTMLDocument(() => {});
 		const body = document.body!;
 		body.innerHTML =
-			'<div style="text-decoration: line-through"><input value="a" style="font-weight: bold; text-decoration: underline"><input value="b"></div>';
+			'<div style="text-decoration: line-through; font-weight: bold"><input value="a" style="font-weight: bold; text-decoration: underline"><input value="b"></div>';
 		const content = [...new Layout(body).layout()].filter((op) => 'content' in op);
 		expect(content).toEqual([
 			text('a', { wrap: 2, attrs: 0x01, underline: 'solid' }),
