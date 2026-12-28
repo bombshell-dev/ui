@@ -12,6 +12,7 @@ import { registerSteps } from '../dom/steps.ts';
 import { getUserAgentStates, hasUserAgentState } from '../dom/element-state.ts';
 import { stateChanged } from '../css/style-document.ts';
 import { dispatch } from '../events/event-target.ts';
+import { beingActivated, setBeingActivated } from '../events/active-state.ts';
 import { isEditable, isFocusable } from './focusable.ts';
 
 const activeElements = new WeakMap<Document, Element>();
@@ -127,6 +128,10 @@ export function transitionActiveElement(document: Document, to: Element | null):
 
 	// Each focus flag change below requests its own render.
 	setActiveElement(document, null);
+	// Space held on the element losing focus no longer presses it.
+	if (current && beingActivated(document, 'keyboard') === current) {
+		setBeingActivated(document, { source: 'keyboard', element: null });
+	}
 
 	if (current !== null) {
 		dispatch(current, {
