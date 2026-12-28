@@ -48,4 +48,15 @@ describe('outline', () => {
 		span.setAttribute('style', 'display: flex');
 		await expect.poll(() => terminal.screen.getLines()).toEqual(['', '  ab', '']);
 	});
+
+	it('rounds the ring to follow border-radius', async () => {
+		await using ui = await createTestUI({ cols: 12, rows: 5 });
+		const { document, terminal } = ui;
+		document.body!.innerHTML =
+			'<div style="padding: 1px 2px"><span style="display: flex; outline: 1px solid; border-radius: 1px">abc</span></div>';
+
+		await expect
+			.poll(() => terminal.screen.getLines())
+			.toEqual([' ╭───╮', ' │abc│', ' ╰───╯', '', '']);
+	});
 });

@@ -43,6 +43,15 @@ interface Outline {
 	readonly offset: number;
 	/** A color as CSS text, or `currentcolor`. */
 	readonly color: string;
+	/** Each corner's radius in cells, from the element's `border-radius`, which an outline follows. */
+	readonly radius: Corners;
+}
+
+interface Corners {
+	readonly tl: number;
+	readonly tr: number;
+	readonly bl: number;
+	readonly br: number;
 }
 
 interface LayoutOptions {
@@ -535,14 +544,30 @@ function outlineOf(element: Element, style: ComputedStyle): Outline | undefined 
 		offset: Number.isFinite(offset) ? Math.round(offset) : 0,
 		// `auto`, the initial color, is the text color here, as it is in browsers for an outline that isn't `auto`.
 		color: keyword(color) === 'auto' ? 'currentcolor' : colorText(element, style, 'outline-color'),
+		radius: {
+			tl: radiusCells(style, 'border-top-left-radius'),
+			tr: radiusCells(style, 'border-top-right-radius'),
+			bl: radiusCells(style, 'border-bottom-left-radius'),
+			br: radiusCells(style, 'border-bottom-right-radius'),
+		},
 	};
+}
+
+/**
+ * A corner radius in cells, read as padding is. An elliptical radius takes its horizontal length, and a percentage,
+ * which is of the box's size, isn't known before layout, so it reads as none.
+ */
+function radiusCells(style: ComputedStyle, property: string): number {
+	const value = style.get(property);
+	const first = value?.type === 'list' ? value.items[0] : value;
+	return first?.type === 'number' && first.unit === 'px' ? Math.max(0, Math.round(first.value)) : 0;
 }
 
 /**
  * The ring an outline draws: a box floating over its element, centred on it and grown past its border box on
  * every side, with only a border. It takes no space and lets the pointer through to what is under it.
  */
-function* outlineOps(id: string, { width, offset, color }: Outline): IterableIterator<Op> {
+function* outlineOps(id: string, { width, offset, color, radius }: Outline): IterableIterator<Op> {
 	const out = width + offset;
 	yield open(`${id} outline`, {
 		layout: { width: grow(), height: grow() },
@@ -560,6 +585,8 @@ function* outlineOps(id: string, { width, offset, color }: Outline): IterableIte
 			left: width,
 			...(color === 'currentcolor' ? {} : { color }),
 		},
+		// The ring follows the corners outward, as it does in browsers.
+		...(radius.tl || radius.tr || radius.bl || radius.br ? { cornerRadius: radius } : {}),
 	});
 	yield close();
 }
