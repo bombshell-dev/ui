@@ -104,7 +104,7 @@ export let SPAN_BOX: i32 = 0xfffff;
 
 // Beside a code point's width in cells (CP_CELLS): a line may end before it, showing a hyphen; it's a space that goes
 // when it ends a line, or a preserved one that hangs there; its advance is more than its cells; text-wrap picked the
-// break before it.
+// break before it; it belongs to the character before it, so a line never ends between them.
 export let CP_CELLS: i32 = 3;
 export let CP_BREAK: i32 = 4;
 export let CP_HYPHEN: i32 = 8;
@@ -112,6 +112,7 @@ export let CP_SPACE: i32 = 16;
 export let CP_HANG: i32 = 32;
 export let CP_RICH: i32 = 64;
 export let CP_CHOSEN: i32 = 128;
+export let CP_JOIN: i32 = 256;
 
 // Limits that keep a hostile document from exhausting the stack or the GC heap. Elements nested deeper than
 // MAX_DEPTH in the document build flattened: each block-level one becomes an empty box, and every descendant's box and

@@ -54,9 +54,10 @@ Backgrounds at a fraction of a cell are drawn in eighths by `fillSmooth`, whethe
 
 - `main.zena`: exports and the frame lifecycle (style, build, layout, paint).
 - `eval-start.mjs`: the build step that runs the variable initializers ahead of time.
-- `style.zena`, `build.zena`, `boxes.zena`, `layout.zena`, `inline.zena`, `breaks.zena`, `wrap.zena`, `flex.zena`, `flexlines.zena`, `grid.zena`, `table.zena`, `floats.zena`, `margins.zena`, `columns.zena`, `case.zena`, `damage.zena`, `render.zena`, `links.zena`: computed values to boxes, layout, damage tracking, and cells to terminal bytes.
+- `style.zena`, `build.zena`, `boxes.zena`, `layout.zena`, `inline.zena`, `breaks.zena`, `clusters.zena`, `wrap.zena`, `flex.zena`, `flexlines.zena`, `grid.zena`, `table.zena`, `floats.zena`, `margins.zena`, `columns.zena`, `case.zena`, `damage.zena`, `render.zena`, `links.zena`: computed values to boxes, layout, damage tracking, and cells to terminal bytes.
 - `generated.zena`, `controls.zena`: the content of pseudo-elements, and the values and parts form controls show.
 - `replay.zena`: copies the HTML parser's output into css's tree store.
+- `gen-clusters.mjs`: writes the table in `clusters.zena`, from the Unicode data in Node.
 - `gen-abi.mjs`: re-exports css's ABI, so css's TypeScript host runs on this engine unchanged.
 - `../tty-shim/`: tty's `createTerm()` on this engine.
 

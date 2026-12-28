@@ -35,20 +35,20 @@ import {
 } from '../../css/engine/values-data.zena';
 import { A_BR, A_COLSPAN, A_ROWSPAN, A_SPAN, A_WBR } from '../../html/engine/atoms.zena';
 import {
-  ATOM, BF_AUTO, BF_CLIP, BF_CLIPY, BF_COLUMNS, BF_EDGED, BF_ELLIPSIS, BF_FIXED, BF_FLAT, BF_FLOAT, BF_LIMITS,
-  BF_ORDER, BF_OUT, BF_OWN, BF_POS, BF_RATIO, BF_REL, BF_RICH, BF_SCROLL, BF_XFORM, BK_BLOCK, BK_FLEX, BK_GRID,
-  BK_INLINE, BK_SPAN, BK_TABLE, BK_TABLE_CAPTION, BK_TABLE_CELL, BK_TABLE_COL, BK_TABLE_GROUP, BK_TABLE_ROW, CK_NONE,
-  CP_BREAK, CP_CELLS, CP_HANG, CP_HYPHEN, CP_RICH, CP_SPACE, MAX_DEPTH, OFFSETS, SPAN_CLOSE, SPAN_CONT, SPAN_OPEN, bA,
-  bAbsFirst, bAbsLast, bAbsNext, bB, bBB, bBL, bBR, bBT, bCB, bFA, bFB, bFirst, bFlags, bH, bKind, bLast, bMB, bML,
-  bMR, bMT, bNext, bNode, bPB, bPL, bPR, bPT, bParent, bRec, bScFirst, bScNext, bStyle, bW, bX, bY, bZ, boxCount,
-  cellH, cellW, cellX, cellY, cpCount, cpNode, cpV, cpW, damageInk, ensureNode, fA, fB, fW, fX, fY, fragCount, inFlow,
-  newBox, nodeBox, nodeDisp, nodeHash, nodeOff, nodePaint, nodeStruct, pass, pushCp, rPass, truncBoxes, truncCps,
-  truncFrags,
+  ATOM, BF_AUTO, BF_CLIP, BF_CLIPY, BF_COLUMNS, BF_EDGED, BF_ELLIPSIS, BF_FIXED, BF_FLAT, BF_FLOAT, BF_LIMITS, BF_ORDER,
+  BF_OUT, BF_OWN, BF_POS, BF_RATIO, BF_REL, BF_RICH, BF_SCROLL, BF_XFORM, BK_BLOCK, BK_FLEX, BK_GRID, BK_INLINE,
+  BK_SPAN, BK_TABLE, BK_TABLE_CAPTION, BK_TABLE_CELL, BK_TABLE_COL, BK_TABLE_GROUP, BK_TABLE_ROW, CK_NONE, CP_BREAK,
+  CP_CELLS, CP_HANG, CP_HYPHEN, CP_JOIN, CP_RICH, CP_SPACE, MAX_DEPTH, OFFSETS, SPAN_CLOSE, SPAN_CONT, SPAN_OPEN, bA,
+  bAbsFirst, bAbsLast, bAbsNext, bB, bBB, bBL, bBR, bBT, bCB, bFA, bFB, bFirst, bFlags, bH, bKind, bLast, bMB, bML, bMR,
+  bMT, bNext, bNode, bPB, bPL, bPR, bPT, bParent, bRec, bScFirst, bScNext, bStyle, bW, bX, bY, bZ, boxCount, cellH,
+  cellW, cellX, cellY, cpCount, cpNode, cpV, cpW, damageInk, ensureNode, fA, fB, fW, fX, fY, fragCount, inFlow, newBox,
+  nodeBox, nodeDisp, nodeHash, nodeOff, nodePaint, nodeStruct, pass, pushCp, rPass, truncBoxes, truncCps, truncFrags,
 } from './boxes.zena';
 import {
   M_ALL, M_ANY, M_EACH, M_KEEP, M_LINES, M_MIN, M_NOHYPHEN, M_SPACED, M_SPACES, M_SPLIT, M_WRAP, OBJECT, SHY, WJ,
   ZWSP, alnum, breaksBetween,
 } from './breaks.zena';
+import { AFTER, BEFORE, isFlag, isLinker, sameSyllable, sideOf } from './clusters.zena';
 import { caseTurn, turned } from './case.zena';
 import { hasColumns } from './columns.zena';
 import { addValue, controlKind } from './controls.zena';
@@ -101,6 +101,14 @@ var prev2: i32 = -1;
 var prevW: i32 = 0;
 var mode: i32 = 0;
 var opened: i32 = -1;
+
+// What the last character takes in from the next one, as a TIE_* value: nothing; any character, after a joiner or a
+// prefix; a letter of its own kind of script, after a virama; or the other half of a flag.
+let TIE_NONE: i32 = 0;
+let TIE_ANY: i32 = 1;
+let TIE_LETTER: i32 = 2;
+let TIE_FLAG: i32 = 3;
+var tie: i32 = 0;
 
 // The caret the host set: a text node and a code-point offset into its data (-1: none). Build finds the code point it
 // lands on, and the run that holds it (-1 when the text made no run, as empty text doesn't).
@@ -389,9 +397,33 @@ function add(c: i32, w: i32, f: i32, node: i32, m: i32): void {
   var at = cpCount;
   pushCp(c, w | f, node);
   if ((f & CP_RICH) != 0) bFlags[run] = bFlags[run] | BF_RICH;
-  // A combining mark belongs to the character before it, and a joiner keeps the next one there too.
+  let follows = prev >= 0 && prev != 32;
+  // A combining mark belongs to the character before it.
   if (w == 0 && c != SHY && c != ZWSP && c != WJ) {
-    if (c == 0x200d) prev = WJ;
+    if (follows) cpW[at] = cpW[at] | CP_JOIN;
+    tie = TIE_NONE;
+    if (c == 0x200d) tie = TIE_ANY;
+    else if (isLinker(c)) tie = TIE_LETTER;
+    return;
+  }
+  // So may a character with cells. It's a letter of its own when something ties it there, or in Hangul.
+  let side = sideOf(c);
+  var letter = false;
+  var joined = false;
+  if (follows && prev != OBJECT && c < ATOM && w > 0) {
+    letter = tie == TIE_ANY || (tie == TIE_LETTER && w == 1 && c >= 0x900) || (tie == TIE_FLAG && isFlag(c)) ||
+      sameSyllable(prev, c);
+    joined = letter || side == AFTER;
+  }
+  if (side == BEFORE) tie = TIE_ANY;
+  else if (isFlag(c) && !joined) tie = TIE_FLAG;
+  else tie = TIE_NONE;
+  if (joined) {
+    cpW[at] = cpW[at] | CP_JOIN;
+    if (letter) prev = c;
+    if (w > prevW) prevW = w;
+    mode = m;
+    opened = -1;
     return;
   }
   if (opened >= 0) at = opened;
@@ -620,6 +652,7 @@ export function dropText(): void {
   truncCps(markCp);
   lastSpace = markSpace;
   prev = markPrev;
+  tie = TIE_NONE;
   runInk = markInk;
 }
 

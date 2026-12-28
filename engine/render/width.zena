@@ -75,7 +75,7 @@ function hexVal(c: i32): i32 {
   return c - 48;
 }
 
-function hexAt(s: String, i: i32, digits: i32): i32 {
+export function hexAt(s: String, i: i32, digits: i32): i32 {
   var r = 0;
   var k = 0;
   let base = i * digits;

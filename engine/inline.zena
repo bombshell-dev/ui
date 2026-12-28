@@ -6,10 +6,10 @@ import {
 } from '../../css/engine/values-data.zena';
 import {
   ATOM, BF_CLIP, BF_EDGED, BF_ELLIPSIS, BF_FLOAT, BF_FLOATS, BF_OUT, BF_RICH, BF_SCROLL, BK_BLOCK, BK_SPAN, BK_TABLE,
-  CP_BREAK, CP_CELLS, CP_CHOSEN, CP_HANG, CP_HYPHEN, CP_RICH, CP_SPACE, MAX_TRIES, SLACK, SPAN_BOX, SPAN_CLOSE,
+  CP_BREAK, CP_CELLS, CP_CHOSEN, CP_HANG, CP_HYPHEN, CP_JOIN, CP_RICH, CP_SPACE, MAX_TRIES, SLACK, SPAN_BOX, SPAN_CLOSE,
   SPAN_CONT, SPAN_OPEN, bA, bB, bBL, bBR, bFA, bFB, bFCap, bFirst, bFlags, bH, bKind, bMB, bML, bMR, bMT, bNext, bOX,
-  bOY, bPL, bPR, bParent, bRec, bSX, bSY, bW, bY, cellH, cellW, cpNode, cpV, cpW, fA, fB, fD, fL, fN, fT, fW, fX, fY,
-  flBase, flL, flLimit, flR, flTop, fragCount, inFlow, lX, lY, pushFrag, snap, truncFrags,
+  bOY, bPL, bPR, bParent, bRec, bSX, bSY, bW, bY, cellH, cellW, cpCount, cpNode, cpV, cpW, fA, fB, fD, fL, fN, fT, fW,
+  fX, fY, flBase, flL, flLimit, flR, flTop, fragCount, inFlow, lX, lY, pushFrag, snap, truncFrags,
 } from './boxes.zena';
 import { M_MIN, M_SPLIT, M_WRAP, SHY } from './breaks.zena';
 import { display, inlineLevel, textMode } from './build.zena';
@@ -83,7 +83,7 @@ export function runWidths(b: i32, min: boolean, lead: f64, prior: i32): f64 {
       continue;
     }
     let text = (f & CP_CELLS) != 0 && (f & going) == 0;
-    let opens = any && !ended && (text || isOpen(v));
+    let opens = any && !ended && (text || isOpen(v)) && !isJoined(i);
     if (v == 10 || (min && ((f & CP_BREAK) != 0 || opens))) {
       cur = cur - tail;
       if ((f & CP_HYPHEN) != 0 && !any) cur = cur + cellW;
@@ -156,6 +156,14 @@ function isEmpty(i: i32): boolean {
 
 function isOpen(v: i32): boolean {
   return v >= SPAN_OPEN && v < SPAN_CLOSE;
+}
+
+// Whether the first character at or after code point i, past the inline elements that open there, belongs to the one
+// before it.
+function isJoined(i: i32): boolean {
+  var k = i;
+  while (k < cpCount && isOpen(cpV[k])) k = k + 1;
+  return k < cpCount && (cpW[k] & CP_JOIN) != 0;
 }
 
 // Resolves the edges of the inline element that code point v starts or ends against a containing block w wide.
@@ -291,8 +299,8 @@ var splitNode: i32 = -1;
 var splits: boolean = false;
 
 // The code point to end the line [i, j) before, when j doesn't fit there and nothing else lets it end: j itself, or the
-// character before it if what doesn't fit is an inline element's edge or a hyphen. When its element doesn't allow that,
-// the last one before it that does if back, or else -1.
+// start of the character j belongs to, or the character before it if what doesn't fit is an inline element's edge or a
+// hyphen. When its element doesn't allow that, the last one before it that does if back, or else -1.
 function splitAt(i: i32, j: i32, hyphen: boolean, back: boolean): i32 {
   var k = j;
   var skip = hyphen || cpV[j] >= SPAN_CLOSE;
@@ -301,11 +309,15 @@ function splitAt(i: i32, j: i32, hyphen: boolean, back: boolean): i32 {
       k = k - 1;
       while (k > i && (cpW[k] & CP_CELLS) == 0) k = k - 1;
     }
+    while (k > i && isJoined(k)) {
+      k = k - 1;
+      while (k > i && cpV[k] >= ATOM) k = k - 1;
+    }
     while (k > i && isOpen(cpV[k - 1])) k = k - 1;
     if (k <= i) return -1;
     var p = k - 1;
     while (p > i && cpV[p] >= SPAN_CLOSE) p = p - 1;
-    if (cpV[p] != 0x200d && cpV[p] < SPAN_OPEN) {
+    if (cpV[p] < SPAN_OPEN) {
       if (cpNode[p] != splitNode) {
         splitNode = cpNode[p];
         splits = (textMode(recordOf(splitNode)) & (M_WRAP | M_SPLIT)) == (M_WRAP | M_SPLIT);
