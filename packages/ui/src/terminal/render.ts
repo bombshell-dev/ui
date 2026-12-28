@@ -27,6 +27,7 @@ export class RenderApi {
 	#callbackIds = 0;
 	/** When the pending frame was first asked for, so the clock can tell whether it is late. */
 	#requestedAt: number | undefined = undefined;
+	#timestamp = Number.NaN;
 
 	constructor({ clock, signal }: RenderApiOptions) {
 		this.#clock = clock;
@@ -56,6 +57,11 @@ export class RenderApi {
 		return id;
 	}
 
+	/** The current frame's time, which its animation frame callbacks were given; `NaN` before the first frame. */
+	get timestamp(): number {
+		return this.#timestamp;
+	}
+
 	cancelAnimationFrame(id: number): void {
 		this.#callbacks.delete(id);
 	}
@@ -72,6 +78,8 @@ export class RenderApi {
 			if (this.#signal.aborted) {
 				break;
 			}
+
+			this.#timestamp = timestamp;
 
 			// This frame serves every request so far; the next one counts from the first after this.
 			this.#requestedAt = undefined;
