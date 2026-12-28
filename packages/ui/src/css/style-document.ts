@@ -54,7 +54,10 @@ const released = new FinalizationRegistry<{ mirror: WeakRef<Mirror>; id: number 
  * under a copied parent is copied with it, so every child of a copied node is copied too.
  */
 class Mirror {
-	readonly style = new StyleDocument();
+	/** The UA accent is the terminal's cyan, with black text, so css can mix it and it keeps the terminal's theme. */
+	readonly style = new StyleDocument({
+		environment: { systemColors: { accentcolor: '-ansi-cyan', accentcolortext: '-ansi-black' } },
+	});
 	/** The opaque control fills, emptied while the terminal can blend translucent ones. */
 	readonly opaqueFills: StyleSheet;
 	/** Each store id's node. Weak, so a node the page drops can be collected and its id released. */

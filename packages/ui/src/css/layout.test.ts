@@ -1286,7 +1286,7 @@ describe('kbd', () => {
 		);
 	});
 
-	it('draws the edge of an AccentColorText keycap in the palette color', () => {
+	it('mixes the edge of an AccentColorText keycap from the palette color', () => {
 		const document = createHTMLDocument(() => {});
 		const body = document.body!;
 		body.innerHTML = '<kbd style="color: AccentColorText">K</kbd>';
@@ -1294,7 +1294,7 @@ describe('kbd', () => {
 		expect(ops).toContainEqual(
 			expect.objectContaining({
 				color: '-ansi-black',
-				border: expect.objectContaining({ color: '-ansi-black' }),
+				border: expect.objectContaining({ color: 'rgb(0 0 0 / 0.47)' }),
 			}),
 		);
 	});
