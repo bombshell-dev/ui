@@ -167,7 +167,8 @@
 }
 
 :root {
-	transition: accent-color 300ms ease;
+	/* easeOutQuint: fast off the mark, long soft landing. */
+	transition: accent-color 500ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 [data-accent='teal'] {
