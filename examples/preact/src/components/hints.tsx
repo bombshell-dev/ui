@@ -2,7 +2,7 @@ import type { Element } from '@clack/ui';
 import { useActiveElement, useHeldKeys } from '../hooks.ts';
 
 /** What a control's keys do, by its `data-hints` attribute. */
-export type HintsFor = 'draft' | 'tabs' | 'control' | 'swatches';
+export type HintsFor = 'draft' | 'tabs' | 'add' | 'checkbox' | 'swatches';
 
 interface Shortcut {
 	/** The keys as the keycap shows them. */
@@ -16,15 +16,13 @@ const NEXT: Shortcut = { keys: '⇥', action: 'next', names: ['Tab'] };
 const QUIT: Shortcut = { keys: '^c', action: 'quit', names: ['^c'] };
 const ACCENT: Shortcut = { keys: 't', action: 'accent', names: ['t'] };
 
-/**
- * The shortcuts each kind of control answers to. Buttons and checkboxes don't take Enter or Space yet
- * (ui#11), so they only offer Tab.
- */
+/** The shortcuts each kind of control answers to. Buttons click on Enter or Space, checkboxes on Space. */
 const SHORTCUTS: Record<HintsFor | 'none', readonly Shortcut[]> = {
 	none: [{ ...NEXT, action: 'focus' }, ACCENT, QUIT],
 	draft: [{ keys: '↵', action: 'add', names: ['Enter'] }, NEXT, QUIT],
 	tabs: [{ keys: '←→', action: 'filter', names: ['ArrowLeft', 'ArrowRight'] }, NEXT, QUIT],
-	control: [NEXT, ACCENT, QUIT],
+	add: [{ keys: '↵ ␣', action: 'add', names: ['Enter', ' '] }, NEXT, QUIT],
+	checkbox: [{ keys: '␣', action: 'toggle', names: [' '] }, NEXT, QUIT],
 	swatches: [
 		{ keys: '←→', action: 'pick', names: ['ArrowLeft', 'ArrowRight'] },
 		{ keys: '↵', action: 'keep', names: ['Enter'] },
@@ -54,9 +52,7 @@ export function Hints() {
 
 function hintsFor(element: Element | null): HintsFor | 'none' {
 	const hints = element?.getAttribute('data-hints');
-	return hints === 'draft' || hints === 'tabs' || hints === 'control' || hints === 'swatches'
-		? hints
-		: 'none';
+	return hints !== null && hints !== undefined && hints in SHORTCUTS ? (hints as HintsFor) : 'none';
 }
 
 /** A keyboard shortcut: its keys in a `kbd`, then what they do. */

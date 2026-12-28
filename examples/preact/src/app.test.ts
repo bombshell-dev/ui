@@ -200,7 +200,9 @@ describe('preact example', () => {
 			'down 0   10   7',
 		]);
 
-		ui.terminal.press('Tab');
+		// Clicking the row focused its checkbox, as a label's click does.
+		expect(ui.document.activeElement?.getAttribute('name')).toBe('task-4');
+		ui.query<HTMLInputElement>('input[name=draft]').focus();
 		ui.terminal.type('by mouse');
 		await expect.poll(ui.lines).toContain(draftRow('by mouse', true));
 		click(31, 2);
@@ -397,10 +399,11 @@ describe('preact example', () => {
 		// Tab moves focus to the draft first.
 		ui.type('\t');
 		await expect.poll(ui.hints).toEqual([hint('↵', 'add'), hint('⇥', 'next'), hint('^c', 'quit')]);
+		// Buttons click on Enter or Space.
 		ui.type('\t');
 		await expect
 			.poll(ui.hints)
-			.toEqual([hint('⇥', 'next'), hint('t', 'accent'), hint('^c', 'quit')]);
+			.toEqual([hint('↵ ␣', 'add'), hint('⇥', 'next'), hint('^c', 'quit')]);
 		ui.type('\t');
 		await expect
 			.poll(ui.hints)

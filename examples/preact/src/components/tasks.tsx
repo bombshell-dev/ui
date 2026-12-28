@@ -25,16 +25,16 @@ export function Tasks({ list }: { list: TaskList }) {
 function TaskRow({ task, added, onToggle }: { task: Task; added: boolean; onToggle: () => void }) {
 	const classes = ['task', task.done && 'done', added && 'added'].filter(Boolean).join(' ');
 	return (
-		// Clicking a checkbox doesn't toggle it yet, so the whole row does.
-		<div class={classes} onClick={onToggle}>
+		// The row is the checkbox's label, so a click anywhere on it toggles the checkbox.
+		<label class={classes}>
 			<input
 				type="checkbox"
 				name={`task-${task.id}`}
-				data-hints="control"
+				data-hints="checkbox"
 				checked={task.done}
 				onChange={onToggle}
 			/>
 			<span>{task.text}</span>
-		</div>
+		</label>
 	);
 }

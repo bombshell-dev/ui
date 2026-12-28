@@ -54,9 +54,13 @@ export function useEventLog(): EventLog {
 	useDocumentEvent<PointerEvent>('pointerup', ({ button, clientX, clientY }) =>
 		record(row(`up   ${button}`, coords(clientX, clientY)), [clientX, clientY]),
 	);
-	useDocumentEvent<MouseEvent>('click', ({ clientX, clientY }) =>
-		record(row('click', coords(clientX, clientY)), [clientX, clientY]),
-	);
+	// A click with no pointer behind it, such as the one a label forwards to its control or a key's, has no
+	// position, so only clicks a press made (detail 1 and up) are logged.
+	useDocumentEvent<MouseEvent>('click', ({ detail, clientX, clientY }) => {
+		if (detail > 0) {
+			record(row('click', coords(clientX, clientY)), [clientX, clientY]);
+		}
+	});
 	useDocumentEvent<WheelEvent>('wheel', ({ deltaY, clientX, clientY }) =>
 		record(row(`wheel${deltaY < 0 ? '↑' : '↓'}`, coords(clientX, clientY)), [clientX, clientY]),
 	);
