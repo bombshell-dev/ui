@@ -117,16 +117,21 @@
 	}
 }
 
-/* The sidebar: the focused control's shortcuts, stacked, then the event log. */
+/* The sidebar: the event log, then the focused control's shortcuts, stacked. Its rows share a grid: a label
+   column as wide as `pointer` (event-log.ts's LABEL_CELLS), a cell, then values. */
 .sidebar {
 	flex-direction: column;
 	gap: 1px;
 }
 
-/* Room for the most shortcuts a control has, so the log below doesn't move as focus does. */
 .hints {
 	flex-direction: column;
-	min-height: 3px;
+}
+
+/* A shortcut's keycap fills the label column, so its action starts with the log's values. */
+.hint > .keys {
+	display: flex;
+	width: 7px;
 }
 
 /* A shortcut's keys sit in a keycap, which the user-agent stylesheet draws, with what they do beside it. */
@@ -136,13 +141,15 @@
 }
 
 /* A keycap inverts the user-agent's colors while its key is held. */
-.hint > kbd.held {
+.hint kbd.held {
 	color: #444;
 	background-color: #eee;
 }
 
 .events {
 	flex-direction: column;
+	/* The readout and a full log, so the shortcuts below don't move as events come and go. */
+	min-height: 9px;
 }
 
 /* Each logged event fades out as it's added. The log drops it once it has (event-log.ts's LOG_LIFETIME). */
@@ -224,10 +231,12 @@
 	border-width: 0 0 thin 0;
 }
 
-/* Focus rings, as browsers draw them: only where focus should show (from the keyboard, or in a text field), around
+/* Rounded focus rings, as browsers draw them: only where focus should show (from the keyboard, or in a text field), around
    the control, in the accent. A ring takes no space, so it overlaps the cells around the control. */
 :focus-visible {
 	outline: 1px solid accentcolor;
+	/* The ring follows the corners, so this rounds it. */
+	border-radius: 1px;
 }
 
 /* A button keeps its own fill under the ring, in place of the user agent's white one. */

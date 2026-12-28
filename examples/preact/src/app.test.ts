@@ -51,21 +51,16 @@ async function setup(initial: AppProps = props, background = DARK_BACKGROUND) {
 				.getLines()
 				.slice(PAD_Y)
 				.map((line) => line.slice(PAD_X, PANE).trimEnd()),
-		/** The event pane, below the shortcuts: the pointer readout, then the log, newest first. */
-		pane: () => {
-			const lines = sidebar();
-			return lines.slice(lines.findIndex((line) => line.startsWith('pointer')));
-		},
-		/** The shortcuts at the top of the sidebar, one to a line. */
-		hints: () => {
-			const lines = sidebar();
-			return lines.slice(
-				0,
-				lines.findIndex((line) => line.startsWith('pointer')),
-			);
-		},
+		/** The event pane: the pointer readout, then the log, newest first. */
+		pane: () => sidebar().filter((line) => !isHint(line)),
+		/** The shortcuts below the log, one to a line. */
+		hints: () => sidebar().filter(isHint),
 		/** The first cell of the `index`th shortcut's keycap. */
-		keycap: (index: number) => ui.terminal.getCell(PAD_Y + index, PANE + 1),
+		keycap: (index: number) =>
+			ui.terminal.getCell(
+				ui.terminal.screen.getLines().findIndex((line) => isHint(line.slice(PANE))) + index,
+				PANE + 1,
+			),
 		/** A cell of the app, counted from inside the demo's padding. */
 		cell: (row: number, col: number) => ui.terminal.getCell(row + PAD_Y, col + PAD_X),
 		/** Type input whose SGR mouse reports count cells from inside the demo's padding. */
@@ -86,6 +81,16 @@ async function setup(initial: AppProps = props, background = DARK_BACKGROUND) {
 			await ui[Symbol.asyncDispose]();
 		},
 	} satisfies TestUI & Record<string, unknown>;
+}
+
+/** Whether a sidebar line is a shortcut: a keycap, whose edge is a thin right border. */
+function isHint(line: string): boolean {
+	return line.includes('▕');
+}
+
+/** A shortcut's line in the sidebar: the keycap in the label column, then its action on the values' column. */
+function hint(keys: string, action: string): string {
+	return `${` ${keys}▕`.padEnd(7)} ${action}`;
 }
 
 /**
@@ -146,7 +151,7 @@ describe('preact example', () => {
 		]);
 		// The sidebar stacks the shortcuts for the focused control, each key in a keycap whose edge is a thin
 		// right border.
-		expect(ui.hints()).toEqual([' ⇥▕ focus', ' t▕ accent', ' ^c▕ quit']);
+		expect(ui.hints()).toEqual([hint('⇥', 'focus'), hint('t', 'accent'), hint('^c', 'quit')]);
 	});
 
 	it('types a task through the terminal and adds it with Enter', async () => {
@@ -190,9 +195,9 @@ describe('preact example', () => {
 		expect(ui.pane()).toEqual([
 			// The log reports viewport cells, which count the demo's padding.
 			'pointer  10   7',
-			'click   10   7',
-			'up   0  10   7',
-			'down 0  10   7',
+			'click    10   7',
+			'up   0   10   7',
+			'down 0   10   7',
 		]);
 
 		ui.terminal.press('Tab');
@@ -353,7 +358,7 @@ describe('preact example', () => {
 		ui.terminal.type('\x1b[<0;2;2M\x1b[<0;2;2m');
 		await expect
 			.poll(ui.pane)
-			.toEqual(['pointer   1   1', 'click    1   1', 'up   0   1   1', 'down 0   1   1']);
+			.toEqual(['pointer   1   1', 'click     1   1', 'up   0    1   1', 'down 0    1   1']);
 		await expect.poll(ui.pane, { timeout: 4000 }).toEqual(['pointer   1   1']);
 	});
 
@@ -385,15 +390,21 @@ describe('preact example', () => {
 
 	it('shows the shortcuts of the focused control', async () => {
 		await using ui = await setup();
-		await expect.poll(ui.hints).toEqual([' ⇥▕ focus', ' t▕ accent', ' ^c▕ quit']);
+		await expect
+			.poll(ui.hints)
+			.toEqual([hint('⇥', 'focus'), hint('t', 'accent'), hint('^c', 'quit')]);
 
 		// Tab moves focus to the draft first.
 		ui.type('\t');
-		await expect.poll(ui.hints).toEqual([' ↵▕ add', ' ⇥▕ next', ' ^c▕ quit']);
+		await expect.poll(ui.hints).toEqual([hint('↵', 'add'), hint('⇥', 'next'), hint('^c', 'quit')]);
 		ui.type('\t');
-		await expect.poll(ui.hints).toEqual([' ⇥▕ next', ' t▕ accent', ' ^c▕ quit']);
+		await expect
+			.poll(ui.hints)
+			.toEqual([hint('⇥', 'next'), hint('t', 'accent'), hint('^c', 'quit')]);
 		ui.type('\t');
-		await expect.poll(ui.hints).toEqual([' ←→▕ filter', ' ⇥▕ next', ' ^c▕ quit']);
+		await expect
+			.poll(ui.hints)
+			.toEqual([hint('←→', 'filter'), hint('⇥', 'next'), hint('^c', 'quit')]);
 	});
 
 	it('inverts a keycap while its key is held', async () => {
@@ -401,7 +412,7 @@ describe('preact example', () => {
 		await using ui = await setup();
 		const keycap = () => ui.keycap(0);
 		ui.query<HTMLInputElement>('input[name=draft]').focus();
-		await expect.poll(ui.hints).toEqual([' ↵▕ add', ' ⇥▕ next', ' ^c▕ quit']);
+		await expect.poll(ui.hints).toEqual([hint('↵', 'add'), hint('⇥', 'next'), hint('^c', 'quit')]);
 		expect(keycap()).toMatchObject({ char: '↵', bg: { r: 0x44, g: 0x44, b: 0x44 } });
 
 		// The test terminal reports no releases, so the keyup comes at once and the press shows briefly.
@@ -424,7 +435,9 @@ describe('preact example', () => {
 
 		ui.type('t');
 		await expect.poll(picker).toBeDefined();
-		await expect.poll(ui.hints).toEqual([' ←→▕ pick', ' ↵▕ keep', ' esc▕ undo']);
+		await expect
+			.poll(ui.hints)
+			.toEqual([hint('←→', 'pick'), hint('↵', 'keep'), hint('esc', 'undo')]);
 
 		ui.type('\x1b[C');
 		await expect.poll(() => root.getAttribute('data-accent')).toBe('teal');

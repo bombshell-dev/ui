@@ -63,7 +63,10 @@ function hintsFor(element: Element | null): HintsFor | 'none' {
 function Hint({ shortcut: { keys, action }, held }: { shortcut: Shortcut; held: boolean }) {
 	return (
 		<span class="hint">
-			<kbd class={held ? 'held' : undefined}>{keys}</kbd>
+			{/* The keycap sits in the sidebar's label column, so the action lines up with the log's values. */}
+			<span class="keys">
+				<kbd class={held ? 'held' : undefined}>{keys}</kbd>
+			</span>
 			<span class="subtle">{action}</span>
 		</span>
 	);

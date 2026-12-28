@@ -49,18 +49,18 @@ export function useEventLog(): EventLog {
 		pointer.value = [clientX, clientY];
 	});
 	useDocumentEvent<PointerEvent>('pointerdown', ({ button, clientX, clientY }) =>
-		record(`down ${button} ${coords(clientX, clientY)}`, [clientX, clientY]),
+		record(row(`down ${button}`, coords(clientX, clientY)), [clientX, clientY]),
 	);
 	useDocumentEvent<PointerEvent>('pointerup', ({ button, clientX, clientY }) =>
-		record(`up   ${button} ${coords(clientX, clientY)}`, [clientX, clientY]),
+		record(row(`up   ${button}`, coords(clientX, clientY)), [clientX, clientY]),
 	);
 	useDocumentEvent<MouseEvent>('click', ({ clientX, clientY }) =>
-		record(`click  ${coords(clientX, clientY)}`, [clientX, clientY]),
+		record(row('click', coords(clientX, clientY)), [clientX, clientY]),
 	);
 	useDocumentEvent<WheelEvent>('wheel', ({ deltaY, clientX, clientY }) =>
-		record(`wheel${deltaY < 0 ? '↑' : '↓'} ${coords(clientX, clientY)}`, [clientX, clientY]),
+		record(row(`wheel${deltaY < 0 ? '↑' : '↓'}`, coords(clientX, clientY)), [clientX, clientY]),
 	);
-	useDocumentEvent<KeyboardEvent>('keydown', ({ key }) => record(`key  ${key}`));
+	useDocumentEvent<KeyboardEvent>('keydown', ({ key }) => record(row('key', key)));
 
 	return { pointer, entries };
 }
@@ -68,6 +68,17 @@ export function useEventLog(): EventLog {
 /** A coordinate right-aligned in a fixed width, so the readout doesn't shift as it changes. */
 export function padded(value: number | undefined): string {
 	return String(value ?? '-').padStart(3);
+}
+
+/**
+ * The sidebar's grid: a label column as wide as `pointer`, then a cell, then values, so the log's coordinates
+ * line up under the readout's and the shortcuts' actions under both. app.css sizes the other columns to match.
+ */
+export const LABEL_CELLS = 7;
+
+/** A log row on the sidebar's grid. */
+function row(label: string, value: string): string {
+	return `${label.padEnd(LABEL_CELLS)} ${value}`;
 }
 
 /** Pointer coordinates for the log, in the readout's columns. */
