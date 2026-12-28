@@ -16,6 +16,7 @@ import { attributeChanged } from './attributes/attribute-changed.ts';
 import { replaceAll } from './insertion.ts';
 import { getTextContent, setTextContent } from './text-content.ts';
 import { mixin } from './mixins/mixin.ts';
+import { ARIAMixin } from '../accessibility/aria-mixin.ts';
 import { exposeAttributes, NamedNodeMap } from './attributes/named-node-map.ts';
 import { type ElementNamespace, HTML_NS, toQualifiedName } from './namespaces.ts';
 import { parseFragment } from '../parsing/parse.ts';
@@ -25,7 +26,7 @@ import { StyleDeclaration } from '../css/style.ts';
 /** Reads an element's attributes without exposing them the way `Element.attributes` does. */
 export let attributesOf: (element: Element) => NamedNodeMap;
 
-export class Element extends mixin(Node, [ParentNode, ChildNode]) {
+export class Element extends mixin(Node, [ParentNode, ChildNode, ARIAMixin]) {
 	declare readonly ownerDocument: Document;
 
 	readonly style: StyleDeclaration;
