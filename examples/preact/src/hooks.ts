@@ -92,3 +92,38 @@ export function useActiveElement(): ReadonlySignal<Element | null> {
 	useDocumentEvent('focusout', update);
 	return active;
 }
+
+/**
+ * The keys held down, as a signal of their names: the DOM `key`, with `^` in front while Control is held, as
+ * in `^c`. A press counts as held for at least `minimum` milliseconds, so it still shows on terminals that
+ * report no releases, where ui makes the keyup up right after the keydown.
+ */
+export function useHeldKeys(minimum = 150): ReadonlySignal<ReadonlySet<string>> {
+	const held = useSignal<ReadonlySet<string>>(new Set());
+	const presses = useRef(new Map<string, number>());
+	const after = useTimeouts();
+	const nameOf = ({ key, ctrlKey }: KeyboardEvent): string =>
+		ctrlKey ? `^${key.toLowerCase()}` : key;
+	const release = (name: string, at: number): void => {
+		// A later press of the same key owns it now.
+		if (presses.current.get(name) === at) {
+			presses.current.delete(name);
+			held.value = new Set([...held.peek()].filter((key) => key !== name));
+		}
+	};
+	useDocumentEvent<KeyboardEvent>('keydown', (event) => {
+		const name = nameOf(event);
+		presses.current.set(name, performance.now());
+		if (!held.peek().has(name)) {
+			held.value = new Set([...held.peek(), name]);
+		}
+	});
+	useDocumentEvent<KeyboardEvent>('keyup', (event) => {
+		const name = nameOf(event);
+		const at = presses.current.get(name);
+		if (at !== undefined) {
+			after(() => release(name, at), Math.max(0, at + minimum - performance.now()));
+		}
+	});
+	return held;
+}

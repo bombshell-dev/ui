@@ -374,6 +374,23 @@ describe('preact example', () => {
 		await expect.poll(hints).toBe(' ←→▕ filter   ⇥▕ next   ^c▕ quit');
 	});
 
+	it('inverts a keycap while its key is held', async () => {
+		vi.stubEnv('COLORTERM', 'truecolor');
+		await using ui = await setup();
+		const row = (): number => ui.lines().findIndex((line) => line.includes('quit'));
+		const keycap = () => ui.cell(row(), 1);
+		ui.query<HTMLInputElement>('input[name=draft]').focus();
+		await expect.poll(() => ui.lines()[row()]).toBe(' ↵▕ add   ⇥▕ next   ^c▕ quit');
+		expect(keycap()).toMatchObject({ char: '↵', bg: { r: 0x44, g: 0x44, b: 0x44 } });
+
+		// The test terminal reports no releases, so the keyup comes at once and the press shows briefly.
+		ui.type('\r');
+		await expect.poll(() => keycap().bg).toEqual({ r: 0xee, g: 0xee, b: 0xee });
+		expect(keycap().fg).toEqual({ r: 0x44, g: 0x44, b: 0x44 });
+		await expect.poll(() => keycap().bg).toEqual({ r: 0x44, g: 0x44, b: 0x44 });
+		vi.unstubAllEnvs();
+	});
+
 	it('highlights a task as it is added', async () => {
 		vi.stubEnv('COLORTERM', 'truecolor');
 		await using ui = await setup();

@@ -126,6 +126,12 @@
 	gap: 1px;
 }
 
+/* A keycap inverts the user-agent's colors while its key is held. */
+.hint > kbd.held {
+	color: #444;
+	background-color: #eee;
+}
+
 .events {
 	flex-direction: column;
 }
