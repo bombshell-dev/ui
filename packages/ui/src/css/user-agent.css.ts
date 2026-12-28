@@ -80,22 +80,22 @@ select:enabled:focus-visible {
 
 /* Buttons mix their accent away from the terminal's background on hover, whatever the accent: lighter on a dark
    theme and darker on a light one, so the background-colored text drawn on the UA accent gains contrast rather
-   than losing it. While focus is indicated
-   they invert the terminal's own colors, which every theme makes legible, where its palette white and black can
-   be nearly the same color. */
+   than losing it. */
 :is(button, input:is([type=submit i], [type=reset i], [type=button i])):where(:enabled):hover {
 	background-color: color-mix(in srgb, AccentColor 70%, light-dark(black, white));
 }
-:is(button, input:is([type=submit i], [type=reset i], [type=button i])):focus-visible {
-	background-color: canvastext;
-	color: canvas;
-}
-/* A checkbox or radio button showing focus inverts the same way, its mark in the background's color, checked or
-   not. */
+
+/* Focus shows as browsers show it, a focus ring: \`outline: auto\` draws lines inside the edge cells of the focused
+   box, in its accent, so it covers nothing sitting flush around it. A button's ring takes the color of the text on
+   its accent fill, which the accent itself would vanish into. */
+:focus-visible { outline: auto; }
+:is(button, input:is([type=submit i], [type=reset i], [type=button i])):focus-visible { outline-color: AccentColorText; }
+/* A checkbox or radio button is one cell, too narrow for a ring's sides, which would cover its mark. It takes a text
+   field's focus layer instead, with the ring's bottom line under its mark. */
 input:is([type=checkbox i], [type=radio i]):focus-visible {
-	background-color: canvastext;
-	color: canvas;
-	accent-color: canvas;
+	outline: none;
+	background-color: light-dark(rgb(0 0 0 / 0.2), rgb(255 255 255 / 0.2));
+	text-decoration: underline AccentColor;
 }
 
 /* Form control cursors from https://github.com/w3c/csswg-drafts/issues/14251. */
@@ -112,9 +112,8 @@ input:not([type=checkbox i], [type=radio i], [type=button i], [type=submit i], [
 `;
 
 /**
- * Opaque fills for filled controls and keycaps where the terminal can't blend a translucent one, and opaque colors
- * for what would draw in its background: without truecolor or a reported background, tty paints a fill under half
- * opacity as nothing, and has no background color to draw text in. It follows the built-in sheet, so its rules
+ * Opaque fills for filled controls and keycaps where the terminal can't blend a translucent one: without truecolor or a reported
+ * background, tty paints a fill under half opacity as nothing. It follows the built-in sheet, so its rules
  * win over the state layers with the same selectors.
  */
 export const opaqueFills = /* css */ `
@@ -139,16 +138,7 @@ input:is([type=checkbox i], [type=radio i]):disabled { color: -ansi-bright-black
 	background-color: -ansi-bright-black;
 	color: -ansi-black;
 }
-/* Focus shows as white with black text: until the terminal reports its background, tty can't draw text in it. */
-:is(button, input:is([type=submit i], [type=reset i], [type=button i])):focus-visible {
-	background-color: -ansi-white;
-	color: -ansi-black;
-}
-input:is([type=checkbox i], [type=radio i]):focus-visible {
-	background-color: -ansi-white;
-	color: -ansi-black;
-	accent-color: -ansi-black;
-}
+input:is([type=checkbox i], [type=radio i]):focus-visible { background-color: -ansi-white; color: -ansi-black; }
 /* Placeholders take the terminal's faint text, which needs no background to blend over. */
 ::placeholder { color: inherit; opacity: 0.5; }
 /* A keycap keeps a fixed dark fill with light text, legible on light and dark terminals. */

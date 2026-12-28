@@ -946,7 +946,7 @@ describe('cursor', () => {
 		]);
 	});
 
-	it("mixes a button's accent away from the background on hover, and fills it with white only while focus is indicated", () => {
+	it("mixes a button's accent away from the background on hover, and rings it only while focus is indicated", () => {
 		const document = createHTMLDocument(() => {});
 		const body = document.body!;
 		body.innerHTML =
@@ -968,10 +968,17 @@ describe('cursor', () => {
 			{ bg: 'rgb(140 112 0 / 1)', color: 'rgb(0, 0, 0)' },
 		]);
 
+		const ring = (): Op | undefined =>
+			[...layout.layout({ changes })].find((op) => 'id' in op && op.id.endsWith(' outline'));
+		expect(ring()).toBeUndefined();
 		(button as HTMLInputElement).focus();
-		expect(opened()[0]).toMatchObject({ bg: '-ansi-white', color: '-ansi-black' });
-		getUserAgentStates(button!).delete('focus-visible');
+		// The focus ring takes the color of the text on the accent, which the accent would vanish into.
+		expect(ring()).toMatchObject({
+			border: { top: 'thin', right: 'thin', bottom: 'thin', left: 'thin', color: '-ansi-black' },
+		});
 		expect(opened()[0]).toMatchObject({ bg: 'rgb(0 144 144 / 1)', color: '-ansi-black' });
+		getUserAgentStates(button!).delete('focus-visible');
+		expect(ring()).toBeUndefined();
 	});
 
 	it("draws accent text, focus and disabled controls in the terminal's own colors once it reports its background", () => {
@@ -998,10 +1005,18 @@ describe('cursor', () => {
 		expect(opened()[3]).not.toHaveProperty('color');
 
 		button!.focus();
-		expect(opened()[0]).toMatchObject({ bg: 'canvastext', color: 'canvas' });
+		expect(ops()).toContainEqual(
+			expect.objectContaining({
+				id: `${(opened()[0] as { id: string }).id} outline`,
+				border: expect.objectContaining({ color: 'rgb(30, 30, 46)' }),
+			}),
+		);
 		checkbox!.focus();
-		expect(opened()[2]).toMatchObject({ bg: 'canvastext', color: 'canvas' });
-		expect(ops()).toContainEqual(text('■', { color: 'canvas' }));
+		// One cell is too narrow for a ring, so the checkbox takes a focus layer and an accent line under its mark.
+		expect(opened()[2]).toMatchObject({ bg: 'rgba(255, 255, 255, 0.2)' });
+		expect(ops().find((op) => 'content' in op && op.content === '■')).toMatchObject({
+			underline: 'solid',
+		});
 
 		// Until it reports one again, they fall back to the palette.
 		setTerminalColors(document, {});
@@ -1050,7 +1065,9 @@ describe('cursor', () => {
 
 		checkbox!.focus();
 		expect(opened()[1]).toMatchObject({ bg: '-ansi-white', color: '-ansi-black' });
-		expect(ops()).toContainEqual(text('■', { color: '-ansi-black' }));
+		expect(ops().find((op) => 'content' in op && op.content === '■')).toMatchObject({
+			underline: 'solid',
+		});
 		radio!.focus();
 		expect(opened()[1]).not.toHaveProperty('bg');
 		expect(opened()[2]).toMatchObject({ bg: '-ansi-white', color: '-ansi-black' });

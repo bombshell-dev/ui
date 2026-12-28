@@ -39,7 +39,8 @@ const NO_DECORATION: Decoration = Object.freeze({});
  * negative). Outlines take no space, so a ring overlaps whatever is around the box.
  */
 interface Outline {
-	readonly width: number;
+	/** Whole cells, or `thin`: lines inside the ring's edge cells, as a 1px border draws. */
+	readonly width: number | 'thin';
 	readonly offset: number;
 	/** A color as CSS text, or `currentcolor`. */
 	readonly color: string;
@@ -551,8 +552,9 @@ function sameDecoration(a: Decoration, b: Decoration): boolean {
 
 /**
  * An element's outline, from `outline-style`, `outline-width`, `outline-color` and `outline-offset`. Lengths are
- * read as cells, as padding is, but any visible outline is at least one cell wide: a ring can't be thinner.
- * `auto` draws solid, as a focus ring.
+ * read as cells, as padding is, but any visible outline is at least one cell wide. `auto` is the user agent's own
+ * focus ring: the thinnest ring a terminal draws, lines inside the edge cells of the element's border box in its
+ * accent, so it covers none of what sits flush around the element and adds nothing to the outline's offset.
  */
 function outlineOf(element: Element, style: ComputedStyle): Outline | undefined {
 	const outlineStyle = keyword(style.get('outline-style'));
@@ -568,11 +570,17 @@ function outlineOf(element: Element, style: ComputedStyle): Outline | undefined 
 		return undefined;
 	}
 	const offset = lengthPx(style, 'outline-offset');
+	const ring = outlineStyle === 'auto';
 	return {
-		width: Math.max(1, Math.round(px)),
+		width: ring ? 'thin' : Math.max(1, Math.round(px)),
 		offset: Number.isFinite(offset) ? Math.round(offset) : 0,
-		// `auto`, the initial color, is the text color here, as it is in browsers for an outline that isn't `auto`.
-		color: keyword(color) === 'auto' ? 'currentcolor' : colorText(element, style, 'outline-color'),
+		// `auto`, the initial color, is the accent on a focus ring and the text color on any other outline, as in browsers.
+		color:
+			keyword(color) !== 'auto'
+				? colorText(element, style, 'outline-color')
+				: ring
+					? (accentOf(element, style) ?? inheritedAccent(element))
+					: 'currentcolor',
 		radius: {
 			tl: radiusCells(style, 'border-top-left-radius'),
 			tr: radiusCells(style, 'border-top-right-radius'),
@@ -597,7 +605,7 @@ function radiusCells(style: ComputedStyle, property: string): number {
  * every side, with only a border. It takes no space and lets the pointer through to what is under it.
  */
 function* outlineOps(id: string, { width, offset, color, radius }: Outline): IterableIterator<Op> {
-	const out = width + offset;
+	const out = (width === 'thin' ? 0 : width) + offset;
 	yield open(`${id} outline`, {
 		layout: { width: grow(), height: grow() },
 		floating: {

@@ -495,6 +495,7 @@ const LIGHT = inkFrom({ channels: '0 0 0', named: 'black' });
 const SUBTLE_RULE: ColorValue = 'gray';
 
 interface Rule {
+	outlineStyle: 'none';
 	borderStyle: 'solid';
 	borderColor: ColorValue;
 	borderTopWidth: '0px';
@@ -509,6 +510,8 @@ interface Rule {
  */
 function rule(color: ColorValue): Rule {
 	return {
+		// The rule turns the accent on focus, in place of the user agent's focus ring.
+		outlineStyle: 'none',
 		borderStyle: 'solid',
 		borderColor: color,
 		borderTopWidth: '0px',
@@ -528,7 +531,7 @@ function tabStyle(
 	{ selected, hovered }: { selected: boolean; hovered: boolean },
 ): Partial<Rule> & { backgroundColor?: ColorValue; color?: ColorValue } {
 	if (selected) {
-		return { color: 'accentcolortext' };
+		return { color: 'accentcolortext', outlineStyle: 'none' };
 	}
 	return {
 		...rule(hovered ? ink.bright : SUBTLE_RULE),

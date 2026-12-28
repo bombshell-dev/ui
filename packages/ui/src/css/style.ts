@@ -56,6 +56,8 @@ export type FlexDirectionValue = 'row' | 'column';
 export type LengthValue = `${number}px`;
 export type BorderWidthValue = '0px' | '1px' | 'thin' | 'medium' | 'thick';
 export type BorderStyleValue = 'solid' | 'double' | 'dotted' | 'dashed' | 'none';
+/** An outline's style: a border's, or `auto` for the user agent's focus ring. */
+export type OutlineStyleValue = BorderStyleValue | 'auto';
 /** The `text-decoration-line` keywords, in the order their values serialize. */
 const TEXT_DECORATION_LINES = ['underline', 'overline', 'line-through', 'blink'] as const;
 export type TextDecorationLineKeyword = (typeof TEXT_DECORATION_LINES)[number];
@@ -135,6 +137,7 @@ export interface StyleValues {
 	borderBottomWidth: StyleValue<number | BorderWidthKeyword, BorderWidthValue>;
 	borderLeftWidth: StyleValue<number | BorderWidthKeyword, BorderWidthValue>;
 	borderColor: StyleValue<ColorComputedValue, ColorValue>;
+	outlineStyle: StyleValue<OutlineStyleValue>;
 	backgroundColor: StyleValue<ColorComputedValue, ColorValue>;
 	accentColor: StyleValue<ColorComputedValue | 'auto', ColorValue | 'auto'>;
 	cursor: StyleValue<CursorValue>;
@@ -165,6 +168,7 @@ const propertyNames = {
 	'border-bottom-width': 'borderBottomWidth',
 	'border-left-width': 'borderLeftWidth',
 	'border-color': 'borderColor',
+	'outline-style': 'outlineStyle',
 	'background-color': 'backgroundColor',
 	'accent-color': 'accentColor',
 	cursor: 'cursor',
@@ -608,6 +612,7 @@ const propertyParsers = {
 	borderBottomWidth: parseBorderWidth,
 	borderLeftWidth: parseBorderWidth,
 	borderColor: parseColor,
+	outlineStyle: oneOf('auto', 'solid', 'double', 'dotted', 'dashed', 'none'),
 	backgroundColor: parseColor,
 	accentColor: (representation) =>
 		asciiLowercase(representation) === 'auto' ? 'auto' : parseColor(representation),
