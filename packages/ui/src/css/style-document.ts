@@ -54,10 +54,8 @@ const released = new FinalizationRegistry<{ mirror: WeakRef<Mirror>; id: number 
  * under a copied parent is copied with it, so every child of a copied node is copied too.
  */
 class Mirror {
-	/** The UA accent is the terminal's cyan, with black text, so css can mix it and it keeps the terminal's theme. */
-	readonly style = new StyleDocument({
-		environment: { systemColors: { accentcolor: '-ansi-cyan', accentcolortext: '-ansi-black' } },
-	});
+	/** The UA accent is the terminal's cyan, so css can mix it and it keeps the terminal's theme. */
+	readonly style: StyleDocument;
 	/** The opaque control fills, emptied while the terminal can blend translucent ones. */
 	readonly opaqueFills: StyleSheet;
 	/** Each store id's node. Weak, so a node the page drops can be collected and its id released. */
@@ -66,9 +64,11 @@ class Mirror {
 	readonly #fragmentHosts = new Map<number, number>();
 
 	constructor(document: Document) {
+		const background = backgrounds.get(document);
+		this.style = new StyleDocument({ environment: { systemColors: accentColors(background) } });
 		this.style.tree.setXml(!(document instanceof HTMLDocument));
 		this.style.addStyleSheet(stylesheet, { origin: 'user-agent' });
-		this.opaqueFills = this.style.addStyleSheet(translucentFills.get(document) ? '' : opaqueFills, {
+		this.opaqueFills = this.style.addStyleSheet(background ? '' : opaqueFills, {
 			origin: 'user-agent',
 		});
 		this.#remember(document, 0);
@@ -391,22 +391,48 @@ export function setStyleEnvironment(document: Document, changes: Partial<Environ
 	mirrorOf(document).style.setEnvironment(changes);
 }
 
-/**
- * Whether filled form controls paint their translucent state layers, which needs a terminal that can blend them, or
- * opaque fills. Opaque until set.
- */
-export function setTranslucentFills(document: Document, translucent: boolean): void {
-	if (translucentFills.get(document) === translucent) {
-		return;
-	}
-	translucentFills.set(document, translucent);
-	// A document whose copy isn't made yet reads the setting when it is.
-	const copy = mirrors.get(document);
-	copy?.style.replaceStyleSheet(copy.opaqueFills, translucent ? '' : opaqueFills);
+/** An sRGB color the terminal reports, 0–255 a channel. */
+export interface TerminalColor {
+	readonly r: number;
+	readonly g: number;
+	readonly b: number;
 }
 
-/** Each document's last setTranslucentFills() value. */
-const translucentFills = new WeakMap<Document, boolean>();
+/**
+ * The terminal background tty blends over, once it can: with one, filled form controls paint translucent state
+ * layers, and text on the UA accent takes the background's color, as inverse video does, since a theme picks its
+ * palette to read on its background. Without one, controls paint opaque fills and accent text is the palette's black.
+ */
+export function setTerminalBackground(
+	document: Document,
+	background: TerminalColor | undefined,
+): void {
+	const known = backgrounds.get(document);
+	if (known === background || (known && background && rgbOf(known) === rgbOf(background))) {
+		return;
+	}
+	backgrounds.set(document, background);
+	// A document whose copy isn't made yet reads the background when it is.
+	const copy = mirrors.get(document);
+	if (copy) {
+		copy.style.setEnvironment({ systemColors: accentColors(background) });
+		copy.style.replaceStyleSheet(copy.opaqueFills, background ? '' : opaqueFills);
+	}
+}
+
+/** Each document's last setTerminalBackground() value. */
+const backgrounds = new WeakMap<Document, TerminalColor | undefined>();
+
+function accentColors(background: TerminalColor | undefined): Environment['systemColors'] {
+	return {
+		accentcolor: '-ansi-cyan',
+		accentcolortext: background ? rgbOf(background) : '-ansi-black',
+	};
+}
+
+function rgbOf({ r, g, b }: TerminalColor): number {
+	return (r << 16) | (g << 8) | b;
+}
 
 export function matches(element: Element, selector: string): boolean {
 	const copy = mirrorOf(element);
