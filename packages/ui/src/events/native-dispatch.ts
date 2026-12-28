@@ -12,6 +12,7 @@ import {
 } from '../dom.ts';
 import { dispatch } from './event-target.ts';
 import { applyFocusedEdit } from '../editing/edit.ts';
+import { runKeyboardDefault } from './keyboard-default.ts';
 import { createPointerDispatch, type PointerDispatchOptions } from './pointer-dispatch.ts';
 
 /** Dispatches a native event; returns false when a listener canceled its default action. */
@@ -46,12 +47,13 @@ export function createNativeDispatch(
 		});
 		const performDefaultAction = dispatch(target, { event, isTrusted: true });
 
-		if (performDefaultAction && event.type === 'keydown') {
-			if (event.key === 'Tab') {
-				moveFocus(document, event.shiftKey);
-			} else {
-				applyFocusedEdit(document, event);
-			}
+		if (!performDefaultAction) {
+			return false;
+		}
+		if (event.type === 'keydown' && event.key === 'Tab') {
+			moveFocus(document, event.shiftKey);
+		} else if (!runKeyboardDefault(target, event) && event.type === 'keydown') {
+			applyFocusedEdit(document, event);
 		}
 		return performDefaultAction;
 	};

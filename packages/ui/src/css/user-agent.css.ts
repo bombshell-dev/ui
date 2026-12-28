@@ -5,6 +5,10 @@ export const stylesheet = /* css */ `
 span { display: inline; }
 head, title, script, style, template { display: none; }
 
+/* A closed details shows only its summary. */
+details { flex-direction: column; }
+details:not([open]) > :not(summary:first-of-type) { display: none; }
+
 /* Browsers' own UA stylesheets underline links and give them a pointer. */
 a:any-link { cursor: pointer; text-decoration: underline; }
 u, ins { text-decoration: underline; }
