@@ -16,6 +16,7 @@ export function NewTask({ list }: { list: TaskList }) {
 				// Stands in for `:not(:placeholder-shown)`, which follows the `value` attribute.
 				class={draft === '' ? undefined : 'filled'}
 				name="draft"
+				data-hints="draft"
 				placeholder="what needs doing?"
 				value={draft}
 				onInput={(event) => list.type(event.currentTarget.value)}
@@ -25,7 +26,7 @@ export function NewTask({ list }: { list: TaskList }) {
 					}
 				}}
 			/>
-			<button name="add" onClick={() => list.add()}>
+			<button name="add" data-hints="control" onClick={() => list.add()}>
 				{`${ICON_ADD} add`}
 			</button>
 		</Field>

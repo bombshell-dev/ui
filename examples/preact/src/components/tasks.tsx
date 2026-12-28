@@ -27,7 +27,13 @@ function TaskRow({ task, added, onToggle }: { task: Task; added: boolean; onTogg
 	return (
 		// Clicking a checkbox doesn't toggle it yet, so the whole row does.
 		<div class={classes} onClick={onToggle}>
-			<input type="checkbox" name={`task-${task.id}`} checked={task.done} onChange={onToggle} />
+			<input
+				type="checkbox"
+				name={`task-${task.id}`}
+				data-hints="control"
+				checked={task.done}
+				onChange={onToggle}
+			/>
 			<span>{task.text}</span>
 		</div>
 	);

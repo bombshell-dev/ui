@@ -22,6 +22,7 @@ export function FilterTabs({ list }: { list: TaskList }) {
 						}}
 						tabIndex={option === filter ? 0 : -1}
 						name="filter"
+						data-hints="tabs"
 						value={option}
 						aria-pressed={option === filter ? 'true' : 'false'}
 						onClick={() => list.select(option)}

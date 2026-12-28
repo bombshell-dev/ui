@@ -120,8 +120,8 @@ describe('preact example', () => {
 			'      □ type into an input',
 			'      ■ render with preact',
 			'',
-			// Shortcut hints, each key in a keycap whose edge is a thin right border.
-			' ↵▕ add   ←→▕ tabs   ^c▕ quit',
+			// Shortcuts for the focused control, each key in a keycap whose edge is a thin right border.
+			' ⇥▕ focus   ^c▕ quit',
 			'',
 			'',
 			'',
@@ -358,6 +358,20 @@ describe('preact example', () => {
 			.toEqual(['pointer   1   1']);
 		expect(inks.size).toBeGreaterThan(2);
 		vi.unstubAllEnvs();
+	});
+
+	it('shows the shortcuts of the focused control', async () => {
+		await using ui = await setup();
+		const hints = (): string | undefined => ui.lines().find((line) => line.includes('quit'));
+		await expect.poll(hints).toBe(' ⇥▕ focus   ^c▕ quit');
+
+		// Tab moves focus to the draft first.
+		ui.type('\t');
+		await expect.poll(hints).toBe(' ↵▕ add   ⇥▕ next   ^c▕ quit');
+		ui.type('\t');
+		await expect.poll(hints).toBe(' ⇥▕ next   ^c▕ quit');
+		ui.type('\t');
+		await expect.poll(hints).toBe(' ←→▕ filter   ⇥▕ next   ^c▕ quit');
 	});
 
 	it('highlights a task as it is added', async () => {

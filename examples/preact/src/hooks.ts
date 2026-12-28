@@ -1,6 +1,7 @@
+import { useSignal, type ReadonlySignal } from '@preact/signals';
 import { createContext } from 'preact';
-import { useContext, useEffect, useRef } from 'preact/hooks';
-import type { Window } from '@clack/ui';
+import { useContext, useEffect, useLayoutEffect, useRef } from 'preact/hooks';
+import type { Element, Window } from '@clack/ui';
 
 /**
  * The window the app renders into. Each `createUI` has its own, so the hooks below read it from here
@@ -45,7 +46,8 @@ export function useDocumentEvent<E extends Event>(
 ): void {
 	const window = useWindow();
 	const latest = useLatest(listener);
-	useEffect(() => {
+	// A layout effect, so the listener is in place by the time the app has painted.
+	useLayoutEffect(() => {
 		const handle = (event: Event): void => latest.current(event as E);
 		window.document.addEventListener(type, handle);
 		return () => window.document.removeEventListener(type, handle);
@@ -74,4 +76,19 @@ export function useTimeouts(): (callback: () => void, delay: number) => void {
 		}, delay);
 		pending.current.add(timer);
 	};
+}
+
+/** The document's focused element, as a signal that follows focus as it moves. */
+export function useActiveElement(): ReadonlySignal<Element | null> {
+	const window = useWindow();
+	const active = useSignal<Element | null>(window.document.activeElement);
+	const update = (): void => {
+		// During `focusout` the old element is still active; read once focus has settled.
+		queueMicrotask(() => {
+			active.value = window.document.activeElement;
+		});
+	};
+	useDocumentEvent('focusin', update);
+	useDocumentEvent('focusout', update);
+	return active;
 }
