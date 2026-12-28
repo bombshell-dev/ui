@@ -121,7 +121,7 @@ describe('preact example', () => {
 			'      ■ render with preact',
 			'',
 			// Shortcuts for the focused control, each key in a keycap whose edge is a thin right border.
-			' ⇥▕ focus   ^c▕ quit',
+			' ⇥▕ focus   t▕ accent   ^c▕ quit',
 			'',
 			'',
 			'',
@@ -363,13 +363,13 @@ describe('preact example', () => {
 	it('shows the shortcuts of the focused control', async () => {
 		await using ui = await setup();
 		const hints = (): string | undefined => ui.lines().find((line) => line.includes('quit'));
-		await expect.poll(hints).toBe(' ⇥▕ focus   ^c▕ quit');
+		await expect.poll(hints).toBe(' ⇥▕ focus   t▕ accent   ^c▕ quit');
 
 		// Tab moves focus to the draft first.
 		ui.type('\t');
 		await expect.poll(hints).toBe(' ↵▕ add   ⇥▕ next   ^c▕ quit');
 		ui.type('\t');
-		await expect.poll(hints).toBe(' ⇥▕ next   ^c▕ quit');
+		await expect.poll(hints).toBe(' ⇥▕ next   t▕ accent   ^c▕ quit');
 		ui.type('\t');
 		await expect.poll(hints).toBe(' ←→▕ filter   ⇥▕ next   ^c▕ quit');
 	});
@@ -389,6 +389,55 @@ describe('preact example', () => {
 		expect(keycap().fg).toEqual({ r: 0x44, g: 0x44, b: 0x44 });
 		await expect.poll(() => keycap().bg).toEqual({ r: 0x44, g: 0x44, b: 0x44 });
 		vi.unstubAllEnvs();
+	});
+
+	it('picks an accent with t, easing the root accent-color to it', async () => {
+		vi.stubEnv('COLORTERM', 'truecolor');
+		await using ui = await setup();
+		await expect.poll(ui.lines).toContain(EMPTY_DRAFT);
+		const root = ui.document.documentElement!;
+		const picker = (): string | undefined => ui.lines().find((line) => line.startsWith('hue'));
+		// The add button fills with the accent: its first cell, right of the draft.
+		const addFill = () => ui.cell(2, 30).bg;
+		const before = addFill();
+
+		ui.type('t');
+		await expect.poll(picker).toBeDefined();
+		await expect
+			.poll(() => ui.lines().find((line) => line.includes('pick')))
+			.toBe(' ←→▕ pick   ↵▕ keep   esc▕ undo');
+
+		ui.type('\x1b[C');
+		await expect.poll(() => root.getAttribute('data-accent')).toBe('teal');
+		// It eases there through the colors between.
+		const fills = new Set<string>();
+		await expect
+			.poll(
+				() => {
+					const fill = addFill();
+					fills.add(JSON.stringify(fill));
+					return fill;
+				},
+				{ interval: 10, timeout: 3000 },
+			)
+			.toEqual({ r: 45, g: 212, b: 191 });
+		expect(fills.size).toBeGreaterThan(2);
+
+		// Escape puts the old accent back and closes the picker.
+		ui.type('\x1b');
+		await expect.poll(picker).toBeUndefined();
+		expect(root.hasAttribute('data-accent')).toBe(false);
+		await expect.poll(addFill, { timeout: 3000 }).toEqual(before);
+		vi.unstubAllEnvs();
+	});
+
+	it('types t into the draft instead of opening the picker', async () => {
+		await using ui = await setup();
+		await expect.poll(ui.lines).toContain(EMPTY_DRAFT);
+		ui.query<HTMLInputElement>('input[name=draft]').focus();
+		ui.type('tea');
+		await expect.poll(ui.lines).toContain(draftRow('tea'));
+		expect(ui.lines().some((line) => line.startsWith('hue'))).toBe(false);
 	});
 
 	it('highlights a task as it is added', async () => {

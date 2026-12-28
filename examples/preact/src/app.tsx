@@ -1,6 +1,7 @@
 import { render, type ContainerNode } from 'preact';
 import { useMemo } from 'preact/hooks';
 import type { Element } from '@clack/ui';
+import { AccentPicker } from './components/accent-picker.tsx';
 import { EventPane } from './components/event-pane.tsx';
 import { FilterTabs } from './components/filter-tabs.tsx';
 import { Hints } from './components/hints.tsx';
@@ -25,6 +26,7 @@ export function App({ tasks = [] }: AppProps) {
 				<NewTask list={list} />
 				<FilterTabs list={list} />
 				<Tasks list={list} />
+				<AccentPicker />
 				<Hints />
 			</div>
 			<EventPane />

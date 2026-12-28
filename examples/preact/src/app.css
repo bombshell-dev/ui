@@ -155,3 +155,61 @@
 	display: flex;
 	background-color: light-dark(rgb(0 0 0 / 0.12), rgb(255 255 255 / 0.12));
 }
+
+/* The accent picker. The root's accent eases from one pick to the next, and every control and `AccentColor`
+   follow it. Palette colors (-ansi-*) blend through css's default palette, then land on the terminal's own
+   color, so the picks are RGB. */
+/* A color to ease from: `auto` isn't one, so a pick from it would switch at once. This is the user-agent's
+   accent, as `auto` gives it, and the `auto` swatch shows it too. */
+:root,
+.swatch[data-accent='auto'] {
+	accent-color: -ansi-cyan;
+}
+
+:root {
+	transition: accent-color 300ms ease;
+}
+
+[data-accent='teal'] {
+	accent-color: rgb(45 212 191);
+}
+
+[data-accent='sky'] {
+	accent-color: rgb(56 189 248);
+}
+
+[data-accent='violet'] {
+	accent-color: rgb(167 139 250);
+}
+
+[data-accent='pink'] {
+	accent-color: rgb(244 114 182);
+}
+
+[data-accent='orange'] {
+	accent-color: rgb(251 146 60);
+}
+
+[data-accent='lime'] {
+	accent-color: rgb(163 230 53);
+}
+
+.swatches {
+	gap: 1px;
+}
+
+/* A square: two cells wide, one tall, filled with its own accent. `auto` shows the stylesheet's. */
+.swatch {
+	display: flex;
+	width: 2px;
+	height: 1px;
+	background-color: accentcolor;
+	cursor: pointer;
+}
+
+/* The picked swatch is underlined in the terminal's own color. */
+.swatch[aria-checked='true'] {
+	border-style: solid;
+	border-color: light-dark(black, white);
+	border-width: 0 0 thin 0;
+}
