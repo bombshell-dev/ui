@@ -132,7 +132,12 @@ function paintTextField(input: HTMLInputElement, context: PaintContext): Control
 	return {
 		width: size !== null && size > 0 ? size : DEFAULT_SIZE,
 		height: 1,
-		ops: contentBox(content, context),
+		// Preview: a zero offset lets tty scroll the value to keep the caret in view (tty#235).
+		ops: clippedBox(content, {
+			context,
+			clip: { horizontal: true, vertical: true, offset: { x: 0, y: 0 } },
+			width: grow(),
+		}),
 	};
 }
 

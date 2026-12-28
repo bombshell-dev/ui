@@ -193,11 +193,9 @@ settings:
   autoInstallPeers: true
   excludeLinksFromLockfile: false
 
-catalogs:
-  default:
-    '@bomb.sh/tty':
-      specifier: ^0.15.0
-      version: 0.15.0
+overrides:
+  '@bomb.sh/css': https://pkg.pr.new/@bomb.sh/css@0646e1f
+  '@bomb.sh/tty': https://pkg.pr.new/@bomb.sh/tty@99db061
 
 importers:
 
@@ -291,14 +289,14 @@ importers:
   packages/ui:
     dependencies:
       '@bomb.sh/css':
-        specifier: ^0.3.0
-        version: 0.3.0
+        specifier: https://pkg.pr.new/@bomb.sh/css@0646e1f
+        version: https://pkg.pr.new/@bomb.sh/css@0646e1f
       '@bomb.sh/html':
         specifier: ^0.2.0
         version: 0.2.0
       '@bomb.sh/tty':
-        specifier: 'catalog:'
-        version: 0.15.0
+        specifier: https://pkg.pr.new/@bomb.sh/tty@99db061
+        version: https://pkg.pr.new/@bomb.sh/tty@99db061
       hueful:
         specifier: ^0.8.1
         version: 0.8.1
@@ -471,8 +469,9 @@ packages:
   '@bomb.sh/args@0.3.1':
     resolution: {integrity: sha512-CwxKrfgcorUPP6KfYD59aRdBYWBTsfsxT+GmoLVnKo5Tmyoqbpo0UNcjngRMyU+6tiPbd18RuIYxhgAn44wU/Q==}
 
-  '@bomb.sh/css@0.3.0':
-    resolution: {integrity: sha512-u5EaLJefiGgchMg2qRkJHllyw8ZCkcnAfbVdPqA8rRPEN6UeUDrTp4o7EOhVPnz86jSWCJyyNhp1LG2kdjoSrw==}
+  '@bomb.sh/css@https://pkg.pr.new/@bomb.sh/css@0646e1f':
+    resolution: {integrity: sha512-SM+29c/zwdzGSyMwISvQcgn0daya8pXecgeQNuzpacpS90Qu5Kse9eznZEyTxZxicT/FJUwVbLu45dgfeVogpg==, tarball: https://pkg.pr.new/@bomb.sh/css@0646e1f}
+    version: 0.3.0
     engines: {node: ^22.19.0 || >=24.15.0}
 
   '@bomb.sh/html@0.2.0':
@@ -486,8 +485,9 @@ packages:
     resolution: {integrity: sha512-iaWws8S5kMuS6zImKXPSguUoQYA5M8XlK4ObVJI5jvubNeSlCI6feGPwex9GHyO+eIsi6izv/swO1ceO2MWEvw==}
     hasBin: true
 
-  '@bomb.sh/tty@0.15.0':
-    resolution: {integrity: sha512-qAGEkseYw7HckP2sK0Pl5bsGJQO5xBrbQJ5OPR0GLzzvedKRLC9/R9LQa95A8Phu9nyQ4yhM34cc37WjUBStKw==}
+  '@bomb.sh/tty@https://pkg.pr.new/@bomb.sh/tty@99db061':
+    resolution: {integrity: sha512-mnXolFhpq8AdRmcdYiKxO8vjCYBQN0O6kszSgG9JAzZW1aUhQmtcvymPePs04FyIWc563h/opM9D9I8eUzmffQ==, tarball: https://pkg.pr.new/@bomb.sh/tty@99db061}
+    version: 0.15.0-pr
     engines: {node: '>= 22'}
 
   '@changesets/apply-release-plan@8.1.1':
@@ -3177,7 +3177,7 @@ snapshots:
 
   '@bomb.sh/args@0.3.1': {}
 
-  '@bomb.sh/css@0.3.0': {}
+  '@bomb.sh/css@https://pkg.pr.new/@bomb.sh/css@0646e1f': {}
 
   '@bomb.sh/html@0.2.0': {}
 
@@ -3231,7 +3231,7 @@ snapshots:
       - vite-plus
       - vue-tsc
 
-  '@bomb.sh/tty@0.15.0':
+  '@bomb.sh/tty@https://pkg.pr.new/@bomb.sh/tty@99db061':
     dependencies:
       hueful: 0.8.1
 

@@ -709,7 +709,7 @@ describe('cursor', () => {
 		const content = (id: string): Op =>
 			open(`${id} content`, {
 				layout: { width: grow(), height: grow() },
-				clip: { horizontal: true, vertical: true },
+				clip: { horizontal: true, vertical: true, offset: { x: 0, y: 0 } },
 			});
 		expect(ops.slice(1)).toEqual([
 			open(ids[0]!, field(20)),
