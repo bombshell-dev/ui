@@ -234,6 +234,15 @@ importers:
         specifier: workspace:*
         version: link:../../packages/ui
 
+  examples/preact:
+    dependencies:
+      '@clack/ui':
+        specifier: workspace:*
+        version: link:../../packages/ui
+      preact:
+        specifier: 11.2.0
+        version: 11.2.0
+
   packages/framework-baseline:
     devDependencies:
       '@bomb.sh/web-platform-tests':
