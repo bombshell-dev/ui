@@ -12,9 +12,12 @@ import {
 	DocumentType,
 	Element,
 	HTMLBodyElement,
+	HTMLAnchorElement,
 	HTMLButtonElement,
+	HTMLDetailsElement,
 	HTMLDivElement,
 	HTMLElement,
+	HTMLFormElement,
 	HTMLHeadElement,
 	HTMLHtmlElement,
 	HTMLInputElement,
@@ -30,7 +33,9 @@ import {
 	InputEvent,
 	Node,
 	ProcessingInstruction,
+	SubmitEvent,
 	Text,
+	ToggleEvent,
 	XMLDocument,
 } from './src/dom.ts';
 import { NamedNodeMap } from './src/dom/attributes/named-node-map.ts';
@@ -47,6 +52,7 @@ import { RenderApi } from './src/terminal/render.ts';
 import { MutationObserver, MutationRecord } from './src/dom/mutation-observer.ts';
 import { fps } from './src/terminal/frame-clock.ts';
 import { NodeFilter, TreeWalker } from './src/dom/traversal.ts';
+import { computedRole } from './src/accessibility/role.ts';
 
 // Cases that load a document from a file need an iframe.
 const notLoadedFromFile = /^(?!.*(?:from a file|from file|loading a HTML file))/;
@@ -72,6 +78,7 @@ const config: WPTConfig<Document> = {
 	dispatchEvent: dispatch,
 	createNativeDispatch,
 	isFocusable: (element) => element instanceof HTMLElement && isFocusable(element),
+	computedRole: (element) => computedRole(element as Element),
 	globals: {
 		AbortController: globalThis.AbortController,
 		Attr,
@@ -90,11 +97,14 @@ const config: WPTConfig<Document> = {
 		Element,
 		Event: globalThis.Event,
 		EventTarget: globalThis.EventTarget,
+		HTMLAnchorElement,
 		HTMLBodyElement,
 		HTMLButtonElement,
+		HTMLDetailsElement,
 		HTMLDivElement,
 		HTMLCollection,
 		HTMLElement,
+		HTMLFormElement,
 		HTMLHeadElement,
 		HTMLHtmlElement,
 		HTMLInputElement,
@@ -117,7 +127,9 @@ const config: WPTConfig<Document> = {
 		NodeFilter,
 		PointerEvent,
 		ProcessingInstruction,
+		SubmitEvent,
 		Text,
+		ToggleEvent,
 		TreeWalker,
 		UIEvent,
 		WheelEvent,
@@ -754,6 +766,67 @@ const config: WPTConfig<Document> = {
 		'dom/events/Event-cancelBubble.html': true,
 		'dom/events/Event-defaultPrevented.html': true,
 		'dom/events/Event-defaultPrevented-after-dispatch.html': true,
+		'dom/events/Event-dispatch-click.html': [
+			/^(?!pick the first with activation behavior <a href>$)/,
+			// Following a javascript: link needs navigation.
+		],
+		'dom/events/element-click.html': true,
+		'dom/events/legacy-pre-activation-behavior.window.js': true,
+		'dom/events/preventDefault-during-activation-behavior.html': true,
+		'html/editing/activation/click.html': true,
+		'html/editing/activation/click-bail-on-disabled.html': true,
+		'html/semantics/forms/the-button-element/active-onblur.html': true,
+		'html/semantics/forms/the-button-element/button-events.html': true,
+		'html/semantics/forms/the-button-element/button-type.html': true,
+		'html/semantics/forms/the-button-element/button-type-enumerated-ascii-case-insensitive.html': true,
+		'html/semantics/forms/the-input-element/checkable-active-onblur.html': true,
+		'html/semantics/forms/the-input-element/checkbox.html': true,
+		'html/semantics/forms/the-input-element/checkbox-click-events.html': true,
+		'html/semantics/forms/the-input-element/input-type-checkbox.html': true,
+		'html/semantics/forms/the-input-element/radio.html': [
+			/^(?!Radio buttons in an orphan tree should make a group$)/,
+			// The orphan-tree case checks validity, which needs constraint validation.
+		],
+		'html/semantics/forms/the-input-element/radio-click-events.html': true,
+		'html/semantics/forms/the-input-element/radio-input-cancel.html': true,
+		'html/semantics/forms/the-label-element/proxy-click-to-associated-element.html': true,
+		'html/semantics/interactive-elements/the-details-element/toggleEvent.html': [
+			/^Adding open to 'details'/,
+			// A details parsed with open fires no toggle, since the parser sets attributes without change steps.
+		],
+		'html/semantics/interactive-elements/the-summary-element/activation-behavior.html': true,
+		'html/dom/aria-attribute-reflection.html': true,
+		'html/dom/aria-attribute-reflection.tentative.html': true,
+		'html-aam/area-role.html': true,
+		'html-aam/aside-in-prefixed-article.html': true,
+		'html-aam/optgroup-role.tentative.html': true,
+		'html-aam/roles.html': true,
+		'html-aam/roles-contextual.html': true,
+		'html-aam/roles-generic.html': true,
+		'html-aam/summary.html': true,
+		'html-aam/table-roles.html': [
+			/^(?!el-th-in-row$)/,
+			// A th's role from its place in the table is not modelled.
+		],
+		'wai-aria/role/abstract-roles.html': true,
+		'wai-aria/role/basic.html': true,
+		'wai-aria/role/button-roles.html': true,
+		'wai-aria/role/contextual-roles.html': true,
+		'wai-aria/role/fallback-roles.html': true,
+		'wai-aria/role/form-roles.html': true,
+		'wai-aria/role/generic-roles.html': true,
+		'wai-aria/role/grid-roles.html': true,
+		'wai-aria/role/invalid-roles.html': true,
+		'wai-aria/role/list-roles.html': true,
+		'wai-aria/role/listbox-roles.html': true,
+		'wai-aria/role/menu-roles.html': true,
+		'wai-aria/role/region-roles.html': true,
+		'wai-aria/role/role_none_conflict_resolution.html': true,
+		'wai-aria/role/roles.html': true,
+		'wai-aria/role/synonym-roles.html': true,
+		'wai-aria/role/tab-roles.html': true,
+		'wai-aria/role/table-roles.html': true,
+		'wai-aria/role/tree-roles.html': true,
 		'dom/events/Event-dispatch-detached-click.html': true,
 		'dom/events/Event-dispatch-other-document.html': true,
 		'dom/events/Event-dispatch-on-disabled-elements.html': [
@@ -1407,6 +1480,12 @@ const config: WPTConfig<Document> = {
 		'html/syntax/parsing/the-end.html': ['pageshow', 'order'],
 		// Waits on an iframe load the fixture cannot deliver.
 		'dom/nodes/Node-parentNode.html': ['Removed iframe'],
+		// Waits for a javascript: link to run, which needs navigation.
+		'dom/events/Event-dispatch-click.html': ['pick the first with activation behavior <a href>'],
+		// Waits for the toggle of a details parsed with open, which never fires.
+		'html/semantics/interactive-elements/the-details-element/toggleEvent.html': [
+			"Setting open=true on an opened 'details' element should not fire a toggle event at the 'details' element",
+		],
 		// CSS transitions and animations never run, and real clicks need test_driver input.
 		'dom/events/Event-dispatch-on-disabled-elements.html': [
 			'CSS Animation animationstart, animationiteration, animationend fire on disabled form elements',

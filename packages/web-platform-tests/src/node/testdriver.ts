@@ -30,9 +30,11 @@ export function installTestDriver(
 	{
 		dispatch,
 		isFocusable,
+		computedRole,
 	}: {
 		dispatch: (event: WPTKeyboardEvent) => void;
 		isFocusable?: (element: unknown) => boolean;
+		computedRole?: (element: unknown) => string;
 	},
 ): void {
 	const internal = record(scope.test_driver_internal);
@@ -131,6 +133,12 @@ export function installTestDriver(
 			}
 			const sources = parseActions(actions);
 			return enqueue(() => dispatchActions(sources));
+		},
+		async get_computed_role(element: unknown): Promise<string> {
+			if (!computedRole) {
+				throw new TestDriverError('testdriver get_computed_role requires WPTConfig.computedRole');
+			}
+			return computedRole(element);
 		},
 		async send_keys(element: unknown, text: unknown): Promise<void> {
 			const source: Source = { id: Symbol('send_keys'), type: 'key', actions: parseKeys(text) };
