@@ -965,7 +965,7 @@ describe('cursor', () => {
 		expect(opened()).toMatchObject([
 			{ bg: 'rgb(0 164 164 / 1)', color: '-ansi-black' },
 			{ bg: '-ansi-bright-black' },
-			{ bg: 'rgb(160 128 0 / 1)', color: '-ansi-black' },
+			{ bg: 'rgb(160 128 0 / 1)', color: 'rgb(0, 0, 0)' },
 		]);
 
 		(button as HTMLInputElement).focus();
