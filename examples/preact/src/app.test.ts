@@ -120,7 +120,8 @@ describe('preact example', () => {
 			'      □ type into an input',
 			'      ■ render with preact',
 			'',
-			'',
+			// Shortcut hints, each key in a keycap whose edge is a thin right border.
+			' ↵▕ add   ←→▕ tabs   ^c▕ quit',
 			'',
 			'',
 			'',

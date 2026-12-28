@@ -102,6 +102,16 @@
 	text-decoration: line-through;
 }
 
+.hints {
+	gap: 2px;
+}
+
+/* A shortcut's keys sit in a keycap, which the user-agent stylesheet draws, with what they do beside it. */
+.hint {
+	display: flex;
+	gap: 1px;
+}
+
 .events {
 	flex-direction: column;
 }

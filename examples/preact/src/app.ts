@@ -247,6 +247,7 @@ export function App({ tasks: initialTasks = [], darkScheme }: AppProps) {
 							),
 						),
 			),
+			h('div', { class: 'hints' }, hint('↵', 'add'), hint('←→', 'tabs'), hint('^c', 'quit')),
 		),
 		h(
 			'div',
@@ -341,6 +342,11 @@ function adjacentFilter(option: Filter, key: string): Filter | undefined {
 
 /** Nerd Font `nf-fa-plus`. */
 const ICON_ADD = '\uf067';
+
+/** A keyboard shortcut: its keys in a `kbd`, then what they do. */
+function hint(keys: string, action: string): ComponentChildren {
+	return h('span', { class: 'hint' }, h('kbd', {}, keys), h('span', { class: 'subtle' }, action));
+}
 
 /** Labels are padded to one width so every control starts on the same column (app.css's `.tasks`). */
 const LABEL_WIDTH = 5;
