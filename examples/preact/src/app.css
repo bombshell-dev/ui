@@ -102,6 +102,20 @@
 	text-decoration: line-through;
 }
 
+/* A task just added flashes a subtle fill that fades away. */
+.task.added {
+	animation: highlight 800ms ease-out;
+}
+
+@keyframes highlight {
+	from {
+		background-color: light-dark(rgb(0 0 0 / 0.24), rgb(255 255 255 / 0.24));
+	}
+	to {
+		background-color: light-dark(rgb(0 0 0 / 0), rgb(255 255 255 / 0));
+	}
+}
+
 .hints {
 	gap: 2px;
 }
@@ -114,6 +128,20 @@
 
 .events {
 	flex-direction: column;
+}
+
+/* Each logged event fades out as it's added. The log drops it once it has (event-log.ts's LOG_LIFETIME). */
+.entry {
+	animation: fade-out 600ms ease-in forwards;
+}
+
+@keyframes fade-out {
+	from {
+		color: light-dark(rgb(0 0 0), rgb(255 255 255));
+	}
+	to {
+		color: light-dark(rgb(0 0 0 / 0), rgb(255 255 255 / 0));
+	}
 }
 
 /* A pointer coordinate, on a subtle fill. */

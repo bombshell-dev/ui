@@ -1,4 +1,3 @@
-import { useSignal, useSignalEffect, type ReadonlySignal } from '@preact/signals';
 import { createContext } from 'preact';
 import { useContext, useEffect, useRef } from 'preact/hooks';
 import type { Window } from '@clack/ui';
@@ -53,37 +52,26 @@ export function useDocumentEvent<E extends Event>(
 	}, [window, type]);
 }
 
-/** Whether `query` matches, as a signal that follows the terminal's changes. */
-export function useMediaQuery(query: string): ReadonlySignal<boolean> {
-	const window = useWindow();
-	const list = window.matchMedia(query);
-	const matches = useSignal(list.matches);
+/**
+ * Schedules callbacks on timers, and cancels any still pending when the component unmounts.
+ * Returns a function that runs `callback` after `delay` milliseconds.
+ */
+export function useTimeouts(): (callback: () => void, delay: number) => void {
+	const pending = useRef(new Set<ReturnType<typeof setTimeout>>());
 	useEffect(() => {
-		const update = (): void => {
-			matches.value = list.matches;
+		const timers = pending.current;
+		return () => {
+			for (const timer of timers) {
+				clearTimeout(timer);
+			}
+			timers.clear();
 		};
-		update();
-		list.addEventListener('change', update);
-		return () => list.removeEventListener('change', update);
-	}, [list]);
-	return matches;
-}
-
-/** Calls `step` on every animation frame while `active` is true. */
-export function useAnimationFrames(
-	active: ReadonlySignal<boolean>,
-	step: (timestamp: number) => void,
-): void {
-	const window = useWindow();
-	const latest = useLatest(step);
-	useSignalEffect(() => {
-		if (!active.value) {
-			return;
-		}
-		let frame = window.requestAnimationFrame(function tick(timestamp) {
-			latest.current(timestamp);
-			frame = window.requestAnimationFrame(tick);
-		});
-		return () => window.cancelAnimationFrame(frame);
-	});
+	}, []);
+	return (callback, delay) => {
+		const timer = setTimeout(() => {
+			pending.current.delete(timer);
+			callback();
+		}, delay);
+		pending.current.add(timer);
+	};
 }

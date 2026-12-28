@@ -21,6 +21,8 @@ export interface TaskList {
 	/** The text typed into the new task field. */
 	readonly draft: ReadonlySignal<string>;
 	readonly filter: ReadonlySignal<Filter>;
+	/** The task added last, until it's toggled: the one app.css highlights as it appears. */
+	readonly added: ReadonlySignal<number | null>;
 	/** How many tasks are still to do. */
 	readonly remaining: ReadonlySignal<number>;
 	/** The tasks the filter shows, newest first, with finished ones sinking to the bottom. */
@@ -36,6 +38,7 @@ export function createTaskList(initial: readonly Task[] = []): TaskList {
 	const tasks: Signal<readonly Task[]> = signal(initial);
 	const draft = signal('');
 	const filter = signal<Filter>('all');
+	const added = signal<number | null>(null);
 
 	/** Checks off every unfinished task that completes on `event`. */
 	const complete = (event: Task['completesOn']): void => {
@@ -50,6 +53,7 @@ export function createTaskList(initial: readonly Task[] = []): TaskList {
 		tasks,
 		draft,
 		filter,
+		added,
 		remaining: computed(() => tasks.value.filter((task) => !task.done).length),
 		visible: computed(() =>
 			tasks.value
@@ -73,6 +77,7 @@ export function createTaskList(initial: readonly Task[] = []): TaskList {
 			batch(() => {
 				tasks.value = [...tasks.value, { id, text, done: false }];
 				draft.value = '';
+				added.value = id;
 			});
 		},
 		toggle(id) {

@@ -4,6 +4,7 @@
 	"type": "module",
 	"scripts": {
 		"start": "node --import @clack/ui/loader src/index.ts",
+		"dev": "node --import @clack/ui/loader/dev src/index.ts",
 		"lint": "bsh lint"
 	},
 	"dependencies": {

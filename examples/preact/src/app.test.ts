@@ -335,4 +335,53 @@ describe('preact example', () => {
 			.toEqual(['pointer   1   1', 'click    1   1', 'up   0   1   1', 'down 0   1   1']);
 		await expect.poll(ui.pane, { timeout: 4000 }).toEqual(['pointer   1   1']);
 	});
+
+	it('fades log entries out with CSS, through the colors between', async () => {
+		vi.stubEnv('COLORTERM', 'truecolor');
+		await using ui = await setup();
+		await expect.poll(ui.lines).toContain(EMPTY_DRAFT);
+
+		ui.terminal.type('\x1b[<0;2;2M');
+		// The entry's first cell, under the pointer readout.
+		const inks = new Set<string>();
+		await expect
+			.poll(
+				() => {
+					const { char, fg } = ui.terminal.getCell(PAD_Y + 1, PANE);
+					if (char === 'd') {
+						inks.add(JSON.stringify(fg));
+					}
+					return ui.pane();
+				},
+				{ interval: 10, timeout: 4000 },
+			)
+			.toEqual(['pointer   1   1']);
+		expect(inks.size).toBeGreaterThan(2);
+		vi.unstubAllEnvs();
+	});
+
+	it('highlights a task as it is added', async () => {
+		vi.stubEnv('COLORTERM', 'truecolor');
+		await using ui = await setup();
+		await expect.poll(ui.lines).toContain(EMPTY_DRAFT);
+		const row = (): number => ui.lines().indexOf('      □ milk');
+
+		ui.query<HTMLInputElement>('input[name=draft]').focus();
+		ui.type('milk\r');
+		await expect.poll(row).toBeGreaterThan(0);
+		const fills = new Set<string>();
+		await expect
+			.poll(
+				() => {
+					const { bg } = ui.cell(row(), KEYLINE_CELLS + 1);
+					fills.add(JSON.stringify(bg));
+					return bg;
+				},
+				{ interval: 10, timeout: 4000 },
+			)
+			.toBeNull();
+		// It started on a fill and faded through others to none.
+		expect(fills.size).toBeGreaterThan(2);
+		vi.unstubAllEnvs();
+	});
 });

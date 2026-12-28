@@ -9,18 +9,24 @@ export function Tasks({ list }: { list: TaskList }) {
 				<span class="subtle">nothing here</span>
 			) : (
 				visible.map((task) => (
-					<TaskRow key={task.id} task={task} onToggle={() => list.toggle(task.id)} />
+					<TaskRow
+						key={task.id}
+						task={task}
+						added={task.id === list.added.value}
+						onToggle={() => list.toggle(task.id)}
+					/>
 				))
 			)}
 		</div>
 	);
 }
 
-/** One task: bold while hovered, faded and struck out once done. */
-function TaskRow({ task, onToggle }: { task: Task; onToggle: () => void }) {
+/** One task: highlighted as it's added, bold while hovered, faded and struck out once done. */
+function TaskRow({ task, added, onToggle }: { task: Task; added: boolean; onToggle: () => void }) {
+	const classes = ['task', task.done && 'done', added && 'added'].filter(Boolean).join(' ');
 	return (
 		// Clicking a checkbox doesn't toggle it yet, so the whole row does.
-		<div class={task.done ? 'task done' : 'task'} onClick={onToggle}>
+		<div class={classes} onClick={onToggle}>
 			<input type="checkbox" name={`task-${task.id}`} checked={task.done} onChange={onToggle} />
 			<span>{task.text}</span>
 		</div>
