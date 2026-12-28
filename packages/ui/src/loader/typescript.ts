@@ -1,9 +1,9 @@
 /**
- * TypeScript and TSX, run with `@nibling/typestrip`'s downlevel mode, which also runs the syntax Node's own type
+ * TypeScript, TSX and JSX, run with `@nibling/typestrip`'s downlevel mode, which also runs the syntax Node's own type
  * stripping refuses (`enum`, instantiated `namespace`, parameter properties) and writes JSX for an automatic or
  * classic runtime.
  *
- * A `.tsx` file's JSX runtime comes from, in order: its own `@jsxImportSource`, `@jsxRuntime`, `@jsx` or
+ * A `.tsx` or `.jsx` file's JSX runtime comes from, in order: its own `@jsxImportSource`, `@jsxRuntime`, `@jsx` or
  * `@jsxFrag` pragma; the nearest `tsconfig.json`'s `jsx` and `jsxImportSource` (following `extends`); and last
  * the nearest `package.json`'s dependencies, when exactly one of them is a JSX runtime that this loader knows.
  *
@@ -27,6 +27,7 @@ const extensions = new Map<string, ModuleFormat | undefined>([
 	['.mts', 'module'],
 	['.cts', 'commonjs'],
 	['.tsx', undefined],
+	['.jsx', undefined],
 ]);
 
 /** The dependencies that are JSX runtimes with an automatic runtime, and the import source of each. */
@@ -42,7 +43,7 @@ const compiled = new Set(['solid-js', 'svelte']);
 
 const decoder = new TextDecoder();
 
-/** Thrown for a `.tsx` file whose project names no one JSX runtime to write its JSX for. */
+/** Thrown for a `.tsx` or `.jsx` file whose project names no one JSX runtime to write its JSX for. */
 export class JsxRuntimeError extends Error {
 	override name = 'JsxRuntimeError';
 	/** The file's URL. */
@@ -208,7 +209,7 @@ function formatOf(url: string, extension: string): ModuleFormat {
 	return type === 'commonjs' ? 'commonjs' : 'module';
 }
 
-/** A load hook that runs `.ts`, `.mts`, `.cts` and `.tsx` files outside `node_modules`. */
+/** A load hook that runs `.ts`, `.mts`, `.cts`, `.tsx` and `.jsx` files outside `node_modules`. */
 // oxlint-disable-next-line bombshell-dev/max-params -- Node's load hook signature.
 export const typescript: NonNullable<RegisterHooksOptions['load']> = (
 	url: string,
@@ -228,7 +229,7 @@ export const typescript: NonNullable<RegisterHooksOptions['load']> = (
 	const format = formatOf(url, extension);
 	const bytes = readFileSync(new URL(url));
 	const text = decoder.decode(bytes);
-	const jsx = extension === '.tsx' ? jsxOptionsOf(url, text) : false;
+	const jsx = extension === '.tsx' || extension === '.jsx' ? jsxOptionsOf(url, text) : false;
 	const { code, map } = transformSync(text, { mode: 'downlevel', jsx, sourceMap: { source: url } });
 	const inlineMap = map
 		? `\n//# sourceMappingURL=data:application/json;base64,${Buffer.from(JSON.stringify(map)).toString('base64')}`
