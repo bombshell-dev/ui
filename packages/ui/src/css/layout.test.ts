@@ -946,28 +946,32 @@ describe('cursor', () => {
 		]);
 	});
 
-	it("brightens a button's accent on hover, and fills it with white only while focus is indicated", () => {
+	it("mixes a button's accent toward its text on hover, and fills it with white only while focus is indicated", () => {
 		const document = createHTMLDocument(() => {});
 		const body = document.body!;
-		body.innerHTML = '<button>a</button><input type="submit" disabled>';
-		const [button, submit] = body.children as unknown as Element[];
+		body.innerHTML =
+			'<button>a</button><input type="submit" disabled><button style="accent-color: rgb(200 160 0)">b</button>';
+		const [button, submit, yellow] = body.children as unknown as Element[];
 		const layout = new Layout(body);
-		const changes = new Set([body, button!, submit!]);
+		const changes = new Set([body, button!, submit!, yellow!]);
 		const opened = (): Op[] =>
 			[...layout.layout({ changes })].filter(
 				(op) => 'id' in op && /^(BUTTON|INPUT): \d+$/.test(op.id),
 			);
 		getUserAgentStates(button!).add('hover');
 		getUserAgentStates(submit!).add('hover');
+		getUserAgentStates(yellow!).add('hover');
+		// The accent mixed 80% with the text drawn on it: xterm's cyan (0 205 205) and black.
 		expect(opened()).toMatchObject([
-			{ bg: '-ansi-bright-cyan', color: '-ansi-black' },
+			{ bg: 'rgb(0 164 164 / 1)', color: '-ansi-black' },
 			{ bg: '-ansi-bright-black' },
+			{ bg: 'rgb(160 128 0 / 1)', color: 'rgb(0, 0, 0)' },
 		]);
 
 		(button as HTMLInputElement).focus();
 		expect(opened()[0]).toMatchObject({ bg: '-ansi-white', color: '-ansi-black' });
 		getUserAgentStates(button!).delete('focus-visible');
-		expect(opened()[0]).toMatchObject({ bg: '-ansi-bright-cyan', color: '-ansi-black' });
+		expect(opened()[0]).toMatchObject({ bg: 'rgb(0 164 164 / 1)', color: '-ansi-black' });
 	});
 
 	it('keeps disabled fields faded on hover, and fills focused checkboxes and radios', () => {
@@ -1282,7 +1286,7 @@ describe('kbd', () => {
 		);
 	});
 
-	it('draws the edge of an AccentColorText keycap in the palette color', () => {
+	it('mixes the edge of an AccentColorText keycap from the palette color', () => {
 		const document = createHTMLDocument(() => {});
 		const body = document.body!;
 		body.innerHTML = '<kbd style="color: AccentColorText">K</kbd>';
@@ -1290,7 +1294,7 @@ describe('kbd', () => {
 		expect(ops).toContainEqual(
 			expect.objectContaining({
 				color: '-ansi-black',
-				border: expect.objectContaining({ color: '-ansi-black' }),
+				border: expect.objectContaining({ color: 'rgb(0 0 0 / 0.47)' }),
 			}),
 		);
 	});
@@ -1348,12 +1352,12 @@ describe('color-mix()', () => {
 		).toEqual(['rgb(64 0 128 / 1)']);
 	});
 
-	it('keeps a palette color, which cannot be mixed', () => {
+	it("mixes a palette color as css's default palette has it, until ui passes the terminal's", () => {
 		expect(
 			borderColors(
 				'<div style="color: -ansi-red; border-style: solid; border-color: color-mix(in srgb, currentcolor 50%, transparent)">x</div>',
 			),
-		).toEqual(['-ansi-red']);
+		).toEqual(['rgb(205 0 0 / 0.5)']);
 	});
 
 	it('passes on a mix in another space that css computes', () => {
@@ -1364,12 +1368,12 @@ describe('color-mix()', () => {
 		).toEqual(['oklch(0.539985 0.285449 326.642951)']);
 	});
 
-	it('leaves a currentcolor mix in another space to the text color', () => {
+	it('passes on a currentcolor mix in another space that css computes', () => {
 		expect(
 			borderColors(
 				'<div style="color: red; border-style: solid; border-color: color-mix(in oklch, currentcolor, blue)">x</div>',
 			),
-		).toEqual([undefined]);
+		).toEqual(['oklch(0.539985 0.285449 326.642951)']);
 	});
 });
 

@@ -57,10 +57,14 @@ class Mirror {
 	/**
 	 * css resolves the inherited properties layout reads into each element's own style, so a read with
 	 * `inherit: false` holds them and costs nothing per ancestor. tty inherits `color` and `cursor` itself,
-	 * so those stay out.
+	 * so those stay out. The UA accent is the terminal's cyan, with black text, so css can mix it and it keeps
+	 * the terminal's theme.
 	 */
 	readonly style = new StyleDocument({
-		environment: { inherited: ['accent-color', 'font-weight'] },
+		environment: {
+			inherited: ['accent-color', 'font-weight'],
+			systemColors: { accentcolor: '-ansi-cyan', accentcolortext: '-ansi-black' },
+		},
 	});
 	/** The opaque control fills, emptied while the terminal can blend translucent ones. */
 	readonly opaqueFills: StyleSheet;

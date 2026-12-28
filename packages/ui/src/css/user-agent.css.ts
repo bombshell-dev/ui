@@ -71,10 +71,10 @@ select:enabled:focus-visible {
 	background-color: light-dark(rgb(0 0 0 / 0.2), rgb(255 255 255 / 0.2));
 }
 
-/* Buttons brighten their accent on hover, and turn white while focus is indicated. Both stay palette colors,
-   as the accent is, so the text keeps AccentColorText. */
+/* Buttons mix their accent toward the text drawn on it on hover, whatever the accent, and turn white while focus
+   is indicated. */
 :is(button, input:is([type=submit i], [type=reset i], [type=button i])):where(:enabled):hover {
-	background-color: -ansi-bright-cyan;
+	background-color: color-mix(in srgb, AccentColor 80%, AccentColorText);
 }
 :is(button, input:is([type=submit i], [type=reset i], [type=button i])):focus-visible {
 	background-color: -ansi-white;

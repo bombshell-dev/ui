@@ -194,7 +194,6 @@ settings:
   excludeLinksFromLockfile: false
 
 overrides:
-  '@bomb.sh/css': https://pkg.pr.new/@bomb.sh/css@6d0800f
   '@bomb.sh/tty': https://pkg.pr.new/@bomb.sh/tty@99db061
 
 importers:
@@ -292,8 +291,8 @@ importers:
   packages/ui:
     dependencies:
       '@bomb.sh/css':
-        specifier: https://pkg.pr.new/@bomb.sh/css@6d0800f
-        version: https://pkg.pr.new/@bomb.sh/css@6d0800f
+        specifier: ^0.4.1
+        version: 0.4.1
       '@bomb.sh/html':
         specifier: ^0.2.0
         version: 0.2.0
@@ -475,9 +474,8 @@ packages:
   '@bomb.sh/args@0.3.1':
     resolution: {integrity: sha512-CwxKrfgcorUPP6KfYD59aRdBYWBTsfsxT+GmoLVnKo5Tmyoqbpo0UNcjngRMyU+6tiPbd18RuIYxhgAn44wU/Q==}
 
-  '@bomb.sh/css@https://pkg.pr.new/@bomb.sh/css@6d0800f':
-    resolution: {integrity: sha512-E5HNBJU3Y5ZUvbJ3+1DoHXMQnu8R2pj3zLF+RNDJy3K/zdHw9ZPPy7Z5Wm8lrCxMyqNjBKrPZae3OKoAFWTlIw==, tarball: https://pkg.pr.new/@bomb.sh/css@6d0800f}
-    version: 0.4.0
+  '@bomb.sh/css@0.4.1':
+    resolution: {integrity: sha512-Q2QPdTInAsGSFMml30lCs2++sJk5XS4r7o+irrKhL8HtgWmhX512E+fZGTDLJoQb7yJbmj/qr+8Nxf/htM2ZWw==}
     engines: {node: ^22.19.0 || >=24.15.0}
 
   '@bomb.sh/html@0.2.0':
@@ -3194,7 +3192,7 @@ snapshots:
 
   '@bomb.sh/args@0.3.1': {}
 
-  '@bomb.sh/css@https://pkg.pr.new/@bomb.sh/css@6d0800f': {}
+  '@bomb.sh/css@0.4.1': {}
 
   '@bomb.sh/html@0.2.0': {}
 
