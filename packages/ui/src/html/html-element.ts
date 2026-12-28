@@ -9,6 +9,8 @@ import { transitionActiveElement } from '../focus/active-element.ts';
 import { isFocusable } from '../focus/focusable.ts';
 import { setBooleanAttribute } from '../dom/attributes/reflect.ts';
 import { parseTabIndex } from '../focus/parse-tab-index.ts';
+import { isActuallyDisabled } from '../forms/disabled.ts';
+import { fireSyntheticClick } from '../events/synthetic-click.ts';
 
 // oxlint-disable-next-line typescript/no-unsafe-declaration-merging -- an interface below types its on* accessors.
 export class HTMLElement extends Element {
@@ -34,6 +36,23 @@ export class HTMLElement extends Element {
 		setBooleanAttribute(this, { name: 'inert', value });
 	}
 
+	/**
+	 * Fires an untrusted `click` here, which runs activation behavior as a real click would, unless
+	 * this is a disabled form control or a `click()` here hasn't returned yet.
+	 * https://html.spec.whatwg.org/multipage/interaction.html#dom-click
+	 */
+	click(): void {
+		if (isActuallyDisabled(this) || clicksInProgress.has(this)) {
+			return;
+		}
+		clicksInProgress.add(this);
+		try {
+			fireSyntheticClick(this, { isTrusted: false });
+		} finally {
+			clicksInProgress.delete(this);
+		}
+	}
+
 	focus(): void {
 		if (isFocusable(this)) {
 			transitionActiveElement(this.ownerDocument, this);
@@ -48,6 +67,9 @@ export class HTMLElement extends Element {
 		}
 	}
 }
+
+/** Elements whose `click()` is running, so that one can't click itself again. */
+const clicksInProgress = new WeakSet<HTMLElement>();
 
 // Each on* property is an accessor on the prototype; these interfaces type them.
 export interface HTMLElement extends GlobalEventHandlers {}

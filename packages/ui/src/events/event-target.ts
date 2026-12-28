@@ -2,6 +2,7 @@
 
 import { asciiLowercase } from '../dom/ascii.ts';
 import { Document, Node } from '../dom.ts';
+import { activationBehaviorOf, isActivationEvent, type ActivationBehavior } from './activation.ts';
 
 const NONE = 0;
 const CAPTURING_PHASE = 1;
@@ -151,6 +152,17 @@ export function dispatch(
 			path.push(root.defaultView);
 		}
 	}
+	// A click runs the activation behavior of its target, or else of the nearest ancestor that has one.
+	// https://dom.spec.whatwg.org/#concept-event-dispatch
+	let activationTarget: ActivationBehavior | null = null;
+	if (isActivationEvent(event)) {
+		for (const candidate of event.bubbles ? path : path.slice(0, 1)) {
+			activationTarget = activationBehaviorOf(candidate);
+			if (activationTarget) {
+				break;
+			}
+		}
+	}
 	state.dispatching = true;
 	state.target = target;
 	state.isTrusted = isTrusted;
@@ -201,6 +213,7 @@ export function dispatch(
 		}
 	};
 
+	activationTarget?.preActivate?.();
 	try {
 		for (const currentTarget of state.path.toReversed()) {
 			invoke(currentTarget, true);
@@ -211,7 +224,6 @@ export function dispatch(
 				break;
 			}
 		}
-		return !event.defaultPrevented;
 	} finally {
 		state.currentTarget = null;
 		state.eventPhase = NONE;
@@ -221,6 +233,14 @@ export function dispatch(
 		state.immediatelyStopped = false;
 		state.passive = false;
 	}
+	if (activationTarget) {
+		if (event.defaultPrevented) {
+			activationTarget.cancel?.();
+		} else {
+			activationTarget.activate(event);
+		}
+	}
+	return !event.defaultPrevented;
 }
 
 function stateFor(event: Event): DispatchState {
