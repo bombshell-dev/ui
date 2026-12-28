@@ -59,4 +59,16 @@ describe('outline', () => {
 			.poll(() => terminal.screen.getLines())
 			.toEqual([' ╭───╮', ' │abc│', ' ╰───╯', '', '']);
 	});
+
+	it('draws outline: auto as a focus ring inside the edge cells, over nothing around it', async () => {
+		await using ui = await createTestUI({ cols: 12, rows: 3 });
+		const { document, terminal } = ui;
+		document.body!.style.flexDirection = 'column';
+		document.body!.innerHTML =
+			'<div>above</div><div>a<span style="display: flex; padding: 0 1px; outline: auto">bc</span>d</div><div>below</div>';
+
+		await expect.poll(() => terminal.screen.getLines()).toEqual(['above', 'a▏bc▕d', 'below']);
+		expect(terminal.getCell(1, 2).underline).toBe('single');
+		expect(terminal.getCell(1, 0).underline).toBe(false);
+	});
 });

@@ -194,7 +194,7 @@ settings:
   excludeLinksFromLockfile: false
 
 overrides:
-  '@bomb.sh/tty': https://pkg.pr.new/@bomb.sh/tty@99db061
+  '@bomb.sh/tty': file:vendor/bomb.sh-tty-0.15.1-preview.0.tgz
 
 importers:
 
@@ -297,8 +297,8 @@ importers:
         specifier: ^0.2.0
         version: 0.2.0
       '@bomb.sh/tty':
-        specifier: https://pkg.pr.new/@bomb.sh/tty@99db061
-        version: https://pkg.pr.new/@bomb.sh/tty@99db061
+        specifier: file:../../vendor/bomb.sh-tty-0.15.1-preview.0.tgz
+        version: file:vendor/bomb.sh-tty-0.15.1-preview.0.tgz
       '@nibling/typestrip':
         specifier: ^0.1.0
         version: 0.1.0
@@ -489,9 +489,9 @@ packages:
     resolution: {integrity: sha512-iaWws8S5kMuS6zImKXPSguUoQYA5M8XlK4ObVJI5jvubNeSlCI6feGPwex9GHyO+eIsi6izv/swO1ceO2MWEvw==}
     hasBin: true
 
-  '@bomb.sh/tty@https://pkg.pr.new/@bomb.sh/tty@99db061':
-    resolution: {integrity: sha512-mnXolFhpq8AdRmcdYiKxO8vjCYBQN0O6kszSgG9JAzZW1aUhQmtcvymPePs04FyIWc563h/opM9D9I8eUzmffQ==, tarball: https://pkg.pr.new/@bomb.sh/tty@99db061}
-    version: 0.15.0-pr
+  '@bomb.sh/tty@file:vendor/bomb.sh-tty-0.15.1-preview.0.tgz':
+    resolution: {integrity: sha512-j0QX5esh9ndsv0yLFyCRpxKr+5xcpff3VDdYoHS9+hYOU1oN3HZtBOzAdXl0YicUSpZ2ZUqrj1+mMieIErYc1A==, tarball: file:vendor/bomb.sh-tty-0.15.1-preview.0.tgz}
+    version: 0.15.1-preview.0
     engines: {node: '>= 22'}
 
   '@changesets/apply-release-plan@8.1.1':
@@ -3246,7 +3246,7 @@ snapshots:
       - vite-plus
       - vue-tsc
 
-  '@bomb.sh/tty@https://pkg.pr.new/@bomb.sh/tty@99db061':
+  '@bomb.sh/tty@file:vendor/bomb.sh-tty-0.15.1-preview.0.tgz':
     dependencies:
       hueful: 0.8.1
 

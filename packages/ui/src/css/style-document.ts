@@ -3,6 +3,7 @@
 import {
 	type ComputedStyle,
 	type ComputedStyleOptions,
+	type PseudoStyleOptions,
 	Dirty,
 	SelectorError,
 	State,
@@ -54,18 +55,8 @@ const released = new FinalizationRegistry<{ mirror: WeakRef<Mirror>; id: number 
  * under a copied parent is copied with it, so every child of a copied node is copied too.
  */
 class Mirror {
-	/**
-	 * css resolves the inherited properties layout reads into each element's own style, so a read with
-	 * `inherit: false` holds them and costs nothing per ancestor. tty inherits `color` and `cursor` itself,
-	 * so those stay out. The UA accent is the terminal's cyan, with black text, so css can mix it and it keeps
-	 * the terminal's theme.
-	 */
-	readonly style = new StyleDocument({
-		environment: {
-			inherited: ['accent-color', 'font-weight'],
-			systemColors: { accentcolor: '-ansi-cyan', accentcolortext: '-ansi-black' },
-		},
-	});
+	/** The UA accent is the terminal's cyan, so css can mix it and it keeps the terminal's theme. */
+	readonly style: StyleDocument;
 	/** The opaque control fills, emptied while the terminal can blend translucent ones. */
 	readonly opaqueFills: StyleSheet;
 	/** Each store id's node. Weak, so a node the page drops can be collected and its id released. */
@@ -74,9 +65,18 @@ class Mirror {
 	readonly #fragmentHosts = new Map<number, number>();
 
 	constructor(document: Document) {
+		const colors = terminalColors.get(document);
+		// css resolves the inherited properties layout reads into each element's own style, so a read with
+		// `inherit: false` holds them and costs nothing per ancestor. tty inherits `color` and `cursor` itself.
+		this.style = new StyleDocument({
+			environment: {
+				inherited: ['accent-color', 'font-weight'],
+				systemColors: colors?.systemColors ?? systemColorsOf({}),
+			},
+		});
 		this.style.tree.setXml(!(document instanceof HTMLDocument));
 		this.style.addStyleSheet(stylesheet, { origin: 'user-agent' });
-		this.opaqueFills = this.style.addStyleSheet(translucentFills.get(document) ? '' : opaqueFills, {
+		this.opaqueFills = this.style.addStyleSheet(colors?.translucent ? '' : opaqueFills, {
 			origin: 'user-agent',
 		});
 		this.#remember(document, 0);
@@ -353,8 +353,19 @@ export function inlineStyleChanged(element: Element): void {
 	}
 }
 
-/** `element`'s computed style, as `getComputedStyle` would give it. */
-export function computedStyle(element: Element, options?: ComputedStyleOptions): ComputedStyle {
+/**
+ * `element`'s computed style, as `getComputedStyle` would give it. With `pseudo`, the style of that pseudo-element of
+ * it, or undefined when no rule matches it.
+ */
+export function computedStyle(
+	element: Element,
+	options: PseudoStyleOptions,
+): ComputedStyle | undefined;
+export function computedStyle(element: Element, options?: ComputedStyleOptions): ComputedStyle;
+export function computedStyle(
+	element: Element,
+	options?: ComputedStyleOptions | PseudoStyleOptions,
+): ComputedStyle | undefined {
 	const copy = mirrorOf(element);
 	return copy.style.computedStyle(copy.idOf(element), options);
 }
@@ -404,22 +415,94 @@ export function setStyleEnvironment(document: Document, changes: Partial<Environ
 	mirrorOf(document).style.setEnvironment(changes);
 }
 
-/**
- * Whether filled form controls paint their translucent state layers, which needs a terminal that can blend them, or
- * opaque fills. Opaque until set.
- */
-export function setTranslucentFills(document: Document, translucent: boolean): void {
-	if (translucentFills.get(document) === translucent) {
-		return;
-	}
-	translucentFills.set(document, translucent);
-	// A document whose copy isn't made yet reads the setting when it is.
-	const copy = mirrors.get(document);
-	copy?.style.replaceStyleSheet(copy.opaqueFills, translucent ? '' : opaqueFills);
+/** An sRGB color the terminal reports, 0–255 a channel. */
+export interface TerminalColor {
+	readonly r: number;
+	readonly g: number;
+	readonly b: number;
 }
 
-/** Each document's last setTranslucentFills() value. */
-const translucentFills = new WeakMap<Document, boolean>();
+/** The colors a terminal reports for its theme, as `setTerminalColors()` reads them. */
+export interface TerminalColors {
+	/** Its background, which tty blends over; set only once tty can blend. */
+	readonly background?: TerminalColor;
+	/** Its 16 ANSI palette entries, each undefined until the terminal reports it. */
+	readonly palette?: readonly (TerminalColor | undefined)[];
+}
+
+/**
+ * The colors the terminal reports, once tty can blend over its background. With a background, filled form controls
+ * paint translucent state layers, and text on the UA accent takes the background's color, as inverse video does,
+ * since a theme picks its palette to read on its background. Without one, controls paint opaque fills and accent
+ * text is the palette's black. Palette entries let css mix `-ansi-*` colors, the UA accent among them, as the
+ * terminal draws them rather than as xterm's defaults.
+ */
+export function setTerminalColors(document: Document, colors: TerminalColors): void {
+	const systemColors = systemColorsOf(colors);
+	const known = terminalColors.get(document);
+	if (known && sameColors(known.systemColors, systemColors)) {
+		return;
+	}
+	const translucent = colors.background !== undefined;
+	terminalColors.set(document, { systemColors, translucent });
+	// A document whose copy isn't made yet reads the colors when it is.
+	const copy = mirrors.get(document);
+	if (copy) {
+		copy.style.setEnvironment({ systemColors });
+		if (known?.translucent !== translucent) {
+			copy.style.replaceStyleSheet(copy.opaqueFills, translucent ? '' : opaqueFills);
+		}
+	}
+}
+
+/** Each document's last setTerminalColors() value, as the system colors it gives css. */
+const terminalColors = new WeakMap<
+	Document,
+	{ systemColors: Environment['systemColors']; translucent: boolean }
+>();
+
+/** The palette's keywords, by index. */
+const PALETTE = [
+	'-ansi-black',
+	'-ansi-red',
+	'-ansi-green',
+	'-ansi-yellow',
+	'-ansi-blue',
+	'-ansi-magenta',
+	'-ansi-cyan',
+	'-ansi-white',
+	'-ansi-bright-black',
+	'-ansi-bright-red',
+	'-ansi-bright-green',
+	'-ansi-bright-yellow',
+	'-ansi-bright-blue',
+	'-ansi-bright-magenta',
+	'-ansi-bright-cyan',
+	'-ansi-bright-white',
+] as const;
+
+function systemColorsOf({ background, palette = [] }: TerminalColors): Environment['systemColors'] {
+	const colors: Record<string, number | string> = {
+		accentcolor: '-ansi-cyan',
+		accentcolortext: background ? rgbOf(background) : '-ansi-black',
+	};
+	PALETTE.forEach((name, index) => {
+		const color = palette[index];
+		if (color) {
+			colors[name] = rgbOf(color);
+		}
+	});
+	return colors as Environment['systemColors'];
+}
+
+function sameColors(a: Environment['systemColors'], b: Environment['systemColors']): boolean {
+	const keys = Object.keys(a) as (keyof Environment['systemColors'])[];
+	return keys.length === Object.keys(b).length && keys.every((key) => a[key] === b[key]);
+}
+
+function rgbOf({ r, g, b }: TerminalColor): number {
+	return (r << 16) | (g << 8) | b;
+}
 
 export function matches(element: Element, selector: string): boolean {
 	const copy = mirrorOf(element);

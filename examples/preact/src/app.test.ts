@@ -413,13 +413,15 @@ describe('preact example', () => {
 		const keycap = () => ui.keycap(0);
 		ui.query<HTMLInputElement>('input[name=draft]').focus();
 		await expect.poll(ui.hints).toEqual([hint('↵', 'add'), hint('⇥', 'next'), hint('^c', 'quit')]);
-		expect(keycap()).toMatchObject({ char: '↵', bg: { r: 0x44, g: 0x44, b: 0x44 } });
+		expect(keycap().char).toBe('↵');
+		// At rest the keycap keeps the UA's kbd fill.
+		const rest = keycap().bg;
 
 		// The test terminal reports no releases, so the keyup comes at once and the press shows briefly.
 		ui.type('\r');
 		await expect.poll(() => keycap().bg).toEqual({ r: 0xee, g: 0xee, b: 0xee });
 		expect(keycap().fg).toEqual({ r: 0x44, g: 0x44, b: 0x44 });
-		await expect.poll(() => keycap().bg).toEqual({ r: 0x44, g: 0x44, b: 0x44 });
+		await expect.poll(() => keycap().bg).toEqual(rest);
 		vi.unstubAllEnvs();
 	});
 

@@ -2,7 +2,7 @@ packages:
   - packages/*
   - examples/*
 catalog:
-  '@bomb.sh/tty': ^0.15.0
+  '@bomb.sh/tty': https://pkg.pr.new/@bomb.sh/tty@b8357c0
 allowBuilds:
   node-pty: true
 publicHoistPattern:
@@ -19,6 +19,6 @@ minimumReleaseAgeExclude:
   - '@bomb.sh/tty@0.15.0'
   - '@bomb.sh/html@0.2.0'
   - '@bomb.sh/css@0.4.1'
-# Preview only: tty#235's clip offset.
+# Preview only: tty#235's clip offset merged with tty main (tty#230 palette), built locally.
 overrides:
-  '@bomb.sh/tty': https://pkg.pr.new/@bomb.sh/tty@99db061
+  '@bomb.sh/tty': file:vendor/bomb.sh-tty-0.15.1-preview.0.tgz

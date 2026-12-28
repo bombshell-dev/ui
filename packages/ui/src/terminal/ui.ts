@@ -20,7 +20,7 @@ import { applyShims } from '../window/globals.ts';
 import { colorSchemeOfTheme, setColorScheme } from '../window/match-media.ts';
 import { RenderApi } from './render.ts';
 import { Layout } from '../css/layout.ts';
-import { setTranslucentFills, styleDocumentOf } from '../css/style-document.ts';
+import { setTerminalColors, styleDocumentOf, type TerminalColors } from '../css/style-document.ts';
 import { asap, type FrameClock } from './frame-clock.ts';
 import { createNativeDispatch } from '../events/native-dispatch.ts';
 import {
@@ -119,7 +119,7 @@ export async function createUI(options: UIOptions): Promise<UI> {
 		cancelAnimationFrame: render.cancelAnimationFrame.bind(render),
 	});
 	const layout = new Layout(document.documentElement!);
-	setTranslucentFills(document, canBlend(term.capabilities));
+	setTerminalColors(document, terminalColors(term.capabilities));
 	// Pointer input targets what is on screen: the boxes of the last rendered frame.
 	let info: RenderInfo | undefined = undefined;
 	const dispatch = createNativeDispatch(document, {
@@ -243,7 +243,7 @@ export async function createUI(options: UIOptions): Promise<UI> {
 				if (scheme) {
 					setColorScheme(window, scheme);
 				}
-				setTranslucentFills(document, canBlend(term.capabilities));
+				setTerminalColors(document, terminalColors(term.capabilities));
 				// A reply can change how the same tree paints (theme colors and the blends over
 				// them, color depth, `@media` and `light-dark()`), and term.update only takes effect
 				// on the next render.
@@ -428,7 +428,11 @@ async function withSettings(stream: Writable, setup: Setting): Promise<AsyncDisp
 	};
 }
 
-/** Whether tty can blend a translucent fill: it needs truecolor and the background to blend over. */
-function canBlend({ trueColor, theme }: RuntimeCapabilities): boolean {
-	return trueColor && theme.background !== undefined;
+/**
+ * The theme colors css and the UA sheet use, once the terminal reports them and tty can draw them in truecolor: the
+ * background, which a translucent fill blends over, and the palette. css resolves a reported palette color to its
+ * value, which a terminal without truecolor would only approximate.
+ */
+function terminalColors({ trueColor, theme }: RuntimeCapabilities): TerminalColors {
+	return trueColor ? { background: theme.background, palette: theme.palette } : {};
 }
