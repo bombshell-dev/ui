@@ -1360,6 +1360,22 @@ describe('color-mix()', () => {
 		).toEqual(['rgb(205 0 0 / 0.5)']);
 	});
 
+	it('leaves a relative currentcolor with no text color set to the text color', () => {
+		expect(
+			borderColors(
+				'<div style="border-style: solid; border-color: rgb(from currentcolor r g b / 50%)">x</div>',
+			),
+		).toEqual([undefined]);
+	});
+
+	it('resolves a relative currentcolor once a text color is set', () => {
+		expect(
+			borderColors(
+				'<div style="color: #102030; border-style: solid; border-color: rgb(from currentcolor r g b / 50%)">x</div>',
+			),
+		).toEqual(['rgb(16 32 48 / 0.5)']);
+	});
+
 	it('passes on a mix in another space that css computes', () => {
 		expect(
 			borderColors(
