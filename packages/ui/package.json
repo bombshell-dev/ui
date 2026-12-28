@@ -46,7 +46,7 @@
 		".wpt": "wpt --config ./wpt.config.ts"
 	},
 	"dependencies": {
-		"@bomb.sh/css": "^0.3.0",
+		"@bomb.sh/css": "https://pkg.pr.new/@bomb.sh/css@29",
 		"@bomb.sh/html": "^0.2.0",
 		"@bomb.sh/tty": "catalog:",
 		"@nibling/typestrip": "^0.1.0",
