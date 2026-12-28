@@ -23,9 +23,9 @@ kbd {
 }
 
 /* Text fields paint as filled cells with a cell of padding on each side rather than a bordered box, so they
-   stay one row tall. Filled controls lay a translucent state layer over the terminal's background, white on
-   dark and black on light, and a stronger one on hover and focus. */
-input { background-color: rgb(255 255 255 / 0.08); padding-left: 1px; padding-right: 1px; }
+   stay one row tall. Filled controls lay a translucent state layer over the terminal's background, black in a
+   light scheme and white in a dark one, and a stronger one on hover and focus. */
+input { background-color: light-dark(rgb(0 0 0 / 0.08), rgb(255 255 255 / 0.08)); padding-left: 1px; padding-right: 1px; }
 /* Checkboxes and radio buttons paint only their mark, which takes the accent color when checked. */
 input:is([type=checkbox i], [type=radio i]) { background-color: transparent; padding-left: 0px; padding-right: 0px; }
 /* Disabled checkboxes and radio buttons fade, checked or not. */
@@ -33,14 +33,14 @@ input:is([type=checkbox i], [type=radio i]):disabled { color: -ansi-bright-black
 
 /* Drop-downs paint as filled cells with a cell of padding on each side rather than a bordered box, so they
    stay one row tall. */
-select { background-color: rgb(255 255 255 / 0.08); padding-left: 1px; padding-right: 1px; }
+select { background-color: light-dark(rgb(0 0 0 / 0.08), rgb(255 255 255 / 0.08)); padding-left: 1px; padding-right: 1px; }
 /* Disabled fields and drop-downs fade their text, as disabled buttons do. */
 :is(input, textarea, select):disabled { color: -ansi-bright-black; }
 
 /* Text areas paint as filled cells with a cell of padding on each side rather than a bordered box. Their
    text wraps at the content box, which can't clip sideways without stopping the wrap, so a word wider
    than the box stops at the text area's own edge instead. */
-textarea { background-color: rgb(255 255 255 / 0.08); padding-left: 1px; padding-right: 1px; overflow-x: clip; }
+textarea { background-color: light-dark(rgb(0 0 0 / 0.08), rgb(255 255 255 / 0.08)); padding-left: 1px; padding-right: 1px; overflow-x: clip; }
 
 /* Hidden inputs aren't rendered. */
 input[type=hidden i] { display: none; }
@@ -61,21 +61,11 @@ button, input:is([type=submit i], [type=reset i], [type=button i]) {
    color such as -ansi-bright-white would replace. A drop-down doesn't take typed text, so it only shows focus
    from the keyboard; :enabled gives its rule the hover rule's specificity, so focus wins while hovered. */
 :is(input:not([type=checkbox i], [type=radio i], [type=submit i], [type=reset i], [type=button i]), textarea, select):where(:enabled):hover {
-	background-color: rgb(255 255 255 / 0.16);
+	background-color: light-dark(rgb(0 0 0 / 0.16), rgb(255 255 255 / 0.16));
 }
 :is(input:not([type=checkbox i], [type=radio i], [type=submit i], [type=reset i], [type=button i]), textarea):focus,
 select:enabled:focus-visible {
-	background-color: rgb(255 255 255 / 0.2);
-}
-@media (prefers-color-scheme: light) {
-	:is(input, textarea, select) { background-color: rgb(0 0 0 / 0.08); }
-	:is(input:not([type=checkbox i], [type=radio i], [type=submit i], [type=reset i], [type=button i]), textarea, select):where(:enabled):hover {
-		background-color: rgb(0 0 0 / 0.16);
-	}
-	:is(input:not([type=checkbox i], [type=radio i], [type=submit i], [type=reset i], [type=button i]), textarea):focus,
-	select:enabled:focus-visible {
-		background-color: rgb(0 0 0 / 0.2);
-	}
+	background-color: light-dark(rgb(0 0 0 / 0.2), rgb(255 255 255 / 0.2));
 }
 
 /* Buttons brighten their accent on hover, and turn white while focus is indicated. Both stay palette colors,
