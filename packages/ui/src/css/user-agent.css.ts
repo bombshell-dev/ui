@@ -23,8 +23,9 @@ kbd {
 }
 
 /* Form controls take the user agent's font weight rather than their parent's, as browsers give them their own
-   font. */
-input, textarea, select { font-weight: normal; }
+   font. They are inline-blocks, as in browsers, so their ancestors' text decorations don't propagate into them;
+   layout draws every box other than an inline one as a flex box anyway. */
+input, textarea, select { display: inline-block; font-weight: normal; }
 /* Text fields paint as filled cells with a cell of padding on each side rather than a bordered box, so they
    stay one row tall. */
 input { background-color: -ansi-bright-black; padding-left: 1px; padding-right: 1px; }

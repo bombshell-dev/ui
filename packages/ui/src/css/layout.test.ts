@@ -1352,6 +1352,18 @@ describe('text-decoration', () => {
 		expect(ops).toContainEqual(text('c', { underline: 'double' }));
 	});
 
+	it("draws a currentcolor underline in the decorating box's color, not the text's", () => {
+		const document = createHTMLDocument(() => {});
+		const body = document.body!;
+		body.innerHTML =
+			'<div style="color: red; text-decoration: underline">a<span style="color: blue">b</span></div>';
+		const ops = [...new Layout(body).layout()];
+		expect(ops).toContainEqual(text('a', { underline: 'solid', underlineColor: 'red' }));
+		expect(ops).toContainEqual(
+			text('b', { color: 'blue', underline: 'solid', underlineColor: 'red' }),
+		);
+	});
+
 	it('decorates the elements browsers underline and strike through', () => {
 		const document = createHTMLDocument(() => {});
 		const body = document.body!;
