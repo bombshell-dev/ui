@@ -16,7 +16,13 @@ import {
 import { convert, parse } from 'hueful';
 import { Element, Text, type Node } from '../dom.ts';
 import { HTML_NS, SVG_NS } from '../dom/namespaces.ts';
-import { paintControl, TEXT_DIM, type ControlPaint, type PlaceholderStyle } from './controls.ts';
+import {
+	paintControl,
+	scrollsToCaret,
+	TEXT_DIM,
+	type ControlPaint,
+	type PlaceholderStyle,
+} from './controls.ts';
 import { computedStyle, UA_ACCENT, UA_ACCENT_TEXT, updateStyles } from './style-document.ts';
 import {
 	CURSOR_KEYWORDS,
@@ -191,6 +197,10 @@ export class Layout {
 		// A subtree replays only if it is unchanged. A change to an inherited property or a propagated decoration
 		// restyles the descendants it reaches, so they show up in changes.
 		if (!changes || changes.has(element) || !info || !this.#styles.has(element)) {
+			return;
+		}
+		const active = element.ownerDocument.activeElement;
+		if (active && scrollsToCaret(active) && element.contains(active)) {
 			return;
 		}
 		const id = this.#stableIds.get(element);
