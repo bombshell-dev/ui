@@ -1041,6 +1041,41 @@ describe('cursor', () => {
 		expect(opened()[3]).toMatchObject({ bg: 'rgb(68, 68, 68)', color: 'rgb(238, 238, 238)' });
 	});
 
+	it('mixes palette colors as the terminal reports them, and leaves unreported ones to the terminal', () => {
+		const document = createHTMLDocument(() => {});
+		const cyan = { r: 0x89, g: 0xdc, b: 0xeb };
+		const palette = Array.from({ length: 16 }, (_, index) => (index === 6 ? cyan : undefined));
+		setTerminalColors(document, { palette });
+		const body = document.body!;
+		body.innerHTML =
+			'<button>a</button><span style="color: -ansi-cyan">c</span><span style="color: -ansi-red">r</span>';
+		const [button, cyanText, redText] = body.children as unknown as Element[];
+		const layout = new Layout(body);
+		const changes = new Set([body, button!, cyanText!, redText!]);
+		const ops = (): Op[] => [...layout.layout({ changes })];
+		const buttonOp = (): Op | undefined =>
+			ops().find((op) => 'id' in op && op.id.startsWith('BUTTON'));
+
+		// A reported entry computes to its color, in the UA accent too; one the terminal hasn't reported stays the
+		// keyword, which tty draws as the palette index.
+		expect(buttonOp()).toMatchObject({ bg: 'rgb(137, 220, 235)' });
+		expect(ops()).toContainEqual(text('c', { color: 'rgb(137, 220, 235)' }));
+		expect(ops()).toContainEqual(text('r', { color: '-ansi-red' }));
+
+		// The hover mix starts from the terminal's cyan, not xterm's 0 205 205: 70% of it with black.
+		getUserAgentStates(button!).add('hover');
+		expect(buttonOp()).toMatchObject({ bg: 'rgb(96 154 164 / 1)' });
+		getUserAgentStates(button!).delete('hover');
+
+		// A later report replaces it, and losing the palette puts the keyword back.
+		setTerminalColors(document, {
+			palette: palette.map((color, index) => (index === 6 ? { r: 0, g: 0x80, b: 0x80 } : color)),
+		});
+		expect(buttonOp()).toMatchObject({ bg: 'rgb(0, 128, 128)' });
+		setTerminalColors(document, {});
+		expect(buttonOp()).toMatchObject({ bg: '-ansi-cyan' });
+	});
+
 	it('inks placeholders over the fill once the terminal reports its background', () => {
 		const document = createHTMLDocument(() => {});
 		setTerminalColors(document, {
