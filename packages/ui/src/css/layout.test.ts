@@ -736,9 +736,8 @@ describe('cursor', () => {
 		body.innerHTML =
 			'<div style="text-decoration: line-through; font-weight: bold"><input value="a" style="font-weight: bold; text-decoration: underline"><input value="b"></div>';
 		const content = [...new Layout(body).layout()].filter((op) => 'content' in op);
-		// The opaque fallback gives fields black text, which the underline takes as its currentcolor.
 		expect(content).toEqual([
-			text('a', { wrap: 2, attrs: 0x01, underline: 'solid', underlineColor: '-ansi-black' }),
+			text('a', { wrap: 2, attrs: 0x01, underline: 'solid' }),
 			text('b', { wrap: 2 }),
 		]);
 	});
@@ -1510,7 +1509,8 @@ describe('text-decoration', () => {
 		body.innerHTML =
 			'<div style="color: red; text-decoration: underline">a<span style="color: blue">b</span></div>';
 		const ops = [...new Layout(body).layout()];
-		expect(ops).toContainEqual(text('a', { underline: 'solid', underlineColor: 'red' }));
+		// The box's own text leaves the color to tty, which underlines in the text color.
+		expect(ops).toContainEqual(text('a', { underline: 'solid' }));
 		expect(ops).toContainEqual(
 			text('b', { color: 'blue', underline: 'solid', underlineColor: 'red' }),
 		);

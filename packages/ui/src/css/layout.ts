@@ -432,7 +432,7 @@ const BOLD_WEIGHT = 600;
  * ancestors' underlines beneath it. A line-through draws in the text's color only, so the style and color are the
  * underline's alone.
  */
-function textDecoration(style: ComputedStyle, bold: boolean): Decoration {
+function textDecoration(style: ComputedStyle, bold: boolean, textColor: string): Decoration {
 	const decorations = style.textDecorations;
 	if (decorations.length === 0 && !bold) {
 		return NO_DECORATION;
@@ -443,9 +443,11 @@ function textDecoration(style: ComputedStyle, bold: boolean): Decoration {
 	);
 	if (underline !== undefined) {
 		decoration.underline = underline.style as TextDecorationStyleValue;
-		// css resolves `currentcolor` to the decorating box's color; it stays only where no color is known.
+		// css resolves `currentcolor` to the decorating box's color; it stays only where no color is known. An
+		// underline in the text's own color is left to tty, which draws it in the text color, so it follows the
+		// text without a repaint. Only a different color, such as an ancestor's, is sent.
 		const color = valueColorText(underline.color);
-		if (color !== 'currentcolor') {
+		if (color !== 'currentcolor' && color !== textColor) {
 			decoration.underlineColor = color;
 		}
 	}
@@ -598,7 +600,11 @@ function boxStyle(element: Element): BoxStyle {
 			? undefined
 			: colorText(element, style, 'background-color'),
 		cursor: (CURSORS.has(cursor) ? cursor : 'auto') as CursorValue,
-		decoration: textDecoration(style, weight?.type === 'number' && weight.value >= BOLD_WEIGHT),
+		decoration: textDecoration(
+			style,
+			weight?.type === 'number' && weight.value >= BOLD_WEIGHT,
+			colorText(element, style, 'color'),
+		),
 		accent: accentOf(element, style),
 		width: sizing(style, 'width'),
 		height: sizing(style, 'height'),
