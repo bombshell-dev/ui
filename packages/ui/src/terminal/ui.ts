@@ -191,6 +191,9 @@ export async function createUI(options: UIOptions): Promise<UI> {
 				let tick: ReturnType<typeof setTimeout> | undefined;
 				lifetime.addEventListener('abort', () => clearTimeout(tick), { once: true });
 				for await (const changes of render) {
+					// The frame clock's timestamps needn't be on performance's timebase, so the wait to the next
+					// animation frame is measured from when this one started.
+					const started = performance.now();
 					// css has no clock: each frame moves its animations and transitions to the frame's time,
 					// before layout reads the styles they change.
 					style.setTime(render.timestamp);
@@ -202,7 +205,7 @@ export async function createUI(options: UIOptions): Promise<UI> {
 					await write(output, result.output.slice());
 					// Keep painting while an animation or transition runs, including one this frame's styles started.
 					if (style.animating && tick === undefined) {
-						const wait = Math.max(0, render.timestamp + ANIMATION_FRAME_PERIOD - performance.now());
+						const wait = Math.max(0, started + ANIMATION_FRAME_PERIOD - performance.now());
 						tick = setTimeout(() => {
 							tick = undefined;
 							render.request();
