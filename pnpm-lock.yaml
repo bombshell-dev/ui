@@ -234,6 +234,15 @@ importers:
         specifier: workspace:*
         version: link:../../packages/ui
 
+  examples/preact:
+    dependencies:
+      '@clack/ui':
+        specifier: workspace:*
+        version: link:../../packages/ui
+      preact:
+        specifier: 11.2.0
+        version: 11.2.0
+
   packages/framework-baseline:
     devDependencies:
       '@bomb.sh/web-platform-tests':
@@ -282,8 +291,8 @@ importers:
   packages/ui:
     dependencies:
       '@bomb.sh/css':
-        specifier: ^0.3.0
-        version: 0.3.0
+        specifier: ^0.4.2
+        version: 0.4.2
       '@bomb.sh/html':
         specifier: ^0.2.0
         version: 0.2.0
@@ -462,8 +471,8 @@ packages:
   '@bomb.sh/args@0.3.1':
     resolution: {integrity: sha512-CwxKrfgcorUPP6KfYD59aRdBYWBTsfsxT+GmoLVnKo5Tmyoqbpo0UNcjngRMyU+6tiPbd18RuIYxhgAn44wU/Q==}
 
-  '@bomb.sh/css@0.3.0':
-    resolution: {integrity: sha512-u5EaLJefiGgchMg2qRkJHllyw8ZCkcnAfbVdPqA8rRPEN6UeUDrTp4o7EOhVPnz86jSWCJyyNhp1LG2kdjoSrw==}
+  '@bomb.sh/css@0.4.2':
+    resolution: {integrity: sha512-e67YrZPtZ2CkTFKTlaQZ379+d/Q//+kVm8/XdijG1rxYOOi5rBjrF1hD8dYNk71bpiqRQWoGYwcgU8n65c0O5g==}
     engines: {node: ^22.19.0 || >=24.15.0}
 
   '@bomb.sh/html@0.2.0':
@@ -3167,7 +3176,7 @@ snapshots:
 
   '@bomb.sh/args@0.3.1': {}
 
-  '@bomb.sh/css@0.3.0': {}
+  '@bomb.sh/css@0.4.2': {}
 
   '@bomb.sh/html@0.2.0': {}
 

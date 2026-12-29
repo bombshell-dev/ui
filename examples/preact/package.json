@@ -1,0 +1,13 @@
+{
+	"name": "@examples/preact",
+	"private": true,
+	"type": "module",
+	"scripts": {
+		"start": "node --experimental-strip-types src/index.ts",
+		"lint": "bsh lint"
+	},
+	"dependencies": {
+		"@clack/ui": "workspace:*",
+		"preact": "11.2.0"
+	}
+}

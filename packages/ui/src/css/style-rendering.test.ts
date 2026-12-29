@@ -74,6 +74,53 @@ describe('style rendering', () => {
 		});
 	});
 
+	it('blends control fills over the background the terminal reports, and paints them opaque until then', async () => {
+		await using ui = await createTestUI({ cols: 6, rows: 1 });
+		const { document, terminal } = ui;
+		document.body!.innerHTML = '<input size="2">';
+
+		await expect.poll(() => terminal.getCell(0, 0).bg).toMatchObject({ r: 128, g: 128, b: 128 });
+
+		// An OSC 11 reply: a near-black background, under an 8% white layer. The fills stay opaque until the
+		// terminal reports its text color too, which focused controls and translucent ink draw in.
+		terminal.input.write('\x1b]11;rgb:1e1e/1e1e/2e2e\x1b\\');
+		await new Promise((resolve) => setTimeout(resolve, 50));
+		expect(terminal.getCell(0, 0).bg).toMatchObject({ r: 128, g: 128, b: 128 });
+		terminal.input.write('\x1b]10;rgb:cdcd/d6d6/f4f4\x1b\\');
+		await expect.poll(() => terminal.getCell(0, 0).bg).toMatchObject({ r: 48, g: 48, b: 62 });
+
+		terminal.input.write('\x1b]11;rgb:f0f0/f0f0/f0f0\x1b\\');
+		await expect.poll(() => terminal.getCell(0, 0).bg).toMatchObject({ r: 221, g: 221, b: 221 });
+	});
+
+	it('keeps control fills opaque without truecolor, which has nothing to blend them in', async () => {
+		vi.stubEnv('COLORTERM', '');
+		await using ui = await createTestUI({ cols: 6, rows: 1 });
+		const { document, terminal } = ui;
+		document.body!.innerHTML = '<input size="2"><span>x</span>';
+		terminal.input.write('\x1b]11;rgb:1e1e/1e1e/2e2e\x1b\\');
+		await expect.poll(() => terminal.screen.getLines()).toEqual(['    x']);
+		await new Promise((resolve) => setTimeout(resolve, 50));
+		expect(terminal.getCell(0, 0).bg).toMatchObject({ r: 128, g: 128, b: 128 });
+	});
+
+	it('draws a button under accent-color: currentcolor with no text color', async () => {
+		await using ui = await createTestUI({ cols: 12, rows: 2 });
+		const { document, terminal } = ui;
+		document.body!.innerHTML = '<div style="accent-color: currentcolor"><button>Go</button></div>';
+
+		await expect.poll(() => terminal.screen.getLines().join('\n')).toContain('Go');
+	});
+
+	it('draws an underline mixed from currentcolor or the accent with no text color', async () => {
+		await using ui = await createTestUI({ cols: 12, rows: 2 });
+		const { document, terminal } = ui;
+		document.body!.innerHTML =
+			'<u style="text-decoration-color: color-mix(in srgb, currentcolor 50%, transparent)">a</u><u style="text-decoration-color: rgb(from currentcolor r g b / 50%)">b</u><div style="accent-color: currentcolor"><u style="text-decoration-color: AccentColorText">c</u></div>';
+
+		await expect.poll(() => terminal.screen.getLines()[0]).toBe('abc');
+	});
+
 	it('lets a span become a flex container', async () => {
 		await using ui = await createTestUI({ cols: 12, rows: 4 });
 		const { document, terminal } = ui;
