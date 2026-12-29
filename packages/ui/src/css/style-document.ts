@@ -37,6 +37,11 @@ interface Entry {
 /** Every copied node's entry. A node is in at most one copy, its document's. */
 const entries = new WeakMap<Node, Entry>();
 
+/** The user agent's accent, which `accent-color: auto` and `AccentColor` resolve to. */
+export const UA_ACCENT = '-ansi-cyan';
+/** Text drawn on the user agent's accent, which `AccentColorText` resolves to. */
+export const UA_ACCENT_TEXT = '-ansi-black';
+
 /** Releases the store ids of a detached subtree once the page drops its root. */
 const released = new FinalizationRegistry<{ mirror: WeakRef<Mirror>; id: number }>(
 	({ mirror, id }) => {
@@ -54,12 +59,16 @@ const released = new FinalizationRegistry<{ mirror: WeakRef<Mirror>; id: number 
  */
 class Mirror {
 	/**
-	 * css resolves the inherited properties layout reads into each element's own style, so a read with
-	 * `inherit: false` holds them and costs nothing per ancestor. tty inherits `color` and `cursor` itself,
-	 * so those stay out.
+	 * css resolves `font-weight` into each element's own style, as it always does `accent-color`, so a read
+	 * with `inherit: false` holds them and costs nothing per ancestor. tty inherits `color` and `cursor`
+	 * itself, so those stay out. The UA accent is the terminal's cyan, with black text, so css can mix it
+	 * and it keeps the terminal's theme.
 	 */
 	readonly style = new StyleDocument({
-		environment: { inherited: ['accent-color', 'font-weight'] },
+		environment: {
+			inherited: ['font-weight'],
+			systemColors: { accentcolor: UA_ACCENT, accentcolortext: UA_ACCENT_TEXT },
+		},
 	});
 	/** Each store id's node. Weak, so a node the page drops can be collected and its id released. */
 	readonly #nodes: WeakRef<Node>[] = [];

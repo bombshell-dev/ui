@@ -17,7 +17,7 @@ import { convert, parse } from 'hueful';
 import { Element, Text, type Node } from '../dom.ts';
 import { HTML_NS, SVG_NS } from '../dom/namespaces.ts';
 import { paintControl, type ControlPaint } from './controls.ts';
-import { computedStyle, updateStyles } from './style-document.ts';
+import { computedStyle, UA_ACCENT, updateStyles } from './style-document.ts';
 import {
 	CURSOR_KEYWORDS,
 	type BorderStyleValue,
@@ -665,17 +665,7 @@ function colorText(element: Element, style: ComputedStyle, property: string): st
 	if (value?.type === 'color' && value.space === 'srgb' && !value.legacy) {
 		return rgbText(srgbChannels(value));
 	}
-	return paletteColor(style.getPropertyValue(property));
-}
-
-/** The user agent's accent, which `accent-color: auto` and `AccentColor` resolve to. */
-const UA_ACCENT = '-ansi-cyan';
-/** Text drawn on the user agent's accent, which `AccentColorText` resolves to. */
-const UA_ACCENT_TEXT = '-ansi-black';
-
-/** A color as tty reads it: the accent system colors resolve to the palette, the rest pass through. */
-function paletteColor(color: string): string {
-	return color === 'accentcolor' ? UA_ACCENT : color === 'accentcolortext' ? UA_ACCENT_TEXT : color;
+	return style.getPropertyValue(property);
 }
 
 /** An element's `accent-color` as a TTY color; `auto` is the UA accent. */
@@ -726,7 +716,7 @@ function mixColor(element: Element, property: string, mix: ColorMix): string {
 		const rgba = color === undefined ? null : rgbaOf(color);
 		if (!rgba) {
 			// A palette color, or the terminal's own foreground.
-			return color === undefined ? unresolved : paletteColor(serializeValue(color));
+			return color === undefined ? unresolved : serializeValue(color);
 		}
 		colors.push(rgba);
 	}
