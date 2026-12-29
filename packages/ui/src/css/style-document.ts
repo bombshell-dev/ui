@@ -431,13 +431,16 @@ export interface TerminalColors {
 	readonly background?: TerminalColor;
 	/** Its text color, which translucent ink mixes from; set with the background. */
 	readonly foreground?: TerminalColor;
+	/** Its 16 ANSI palette entries, by index, each undefined until the terminal reports it. */
+	readonly palette?: readonly (TerminalColor | undefined)[];
 }
 
 /**
  * The colors the terminal reports, once tty can blend over its background. With a background, filled form controls
  * paint translucent state layers, and text on the UA accent takes the background's color, as inverse video does,
  * since a theme picks its palette to read on its background. Without one, controls paint opaque fills and accent
- * text is the palette's black.
+ * text is the palette's black. Each reported palette entry lets css compute that `-ansi-*` color, in mixes and
+ * the UA accent among them, as the terminal draws it rather than as xterm's default.
  */
 export function setTerminalColors(document: Document, colors: TerminalColors): void {
 	const systemColors = systemColorsOf(colors);
@@ -463,11 +466,40 @@ const terminalColors = new WeakMap<
 	{ systemColors: Environment['systemColors']; translucent: boolean }
 >();
 
-function systemColorsOf({ background, foreground }: TerminalColors): Environment['systemColors'] {
+/** The palette's keywords, by index, as css names them in `systemColors`. */
+const PALETTE = [
+	'-ansi-black',
+	'-ansi-red',
+	'-ansi-green',
+	'-ansi-yellow',
+	'-ansi-blue',
+	'-ansi-magenta',
+	'-ansi-cyan',
+	'-ansi-white',
+	'-ansi-bright-black',
+	'-ansi-bright-red',
+	'-ansi-bright-green',
+	'-ansi-bright-yellow',
+	'-ansi-bright-blue',
+	'-ansi-bright-magenta',
+	'-ansi-bright-cyan',
+	'-ansi-bright-white',
+] as const satisfies readonly (keyof Environment['systemColors'])[];
+
+function systemColorsOf({
+	background,
+	foreground,
+	palette = [],
+}: TerminalColors): Environment['systemColors'] {
+	const reported = PALETTE.flatMap((name, index) => {
+		const color = palette[index];
+		return color ? [[name, rgbOf(color)] as const] : [];
+	});
 	return {
 		accentcolor: UA_ACCENT,
 		accentcolortext: background ? rgbOf(background) : UA_ACCENT_TEXT,
 		...(foreground ? { canvastext: rgbOf(foreground) } : {}),
+		...Object.fromEntries(reported),
 	};
 }
 

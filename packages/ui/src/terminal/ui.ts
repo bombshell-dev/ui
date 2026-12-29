@@ -409,13 +409,18 @@ async function withSettings(stream: Writable, setup: Setting): Promise<AsyncDisp
 }
 
 /**
- * The theme colors css and the UA sheet use, once the terminal reports both and tty can draw them in truecolor: the
- * background, which a translucent fill blends over and focused controls draw their text in, and the text color,
- * which translucent ink mixes from and focused controls fill with.
+ * The theme colors css and the UA sheet use, once tty can draw them in truecolor. The background and text color go
+ * together, once the terminal reports both: the background is what a translucent fill blends over and focused
+ * controls draw their text in, and the text color is what translucent ink mixes from and focused controls fill
+ * with. Each palette entry goes as soon as it is reported; css resolves that `-ansi-*` color to it, which a terminal
+ * without truecolor would only approximate.
  */
 function terminalColors({
 	trueColor,
-	theme: { background, foreground },
+	theme: { background, foreground, palette },
 }: RuntimeCapabilities): TerminalColors {
-	return trueColor && background && foreground ? { background, foreground } : {};
+	if (!trueColor) {
+		return {};
+	}
+	return background && foreground ? { background, foreground, palette } : { palette };
 }

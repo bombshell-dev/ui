@@ -92,6 +92,30 @@ describe('style rendering', () => {
 		await expect.poll(() => terminal.getCell(0, 0).bg).toMatchObject({ r: 221, g: 221, b: 221 });
 	});
 
+	it('fills the UA accent with the cyan the terminal reports', async () => {
+		await using ui = await createTestUI({ cols: 6, rows: 1 });
+		const { document, terminal } = ui;
+		document.body!.innerHTML = '<button>ok</button>';
+
+		// The test terminal draws palette index 6 in VGA's cyan.
+		await expect.poll(() => terminal.getCell(0, 0).bg).toMatchObject({ r: 0, g: 128, b: 128 });
+		// An OSC 4 reply for palette entry 6.
+		terminal.input.write('\x1b]4;6;rgb:8989/dcdc/ebeb\x1b\\');
+		await expect.poll(() => terminal.getCell(0, 0).bg).toMatchObject({ r: 0x89, g: 0xdc, b: 0xeb });
+	});
+
+	it('leaves the palette to the terminal without truecolor', async () => {
+		vi.stubEnv('COLORTERM', '');
+		await using ui = await createTestUI({ cols: 6, rows: 1 });
+		const { document, terminal } = ui;
+		document.body!.innerHTML = '<button>ok</button><span>x</span>';
+		terminal.input.write('\x1b]4;6;rgb:8989/dcdc/ebeb\x1b\\');
+		await expect.poll(() => terminal.screen.getLines()).toEqual([' ok x']);
+		await new Promise((resolve) => setTimeout(resolve, 50));
+		// Still palette index 6, which the test terminal draws in VGA's cyan.
+		expect(terminal.getCell(0, 0).bg).toMatchObject({ r: 0, g: 128, b: 128 });
+	});
+
 	it('keeps control fills opaque without truecolor, which has nothing to blend them in', async () => {
 		vi.stubEnv('COLORTERM', '');
 		await using ui = await createTestUI({ cols: 6, rows: 1 });
