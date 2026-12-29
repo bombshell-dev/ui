@@ -533,8 +533,7 @@ function tabStyle(
 	return {
 		...rule(hovered ? ink.bright : SUBTLE_RULE),
 		backgroundColor: 'transparent',
-		// A button's own text is AccentColorText, which reads only on the accent fill these tabs drop.
-		color: hovered ? ink.bright : ink.subtle,
+		color: hovered ? undefined : ink.subtle,
 	};
 }
 
