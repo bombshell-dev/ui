@@ -681,6 +681,11 @@ function colorText(element: Element, style: ComputedStyle, property: string): st
 	if (value?.type === 'color-mix') {
 		return mixColor(element, property, value);
 	}
+	if (value?.type === 'color-function') {
+		// A relative color from `currentcolor` with no text color to resolve it against, which tty can't
+		// read: it takes the terminal's own foreground, as an unresolved mix does.
+		return property === 'color' ? '' : 'currentcolor';
+	}
 	if (value?.type === 'color' && value.space === 'srgb' && !value.legacy) {
 		return rgbText(srgbChannels(value));
 	}
