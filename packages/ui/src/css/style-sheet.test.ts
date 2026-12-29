@@ -77,7 +77,8 @@ describe('adoptedStyleSheets', () => {
 		// The FrozenArray-era idiom, and assigning the array to itself, still work.
 		document.adoptedStyleSheets = [...document.adoptedStyleSheets, red];
 		expect(sheets).toEqual([red, bold, red]);
-		document.adoptedStyleSheets = document.adoptedStyleSheets;
+		const live = document.adoptedStyleSheets;
+		document.adoptedStyleSheets = live;
 		expect(sheets).toEqual([red, bold, red]);
 		expect(color()).toBe('red');
 	});
