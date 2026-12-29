@@ -1274,12 +1274,28 @@ describe('color-mix()', () => {
 		).toEqual(['rgb(64 0 128 / 1)']);
 	});
 
-	it('keeps a palette color, which cannot be mixed', () => {
+	it("mixes a palette color as css's default palette has it, until ui passes the terminal's", () => {
 		expect(
 			borderColors(
 				'<div style="color: -ansi-red; border-style: solid; border-color: color-mix(in srgb, currentcolor 50%, transparent)">x</div>',
 			),
-		).toEqual(['-ansi-red']);
+		).toEqual(['rgb(205 0 0 / 0.5)']);
+	});
+
+	it('leaves a relative currentcolor with no text color set to the text color', () => {
+		expect(
+			borderColors(
+				'<div style="border-style: solid; border-color: rgb(from currentcolor r g b / 50%)">x</div>',
+			),
+		).toEqual([undefined]);
+	});
+
+	it('resolves a relative currentcolor once a text color is set', () => {
+		expect(
+			borderColors(
+				'<div style="color: #102030; border-style: solid; border-color: rgb(from currentcolor r g b / 50%)">x</div>',
+			),
+		).toEqual(['rgb(16 32 48 / 0.5)']);
 	});
 
 	it('passes on a mix in another space that css computes', () => {
@@ -1290,12 +1306,12 @@ describe('color-mix()', () => {
 		).toEqual(['oklch(0.539985 0.285449 326.642951)']);
 	});
 
-	it('leaves a currentcolor mix in another space to the text color', () => {
+	it('passes on a currentcolor mix in another space that css computes', () => {
 		expect(
 			borderColors(
 				'<div style="color: red; border-style: solid; border-color: color-mix(in oklch, currentcolor, blue)">x</div>',
 			),
-		).toEqual([undefined]);
+		).toEqual(['oklch(0.539985 0.285449 326.642951)']);
 	});
 });
 
