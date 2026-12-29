@@ -291,8 +291,8 @@ importers:
   packages/ui:
     dependencies:
       '@bomb.sh/css':
-        specifier: ^0.3.0
-        version: 0.3.0
+        specifier: ^0.4.1
+        version: 0.4.1
       '@bomb.sh/html':
         specifier: ^0.2.0
         version: 0.2.0
@@ -471,8 +471,8 @@ packages:
   '@bomb.sh/args@0.3.1':
     resolution: {integrity: sha512-CwxKrfgcorUPP6KfYD59aRdBYWBTsfsxT+GmoLVnKo5Tmyoqbpo0UNcjngRMyU+6tiPbd18RuIYxhgAn44wU/Q==}
 
-  '@bomb.sh/css@0.3.0':
-    resolution: {integrity: sha512-u5EaLJefiGgchMg2qRkJHllyw8ZCkcnAfbVdPqA8rRPEN6UeUDrTp4o7EOhVPnz86jSWCJyyNhp1LG2kdjoSrw==}
+  '@bomb.sh/css@0.4.1':
+    resolution: {integrity: sha512-Q2QPdTInAsGSFMml30lCs2++sJk5XS4r7o+irrKhL8HtgWmhX512E+fZGTDLJoQb7yJbmj/qr+8Nxf/htM2ZWw==}
     engines: {node: ^22.19.0 || >=24.15.0}
 
   '@bomb.sh/html@0.2.0':
@@ -1524,7 +1524,6 @@ packages:
   '@termless/core@0.10.2':
     resolution: {integrity: sha512-xr/TvnhzB0R7g24W3EcwP8UQ+ztYd5ybk4oxR/PkcEh92O5NRjl9mCkqz/wvTcGX3u77AcmA8w5Ox16T22DOCA==}
     engines: {bun: '>=1.0.0', node: '>=23.6.0'}
-    deprecated: Opening an untrusted recording could write files or run commands. Update to 0.15.3.
     peerDependencies:
       '@termless/ghostty': ^0.10.2
       node-pty: '>=1.0.0'
@@ -3177,7 +3176,7 @@ snapshots:
 
   '@bomb.sh/args@0.3.1': {}
 
-  '@bomb.sh/css@0.3.0': {}
+  '@bomb.sh/css@0.4.1': {}
 
   '@bomb.sh/html@0.2.0': {}
 
