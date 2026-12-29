@@ -10,8 +10,6 @@ import {
 	resetTextArea,
 } from '../dom.ts';
 import { dispatch } from '../events/event-target.ts';
-import { fireSyntheticClick } from '../events/synthetic-click.ts';
-import { isActuallyDisabled } from './disabled.ts';
 import { SubmitEvent } from './submit-event.ts';
 import { resetSelect } from './selectedness.ts';
 import { inclusiveDescendants } from '../dom/traverse.ts';
@@ -117,47 +115,6 @@ export function isSubmitButton(element: Element): element is HTMLButtonElement |
 	return (
 		element instanceof HTMLInputElement && (element.type === 'submit' || element.type === 'image')
 	);
-}
-
-/** Input types that stop Enter from submitting a form that has no submit button, when it has two. */
-const blocksImplicitSubmission = new Set([
-	'text',
-	'search',
-	'url',
-	'tel',
-	'email',
-	'password',
-	'date',
-	'month',
-	'week',
-	'time',
-	'datetime-local',
-	'number',
-]);
-
-/**
- * What Enter in a form's field does: click the form's first submit button, unless it is disabled, or
- * with no submit button, submit a form that has only one field like this one.
- * https://html.spec.whatwg.org/multipage/form-control-infrastructure.html#implicit-submission
- */
-export function implicitlySubmit(form: HTMLFormElement, event: { isTrusted: boolean }): void {
-	const owned = [...inclusiveDescendants(form.getRootNode())].filter(
-		(node): node is HTMLButtonElement | HTMLInputElement =>
-			(node instanceof HTMLButtonElement || node instanceof HTMLInputElement) && node.form === form,
-	);
-	const defaultButton = owned.find(isSubmitButton);
-	if (defaultButton) {
-		if (!isActuallyDisabled(defaultButton)) {
-			fireSyntheticClick(defaultButton, { isTrusted: event.isTrusted });
-		}
-		return;
-	}
-	const fields = owned.filter(
-		(control) => control instanceof HTMLInputElement && blocksImplicitSubmission.has(control.type),
-	);
-	if (fields.length <= 1) {
-		submitForm(form, form);
-	}
 }
 
 /** The resettable controls whose form owner is `form`, in tree order. */

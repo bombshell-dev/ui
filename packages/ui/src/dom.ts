@@ -25,7 +25,6 @@ export * from './html/html-element.ts';
 export * from './focus/focusable-mixin.ts';
 export * from './forms/disablable.ts';
 export * from './forms/form-control.ts';
-export * from './events/keyboard-activation.ts';
 export * from './html/html-document.ts';
 export * from './html/elements/unknown.ts';
 export * from './html/elements/html.ts';

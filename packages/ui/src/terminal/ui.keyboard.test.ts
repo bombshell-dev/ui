@@ -2,7 +2,7 @@ import { PassThrough, Writable } from 'node:stream';
 import { detectTerminal, progressiveInput } from '@bomb.sh/tty';
 import { describe, expect, it } from 'vitest';
 import { createUI } from './ui.ts';
-import type { HTMLButtonElement, KeyboardEvent } from '../dom.ts';
+import type { KeyboardEvent } from '../dom.ts';
 
 const probe = Buffer.from((await detectTerminal()).probe).toString('latin1');
 const enhancements = progressiveInput(0b11011);
@@ -78,34 +78,6 @@ describe('UI keyboard enhancements', () => {
 		expect(ui.io.writes.at(-2)).toBe(pop);
 	});
 
-	it('clicks the focused button on Space and Enter, with keyups made up or reported', async () => {
-		for (const replies of [
-			{ first: fence },
-			{ first: '\x1b[?0u' + fence, second: '\x1b[?27u' + fence },
-		]) {
-			await using ui = await start(replies);
-			await expect.poll(() => ui.io.writes.length).toBeGreaterThan(0);
-			const button = ui.document.createElement('button') as HTMLButtonElement;
-			ui.document.body!.append(button);
-			let clicks = 0;
-			button.addEventListener('click', () => clicks++);
-			button.focus();
-
-			if (replies.second) {
-				await expect
-					.poll(() => ui.io.writes.filter((chunk) => chunk.endsWith(probe)))
-					.toHaveLength(2);
-				ui.io.input.write('\x1b[32u');
-				await expect.poll(() => ui.received).toEqual(['keydown: ']);
-				expect(clicks).toBe(0);
-				ui.io.input.write('\x1b[32;1:3u\x1b[13u');
-			} else {
-				ui.io.input.write(' \r');
-			}
-			await expect.poll(() => clicks).toBe(2);
-		}
-	});
-
 	it('does not ask for the enhancements when the input is not a terminal', async () => {
 		await using ui = await start({ first: '', tty: false });
 		ui.io.input.write('\x1b[?0u' + fence);
@@ -143,7 +115,6 @@ async function start({ first, second, tty = true }: Replies) {
 	}
 	const running = ui.main();
 	return {
-		document: ui.document,
 		io,
 		received,
 		running,

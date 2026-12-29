@@ -1,23 +1,9 @@
 /* oxlint-disable bombshell-dev/no-generic-error -- Web IDL requires TypeError for invalid arguments. */
 
 import { asciiLowercase } from '../dom/ascii.ts';
-import {
-	Disablable,
-	Focusable,
-	FormControl,
-	type Element,
-	HTMLElement,
-	implicitlySubmit,
-	KeyboardActivation,
-	type KeyboardEvent,
-	submitForm,
-} from '../dom.ts';
+import { Disablable, Focusable, FormControl, HTMLElement, submitForm } from '../dom.ts';
 import { activation, type Activatable, type ActivationBehavior } from '../events/activation.ts';
-import { activationKeys, type ActivationKeys } from '../events/keyboard-activation.ts';
-import { keyboardDefault } from '../events/keyboard-default.ts';
-import { fireSyntheticClick } from '../events/synthetic-click.ts';
 import { isActuallyDisabled } from './disabled.ts';
-import { isFocusable } from '../focus/focusable.ts';
 import { registerSteps } from '../dom/steps.ts';
 import { dispatch } from '../events/event-target.ts';
 import { syncCheckedState } from './checked-state.ts';
@@ -83,19 +69,10 @@ const valueModes = new Map<string, string>([
 	['radio', 'on'],
 ]);
 
-/** Input types that a key clicks, and which keys. */
-const keysByType = new Map<string, ActivationKeys>([
-	['checkbox', { enter: false, space: true }],
-	['radio', { enter: false, space: true }],
-	...['submit', 'reset', 'button', 'image', 'color', 'file'].map(
-		(type) => [type, { enter: true, space: true }] as const,
-	),
-]);
-const NO_KEYS: ActivationKeys = { enter: false, space: false };
 const NOTHING: ActivationBehavior = { activate() {} };
 
 export class HTMLInputElement
-	extends mixin(HTMLElement, [Disablable, Focusable, FormControl, KeyboardActivation])
+	extends mixin(HTMLElement, [Disablable, Focusable, FormControl])
 	implements Activatable
 {
 	static {
@@ -348,61 +325,6 @@ export class HTMLInputElement
 		return NOTHING;
 	}
 
-	override [activationKeys](): ActivationKeys {
-		return keysByType.get(this.type) ?? NO_KEYS;
-	}
-
-	/**
-	 * Besides the keys that click it, arrow keys move to and check the next or previous radio button
-	 * in a group, and Enter in a field submits its form.
-	 */
-	override [keyboardDefault](event: KeyboardEvent): boolean {
-		const { type } = this;
-		const plain = !event.ctrlKey && !event.altKey && !event.metaKey;
-		if (type === 'radio' && event.type === 'keydown' && plain) {
-			const step = radioSteps.get(event.key);
-			if (step) {
-				this.#moveInGroup(step, event);
-				return true;
-			}
-		}
-		if (
-			event.key === 'Enter' &&
-			event.type === 'keydown' &&
-			plain &&
-			!keysByType.get(type)?.enter
-		) {
-			const { form } = this;
-			if (form) {
-				implicitlySubmit(form, event);
-			}
-			return true;
-		}
-		return super[keyboardDefault](event);
-	}
-
-	/** Focus and click the next radio button in this one's group that can take focus, wrapping around. */
-	#moveInGroup(step: 1 | -1, event: KeyboardEvent): void {
-		const group = radioGroup(this);
-		const start = group.indexOf(this);
-		for (let offset = 1; offset < group.length; offset++) {
-			const next = group[(((start + step * offset) % group.length) + group.length) % group.length]!;
-			// Arrows only reach radio buttons that could take focus and are shown.
-			if (isFocusable(next) && !isHidden(next)) {
-				next.focus();
-				if (this.ownerDocument.activeElement !== next) {
-					return;
-				}
-				const { altKey, ctrlKey, metaKey, shiftKey } = event;
-				fireSyntheticClick(next, {
-					isTrusted: event.isTrusted,
-					modifiers: { altKey, ctrlKey, metaKey, shiftKey },
-				});
-				return;
-			}
-		}
-	}
-
 	get readOnly(): boolean {
 		return this.hasAttributeNS(null, 'readonly');
 	}
@@ -571,13 +493,6 @@ export class HTMLInputElement
 	}
 }
 
-const radioSteps = new Map<string, 1 | -1>([
-	['ArrowDown', 1],
-	['ArrowRight', 1],
-	['ArrowUp', -1],
-	['ArrowLeft', -1],
-]);
-
 /** What a checkbox or radio button fires once a click changed it. */
 function fireInputAndChange(input: HTMLInputElement): void {
 	dispatch(input, {
@@ -610,13 +525,3 @@ registerSteps({
 		}
 	},
 });
-
-/** Whether `element` or an ancestor has the hidden attribute, so it isn't shown. */
-function isHidden(element: Element): boolean {
-	for (let node: Element | null = element; node; node = node.parentElement) {
-		if (node.hasAttributeNS(null, 'hidden')) {
-			return true;
-		}
-	}
-	return false;
-}

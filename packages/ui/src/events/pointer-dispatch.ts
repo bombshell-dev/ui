@@ -10,7 +10,6 @@ import {
 	type Element,
 } from '../dom.ts';
 import { getUserAgentStates } from '../dom/element-state.ts';
-import { setBeingActivated } from './active-state.ts';
 import { dispatch } from './event-target.ts';
 import type { NativePointerEvent, NativeWheelEvent } from './native-dispatch.ts';
 import { MouseEvent, PointerEvent, WheelEvent, type PointerEventInit } from './ui-events.ts';
@@ -131,10 +130,6 @@ export function createPointerDispatch(
 		const chorded = buttons !== 0;
 		buttons |= bit;
 		pressedTargets.set(button, target);
-		// The primary button activates what it presses, disabled controls included, until it is released.
-		if (button === 0) {
-			setBeingActivated(document, { source: 'pointer', element: target });
-		}
 
 		// A second button changes the state of an active pointer, so it is a move.
 		const type = chorded ? 'pointermove' : 'pointerdown';
@@ -161,9 +156,6 @@ export function createPointerDispatch(
 			return true;
 		}
 		buttons &= ~bit;
-		if (button === 0) {
-			setBeingActivated(document, { source: 'pointer', element: null });
-		}
 		const type = buttons === 0 ? 'pointerup' : 'pointermove';
 		fire(target, new PointerEvent(type, pointerInit(native, { button })));
 		if (!preventMouseEvents && !insideDisabledControl(target)) {

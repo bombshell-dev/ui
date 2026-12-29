@@ -12,8 +12,6 @@ import {
 } from '../dom.ts';
 import { dispatch } from './event-target.ts';
 import { applyFocusedEdit } from '../editing/edit.ts';
-import { setBeingActivated } from './active-state.ts';
-import { runKeyboardDefault } from './keyboard-default.ts';
 import { createPointerDispatch, type PointerDispatchOptions } from './pointer-dispatch.ts';
 
 /** Dispatches a native event; returns false when a listener canceled its default action. */
@@ -48,19 +46,12 @@ export function createNativeDispatch(
 		});
 		const performDefaultAction = dispatch(target, { event, isTrusted: true });
 
-		if (!performDefaultAction) {
-			// Releasing Space ends a keyboard press even when a listener cancels the keyup.
-			if (event.type === 'keyup' && event.key === ' ') {
-				setBeingActivated(document, { source: 'keyboard', element: null });
+		if (performDefaultAction && event.type === 'keydown') {
+			if (event.key === 'Tab') {
+				moveFocus(document, event.shiftKey);
+			} else {
+				applyFocusedEdit(document, event);
 			}
-			return false;
-		}
-		if (event.type === 'keydown' && event.key === 'Tab') {
-			// Moving focus while the pointer is held ends its press.
-			setBeingActivated(document, { source: 'pointer', element: null });
-			moveFocus(document, event.shiftKey);
-		} else if (!runKeyboardDefault(target, event) && event.type === 'keydown') {
-			applyFocusedEdit(document, event);
 		}
 		return performDefaultAction;
 	};
