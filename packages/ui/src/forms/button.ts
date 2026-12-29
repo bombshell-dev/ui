@@ -2,13 +2,14 @@ import { asciiLowercase } from '../dom/ascii.ts';
 import { Disablable, Focusable, FormControl, HTMLElement } from '../dom.ts';
 import { mixin } from '../dom/mixins/mixin.ts';
 import { activation, type Activatable, type ActivationBehavior } from '../events/activation.ts';
+import { KeyboardActivation } from '../events/keyboard-activation.ts';
 import { isActuallyDisabled } from './disabled.ts';
 import { submitForm } from '../dom.ts';
 
 const buttonTypes = new Set(['submit', 'reset', 'button']);
 
 export class HTMLButtonElement
-	extends mixin(HTMLElement, [Disablable, Focusable, FormControl])
+	extends mixin(HTMLElement, [Disablable, Focusable, FormControl, KeyboardActivation])
 	implements Activatable
 {
 	/** `submit`, `reset` or `button`; a missing or unknown `type` is `submit`. */
