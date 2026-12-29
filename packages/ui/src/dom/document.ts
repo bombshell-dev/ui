@@ -112,7 +112,9 @@ export class Document extends mixin(Node, [ParentNode]) {
 		this.#notify(nodes);
 	}
 
-	#adoptedStyleSheets: CSSStyleSheet[] = this.#observeStyleSheets([]);
+	/** The sheets themselves, behind the one proxy every caller sees, so a kept reference stays live. */
+	readonly #adoptedSheets: CSSStyleSheet[] = [];
+	readonly #adoptedStyleSheets: CSSStyleSheet[] = this.#observeStyleSheets(this.#adoptedSheets);
 
 	/**
 	 * The constructed sheets in the document's cascade, after its built-in sheet. Like the DOM's observable
@@ -125,8 +127,9 @@ export class Document extends mixin(Node, [ParentNode]) {
 	set adoptedStyleSheets(sheets: Iterable<CSSStyleSheet>) {
 		const next = [...sheets];
 		checkStyleSheets(next);
-		this.#adoptedStyleSheets = this.#observeStyleSheets(next);
-		adoptStyleSheets(this, next);
+		// Swap the contents rather than the array, as browsers do, so a reference taken earlier still writes here.
+		this.#adoptedSheets.splice(0, this.#adoptedSheets.length, ...next);
+		adoptStyleSheets(this, this.#adoptedSheets);
 	}
 
 	/** An array that writes each change through to the cascade, as an observable array does. */

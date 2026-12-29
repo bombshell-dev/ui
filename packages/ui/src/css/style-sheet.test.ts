@@ -1,3 +1,5 @@
+import { setFlagsFromString } from 'node:v8';
+import { runInNewContext } from 'node:vm';
 import { describe, expect, it } from 'vitest';
 import { createHTMLDocument } from '../dom.ts';
 import { computedStyle } from './style-document.ts';
@@ -58,6 +60,43 @@ describe('adoptedStyleSheets', () => {
 		expect(() => {
 			document.adoptedStyleSheets = [{} as CSSStyleSheet];
 		}).toThrow(TypeError);
+	});
+
+	it('keeps one array, so a reference taken before an assignment still writes through', () => {
+		const { document, color } = setup();
+		const red = new CSSStyleSheet();
+		red.replaceSync('p { color: red }');
+		const bold = new CSSStyleSheet();
+		bold.replaceSync('p { font-weight: bold }');
+		const sheets = document.adoptedStyleSheets;
+		document.adoptedStyleSheets = [red];
+		expect(document.adoptedStyleSheets).toBe(sheets);
+		sheets.push(bold);
+		expect(document.adoptedStyleSheets).toEqual([red, bold]);
+		expect(color()).toBe('red');
+		// The FrozenArray-era idiom, and assigning the array to itself, still work.
+		document.adoptedStyleSheets = [...document.adoptedStyleSheets, red];
+		expect(sheets).toEqual([red, bold, red]);
+		document.adoptedStyleSheets = document.adoptedStyleSheets;
+		expect(sheets).toEqual([red, bold, red]);
+		expect(color()).toBe('red');
+	});
+
+	it('lets go of a document that adopted a shared sheet', async () => {
+		setFlagsFromString('--expose-gc');
+		const gc = runInNewContext('gc') as () => void;
+		const sheet = new CSSStyleSheet();
+		sheet.replaceSync('p { color: red }');
+		const ref = (() => {
+			const { document } = setup();
+			document.adoptedStyleSheets = [sheet];
+			return new WeakRef(document);
+		})();
+		// A WeakRef read in this job keeps its target until the job ends.
+		await new Promise((resolve) => setImmediate(resolve));
+		gc();
+		expect(ref.deref()).toBeUndefined();
+		sheet.replaceSync('p { color: blue }');
 	});
 
 	it('stops restyling a document once it drops the sheet', () => {

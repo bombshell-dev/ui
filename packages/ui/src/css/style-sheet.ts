@@ -11,13 +11,23 @@ const adopted = new WeakMap<Document, { sheet: CSSStyleSheet; handle: StyleSheet
  */
 export class CSSStyleSheet {
 	#text = '';
-	/** The documents whose `adoptedStyleSheets` hold this sheet. */
-	readonly #documents = new Set<Document>();
+	/**
+	 * The documents whose `adoptedStyleSheets` hold this sheet, held weakly so that a sheet shared between
+	 * UIs doesn't keep a closed one's document alive.
+	 */
+	readonly #documents = new Set<WeakRef<Document>>();
+	/** Each held document's entry in `#documents`, to drop it again. */
+	readonly #refs = new WeakMap<Document, WeakRef<Document>>();
 
 	/** Replaces the sheet's rules with `text`, and restyles every document that adopted it. */
 	replaceSync(text: string): void {
 		this.#text = `${text}`;
-		for (const document of this.#documents) {
+		for (const ref of this.#documents) {
+			const document = ref.deref();
+			if (document === undefined) {
+				this.#documents.delete(ref);
+				continue;
+			}
 			const style = styleDocumentOf(document);
 			for (const entry of adopted.get(document) ?? []) {
 				if (entry.sheet === this) {
@@ -44,10 +54,14 @@ export class CSSStyleSheet {
 		sheet: CSSStyleSheet,
 		{ document, held }: { document: Document; held: boolean },
 	): void {
-		if (held) {
-			sheet.#documents.add(document);
-		} else {
-			sheet.#documents.delete(document);
+		const ref = sheet.#refs.get(document);
+		if (held && ref === undefined) {
+			const next = new WeakRef(document);
+			sheet.#refs.set(document, next);
+			sheet.#documents.add(next);
+		} else if (!held && ref !== undefined) {
+			sheet.#refs.delete(document);
+			sheet.#documents.delete(ref);
 		}
 	}
 }
