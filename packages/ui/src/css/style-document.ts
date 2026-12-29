@@ -39,6 +39,11 @@ interface Entry {
 /** Every copied node's entry. A node is in at most one copy, its document's. */
 const entries = new WeakMap<Node, Entry>();
 
+/** The user agent's accent, which `accent-color: auto` and `AccentColor` resolve to. */
+export const UA_ACCENT = '-ansi-cyan';
+/** Text drawn on the user agent's accent, which `AccentColorText` resolves to. */
+export const UA_ACCENT_TEXT = '-ansi-black';
+
 /** Releases the store ids of a detached subtree once the page drops its root. */
 const released = new FinalizationRegistry<{ mirror: WeakRef<Mirror>; id: number }>(
 	({ mirror, id }) => {
@@ -55,7 +60,12 @@ const released = new FinalizationRegistry<{ mirror: WeakRef<Mirror>; id: number 
  * under a copied parent is copied with it, so every child of a copied node is copied too.
  */
 class Mirror {
-	/** The UA accent is the terminal's cyan, so css can mix it and it keeps the terminal's theme. */
+	/**
+	 * css resolves `font-weight` into each element's own style, as it always does `accent-color`, so a read
+	 * with `inherit: false` holds them and costs nothing per ancestor. tty inherits `color` and `cursor`
+	 * itself, so those stay out. The UA accent is the terminal's cyan, so css can mix it and it keeps the
+	 * terminal's theme.
+	 */
 	readonly style: StyleDocument;
 	/** The opaque control fills, emptied while the terminal can blend translucent ones. */
 	readonly opaqueFills: StyleSheet;
@@ -67,7 +77,10 @@ class Mirror {
 	constructor(document: Document) {
 		const colors = terminalColors.get(document);
 		this.style = new StyleDocument({
-			environment: { systemColors: colors?.systemColors ?? systemColorsOf({}) },
+			environment: {
+				inherited: ['font-weight'],
+				systemColors: colors?.systemColors ?? systemColorsOf({}),
+			},
 		});
 		this.style.tree.setXml(!(document instanceof HTMLDocument));
 		this.style.addStyleSheet(stylesheet, { origin: 'user-agent' });
@@ -452,8 +465,8 @@ const terminalColors = new WeakMap<
 
 function systemColorsOf({ background, foreground }: TerminalColors): Environment['systemColors'] {
 	return {
-		accentcolor: '-ansi-cyan',
-		accentcolortext: background ? rgbOf(background) : '-ansi-black',
+		accentcolor: UA_ACCENT,
+		accentcolortext: background ? rgbOf(background) : UA_ACCENT_TEXT,
 		...(foreground ? { canvastext: rgbOf(foreground) } : {}),
 	};
 }

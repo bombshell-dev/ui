@@ -17,7 +17,7 @@ import { convert, parse } from 'hueful';
 import { Element, Text, type Node } from '../dom.ts';
 import { HTML_NS, SVG_NS } from '../dom/namespaces.ts';
 import { paintControl, TEXT_DIM, type ControlPaint, type PlaceholderStyle } from './controls.ts';
-import { computedStyle, updateStyles } from './style-document.ts';
+import { computedStyle, UA_ACCENT, UA_ACCENT_TEXT, updateStyles } from './style-document.ts';
 import {
 	CURSOR_KEYWORDS,
 	type BorderStyleValue,
@@ -54,15 +54,10 @@ interface BoxStyle {
 	/** The background color; a fully transparent one, such as the initial value, paints nothing and is left out. */
 	readonly background: string | undefined;
 	readonly cursor: CursorValue;
-	readonly underline: boolean;
-	readonly lineThrough: boolean;
-	/** Whether the element's own `font-weight` draws bold, or undefined when it inherits its parent's. */
-	readonly bold: boolean | undefined;
-	readonly textDecorationStyle: TextDecorationStyleValue;
-	readonly textDecorationColor: string;
-	readonly textDecorationTransparent: boolean;
-	/** The TTY color of the element's own `accent-color`, or undefined when it inherits its parent's. */
-	readonly accent: string | undefined;
+	/** The lines css propagates to the element's text, and bold from its inherited `font-weight`. */
+	readonly decoration: Decoration;
+	/** The TTY color of the element's inherited `accent-color`. */
+	readonly accent: string;
 	/** The box's sizing across and down, or undefined where CSS leaves it to its content. */
 	readonly width: SizingAxis | undefined;
 	readonly height: SizingAxis | undefined;
@@ -70,26 +65,16 @@ interface BoxStyle {
 	readonly clip: { readonly horizontal: boolean; readonly vertical: boolean };
 }
 
-/** A container being laid out: the children still to visit and the decoration their text inherits. */
+/** A container being laid out: the children still to visit and the decoration of its own text. */
 interface OpenContainer {
 	readonly children: Iterator<Node, undefined>;
 	readonly decoration: Decoration;
-	/**
-	 * The TTY color of the container's inherited `accent-color`. Layout carries it down the tree instead of
-	 * asking css for the inherited value, because css's inheriting `computedStyle()` copies every
-	 * ancestor's style on each call, which makes deep trees lay out in quadratic time.
-	 */
-	readonly accent: string;
 }
 
 export class Layout {
 	#lastIdNumber = 0;
 	#stableIds = new WeakMap<Element, string>();
 	#styles = new WeakMap<Element, BoxStyle>();
-	/** The decoration each container was opened with, from its own and its ancestors' styles. */
-	#decorations = new WeakMap<Element, Decoration>();
-	/** The inherited accent color each element was last opened with. */
-	#accents = new WeakMap<Element, string>();
 	#root: Element;
 
 	constructor(root: Element) {
@@ -111,36 +96,27 @@ export class Layout {
 		if (style.display === 'inline') {
 			const content = collectInlineText(element);
 			if (content !== '') {
-				yield text(content, ttyTextOptions(style, textDecoration(style, NO_DECORATION)));
+				yield text(content, ttyTextOptions(style));
 			}
 			return;
 		}
 
-		const accent = style.accent ?? inheritedAccent(element);
-		const replay = this.#replay(element, { inherited: NO_DECORATION, accent }, options);
+		const replay = this.#replay(element, options);
 		if (replay) {
 			yield replay;
 			return;
 		}
 
-		// Decorations propagate to the text of every descendant, so each open container carries its attributes.
-		const decoration = textDecoration(style, NO_DECORATION);
-		const control = this.#control(element, style, accent);
-		const stack: OpenContainer[] = [
-			{ children: control ? NO_CHILDREN : element.childNodes.values(), decoration, accent },
-		];
+		const stack: OpenContainer[] = [];
 		try {
-			yield this.#open(element, style, { decoration, control, accent });
-			if (control) {
-				yield* control.ops;
-			}
+			yield* this.#open(element, style, stack);
 			let content = '';
 			while (stack.length > 0) {
-				const { children, decoration: inherited, accent: parentAccent } = stack.at(-1)!;
+				const { children, decoration } = stack.at(-1)!;
 				const next = children.next();
 				if (next.done) {
 					if (!isWhitespaceOnly(content)) {
-						yield text(content, { ...inherited });
+						yield text(content, { ...decoration });
 					}
 					content = '';
 					stack.pop();
@@ -156,38 +132,20 @@ export class Layout {
 						continue;
 					}
 					if (!isWhitespaceOnly(content)) {
-						yield text(content, { ...inherited });
+						yield text(content, { ...decoration });
 					}
 					content = '';
 					if (childStyle.display === 'inline') {
 						const inlineContent = collectInlineText(child);
 						if (inlineContent !== '') {
-							yield text(
-								inlineContent,
-								ttyTextOptions(childStyle, textDecoration(childStyle, inherited)),
-							);
+							yield text(inlineContent, ttyTextOptions(childStyle));
 						}
 					} else {
-						const childAccent = childStyle.accent ?? parentAccent;
-						const childReplay = this.#replay(child, { inherited, accent: childAccent }, options);
+						const childReplay = this.#replay(child, options);
 						if (childReplay) {
 							yield childReplay;
 						} else {
-							const childDecoration = textDecoration(childStyle, inherited);
-							const childControl = this.#control(child, childStyle, childAccent);
-							stack.push({
-								children: childControl ? NO_CHILDREN : child.childNodes.values(),
-								decoration: childDecoration,
-								accent: childAccent,
-							});
-							yield this.#open(child, childStyle, {
-								decoration: childDecoration,
-								control: childControl,
-								accent: childAccent,
-							});
-							if (childControl) {
-								yield* childControl.ops;
-							}
+							yield* this.#open(child, childStyle, stack);
 						}
 					}
 				}
@@ -226,23 +184,10 @@ export class Layout {
 		return hit;
 	}
 
-	#replay(
-		element: Element,
-		{ inherited, accent }: { inherited: Decoration; accent: string },
-		{ changes, info }: LayoutOptions,
-	): Op | undefined {
-		// A subtree replays only if it is unchanged and inherits the decoration and accent it was painted with.
-		if (!changes || changes.has(element) || !info || this.#accents.get(element) !== accent) {
-			return;
-		}
-		// A replay keeps the decoration its text was packed with, so a changed ancestor decoration re-lays it out.
-		const style = this.#styles.get(element);
-		const opened = this.#decorations.get(element);
-		if (
-			style === undefined ||
-			opened === undefined ||
-			!sameDecoration(opened, textDecoration(style, inherited))
-		) {
+	#replay(element: Element, { changes, info }: LayoutOptions): Op | undefined {
+		// A subtree replays only if it is unchanged. A change to an inherited property or a propagated decoration
+		// restyles the descendants it reaches, so they show up in changes.
+		if (!changes || changes.has(element) || !info || !this.#styles.has(element)) {
 			return;
 		}
 		const id = this.#stableIds.get(element);
@@ -265,19 +210,18 @@ export class Layout {
 		return style;
 	}
 
-	#open(
-		element: Element,
-		style: BoxStyle,
-		{
-			decoration,
-			control,
-			accent,
-		}: { decoration: Decoration; control?: ControlPaint; accent: string },
-	): Op {
+	/**
+	 * Opens a container and pushes it on `stack`, then paints a form control's content in place of its children.
+	 * Each open container carries the decoration of its own text, which css resolves from its ancestors.
+	 */
+	*#open(element: Element, style: BoxStyle, stack: OpenContainer[]): IterableIterator<Op> {
+		const control = this.#control(element, style);
+		stack.push({
+			children: control ? NO_CHILDREN : element.childNodes.values(),
+			decoration: style.decoration,
+		});
 		const stableId = this.#idOf(element);
 		this.#styles.set(element, style);
-		this.#decorations.set(element, decoration);
-		this.#accents.set(element, accent);
 		const props = ttyContainerOptions(style);
 		// The root element fills the viewport, as in a browser, so every cell has a box under it.
 		if (element === element.ownerDocument.documentElement) {
@@ -300,7 +244,10 @@ export class Layout {
 				height: style.height ?? fixed(control.height + vertical),
 			};
 		}
-		return open(stableId, props);
+		yield open(stableId, props);
+		if (control) {
+			yield* control.ops;
+		}
 	}
 
 	#idOf(element: Element): string {
@@ -313,14 +260,14 @@ export class Layout {
 	}
 
 	/**
-	 * What a form control paints in place of its children. Its text takes the control's own
-	 * decoration, not its ancestors', as form controls don't inherit text decoration in browsers.
+	 * What a form control paints in place of its children. Controls are inline-blocks in the UA
+	 * stylesheet, so css propagates no ancestor's decoration into them, as in browsers.
 	 */
-	#control(element: Element, style: BoxStyle, accent: string): ControlPaint | undefined {
+	#control(element: Element, style: BoxStyle): ControlPaint | undefined {
 		return paintControl(element, {
 			id: this.#idOf(element),
-			decoration: textDecoration(style, NO_DECORATION),
-			accent,
+			decoration: style.decoration,
+			accent: style.accent,
 			placeholder: placeholderStyle(element),
 		});
 	}
@@ -461,8 +408,8 @@ function pointerShape(cursor: CursorValue): TTYPointerShape | undefined {
 	}
 }
 
-function ttyTextOptions(style: BoxStyle, decoration: Decoration): TTYTextOptions {
-	const options: TTYTextOptions = { ...decoration };
+function ttyTextOptions(style: BoxStyle): TTYTextOptions {
+	const options: TTYTextOptions = { ...style.decoration };
 	if (style.color !== undefined) {
 		options.color = style.color;
 	}
@@ -480,45 +427,47 @@ const ATTR_BOLD = 0x01;
 const BOLD_WEIGHT = 600;
 
 /**
- * The lines for an element's text. An element's own underline replaces the one its ancestors
- * propagate, since a terminal cell holds one underline; a line-through adds to theirs. `none`
- * cannot remove a propagated line. A `currentcolor` underline follows the text's color; a
- * terminal draws a line-through in the text's color only, so the style and color are the
+ * The lines css propagates to an element's text, outermost first. A terminal cell holds one underline, so the
+ * nearest visible one draws: a transparent underline draws nothing (tty hides it too), but CSS still draws the
+ * ancestors' underlines beneath it. A line-through draws in the text's color only, so the style and color are the
  * underline's alone.
  */
-function textDecoration(style: BoxStyle, inherited: Decoration): Decoration {
-	const inheritedAttrs = inherited.attrs ?? 0;
-	// `font-weight` is inherited: an element that doesn't set one keeps its parent's.
-	const bold = style.bold === undefined ? inheritedAttrs & ATTR_BOLD : style.bold ? ATTR_BOLD : 0;
-	if (!style.underline && !style.lineThrough && bold === (inheritedAttrs & ATTR_BOLD)) {
-		return inherited;
+function textDecoration(style: ComputedStyle, bold: boolean): Decoration {
+	const decorations = style.textDecorations;
+	if (decorations.length === 0 && !bold) {
+		return NO_DECORATION;
 	}
 	const decoration: { -readonly [K in keyof Decoration]: Decoration[K] } = {};
-	// A transparent underline draws nothing (tty hides it too), but CSS still draws the
-	// ancestors' underlines beneath it. A text carries one underline, so the nearest
-	// visible one wins.
-	if (style.underline && !style.textDecorationTransparent) {
-		decoration.underline = style.textDecorationStyle;
-		if (style.textDecorationColor !== 'currentcolor') {
-			decoration.underlineColor = style.textDecorationColor;
-		}
-	} else if (inherited.underline !== undefined) {
-		decoration.underline = inherited.underline;
-		if (inherited.underlineColor !== undefined) {
-			decoration.underlineColor = inherited.underlineColor;
+	const underline = decorations.findLast(
+		({ lines, color }) => lines.includes('underline') && !isTransparent(color),
+	);
+	if (underline !== undefined) {
+		decoration.underline = underline.style as TextDecorationStyleValue;
+		// css resolves `currentcolor` to the decorating box's color; it stays only where no color is known.
+		const color = valueColorText(underline.color);
+		if (color !== 'currentcolor') {
+			decoration.underlineColor = color;
 		}
 	}
-	const attrs = (style.lineThrough ? ATTR_STRIKE : inheritedAttrs & ATTR_STRIKE) | bold;
+	const strike = decorations.some(({ lines }) => lines.includes('line-through'));
+	const attrs = (strike ? ATTR_STRIKE : 0) | (bold ? ATTR_BOLD : 0);
 	if (attrs !== 0) {
 		decoration.attrs = attrs;
 	}
 	return decoration;
 }
 
-function sameDecoration(a: Decoration, b: Decoration): boolean {
-	return (
-		a.underline === b.underline && a.underlineColor === b.underlineColor && a.attrs === b.attrs
-	);
+/**
+ * A computed decoration color as CSS text tty can read; see colorText. A mix or relative color css leaves
+ * unresolved, from `currentcolor` with no text color known, follows the text's color.
+ */
+function valueColorText(value: CssValue): string {
+	if (value.type === 'color-mix' || value.type === 'color-function') {
+		return 'currentcolor';
+	}
+	return value.type === 'color' && value.space === 'srgb' && !value.legacy
+		? rgbText(srgbChannels(value))
+		: uaAccentFallback(serializeValue(value));
 }
 
 /** CSS px in one terminal cell, across and down. */
@@ -618,17 +567,13 @@ function displayOf(style: ComputedStyle): BoxStyle['display'] {
 const CURSORS: ReadonlySet<string> = new Set<string>(CURSOR_KEYWORDS);
 
 function boxStyle(element: Element): BoxStyle {
-	// tty inherits color and cursor itself, so only the element's own values are read.
+	// tty inherits color and cursor itself, so only the element's own values are read. The inherited
+	// properties layout needs are resolved into them (see the Mirror in style-document.ts).
 	const style = computedStyle(element, { inherit: false });
 	const direction = keyword(style.get('flex-direction'))?.startsWith('column') ? 'column' : 'row';
-	const lines = style.get('text-decoration-line');
-	const lineKeywords =
-		lines?.type === 'list' ? lines.items.map((item) => keyword(item)) : [keyword(lines)];
-	const decorationColor = style.get('text-decoration-color');
 	const cursor = keyword(style.get('cursor')) ?? 'auto';
 	const color = style.get('color');
 	const background = style.get('background-color');
-	const decorationStyle = keyword(style.get('text-decoration-style')) ?? 'solid';
 	const weight = style.get('font-weight');
 	return {
 		display: displayOf(style),
@@ -653,12 +598,7 @@ function boxStyle(element: Element): BoxStyle {
 			? undefined
 			: colorText(element, style, 'background-color'),
 		cursor: (CURSORS.has(cursor) ? cursor : 'auto') as CursorValue,
-		underline: lineKeywords.includes('underline'),
-		lineThrough: lineKeywords.includes('line-through'),
-		bold: weight?.type === 'number' ? weight.value >= BOLD_WEIGHT : undefined,
-		textDecorationStyle: decorationStyle as TextDecorationStyleValue,
-		textDecorationColor: colorText(element, style, 'text-decoration-color'),
-		textDecorationTransparent: isTransparent(decorationColor),
+		decoration: textDecoration(style, weight?.type === 'number' && weight.value >= BOLD_WEIGHT),
 		accent: accentOf(element, style),
 		width: sizing(style, 'width'),
 		height: sizing(style, 'height'),
@@ -690,7 +630,7 @@ function colorText(element: Element, style: ComputedStyle, property: string): st
 	if (value?.type === 'color' && value.space === 'srgb' && !value.legacy) {
 		return rgbText(srgbChannels(value));
 	}
-	return paletteColor(style.getPropertyValue(property));
+	return uaAccentFallback(style.getPropertyValue(property));
 }
 
 /**
@@ -713,35 +653,20 @@ function placeholderStyle(element: Element): PlaceholderStyle {
 	return { ...(color && color !== own ? { color } : {}), ...(faint ? { attrs: TEXT_DIM } : {}) };
 }
 
-/** The user agent's accent, which `accent-color: auto` and `AccentColor` resolve to. */
-const UA_ACCENT = '-ansi-cyan';
-/** Text drawn on the user agent's accent, which `AccentColorText` resolves to. */
-const UA_ACCENT_TEXT = '-ansi-black';
-
-/** A color as tty reads it: the accent system colors resolve to the palette, the rest pass through. */
-function paletteColor(color: string): string {
+/**
+ * css leaves the accent system colors unresolved when the accent is `currentcolor` and no text color is known,
+ * which tty can't read, so they take the UA accent's.
+ */
+function uaAccentFallback(color: string): string {
 	return color === 'accentcolor' ? UA_ACCENT : color === 'accentcolortext' ? UA_ACCENT_TEXT : color;
 }
 
-/** An element's own `accent-color`, or undefined when it doesn't set one; `auto` is the UA accent. */
-function accentOf(element: Element, style: ComputedStyle): string | undefined {
+/** An element's `accent-color` as a TTY color; `auto` is the UA accent. */
+function accentOf(element: Element, style: ComputedStyle): string {
 	const value = style.get('accent-color');
-	if (value === undefined) {
-		return undefined;
-	}
-	return keyword(value) === 'auto' ? UA_ACCENT : colorText(element, style, 'accent-color');
-}
-
-/** The accent an element inherits from its ancestors outside the layout root. */
-function inheritedAccent(element: Element): string {
-	const ancestors: Element[] = [];
-	for (let parent = element.parentElement; parent; parent = parent.parentElement) {
-		ancestors.unshift(parent);
-	}
-	return ancestors.reduce(
-		(accent, ancestor) => accentOf(ancestor, computedStyle(ancestor, { inherit: false })) ?? accent,
-		UA_ACCENT,
-	);
+	return value === undefined || keyword(value) === 'auto'
+		? UA_ACCENT
+		: colorText(element, style, 'accent-color');
 }
 
 type Rgba = [number, number, number, number];
@@ -784,7 +709,7 @@ function mixColor(element: Element, property: string, mix: ColorMix): string {
 		const rgba = color === undefined ? null : rgbaOf(color);
 		if (!rgba) {
 			// A palette color, or the terminal's own foreground.
-			return color === undefined ? unresolved : paletteColor(serializeValue(color));
+			return color === undefined ? unresolved : serializeValue(color);
 		}
 		colors.push(rgba);
 	}
