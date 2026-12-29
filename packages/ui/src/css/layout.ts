@@ -17,7 +17,7 @@ import { convert, parse } from 'hueful';
 import { Element, Text, type Node } from '../dom.ts';
 import { HTML_NS, SVG_NS } from '../dom/namespaces.ts';
 import { paintControl, type ControlPaint } from './controls.ts';
-import { computedStyle, UA_ACCENT, updateStyles } from './style-document.ts';
+import { computedStyle, UA_ACCENT, UA_ACCENT_TEXT, updateStyles } from './style-document.ts';
 import {
 	CURSOR_KEYWORDS,
 	type BorderStyleValue,
@@ -456,8 +456,14 @@ function textDecoration(style: ComputedStyle, bold: boolean): Decoration {
 	return decoration;
 }
 
-/** A computed color value as CSS text tty can read; see colorText. */
+/**
+ * A computed decoration color as CSS text tty can read; see colorText. A mix or relative color css leaves
+ * unresolved, from `currentcolor` with no text color known, follows the text's color.
+ */
 function valueColorText(value: CssValue): string {
+	if (value.type === 'color-mix' || value.type === 'color-function') {
+		return 'currentcolor';
+	}
 	return value.type === 'color' && value.space === 'srgb' && !value.legacy
 		? rgbText(srgbChannels(value))
 		: serializeValue(value);
@@ -623,7 +629,10 @@ function colorText(element: Element, style: ComputedStyle, property: string): st
 	if (value?.type === 'color' && value.space === 'srgb' && !value.legacy) {
 		return rgbText(srgbChannels(value));
 	}
-	return style.getPropertyValue(property);
+	// css leaves the accent system colors unresolved when the accent is `currentcolor` and no text color is
+	// known, which tty can't read, so they take the UA accent's.
+	const text = style.getPropertyValue(property);
+	return text === 'accentcolor' ? UA_ACCENT : text === 'accentcolortext' ? UA_ACCENT_TEXT : text;
 }
 
 /** An element's `accent-color` as a TTY color; `auto` is the UA accent. */

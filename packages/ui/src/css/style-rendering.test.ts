@@ -73,6 +73,23 @@ describe('style rendering', () => {
 		});
 	});
 
+	it('draws a button under accent-color: currentcolor with no text color', async () => {
+		await using ui = await createTestUI({ cols: 12, rows: 2 });
+		const { document, terminal } = ui;
+		document.body!.innerHTML = '<div style="accent-color: currentcolor"><button>Go</button></div>';
+
+		await expect.poll(() => terminal.screen.getLines().join('\n')).toContain('Go');
+	});
+
+	it('draws an underline mixed from currentcolor with no text color', async () => {
+		await using ui = await createTestUI({ cols: 12, rows: 2 });
+		const { document, terminal } = ui;
+		document.body!.innerHTML =
+			'<u style="text-decoration-color: color-mix(in srgb, currentcolor 50%, transparent)">a</u><u style="text-decoration-color: rgb(from currentcolor r g b / 50%)">b</u>';
+
+		await expect.poll(() => terminal.screen.getLines()[0]).toBe('ab');
+	});
+
 	it('lets a span become a flex container', async () => {
 		await using ui = await createTestUI({ cols: 12, rows: 4 });
 		const { document, terminal } = ui;
