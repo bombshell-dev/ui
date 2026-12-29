@@ -100,7 +100,7 @@ export class Layout {
 	#stableIds = new WeakMap<Element, string>();
 	#styles = new WeakMap<Element, BoxStyle>();
 	#root: Element;
-	/** The last frame's render info, which holds each box's size. */
+	/** The last frame's render info, which holds each box's size and where scrolled clips ended up. */
 	#info: RenderInfo | undefined;
 	/** Boxes the last layout drew before it had their size, which the next one lays out afresh. */
 	#unmeasured = new Set<Element>();
@@ -316,11 +316,13 @@ export class Layout {
 	 * stylesheet, so css propagates no ancestor's decoration into them, as in browsers.
 	 */
 	#control(element: Element, style: BoxStyle): ControlPaint | undefined {
+		const id = this.#idOf(element);
 		return paintControl(element, {
-			id: this.#idOf(element),
+			id,
 			decoration: style.decoration,
 			accent: style.accent,
 			placeholder: placeholderStyle(element),
+			scrolled: this.#info?.get(`${id} content`)?.offset,
 		});
 	}
 }
