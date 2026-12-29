@@ -17,7 +17,13 @@ import { convert, parse } from 'hueful';
 import { Element, Text, type Node } from '../dom.ts';
 import { HTML_NS, SVG_NS } from '../dom/namespaces.ts';
 import { renderedChildNodes } from '../html/details-content.ts';
-import { paintControl, TEXT_DIM, type ControlPaint, type PlaceholderStyle } from './controls.ts';
+import {
+	paintControl,
+	scrollsToCaret,
+	TEXT_DIM,
+	type ControlPaint,
+	type PlaceholderStyle,
+} from './controls.ts';
 import { computedStyle, UA_ACCENT, UA_ACCENT_TEXT, updateStyles } from './style-document.ts';
 import {
 	CURSOR_KEYWORDS,
@@ -234,6 +240,10 @@ export class Layout {
 			if (element.contains(unmeasured)) {
 				return;
 			}
+		}
+		const active = element.ownerDocument.activeElement;
+		if (active && scrollsToCaret(active) && element.contains(active)) {
+			return;
 		}
 		const id = this.#stableIds.get(element);
 		return id ? info.get(id)?.replay : undefined;
