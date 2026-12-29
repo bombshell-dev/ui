@@ -35,11 +35,12 @@ type Decoration = Readonly<Pick<TTYTextOptions, 'underline' | 'underlineColor' |
 const NO_DECORATION: Decoration = Object.freeze({});
 
 /**
- * An outline, in cells: a ring `width` cells wide, `offset` cells out from the border box (inside it when
- * negative). Outlines take no space, so a ring overlaps whatever is around the box.
+ * An outline, in cells: a ring `width` cells wide on each axis, `offset` cells out from the border box (inside it
+ * when negative). Outlines take no space, so a ring overlaps whatever is around the box.
  */
 interface Outline {
-	readonly width: number;
+	/** The ring's line weight in cells: across for its left and right sides, down for its top and bottom. */
+	readonly width: { readonly across: number; readonly down: number };
 	readonly offset: number;
 	/** A color as CSS text, or `currentcolor`. */
 	readonly color: string;
@@ -268,7 +269,7 @@ export class Layout {
 		}
 		yield open(stableId, props);
 		if (style.outline) {
-			yield* outlineOps(stableId, style.outline);
+			yield* outlineOps(stableId, style.outline, style.clip);
 		}
 		if (control) {
 			yield* control.ops;
@@ -498,9 +499,10 @@ function valueColorText(value: CssValue): string {
 }
 
 /**
- * An element's outline, from `outline-style`, `outline-width`, `outline-color` and `outline-offset`. Lengths are
- * read as cells, as padding is, but any visible outline is at least one cell wide: a ring can't be thinner.
- * `auto` draws solid, as a focus ring.
+ * An element's outline, from `outline-style`, `outline-width`, `outline-color` and `outline-offset`. The width is a
+ * line weight, scaled to cells as a border's is, but any visible outline is at least one cell wide: a ring can't be
+ * thinner, so `thin`, `medium` and `thick` all draw one cell. The offset is a length, read as cells as padding is,
+ * and may be negative. `auto` draws solid, as a focus ring. Every style draws solid lines, as wide borders do.
  */
 function outlineOf(element: Element, style: ComputedStyle): Outline | undefined {
 	const outlineStyle = keyword(style.get('outline-style'));
@@ -515,9 +517,12 @@ function outlineOf(element: Element, style: ComputedStyle): Outline | undefined 
 	if (isTransparent(color)) {
 		return undefined;
 	}
-	const offset = lengthPx(style, 'outline-offset');
+	const offset = signedLengthPx(style, 'outline-offset');
 	return {
-		width: Math.max(1, Math.round(px)),
+		width: {
+			across: Math.max(1, Math.round(px / CELL.width)),
+			down: Math.max(1, Math.round(px / CELL.height)),
+		},
 		offset: Number.isFinite(offset) ? Math.round(offset) : 0,
 		// `auto`, the initial color, is the text color here, as it is in browsers for an outline that isn't `auto`.
 		color: keyword(color) === 'auto' ? 'currentcolor' : colorText(element, style, 'outline-color'),
@@ -543,23 +548,34 @@ function radiusCells(style: ComputedStyle, property: string): number {
 /**
  * The ring an outline draws: a box floating over its element, centred on it and grown past its border box on
  * every side, with only a border. It takes no space and lets the pointer through to what is under it.
+ *
+ * An ancestor's `overflow` clips the ring, as in browsers. tty can only clip a floating box to the clip around the
+ * box it hangs from, which for an element that clips its own overflow is the element's own clip, and that would hide
+ * the ring outside it; so the ring of an element that clips itself isn't clipped at all.
  */
-function* outlineOps(id: string, { width, offset, color, radius }: Outline): IterableIterator<Op> {
-	const out = width + offset;
+function* outlineOps(
+	id: string,
+	{ width, offset, color, radius }: Outline,
+	clip: BoxStyle['clip'],
+): IterableIterator<Op> {
+	// A negative offset draws inside the box, but no further in than its middle.
+	const across = Math.max(width.across + offset, 0);
+	const down = Math.max(width.down + offset, 0);
 	yield open(`${id} outline`, {
 		layout: { width: grow(), height: grow() },
 		floating: {
 			attachTo: 'parent',
 			attachPoints: { element: 'center-center', parent: 'center-center' },
-			expand: { width: out, height: out },
+			expand: { width: across, height: down },
 			pointerCaptureMode: 'passthrough',
+			clipTo: clip.horizontal || clip.vertical ? 'none' : 'attached-parent',
 			zIndex: 1,
 		},
 		border: {
-			top: width,
-			right: width,
-			bottom: width,
-			left: width,
+			top: width.down,
+			right: width.across,
+			bottom: width.down,
+			left: width.across,
 			...(color === 'currentcolor' ? {} : { color }),
 		},
 		// The ring follows the corners outward, as it does in browsers.
@@ -589,6 +605,12 @@ function lengthPx(style: ComputedStyle, property: string): number {
 		return Math.max(0, value.value);
 	}
 	return style.usedLength(property);
+}
+
+/** A length's used value in px, negative ones included. */
+function signedLengthPx(style: ComputedStyle, property: string): number {
+	const value = style.get(property);
+	return value?.type === 'number' && value.unit === 'px' ? value.value : style.usedLength(property);
 }
 
 /** A length in cells. Until tty takes CSS px, ui keeps one cell per px. */

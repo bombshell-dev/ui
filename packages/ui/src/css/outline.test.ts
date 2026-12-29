@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createTestUI } from '../../test/ui.ts';
+import type { Element } from '../dom.ts';
 
 describe('outline', () => {
 	beforeEach(() => {
@@ -58,5 +59,96 @@ describe('outline', () => {
 		await expect
 			.poll(() => terminal.screen.getLines())
 			.toEqual([' ╭───╮', ' │abc│', ' ╰───╯', '', '']);
+	});
+
+	it('draws an inset ring for a negative outline-offset, no further in than the box', async () => {
+		await using ui = await createTestUI({ cols: 12, rows: 5 });
+		const { document, terminal } = ui;
+		document.body!.innerHTML =
+			'<div style="padding: 1px 2px"><span style="display: flex; padding: 1px 2px; outline: 1px solid; outline-offset: -1px">ab</span></div>';
+
+		await expect
+			.poll(() => terminal.screen.getLines())
+			.toEqual(['', '  ┌────┐', '  │ ab │', '  └────┘', '']);
+	});
+
+	it('draws one cell for the default medium width and for thick', async () => {
+		await using ui = await createTestUI({ cols: 12, rows: 6 });
+		const { document, terminal } = ui;
+		document.body!.style.flexDirection = 'column';
+		document.body!.innerHTML =
+			'<div style="padding: 1px 2px"><span style="display: flex; outline: solid">a</span></div>' +
+			'<div style="padding: 1px 2px"><span style="display: flex; outline: thick solid">b</span></div>';
+
+		await expect
+			.poll(() => terminal.screen.getLines())
+			.toEqual([' ┌─┐', ' │a│', ' └─┘', ' ┌─┐', ' │b│', ' └─┘']);
+	});
+
+	it('takes the element color for the initial outline-color, and follows it', async () => {
+		await using ui = await createTestUI({ cols: 12, rows: 3 });
+		const { document, terminal } = ui;
+		document.body!.innerHTML =
+			'<div style="padding: 1px 2px"><span style="display: flex; outline: 1px solid; color: rgb(0 255 0)">ab</span></div>';
+		const span = document.querySelector('span')!;
+
+		await expect.poll(() => terminal.getCell(0, 1).fg).toEqual({ r: 0, g: 255, b: 0 });
+		span.setAttribute('style', 'display: flex; outline: 1px solid; color: rgb(0 0 255)');
+		await expect.poll(() => terminal.getCell(0, 1).fg).toEqual({ r: 0, g: 0, b: 255 });
+	});
+
+	it('draws nothing for a zero width, a transparent color or outline-style hidden', async () => {
+		await using ui = await createTestUI({ cols: 12, rows: 9 });
+		const { document, terminal } = ui;
+		document.body!.style.flexDirection = 'column';
+		document.body!.innerHTML = [
+			'outline: 0 solid',
+			'outline: 1px solid transparent',
+			'outline: 1px hidden',
+		]
+			.map(
+				(style) =>
+					`<div style="padding: 1px 2px"><span style="display: flex; ${style}">ab</span></div>`,
+			)
+			.join('');
+
+		await expect
+			.poll(() => terminal.screen.getLines())
+			.toEqual(['', '  ab', '', '', '  ab', '', '', '  ab', '']);
+	});
+
+	it('is clipped by an ancestor that clips its overflow', async () => {
+		await using ui = await createTestUI({ cols: 12, rows: 3 });
+		const { document, terminal } = ui;
+		document.body!.innerHTML =
+			'<div style="overflow: hidden; height: 1px"><span style="display: flex; outline: 1px solid">ab</span></div>';
+
+		await expect.poll(() => terminal.screen.getLines()).toEqual(['ab', '', '']);
+	});
+
+	it('still rings an element that clips its own overflow', async () => {
+		await using ui = await createTestUI({ cols: 12, rows: 3 });
+		const { document, terminal } = ui;
+		document.body!.innerHTML =
+			'<div style="padding: 1px 2px"><span style="display: flex; overflow: hidden; outline: 1px solid">ab</span></div>';
+
+		await expect.poll(() => terminal.screen.getLines()).toEqual([' ┌──┐', ' │ab│', ' └──┘']);
+	});
+
+	it('lets a click through the ring to what is under it', async () => {
+		await using ui = await createTestUI({ cols: 12, rows: 3 });
+		const { document, terminal } = ui;
+		document.body!.innerHTML =
+			'<div style="padding: 1px 2px; gap: 1px"><span style="display: flex; outline: 1px solid">ab</span><span id="next" style="display: flex">cd</span></div>';
+		const clicks: string[] = [];
+		document.addEventListener('click', (event) =>
+			clicks.push((event.target as Element).id || (event.target as Element).localName),
+		);
+		await expect.poll(() => terminal.screen.getLines()).toEqual([' ┌──┐', ' │ab│cd', ' └──┘']);
+
+		// The ring's right side sits on the cell before `cd`: a press there reaches the div under it, not the span.
+		terminal.type('\x1b[<0;5;2M\x1b[<0;5;2m');
+		terminal.type('\x1b[<0;6;2M\x1b[<0;6;2m');
+		await expect.poll(() => clicks).toEqual(['div', 'next']);
 	});
 });
