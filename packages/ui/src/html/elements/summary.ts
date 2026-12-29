@@ -1,4 +1,5 @@
-import { HTMLDetailsElement, HTMLElement, KeyboardActivation } from '../../dom.ts';
+import { Element, HTMLDetailsElement, HTMLElement, KeyboardActivation } from '../../dom.ts';
+import { isInteractiveContent } from '../interactive-content.ts';
 import { mixin } from '../../dom/mixins/mixin.ts';
 import { activation, type Activatable, type ActivationBehavior } from '../../events/activation.ts';
 import { activationKeys, type ActivationKeys } from '../../events/keyboard-activation.ts';
@@ -29,7 +30,17 @@ export class HTMLSummaryElement
 			return null;
 		}
 		return {
-			activate: () => {
+			activate: (event) => {
+				// A click on interactive content inside the summary, such as a link, is that content's own.
+				for (
+					let node = event.target instanceof Element ? event.target : null;
+					node && node !== this;
+					node = node.parentElement
+				) {
+					if (isInteractiveContent(node)) {
+						return;
+					}
+				}
 				const details = this.parentElement;
 				if (details instanceof HTMLDetailsElement) {
 					details.open = !details.open;

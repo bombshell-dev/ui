@@ -1,4 +1,4 @@
-import { type Document, type Element, HTMLLabelElement, type Node } from '../dom.ts';
+import { type Document, Element, HTMLLabelElement, type Node } from '../dom.ts';
 import { getUserAgentStates } from '../dom/element-state.ts';
 import { registerSteps } from '../dom/steps.ts';
 
@@ -39,7 +39,8 @@ export function beingActivated(document: Document, source: ActivationSource): El
 function update(document: Document, sources: Map<ActivationSource, Element>): void {
 	const next = new Set<Element>();
 	for (const [source, element] of sources) {
-		// A held key activates only its element, as in browsers; a pointer press reaches its ancestors.
+		// A held key activates only its element, as Chrome and Firefox do, though the spec's "being
+		// activated" would reach its ancestors too; a pointer press reaches its ancestors.
 		if (source === 'keyboard') {
 			next.add(element);
 			continue;
@@ -70,15 +71,21 @@ function activeElements(document: Document): Set<Element> {
 }
 
 registerSteps({
-	// A removed subtree is no longer being pressed.
-	removed(node: Node) {
+	// A removed subtree is no longer being pressed. A pointer press moves up to the parent it was removed
+	// from, which the pointer is still over, as browsers keep its ancestors :active.
+	removed(node: Node, parent: Node) {
 		const document = node.ownerDocument;
 		const sources = document ? pressed.get(document) : undefined;
 		if (!document || !sources) {
 			return;
 		}
 		for (const [source, element] of sources) {
-			if (node.contains(element)) {
+			if (!node.contains(element)) {
+				continue;
+			}
+			if (source === 'pointer' && parent instanceof Element) {
+				sources.set(source, parent);
+			} else {
 				sources.delete(source);
 			}
 		}

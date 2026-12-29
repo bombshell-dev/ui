@@ -5,6 +5,7 @@ import {
 	Disablable,
 	Focusable,
 	FormControl,
+	type Element,
 	HTMLElement,
 	implicitlySubmit,
 	KeyboardActivation,
@@ -16,6 +17,7 @@ import { activationKeys, type ActivationKeys } from '../events/keyboard-activati
 import { keyboardDefault } from '../events/keyboard-default.ts';
 import { fireSyntheticClick } from '../events/synthetic-click.ts';
 import { isActuallyDisabled } from './disabled.ts';
+import { isFocusable } from '../focus/focusable.ts';
 import { registerSteps } from '../dom/steps.ts';
 import { dispatch } from '../events/event-target.ts';
 import { syncCheckedState } from './checked-state.ts';
@@ -90,6 +92,7 @@ const keysByType = new Map<string, ActivationKeys>([
 	),
 ]);
 const NO_KEYS: ActivationKeys = { enter: false, space: false };
+const NOTHING: ActivationBehavior = { activate() {} };
 
 export class HTMLInputElement
 	extends mixin(HTMLElement, [Disablable, Focusable, FormControl, KeyboardActivation])
@@ -186,7 +189,7 @@ export class HTMLInputElement
 
 	set value(value: string) {
 		if (valueModes.has(this.type)) {
-			this.setAttributeNS(null, 'value', `${value}`);
+			this.setAttributeNS(null, 'value', value === null ? '' : `${value}`);
 			return;
 		}
 		const previous = this.value;
@@ -280,7 +283,7 @@ export class HTMLInputElement
 	 * their form owner.
 	 * https://html.spec.whatwg.org/multipage/input.html#the-input-element:activation-behaviour
 	 */
-	[activation](): ActivationBehavior | null {
+	[activation](): ActivationBehavior {
 		const { type } = this;
 		if (type === 'checkbox' || type === 'radio') {
 			const checkedness = this.#checkedness;
@@ -297,26 +300,28 @@ export class HTMLInputElement
 						this.checked = true;
 					}
 				},
+				// A listener can change the type; the old checkedness comes back whatever the type is now.
 				cancel: () => {
-					if (this.type !== type) {
-						return;
-					}
+					this.checked = checkedness;
 					if (type === 'checkbox') {
-						this.checked = checkedness;
 						this.indeterminate = indeterminate;
 					} else if (
 						previous &&
+						previous !== this &&
 						previous.type === 'radio' &&
-						(previous === this || radioGroup(this).includes(previous))
+						// Compared by name, form and tree rather than group: a listener may have made this
+						// input stop being a radio button.
+						previous.name === this.name &&
+						previous.form === this.form &&
+						previous.getRootNode() === this.getRootNode()
 					) {
 						previous.checked = true;
-					} else {
-						this.checked = false;
 					}
 				},
 				activate: () => {
-					// A radio button that was already checked hasn't changed.
-					if (!this.isConnected || (type === 'radio' && checkedness)) {
+					// A radio button that was already checked hasn't changed, and an input that stopped being
+					// a checkbox or radio button fires nothing.
+					if (!this.isConnected || this.type !== type || (type === 'radio' && checkedness)) {
 						return;
 					}
 					fireInputAndChange(this);
@@ -338,7 +343,9 @@ export class HTMLInputElement
 				},
 			};
 		}
-		return null;
+		// Every input has activation behavior, if only to do nothing, so a click on a text field inside a
+		// label or summary stays the field's own.
+		return NOTHING;
 	}
 
 	override [activationKeys](): ActivationKeys {
@@ -359,7 +366,12 @@ export class HTMLInputElement
 				return true;
 			}
 		}
-		if (event.key === 'Enter' && event.type === 'keydown' && plain && !keysByType.has(type)) {
+		if (
+			event.key === 'Enter' &&
+			event.type === 'keydown' &&
+			plain &&
+			!keysByType.get(type)?.enter
+		) {
 			const { form } = this;
 			if (form) {
 				implicitlySubmit(form, event);
@@ -375,8 +387,12 @@ export class HTMLInputElement
 		const start = group.indexOf(this);
 		for (let offset = 1; offset < group.length; offset++) {
 			const next = group[(((start + step * offset) % group.length) + group.length) % group.length]!;
-			if (!isActuallyDisabled(next) && next.isConnected) {
+			// Arrows only reach radio buttons that could take focus and are shown.
+			if (isFocusable(next) && !isHidden(next)) {
 				next.focus();
+				if (this.ownerDocument.activeElement !== next) {
+					return;
+				}
 				const { altKey, ctrlKey, metaKey, shiftKey } = event;
 				fireSyntheticClick(next, {
 					isTrusted: event.isTrusted,
@@ -594,3 +610,13 @@ registerSteps({
 		}
 	},
 });
+
+/** Whether `element` or an ancestor has the hidden attribute, so it isn't shown. */
+function isHidden(element: Element): boolean {
+	for (let node: Element | null = element; node; node = node.parentElement) {
+		if (node.hasAttributeNS(null, 'hidden')) {
+			return true;
+		}
+	}
+	return false;
+}

@@ -769,6 +769,30 @@ const config: WPTConfig<Document> = {
 			// Following a javascript: link needs navigation.
 		],
 		'dom/events/element-click.html': true,
+		'html/semantics/forms/form-submission-0/form-submitters.html': true,
+		'html/semantics/forms/form-submission-0/submit-event.html': true,
+		'html/semantics/forms/the-button-element/button-click-submits.html': true,
+		'html/semantics/forms/the-label-element/label-inside-anchor.html': true,
+		'html/semantics/interactive-elements/the-summary-element/anchor-without-link.html': true,
+		'dom/events/event-disabled-dynamic.html': true,
+		'dom/events/label-default-action.html': true,
+		'dom/events/Event-dispatch-click.tentative.html': true,
+		'html/semantics/forms/form-submission-0/SubmitEvent.window.js': [
+			/^(?!SubmitEvent\.submitter remains set after dispatch in a shadow tree$)/,
+			// Needs shadow trees.
+		],
+		'html/semantics/forms/the-input-element/button.html': [
+			/^(?!the element is barred from constraint validation$)/,
+			// Needs constraint validation.
+		],
+		'html/semantics/forms/the-input-element/input-type-button.html': [
+			/^(?!label value$)/,
+			// Compares offsetWidth, which needs layout.
+		],
+		'html/semantics/forms/the-input-element/reset.html': [
+			/^(?!(the element is barred from constraint validation|reset button resets controls associated with their form using the form element pointer)$)/,
+			// These need constraint validation and the form attribute.
+		],
 		'dom/events/legacy-pre-activation-behavior.window.js': true,
 		'dom/events/preventDefault-during-activation-behavior.html': true,
 		'html/editing/activation/click.html': true,

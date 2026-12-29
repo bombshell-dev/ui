@@ -58,11 +58,31 @@ describe(':active', () => {
 		expect($('#b').matches(':active')).toBe(true);
 	});
 
-	it('clears when the pressed element is removed', () => {
+	it('moves a pointer press to the parent its element was removed from', () => {
 		const { dispatch, $, active, pointAt } = setup('<div id=d><button id=b>Go</button></div>');
 		pointAt($('#b'));
 		dispatch({ type: 'pointerdown', x: 0, y: 0, button: 0 });
 		$('#b').remove();
+		expect(active()).toEqual(['html', 'body', 'd']);
+		dispatch({ type: 'pointerup', x: 0, y: 0, button: 0 });
+		expect(active()).toEqual([]);
+	});
+
+	it('clears a keyboard press when its element is removed', () => {
+		const { dispatch, $, active } = setup('<div id=d><button id=b>Go</button></div>');
+		$('#b').focus();
+		dispatch({ type: 'keydown', key: ' ' });
+		$('#d').remove();
+		expect(active()).toEqual([]);
+	});
+
+	it('clears a pointer press when Tab moves focus', () => {
+		const { dispatch, $, active, pointAt } = setup(
+			'<button id=a>A</button><button id=b>B</button>',
+		);
+		pointAt($('#a'));
+		dispatch({ type: 'pointerdown', x: 0, y: 0, button: 0 });
+		dispatch({ type: 'keydown', key: 'Tab' });
 		expect(active()).toEqual([]);
 	});
 
@@ -88,6 +108,25 @@ describe(':active', () => {
 
 		// Space in a text field types instead.
 		$('#t').focus();
+		dispatch({ type: 'keydown', key: ' ' });
+		expect(active()).toEqual([]);
+	});
+
+	it('clears on a Space keyup that a listener canceled', () => {
+		const { document, dispatch, $, active } = setup('<button id=b>Go</button>');
+		document.addEventListener('keyup', (event) => event.preventDefault());
+		$('#b').focus();
+		dispatch({ type: 'keydown', key: ' ' });
+		dispatch({ type: 'keyup', key: ' ' });
+		expect(active()).toEqual([]);
+	});
+
+	it('does not hold when a keydown listener moves focus away', () => {
+		const { document, dispatch, $, active } = setup(
+			'<button id=a>A</button><button id=b>B</button>',
+		);
+		document.addEventListener('keydown', () => $('#b').focus());
+		$('#a').focus();
 		dispatch({ type: 'keydown', key: ' ' });
 		expect(active()).toEqual([]);
 	});

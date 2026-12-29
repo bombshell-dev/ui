@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { createNativeDispatch, type NativeEventDispatch } from './native-dispatch.ts';
+import { MouseEvent } from './ui-events.ts';
 import {
 	createHTMLDocument,
 	type Document,
@@ -294,5 +295,119 @@ describe('label activation', () => {
 		expect(document.activeElement).not.toBe($('#t'));
 		pointAt($('#lt'));
 		expect(document.activeElement).toBe($('#t'));
+	});
+
+	it('does nothing for a disabled control, and does not recurse through nested labels', () => {
+		const { $ } = setup(`
+			<label id=l1 for=c><input type=checkbox id=c disabled></label>
+			<label id=outer for=x><label id=inner for=x2><span id=s>both</span></label></label>
+			<input type=checkbox id=x><input type=checkbox id=x2>`);
+		$('#l1').click();
+		expect($<HTMLInputElement>('#c').checked).toBe(false);
+		$('#s').click();
+		expect($<HTMLInputElement>('#x2').checked).toBe(true);
+		expect($<HTMLInputElement>('#x').checked).toBe(false);
+	});
+
+	it('survives a label whose control is inside another label for it', () => {
+		const { $ } = setup(
+			`<label id=a for=c><label id=b for=c>x<input type=checkbox id=c></label></label>`,
+		);
+		expect(() => $('#a').click()).not.toThrow();
+		expect(() => $('#b').click()).not.toThrow();
+	});
+
+	it('forwards modifier keys to its control', () => {
+		const { $ } = setup('<label id=l for=b>Go</label><button id=b>Go</button>');
+		let shift: boolean | undefined;
+		$('#b').addEventListener('click', (event) => {
+			shift = (event as MouseEvent).shiftKey;
+		});
+		$('#l').dispatchEvent(new MouseEvent('click', { shiftKey: true }));
+		expect(shift).toBe(true);
+	});
+});
+
+describe('activation edge cases', () => {
+	it('leaves details alone when the click was on a control inside its summary', () => {
+		const { $ } = setup(
+			'<details id=d><summary id=s>More <input type=checkbox id=c> <input id=t></summary>x</details>',
+		);
+		$('#c').click();
+		$('#t').click();
+		expect($<HTMLDetailsElement>('#d').open).toBe(false);
+		$('#s').click();
+		expect($<HTMLDetailsElement>('#d').open).toBe(true);
+	});
+
+	it('restores checkedness when a listener changes the type and cancels, and fires nothing', () => {
+		const { document, $ } = setup('<input type=checkbox id=c>');
+		const checkbox = $<HTMLInputElement>('#c');
+		const events: string[] = [];
+		checkbox.addEventListener('input', () => events.push('input'));
+		checkbox.addEventListener('click', () => {
+			checkbox.type = 'text';
+		});
+		checkbox.click();
+		expect(events).toEqual([]);
+		checkbox.type = 'checkbox';
+		checkbox.addEventListener('click', (event) => event.preventDefault());
+		checkbox.click();
+		expect(checkbox.checked).toBe(true);
+		expect(document).toBeDefined();
+	});
+
+	it('gives an empty value for null in the default value modes', () => {
+		const { $ } = setup('<input type=checkbox id=c value=x><input type=hidden id=h value=x>');
+		for (const id of ['#c', '#h']) {
+			const input = $<HTMLInputElement>(id);
+			input.value = null as unknown as string;
+			expect(input.getAttribute('value')).toBe('');
+		}
+	});
+
+	it('submits on Enter in a checkbox or radio button', () => {
+		const { document, dispatch, $ } = setup(
+			'<form id=f><input type=checkbox id=c><input type=radio id=r name=g><button>Go</button></form>',
+		);
+		const submits: string[] = [];
+		document.addEventListener('submit', (event) => {
+			event.preventDefault();
+			submits.push((event.target as HTMLFormElement).id);
+		});
+		$('#c').focus();
+		dispatch({ type: 'keydown', key: 'Enter' });
+		$('#r').focus();
+		dispatch({ type: 'keydown', key: 'Enter' });
+		expect(submits).toEqual(['f', 'f']);
+	});
+
+	it('skips hidden radio buttons with arrow keys', () => {
+		const { document, press, $ } = setup(
+			'<input type=radio name=g id=a><input type=radio name=g id=b hidden><input type=radio name=g id=c>',
+		);
+		$('#a').focus();
+		press('ArrowDown');
+		expect(document.activeElement).toBe($('#c'));
+		expect($<HTMLInputElement>('#c').checked).toBe(true);
+	});
+
+	it('steps select options from a disabled selected option', () => {
+		const { press, $ } = setup(
+			'<select id=s><option>a</option><option disabled selected>b</option><option>c</option></select>',
+		);
+		const select = $<HTMLSelectElement>('#s');
+		select.focus();
+		press('ArrowDown');
+		expect(select.selectedIndex).toBe(2);
+		select.selectedIndex = 1;
+		press('ArrowUp');
+		expect(select.selectedIndex).toBe(0);
+	});
+
+	it('does not click a disabled fieldset', () => {
+		const { $, clicks } = setup('<fieldset id=f disabled></fieldset>');
+		$('#f').click();
+		expect(clicks).toEqual([]);
 	});
 });

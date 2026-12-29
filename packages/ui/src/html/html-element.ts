@@ -42,7 +42,9 @@ export class HTMLElement extends Element {
 	 * https://html.spec.whatwg.org/multipage/interaction.html#dom-click
 	 */
 	click(): void {
-		if (isActuallyDisabled(this) || clicksInProgress.has(this)) {
+		// A disabled fieldset is a disabled form control too.
+		const disabledFieldset = this.localName === 'fieldset' && this.hasAttributeNS(null, 'disabled');
+		if (isActuallyDisabled(this) || disabledFieldset || clicksInProgress.has(this)) {
 			return;
 		}
 		clicksInProgress.add(this);

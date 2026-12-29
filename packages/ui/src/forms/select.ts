@@ -114,28 +114,39 @@ export class HTMLSelectElement
 		if (event.type !== 'keydown' || event.ctrlKey || event.altKey || event.metaKey) {
 			return false;
 		}
-		const options = listOfOptions(this).filter((option) => !isActuallyDisabled(option));
-		if (options.length === 0) {
+		const all = listOfOptions(this);
+		const enabled = (option: HTMLOptionElement | undefined): boolean =>
+			option !== undefined && !isActuallyDisabled(option);
+		if (!all.some(enabled)) {
 			return false;
 		}
-		const current = options.findIndex((option) => selectedness(option));
+		// Steps start from the selected option even when it is disabled, and skip disabled ones.
+		const current = all.findIndex((option) => selectedness(option));
+		const step = (from: number, by: 1 | -1): HTMLOptionElement | undefined => {
+			for (let index = from + by; index >= 0 && index < all.length; index += by) {
+				if (enabled(all[index])) {
+					return all[index];
+				}
+			}
+			return undefined;
+		};
 		let next: HTMLOptionElement | undefined;
 		switch (event.key) {
 			case 'ArrowDown':
 			case 'ArrowRight':
-				next = options[current < 0 ? 0 : Math.min(current + 1, options.length - 1)];
+				next = step(current, 1);
 				break;
 			case 'ArrowUp':
 			case 'ArrowLeft':
-				next = options[current < 0 ? 0 : Math.max(current - 1, 0)];
+				next = current < 0 ? step(-1, 1) : step(current, -1);
 				break;
 			case 'Home':
 			case 'PageUp':
-				next = options[0];
+				next = step(-1, 1);
 				break;
 			case 'End':
 			case 'PageDown':
-				next = options.at(-1);
+				next = step(all.length, -1);
 				break;
 			default:
 				return false;

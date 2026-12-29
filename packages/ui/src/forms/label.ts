@@ -5,6 +5,8 @@ import { isFocusable } from '../focus/focusable.ts';
 import { activation, type Activatable, type ActivationBehavior } from '../events/activation.ts';
 import { fireSyntheticClick } from '../events/synthetic-click.ts';
 import { isInteractiveContent } from '../html/interactive-content.ts';
+import { isActuallyDisabled } from './disabled.ts';
+import type { MouseEvent } from '../events/ui-events.ts';
 
 export class HTMLLabelElement extends HTMLElement implements Activatable {
 	/** The form owner of the labeled control. */
@@ -40,7 +42,14 @@ export class HTMLLabelElement extends HTMLElement implements Activatable {
 			activate: (event) => {
 				const { control } = this;
 				const target = event.target;
-				if (!control || !(target instanceof Element)) {
+				// A disabled control takes no click, and a label already forwarding one, such as to a control
+				// inside another label that names this one's control, doesn't forward it again.
+				if (
+					!control ||
+					!(target instanceof Element) ||
+					isActuallyDisabled(control) ||
+					forwarding.has(this)
+				) {
 					return;
 				}
 				for (let node: Element | null = target; node && node !== this; node = node.parentElement) {
@@ -51,7 +60,21 @@ export class HTMLLabelElement extends HTMLElement implements Activatable {
 				if (event.isTrusted) {
 					control.focus();
 				}
-				fireSyntheticClick(control, { isTrusted: event.isTrusted });
+				const {
+					altKey = false,
+					ctrlKey = false,
+					metaKey = false,
+					shiftKey = false,
+				} = event as Partial<MouseEvent>;
+				forwarding.add(this);
+				try {
+					fireSyntheticClick(control, {
+						isTrusted: event.isTrusted,
+						modifiers: { altKey, ctrlKey, metaKey, shiftKey },
+					});
+				} finally {
+					forwarding.delete(this);
+				}
 			},
 		};
 	}
@@ -64,6 +87,9 @@ export class HTMLLabelElement extends HTMLElement implements Activatable {
 		}
 	}
 }
+
+/** Labels whose click is being forwarded to their control. */
+const forwarding = new WeakSet<HTMLLabelElement>();
 
 function isLabelable(element: Element): element is HTMLElement {
 	if (element instanceof HTMLElement) {

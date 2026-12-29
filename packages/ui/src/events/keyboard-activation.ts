@@ -1,6 +1,7 @@
 import type { HTMLElement, KeyboardEvent } from '../dom.ts';
 import { type Constructor, createMixin } from '../dom/mixins/mixin.ts';
 import { beingActivated, setBeingActivated } from './active-state.ts';
+import { getActiveElement } from '../focus/active-element.ts';
 import { keyboardDefault, type KeyboardDefault } from './keyboard-default.ts';
 import { fireSyntheticClick } from './synthetic-click.ts';
 import { isActuallyDisabled } from '../forms/disabled.ts';
@@ -51,8 +52,11 @@ export const KeyboardActivation = createMixin<KeyboardActivation, Constructor<HT
 				}
 				if (event.key === ' ' && keys.space) {
 					if (event.type === 'keydown') {
-						// Space holds the element :active until it is released.
-						setBeingActivated(document, { source: 'keyboard', element: this });
+						// Space holds the element :active until it is released, unless a keydown listener
+						// moved focus away from it.
+						if (getActiveElement(document) === this) {
+							setBeingActivated(document, { source: 'keyboard', element: this });
+						}
 					} else if (pressing) {
 						setBeingActivated(document, { source: 'keyboard', element: null });
 						click(this, event);
