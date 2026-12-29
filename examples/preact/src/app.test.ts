@@ -201,6 +201,18 @@ describe('preact example', () => {
 		expect(ui.cell(tabs, 21).fg).toMatchObject(black);
 	});
 
+	it('brightens a hovered inactive tab’s text instead of drawing it in the accent’s text color', async () => {
+		await using ui = await setup();
+		await expect.poll(ui.lines).toContain('show   all  active  done');
+		const tabs = ui.lines().findIndex((line) => line.startsWith('show'));
+		const subtle = ui.cell(tabs, 21).fg;
+
+		ui.type(`\x1b[<35;22;${tabs + 1}M`);
+		await expect.poll(() => ui.cell(tabs, 21).fg).not.toEqual(subtle);
+		// Bright white on the dark terminal, not the accent's black text, which would vanish into it.
+		expect(ui.cell(tabs, 21).fg).toMatchObject({ r: 255, g: 255, b: 255 });
+	});
+
 	it('syncs labels with their controls and focuses the control when clicked', async () => {
 		await using ui = await setup();
 		await expect.poll(ui.lines).toContain(EMPTY_DRAFT);
