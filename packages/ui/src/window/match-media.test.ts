@@ -123,9 +123,11 @@ describe('matchMedia', () => {
 describe('colorSchemeOfTheme', () => {
 	it('prefers the scheme the terminal names over its background', () => {
 		const white = { r: 255, g: 255, b: 255 };
-		expect(colorSchemeOfTheme({ scheme: 'dark', background: white })).toBe('dark');
-		expect(colorSchemeOfTheme({ background: white })).toBe('light');
-		expect(colorSchemeOfTheme({ background: { r: 30, g: 30, b: 46 } })).toBe('dark');
-		expect(colorSchemeOfTheme({})).toBeUndefined();
+		// Since tty#230 a theme always carries the palette the terminal reported, empty until it answers.
+		const palette: never[] = [];
+		expect(colorSchemeOfTheme({ scheme: 'dark', background: white, palette })).toBe('dark');
+		expect(colorSchemeOfTheme({ background: white, palette })).toBe('light');
+		expect(colorSchemeOfTheme({ background: { r: 30, g: 30, b: 46 }, palette })).toBe('dark');
+		expect(colorSchemeOfTheme({ palette })).toBeUndefined();
 	});
 });

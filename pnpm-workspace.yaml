@@ -17,3 +17,6 @@ tasks:
       - ^build
 minimumReleaseAgeExclude:
   - '@bomb.sh/*'
+# TEMPORARY: tty main (636c9dd, clip offset from tty#235) until the next tty release.
+overrides:
+  '@bomb.sh/tty': file:vendor/bomb.sh-tty-0.15.1-main.636c9dd.tgz
