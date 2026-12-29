@@ -161,6 +161,25 @@ describe('loader/dev', () => {
 		expect(result).toEqual({ warnings: ['HotReloadWarning'], color: 'green' });
 	});
 
+	it('runs a TypeScript app that imports CSS, with both hooks', async () => {
+		const result = await run(devLoader, {
+			entry: 'app.ts',
+			files: {
+				'package.json': '{ "type": "module" }',
+				'app.css': 'p { color: red }',
+				'app.ts': `
+					import sheet from './app.css' with { type: 'css' };
+					${prelude}
+					enum Color { Blue = 'blue' }
+					const document = documentWith(sheet as CSSStyleSheet);
+					await writeFile(here('app.css'), \`p { color: \${Color.Blue} }\`);
+					console.log(JSON.stringify(await until(() => color(document) === Color.Blue)));
+				`,
+			},
+		});
+		expect(result).toBe(true);
+	});
+
 	it('leaves sheets alone without the dev loader', async () => {
 		const result = await run(loader, {
 			files: {

@@ -299,6 +299,9 @@ importers:
       '@bomb.sh/tty':
         specifier: 'catalog:'
         version: 0.15.0
+      '@nibling/typestrip':
+        specifier: ^0.1.0
+        version: 0.1.0
       hueful:
         specifier: ^0.8.1
         version: 0.8.1
@@ -718,6 +721,9 @@ packages:
     peerDependencies:
       '@emnapi/core': ^1.7.1
       '@emnapi/runtime': ^1.7.1
+
+  '@nibling/typestrip@0.1.0':
+    resolution: {integrity: sha512-wbVhKXuV8mGqJXPSngYDL4lkAIiugFpamYZduwDPplZYEYf631VJ8YcMbjkmxBYmoA1xOCzLTtc6NNxGZOgCxw==}
 
   '@oxc-parser/binding-android-arm-eabi@0.133.0':
     resolution: {integrity: sha512-l/44caGse+VpnY9gx0yvvc5QnnG3yG1FO3KZgYvNL1GZrfK86zIwAOgGEVlxDyRymzrU/KHiblPFpevKOmJmUA==}
@@ -3512,6 +3518,8 @@ snapshots:
       '@emnapi/runtime': 1.10.0
       '@tybys/wasm-util': 0.10.2
     optional: true
+
+  '@nibling/typestrip@0.1.0': {}
 
   '@oxc-parser/binding-android-arm-eabi@0.133.0':
     optional: true
