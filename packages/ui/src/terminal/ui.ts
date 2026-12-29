@@ -242,8 +242,17 @@ export async function createUI(options: UIOptions): Promise<UI> {
 			return;
 		}
 		for await (const events of onTerminalEvents({ parser, readable: input, signal: lifetime })) {
+			const schemeBefore = term.capabilities.theme.scheme;
 			// In-band size reports go through resize() so pinned dimensions hold.
 			term.update(events.filter((event) => event.type !== 'resize'));
+			const schemeAfter = term.capabilities.theme.scheme;
+			if (tty && schemeBefore && schemeAfter !== schemeBefore) {
+				// A switch between dark and light reports only the new scheme, and many terminals swap their
+				// whole theme with it. Probe again so the colors css has resolved, background, text and
+				// palette, follow; the first report has nothing to replace, and an unchanged one would loop.
+				probes++;
+				await write(output, terminfo.probe);
+			}
 			if (events.some((event) => event.type === 'capability')) {
 				// A new scheme fires `change` at the media query lists it flips.
 				const scheme = colorSchemeOfTheme(term.capabilities.theme);

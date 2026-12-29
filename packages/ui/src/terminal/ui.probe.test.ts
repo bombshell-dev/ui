@@ -229,6 +229,30 @@ describe('UI color scheme', () => {
 		await running;
 	});
 
+	it('probes the theme again when the terminal switches scheme, but not on its first report', async () => {
+		using io = setup();
+		const controller = new AbortController();
+		const ui = await createUI({ ...io, signal: controller.signal });
+		const running = ui.main();
+		const probes = (): number => io.writes.filter((chunk) => chunk === probe).length;
+		await expect.poll(probes).toBe(1);
+
+		// The first report, and the same scheme again, leave the colors the probe asked for standing.
+		io.input.write('\x1b[?997;1n');
+		await expect
+			.poll(() => ui.window.matchMedia('(prefers-color-scheme: dark)').matches)
+			.toBe(true);
+		io.input.write('\x1b[?997;1n');
+		await new Promise((resolve) => setTimeout(resolve, 50));
+		expect(probes()).toBe(1);
+
+		// A switch asks again, so a theme that swaps its colors with the scheme repaints in the new ones.
+		io.input.write('\x1b[?997;2n');
+		await expect.poll(probes).toBe(2);
+		controller.abort();
+		await running;
+	});
+
 	it('takes a dark background as a dark scheme when the terminal names none', async () => {
 		using io = setup();
 		const controller = new AbortController();
