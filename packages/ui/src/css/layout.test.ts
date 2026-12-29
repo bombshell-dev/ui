@@ -19,7 +19,7 @@ import {
 	type HTMLTextAreaElement,
 } from '../dom.ts';
 import { getUserAgentStates } from '../dom/element-state.ts';
-import { setStyleEnvironment, setTerminalBackground } from './style-document.ts';
+import { setStyleEnvironment, setTerminalColors } from './style-document.ts';
 import { asap } from '../terminal/frame-clock.ts';
 import { Layout } from './layout.ts';
 import { RenderApi } from '../terminal/render.ts';
@@ -905,7 +905,7 @@ describe('cursor', () => {
 
 	it('lays translucent state layers on filled controls where the terminal can blend them', () => {
 		const document = createHTMLDocument(() => {});
-		setTerminalBackground(document, { r: 0x1e, g: 0x1e, b: 0x2e });
+		setTerminalColors(document, { background: { r: 0x1e, g: 0x1e, b: 0x2e } });
 		setStyleEnvironment(document, { colorScheme: 'dark' });
 		const body = document.body!;
 		body.innerHTML = '<input><select><option>a</option></select><input disabled>';
@@ -938,7 +938,7 @@ describe('cursor', () => {
 		(select as HTMLInputElement).focus();
 		expect(opened()[1]).toMatchObject(layer(0.2, 0));
 
-		setTerminalBackground(document, undefined);
+		setTerminalColors(document, {});
 		expect(opened()).toMatchObject([
 			{ bg: '-ansi-white', color: '-ansi-black' },
 			{ bg: '-ansi-bright-white', color: '-ansi-black' },
@@ -976,7 +976,7 @@ describe('cursor', () => {
 
 	it("draws accent text, focus and disabled controls in the terminal's own colors once it reports its background", () => {
 		const document = createHTMLDocument(() => {});
-		setTerminalBackground(document, { r: 0x1e, g: 0x1e, b: 0x2e });
+		setTerminalColors(document, { background: { r: 0x1e, g: 0x1e, b: 0x2e } });
 		setStyleEnvironment(document, { colorScheme: 'dark' });
 		const body = document.body!;
 		body.innerHTML =
@@ -1004,10 +1004,25 @@ describe('cursor', () => {
 		expect(ops()).toContainEqual(text('■', { color: 'canvas' }));
 
 		// Until it reports one again, they fall back to the palette.
-		setTerminalBackground(document, undefined);
+		setTerminalColors(document, {});
 		expect(opened()[2]).toMatchObject({ bg: '-ansi-white', color: '-ansi-black' });
 		expect(opened()[0]).toMatchObject({ color: '-ansi-black' });
 		expect(opened()[3]).toMatchObject({ bg: 'rgb(68, 68, 68)', color: 'rgb(238, 238, 238)' });
+	});
+
+	it('inks placeholders over the fill once the terminal reports its background', () => {
+		const document = createHTMLDocument(() => {});
+		setTerminalColors(document, { background: { r: 0x1e, g: 0x1e, b: 0x2e } });
+		setStyleEnvironment(document, { colorScheme: 'dark' });
+		const body = document.body!;
+		body.innerHTML = '<input placeholder="hint">';
+		const layout = new Layout(body);
+		const ops = (): Op[] => [...layout.layout({ changes: new Set([body, body.firstChild!]) })];
+
+		expect(ops()).toContainEqual(text('hint', { wrap: 2, color: 'rgba(255, 255, 255, 0.5)' }));
+		// Without one, it draws in the terminal's faint text.
+		setTerminalColors(document, {});
+		expect(ops()).toContainEqual(text('hint', { wrap: 2, attrs: 2 }));
 	});
 
 	it('keeps disabled fields faded on hover, and fills focused checkboxes and radios', () => {

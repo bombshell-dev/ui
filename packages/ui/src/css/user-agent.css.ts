@@ -46,6 +46,11 @@ select { background-color: light-dark(rgb(0 0 0 / 0.08), rgb(255 255 255 / 0.08)
    than the box stops at the text area's own edge instead. */
 textarea { background-color: light-dark(rgb(0 0 0 / 0.08), rgb(255 255 255 / 0.08)); padding-left: 1px; padding-right: 1px; overflow-x: clip; }
 
+/* Placeholders take a translucent ink over the field rather than the terminal's faint text, whose strength each
+   terminal sets: at Ghostty's default half opacity it falls under 3:1 on most light themes. Half ink keeps 3:1 on
+   nearly every theme and still reads lighter than typed text. */
+::placeholder { color: light-dark(rgb(0 0 0 / 0.5), rgb(255 255 255 / 0.5)); }
+
 /* Hidden inputs aren't rendered. */
 input[type=hidden i] { display: none; }
 
@@ -144,6 +149,8 @@ input:is([type=checkbox i], [type=radio i]):focus-visible {
 	color: -ansi-black;
 	accent-color: -ansi-black;
 }
+/* Placeholders take the terminal's faint text, which needs no background to blend over. */
+::placeholder { color: inherit; opacity: 0.5; }
 /* A keycap keeps a fixed dark fill with light text, legible on light and dark terminals. */
 kbd { color: #eee; background-color: #444; }
 `;
