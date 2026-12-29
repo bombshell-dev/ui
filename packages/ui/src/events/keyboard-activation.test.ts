@@ -236,7 +236,6 @@ describe('form submission', () => {
 		two.press('Enter');
 		expect(submittedTwo).toEqual([]);
 	});
-
 });
 
 describe('keyboard edge cases', () => {
@@ -278,5 +277,4 @@ describe('keyboard edge cases', () => {
 		press('ArrowUp');
 		expect(select.selectedIndex).toBe(0);
 	});
-
 });
