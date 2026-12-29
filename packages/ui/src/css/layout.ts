@@ -76,6 +76,8 @@ export class Layout {
 	#stableIds = new WeakMap<Element, string>();
 	#styles = new WeakMap<Element, BoxStyle>();
 	#root: Element;
+	/** The last frame's render info, which says where scrolled clips ended up. */
+	#info: RenderInfo | undefined;
 
 	constructor(root: Element) {
 		this.#root = root;
@@ -84,6 +86,7 @@ export class Layout {
 	/** Serialize the root to TTY Ops, replaying subtrees absent from changes and unchanged in style. */
 	*layout({ changes: notified, info }: LayoutOptions = {}): IterableIterator<Op> {
 		const element = this.#root;
+		this.#info = info;
 		const restyled = updateStyles(element.ownerDocument);
 		const options: LayoutOptions = {
 			info,
@@ -264,11 +267,13 @@ export class Layout {
 	 * stylesheet, so css propagates no ancestor's decoration into them, as in browsers.
 	 */
 	#control(element: Element, style: BoxStyle): ControlPaint | undefined {
+		const id = this.#idOf(element);
 		return paintControl(element, {
-			id: this.#idOf(element),
+			id,
 			decoration: style.decoration,
 			accent: style.accent,
 			placeholder: placeholderStyle(element),
+			scrolled: this.#info?.get(`${id} content`)?.offset,
 		});
 	}
 }
