@@ -1,7 +1,7 @@
 // Independent tests for our terminal style subset; upstream coverage runs through WPT.
 import { describe, expect, expectTypeOf, it } from 'vitest';
 import { createHTMLDocument, Document, type Element } from '../dom.ts';
-import { StyleDeclaration, type ColorValue } from './style.ts';
+import { StyleDeclaration, type ColorValue, type LengthValue } from './style.ts';
 
 describe('inline style declarations', () => {
 	// These checks cover the shared declaration and terminal notification behavior.
@@ -346,14 +346,22 @@ describe('inline style declarations', () => {
 		expect(style.paddingLeft).toBe('4px');
 	});
 
-	it('types gap and padding as px strings or empty declarations', () => {
+	it('types gap and padding as length strings or empty declarations', () => {
 		const style = new Document(() => {}).createElement('div').style;
 
-		expectTypeOf(style.gap).toEqualTypeOf<`${number}px` | ''>();
-		expectTypeOf(style.paddingTop).toEqualTypeOf<`${number}px` | ''>();
-		expectTypeOf(style.paddingRight).toEqualTypeOf<`${number}px` | ''>();
-		expectTypeOf(style.paddingBottom).toEqualTypeOf<`${number}px` | ''>();
-		expectTypeOf(style.paddingLeft).toEqualTypeOf<`${number}px` | ''>();
+		expectTypeOf(style.gap).toEqualTypeOf<LengthValue | ''>();
+		expectTypeOf(style.paddingTop).toEqualTypeOf<LengthValue | ''>();
+		expectTypeOf(style.paddingRight).toEqualTypeOf<LengthValue | ''>();
+		expectTypeOf(style.paddingBottom).toEqualTypeOf<LengthValue | ''>();
+		expectTypeOf(style.paddingLeft).toEqualTypeOf<LengthValue | ''>();
+	});
+
+	it('accepts fractional lengths in every unit', () => {
+		const style = new Document(() => {}).createElement('div').style;
+		for (const length of ['1.5px', '0.5em', '2ch', '1lh', '1rem', '6pt'] as const) {
+			style.gap = length;
+			expect(style.gap).toBe(length);
+		}
 	});
 
 	it('preserves previous lengths after invalid assignments', () => {
@@ -368,7 +376,7 @@ describe('inline style declarations', () => {
 		] as const) {
 			style[property] = '2px';
 
-			for (const value of ['-1px', '1.5px', '1ch', '2', 'auto', 'NaNpx', 2]) {
+			for (const value of ['-1px', '1.5', '1foo', '2', 'auto', 'NaNpx', 2]) {
 				Reflect.set(style, property, value);
 				expect(style[property], `${property} after ${String(value)}`).toBe('2px');
 			}
@@ -399,7 +407,7 @@ describe('inline style declarations', () => {
 		] as const) {
 			style[property] = '1px';
 
-			for (const value of ['2px', '-1px', '0.5px', '1ch', 'thicker', 1]) {
+			for (const value of ['2px', '-1px', '1ch', 'thicker', 1]) {
 				Reflect.set(style, property, value);
 				expect(style[property], `${property} after ${String(value)}`).toBe('1px');
 			}

@@ -193,11 +193,8 @@ settings:
   autoInstallPeers: true
   excludeLinksFromLockfile: false
 
-catalogs:
-  default:
-    '@bomb.sh/tty':
-      specifier: ^0.15.0
-      version: 0.15.0
+overrides:
+  '@bomb.sh/tty': file:vendor/bomb.sh-tty-0.16.0-px-cells.0.tgz
 
 importers:
 
@@ -297,8 +294,8 @@ importers:
         specifier: ^0.2.0
         version: 0.2.0
       '@bomb.sh/tty':
-        specifier: 'catalog:'
-        version: 0.15.0
+        specifier: file:../../vendor/bomb.sh-tty-0.16.0-px-cells.0.tgz
+        version: file:vendor/bomb.sh-tty-0.16.0-px-cells.0.tgz
       hueful:
         specifier: ^0.8.1
         version: 0.8.1
@@ -486,8 +483,9 @@ packages:
     resolution: {integrity: sha512-iaWws8S5kMuS6zImKXPSguUoQYA5M8XlK4ObVJI5jvubNeSlCI6feGPwex9GHyO+eIsi6izv/swO1ceO2MWEvw==}
     hasBin: true
 
-  '@bomb.sh/tty@0.15.0':
-    resolution: {integrity: sha512-qAGEkseYw7HckP2sK0Pl5bsGJQO5xBrbQJ5OPR0GLzzvedKRLC9/R9LQa95A8Phu9nyQ4yhM34cc37WjUBStKw==}
+  '@bomb.sh/tty@file:vendor/bomb.sh-tty-0.16.0-px-cells.0.tgz':
+    resolution: {integrity: sha512-oOXWLZcyMxkbh/Cy797W3apvjizb5L9VZj+kxdz8NCxt8kWxtKqAxNg7sLg1sNFUGYw5iWbZE/SLu5fDFYQCyw==, tarball: file:vendor/bomb.sh-tty-0.16.0-px-cells.0.tgz}
+    version: 0.16.0-px-cells.0
     engines: {node: '>= 22'}
 
   '@changesets/apply-release-plan@8.1.1':
@@ -1524,6 +1522,7 @@ packages:
   '@termless/core@0.10.2':
     resolution: {integrity: sha512-xr/TvnhzB0R7g24W3EcwP8UQ+ztYd5ybk4oxR/PkcEh92O5NRjl9mCkqz/wvTcGX3u77AcmA8w5Ox16T22DOCA==}
     engines: {bun: '>=1.0.0', node: '>=23.6.0'}
+    deprecated: Opening an untrusted recording could write files or run commands. Update to 0.15.3.
     peerDependencies:
       '@termless/ghostty': ^0.10.2
       node-pty: '>=1.0.0'
@@ -3230,7 +3229,7 @@ snapshots:
       - vite-plus
       - vue-tsc
 
-  '@bomb.sh/tty@0.15.0':
+  '@bomb.sh/tty@file:vendor/bomb.sh-tty-0.16.0-px-cells.0.tgz':
     dependencies:
       hueful: 0.8.1
 

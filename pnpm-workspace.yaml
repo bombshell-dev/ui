@@ -17,3 +17,6 @@ tasks:
       - ^build
 minimumReleaseAgeExclude:
   - '@bomb.sh/*'
+# Spike only: tty with 8x16px cells (bombshell-dev/tty natemoo-re/project-thread-70gers).
+overrides:
+  '@bomb.sh/tty': file:vendor/bomb.sh-tty-0.16.0-px-cells.0.tgz

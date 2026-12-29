@@ -7,6 +7,7 @@ import { inheritNodeEventTarget, type EventOptions } from '../dom.ts';
 import { hasEventListeners, type ListenerCallback } from '../events/event-target.ts';
 import { defineEventHandlers } from '../events/event-handlers.ts';
 import { HTML_NS } from '../dom/namespaces.ts';
+import { CELL } from '../css/cell.ts';
 import { setStyleEnvironment } from '../css/style-document.ts';
 import type { Window } from './window.ts';
 
@@ -197,6 +198,17 @@ export function mediaEnvironment(window: Window): MediaEnvironment {
 		environments.set(window, environment);
 	}
 	return environment;
+}
+
+/** Sets the viewport media queries and viewport units read, from the terminal's size in cells. */
+export function setViewport(
+	window: Window,
+	{ width, height }: { width: number; height: number },
+): void {
+	mediaEnvironment(window).setEnvironment({
+		width: width * CELL.width,
+		height: height * CELL.height,
+	});
 }
 
 /**

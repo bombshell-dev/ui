@@ -16,6 +16,7 @@ import {
 import { convert, parse } from 'hueful';
 import { Element, Text, type Node } from '../dom.ts';
 import { HTML_NS, SVG_NS } from '../dom/namespaces.ts';
+import { CELL } from './cell.ts';
 import { paintControl, TEXT_DIM, type ControlPaint, type PlaceholderStyle } from './controls.ts';
 import { computedStyle, UA_ACCENT, UA_ACCENT_TEXT, updateStyles } from './style-document.ts';
 import {
@@ -472,9 +473,6 @@ function valueColorText(value: CssValue): string {
 		: uaAccentFallback(serializeValue(value));
 }
 
-/** CSS px in one terminal cell, across and down. */
-const CELL = { width: 8, height: 16 } as const;
-
 /**
  * A border width in cells. A `thin` (1px) border draws as a line inside the box's edge cells, an underline for a
  * bottom border. Anything wider takes at least one whole cell, so `medium` and `thick` draw box lines.
@@ -495,10 +493,10 @@ function lengthPx(style: ComputedStyle, property: string): number {
 	return style.usedLength(property);
 }
 
-/** A length in cells. Until tty takes CSS px, ui keeps one cell per px. */
-function lengthCells(style: ComputedStyle, property: string): number {
+/** A length in cells, `cell` px each. Fractions are kept: tty rounds only when it paints. */
+function lengthCells(style: ComputedStyle, property: string, cell: number): number {
 	const px = lengthPx(style, property);
-	return Number.isFinite(px) ? Math.round(px) : 0;
+	return Number.isFinite(px) ? px / cell : 0;
 }
 
 /**
@@ -506,12 +504,12 @@ function lengthCells(style: ComputedStyle, property: string): number {
  * when all three leave it to the content. A percentage is of the parent's size, as tty's `percent()` is.
  */
 function sizing(style: ComputedStyle, axis: 'width' | 'height'): SizingAxis | undefined {
-	const size = lengthOrPercent(style, axis);
+	const size = lengthOrPercent(style, axis, CELL[axis]);
 	if (size !== undefined) {
 		return typeof size === 'number' ? fixed(size) : size;
 	}
-	const min = lengthOrPercent(style, `min-${axis}`);
-	const max = lengthOrPercent(style, `max-${axis}`);
+	const min = lengthOrPercent(style, `min-${axis}`, CELL[axis]);
+	const max = lengthOrPercent(style, `max-${axis}`, CELL[axis]);
 	// tty's fit() bounds are cells; a percentage bound has no fit() form, so it is left to the content.
 	const minCells = typeof min === 'number' ? min : 0;
 	const maxCells = typeof max === 'number' ? max : 0;
@@ -519,7 +517,11 @@ function sizing(style: ComputedStyle, axis: 'width' | 'height'): SizingAxis | un
 }
 
 /** A length in cells, a percentage as tty's `percent()`, or undefined for `auto` and `none`. */
-function lengthOrPercent(style: ComputedStyle, property: string): number | SizingAxis | undefined {
+function lengthOrPercent(
+	style: ComputedStyle,
+	property: string,
+	cell: number,
+): number | SizingAxis | undefined {
 	const value = style.get(property);
 	if (value === undefined || value.type === 'keyword') {
 		return undefined;
@@ -527,7 +529,7 @@ function lengthOrPercent(style: ComputedStyle, property: string): number | Sizin
 	if (value.type === 'number' && value.unit === '%') {
 		return percent(value.value / 100);
 	}
-	return lengthCells(style, property);
+	return lengthCells(style, property, cell);
 }
 
 /** Whether `overflow-x` or `overflow-y` clips: every value but `visible` does. */
@@ -580,12 +582,15 @@ function boxStyle(element: Element): BoxStyle {
 	return {
 		display: displayOf(style),
 		direction,
-		gap: lengthCells(style, direction === 'column' ? 'row-gap' : 'column-gap'),
+		gap:
+			direction === 'column'
+				? lengthCells(style, 'row-gap', CELL.height)
+				: lengthCells(style, 'column-gap', CELL.width),
 		padding: {
-			top: lengthCells(style, 'padding-top'),
-			right: lengthCells(style, 'padding-right'),
-			bottom: lengthCells(style, 'padding-bottom'),
-			left: lengthCells(style, 'padding-left'),
+			top: lengthCells(style, 'padding-top', CELL.height),
+			right: lengthCells(style, 'padding-right', CELL.width),
+			bottom: lengthCells(style, 'padding-bottom', CELL.height),
+			left: lengthCells(style, 'padding-left', CELL.width),
 		},
 		borderStyle: borderStyleOf(style),
 		border: {

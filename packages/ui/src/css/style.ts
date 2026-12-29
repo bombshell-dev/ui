@@ -1,5 +1,6 @@
 /* oxlint-disable bombshell-dev/max-params -- Style setters take a property, value, and priority. */
 /* oxlint-disable bombshell-dev/no-generic-error -- Web IDL requires TypeError for missing arguments. */
+import { LENGTH_UNITS } from './cell.ts';
 import { parse, type names, type ParseResult } from 'hueful';
 import { asciiLowercase } from '../dom/ascii.ts';
 
@@ -53,7 +54,7 @@ export type DisplayValue = 'inline' | 'flex';
 
 export type FlexDirectionValue = 'row' | 'column';
 
-export type LengthValue = `${number}px`;
+export type LengthValue = `${number}${keyof typeof LENGTH_UNITS}`;
 export type BorderWidthValue = '0px' | '1px' | 'thin' | 'medium' | 'thick';
 export type BorderStyleValue = 'solid' | 'double' | 'dotted' | 'dashed' | 'none';
 /** The `text-decoration-line` keywords, in the order their values serialize. */
@@ -543,9 +544,14 @@ function parseTextDecoration(value: string): TextDecorationLonghands | undefined
 	};
 }
 
+/** A nonnegative length in CSS px. */
 function parseLength(representation: string): number | null {
-	const value = Number(representation.slice(0, -2));
-	return /^\d+px$/.test(representation) && Number.isSafeInteger(value) ? value : null;
+	const match = /^(\d*\.?\d+)([a-z]+)$/i.exec(representation);
+	if (match === null || !Object.hasOwn(LENGTH_UNITS, match[2]!)) {
+		return null;
+	}
+	const value = Number(match[1]) * LENGTH_UNITS[match[2] as keyof typeof LENGTH_UNITS];
+	return Number.isFinite(value) ? value : null;
 }
 
 type BorderWidthKeyword = 'thin' | 'medium' | 'thick';

@@ -195,19 +195,19 @@ export function App({ tasks: initialTasks = [], darkScheme }: AppProps) {
 		{
 			ref: app,
 			style: {
-				gap: '3px',
-				paddingTop: '1px',
-				paddingBottom: '1px',
-				paddingLeft: '2px',
-				paddingRight: '2px',
+				gap: '3ch',
+				paddingTop: '1lh',
+				paddingBottom: '1lh',
+				paddingLeft: '2ch',
+				paddingRight: '2ch',
 			},
 		},
 		h(
 			'div',
-			{ class: 'app', style: { flexDirection: 'column', gap: '1px' } },
+			{ class: 'app', style: { flexDirection: 'column', gap: '1lh' } },
 			h(
 				'div',
-				{ style: { gap: '1px' } },
+				{ style: { gap: '1ch' } },
 				h('span', { style: { color: 'cyan' } }, 'tasks'),
 				h('span', { style: { color: ink.subtle } }, `· ${remaining} left`),
 			),
@@ -302,7 +302,7 @@ export function App({ tasks: initialTasks = [], darkScheme }: AppProps) {
 									key: task.id,
 									class: task.done ? 'task done' : 'task',
 									...hoverable(`task-${task.id}`),
-									style: { gap: '1px', cursor: 'pointer' },
+									style: { gap: '1ch', cursor: 'pointer' },
 									// Clicking a checkbox does not toggle it yet, so the whole row does.
 									onClick: () => toggle(task.id),
 								},
@@ -334,7 +334,7 @@ export function App({ tasks: initialTasks = [], darkScheme }: AppProps) {
 			{ class: 'events', style: { flexDirection: 'column' } },
 			h(
 				'div',
-				{ class: 'pointer', style: { gap: '1px' } },
+				{ class: 'pointer', style: { gap: '1ch' } },
 				h('span', { style: { color: ink.subtle } }, 'pointer'),
 				coordinate(ink, pointer?.[0]),
 				coordinate(ink, pointer?.[1]),
@@ -427,7 +427,7 @@ const ICON_ADD = '\uf067';
 const LABEL_WIDTH = 5;
 
 /** The column controls start on: the label plus the one-cell gap after it. */
-const KEYLINE = `${LABEL_WIDTH + 1}px` as const;
+const KEYLINE = `${LABEL_WIDTH + 1}ch` as const;
 
 /** A row with a label in the left gutter and its controls on the keyline. */
 function field(
@@ -436,7 +436,7 @@ function field(
 ): ComponentChildren {
 	return h(
 		'div',
-		{ style: { gap: '1px' } },
+		{ style: { gap: '1ch' } },
 		// A flex box rather than inline text, so the label is a pointer target of its own.
 		h(
 			'span',

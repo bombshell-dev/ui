@@ -17,7 +17,7 @@ import type { Readable, Writable } from 'node:stream';
 import { createHTMLDocument, type HTMLDocument } from '../dom.ts';
 import { createWindow, type Window } from '../window/window.ts';
 import { applyShims } from '../window/globals.ts';
-import { colorSchemeOfTheme, setColorScheme } from '../window/match-media.ts';
+import { colorSchemeOfTheme, setColorScheme, setViewport } from '../window/match-media.ts';
 import { RenderApi } from './render.ts';
 import { Layout } from '../css/layout.ts';
 import { setTerminalColors, type TerminalColors } from '../css/style-document.ts';
@@ -112,6 +112,7 @@ export async function createUI(options: UIOptions): Promise<UI> {
 		requestAnimationFrame: render.requestAnimationFrame.bind(render),
 		cancelAnimationFrame: render.cancelAnimationFrame.bind(render),
 	});
+	setViewport(window, { width, height });
 	const layout = new Layout(document.documentElement!);
 	setTerminalColors(document, terminalColors(term.capabilities));
 	// Pointer input targets what is on screen: the boxes of the last rendered frame.
@@ -161,6 +162,7 @@ export async function createUI(options: UIOptions): Promise<UI> {
 	function resize(next: { width: number; height: number }): void {
 		if (next.width === width && next.height === height) return;
 		({ width, height } = next);
+		setViewport(window, next);
 		term.update([{ type: 'resize', width, height }]);
 		render.request();
 	}
