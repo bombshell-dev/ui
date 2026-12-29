@@ -416,6 +416,8 @@ export interface TerminalColor {
 export interface TerminalColors {
 	/** Its background, which tty blends over; set only once tty can blend. */
 	readonly background?: TerminalColor;
+	/** Its text color, which translucent ink mixes from; set with the background. */
+	readonly foreground?: TerminalColor;
 }
 
 /**
@@ -430,7 +432,7 @@ export function setTerminalColors(document: Document, colors: TerminalColors): v
 	if (known && sameColors(known.systemColors, systemColors)) {
 		return;
 	}
-	const translucent = colors.background !== undefined;
+	const translucent = colors.background !== undefined && colors.foreground !== undefined;
 	terminalColors.set(document, { systemColors, translucent });
 	// A document whose copy isn't made yet reads the colors when it is.
 	const copy = mirrors.get(document);
@@ -448,10 +450,11 @@ const terminalColors = new WeakMap<
 	{ systemColors: Environment['systemColors']; translucent: boolean }
 >();
 
-function systemColorsOf({ background }: TerminalColors): Environment['systemColors'] {
+function systemColorsOf({ background, foreground }: TerminalColors): Environment['systemColors'] {
 	return {
 		accentcolor: '-ansi-cyan',
 		accentcolortext: background ? rgbOf(background) : '-ansi-black',
+		...(foreground ? { canvastext: rgbOf(foreground) } : {}),
 	};
 }
 

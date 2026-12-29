@@ -80,8 +80,12 @@ describe('style rendering', () => {
 
 		await expect.poll(() => terminal.getCell(0, 0).bg).toMatchObject({ r: 128, g: 128, b: 128 });
 
-		// An OSC 11 reply: a near-black background, under an 8% white layer.
+		// An OSC 11 reply: a near-black background, under an 8% white layer. The fills stay opaque until the
+		// terminal reports its text color too, which focused controls and translucent ink draw in.
 		terminal.input.write('\x1b]11;rgb:1e1e/1e1e/2e2e\x1b\\');
+		await new Promise((resolve) => setTimeout(resolve, 50));
+		expect(terminal.getCell(0, 0).bg).toMatchObject({ r: 128, g: 128, b: 128 });
+		terminal.input.write('\x1b]10;rgb:cdcd/d6d6/f4f4\x1b\\');
 		await expect.poll(() => terminal.getCell(0, 0).bg).toMatchObject({ r: 48, g: 48, b: 62 });
 
 		terminal.input.write('\x1b]11;rgb:f0f0/f0f0/f0f0\x1b\\');

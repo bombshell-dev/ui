@@ -408,7 +408,14 @@ async function withSettings(stream: Writable, setup: Setting): Promise<AsyncDisp
 	};
 }
 
-/** The theme colors css and the UA sheet use: the background, once tty can blend a translucent fill over it in truecolor. */
-function terminalColors({ trueColor, theme }: RuntimeCapabilities): TerminalColors {
-	return trueColor ? { background: theme.background } : {};
+/**
+ * The theme colors css and the UA sheet use, once the terminal reports both and tty can draw them in truecolor: the
+ * background, which a translucent fill blends over and focused controls draw their text in, and the text color,
+ * which translucent ink mixes from and focused controls fill with.
+ */
+function terminalColors({
+	trueColor,
+	theme: { background, foreground },
+}: RuntimeCapabilities): TerminalColors {
+	return trueColor && background && foreground ? { background, foreground } : {};
 }

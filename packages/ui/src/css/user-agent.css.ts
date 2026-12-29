@@ -29,27 +29,27 @@ input { background-color: light-dark(rgb(0 0 0 / 0.08), rgb(255 255 255 / 0.08))
 input:is([type=checkbox i], [type=radio i]) { background-color: transparent; padding-left: 0px; padding-right: 0px; }
 /* Disabled checkboxes and radio buttons fade, checked or not, to the ink of disabled text. */
 input:is([type=checkbox i], [type=radio i]):disabled {
-	color: light-dark(rgb(0 0 0 / 0.4), rgb(255 255 255 / 0.4));
-	accent-color: light-dark(rgb(0 0 0 / 0.4), rgb(255 255 255 / 0.4));
+	color: color-mix(in srgb, currentcolor 40%, transparent);
+	accent-color: currentcolor;
 }
 
 /* Drop-downs paint as filled cells with a cell of padding on each side rather than a bordered box, so they
    stay one row tall. */
 select { background-color: light-dark(rgb(0 0 0 / 0.08), rgb(255 255 255 / 0.08)); padding-left: 1px; padding-right: 1px; }
-/* Disabled fields and drop-downs fade their text, as disabled buttons do. The ink is translucent black or white
-   over the fill rather than the palette's bright black, which some themes make their background's color and
-   others nearly their text's, so it fades by the same amount on every theme. */
-:is(input, textarea, select):disabled { color: light-dark(rgb(0 0 0 / 0.4), rgb(255 255 255 / 0.4)); }
+/* Disabled fields and drop-downs fade their text, as disabled buttons do. The ink is the text color they inherit,
+   translucent over the fill, rather than the palette's bright black, which some themes make their background's
+   color and others nearly their text's, so it fades by the same amount on every theme and inside any panel. */
+:is(input, textarea, select):disabled { color: color-mix(in srgb, currentcolor 40%, transparent); }
 
 /* Text areas paint as filled cells with a cell of padding on each side rather than a bordered box. Their
    text wraps at the content box, which can't clip sideways without stopping the wrap, so a word wider
    than the box stops at the text area's own edge instead. */
 textarea { background-color: light-dark(rgb(0 0 0 / 0.08), rgb(255 255 255 / 0.08)); padding-left: 1px; padding-right: 1px; overflow-x: clip; }
 
-/* Placeholders take a translucent ink over the field rather than the terminal's faint text, whose strength each
+/* Placeholders take the field's own text color at half strength over the field rather than the terminal's faint text, whose strength each
    terminal sets: at Ghostty's default half opacity it falls under 3:1 on most light themes. Half ink keeps 3:1 on
    nearly every theme and still reads lighter than typed text. */
-::placeholder { color: light-dark(rgb(0 0 0 / 0.5), rgb(255 255 255 / 0.5)); }
+::placeholder { color: color-mix(in srgb, currentcolor 50%, transparent); }
 
 /* Hidden inputs aren't rendered. */
 input[type=hidden i] { display: none; }
@@ -64,7 +64,7 @@ button, input:is([type=submit i], [type=reset i], [type=button i]) {
 /* Disabled buttons lose the accent and fade like a disabled field, as browsers fade them. */
 :is(button, input:is([type=submit i], [type=reset i], [type=button i])):disabled {
 	background-color: light-dark(rgb(0 0 0 / 0.08), rgb(255 255 255 / 0.08));
-	color: light-dark(rgb(0 0 0 / 0.4), rgb(255 255 255 / 0.4));
+	color: color-mix(in srgb, currentcolor 40%, transparent);
 }
 
 /* Filled controls take a stronger layer on hover and focus. They keep their own text color, which a palette

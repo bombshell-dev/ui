@@ -905,7 +905,10 @@ describe('cursor', () => {
 
 	it('lays translucent state layers on filled controls where the terminal can blend them', () => {
 		const document = createHTMLDocument(() => {});
-		setTerminalColors(document, { background: { r: 0x1e, g: 0x1e, b: 0x2e } });
+		setTerminalColors(document, {
+			background: { r: 0x1e, g: 0x1e, b: 0x2e },
+			foreground: { r: 0xcd, g: 0xd6, b: 0xf4 },
+		});
 		setStyleEnvironment(document, { colorScheme: 'dark' });
 		const body = document.body!;
 		body.innerHTML = '<input><select><option>a</option></select><input disabled>';
@@ -921,7 +924,7 @@ describe('cursor', () => {
 		});
 
 		expect(opened()).toMatchObject([layer(0.08), layer(0.08), layer(0.08)]);
-		expect(opened()[2]).toMatchObject({ color: 'rgba(255, 255, 255, 0.4)' });
+		expect(opened()[2]).toMatchObject({ color: 'rgb(205 214 244 / 0.4)' });
 		getUserAgentStates(field!).add('hover');
 		getUserAgentStates(disabled!).add('hover');
 		expect(opened()[0]).toEqual(expect.objectContaining(layer(0.16)));
@@ -976,7 +979,10 @@ describe('cursor', () => {
 
 	it("draws accent text, focus and disabled controls in the terminal's own colors once it reports its background", () => {
 		const document = createHTMLDocument(() => {});
-		setTerminalColors(document, { background: { r: 0x1e, g: 0x1e, b: 0x2e } });
+		setTerminalColors(document, {
+			background: { r: 0x1e, g: 0x1e, b: 0x2e },
+			foreground: { r: 0xcd, g: 0xd6, b: 0xf4 },
+		});
 		setStyleEnvironment(document, { colorScheme: 'dark' });
 		const body = document.body!;
 		body.innerHTML =
@@ -992,15 +998,15 @@ describe('cursor', () => {
 		expect(opened()[0]).toMatchObject({ bg: '-ansi-cyan', color: 'rgb(30, 30, 46)' });
 		expect(opened()[1]).toMatchObject({
 			bg: 'rgba(255, 255, 255, 0.08)',
-			color: 'rgba(255, 255, 255, 0.4)',
+			color: 'rgb(205 214 244 / 0.4)',
 		});
 		expect(opened()[3]).toMatchObject({ bg: 'rgba(255, 255, 255, 0.12)' });
 		expect(opened()[3]).not.toHaveProperty('color');
 
 		button!.focus();
-		expect(opened()[0]).toMatchObject({ bg: 'canvastext', color: 'canvas' });
+		expect(opened()[0]).toMatchObject({ bg: 'rgb(205, 214, 244)', color: 'canvas' });
 		checkbox!.focus();
-		expect(opened()[2]).toMatchObject({ bg: 'canvastext', color: 'canvas' });
+		expect(opened()[2]).toMatchObject({ bg: 'rgb(205, 214, 244)', color: 'canvas' });
 		expect(ops()).toContainEqual(text('■', { color: 'canvas' }));
 
 		// Until it reports one again, they fall back to the palette.
@@ -1012,14 +1018,30 @@ describe('cursor', () => {
 
 	it('inks placeholders over the fill once the terminal reports its background', () => {
 		const document = createHTMLDocument(() => {});
-		setTerminalColors(document, { background: { r: 0x1e, g: 0x1e, b: 0x2e } });
+		setTerminalColors(document, {
+			background: { r: 0x1e, g: 0x1e, b: 0x2e },
+			foreground: { r: 0xcd, g: 0xd6, b: 0xf4 },
+		});
 		setStyleEnvironment(document, { colorScheme: 'dark' });
 		const body = document.body!;
 		body.innerHTML = '<input placeholder="hint">';
 		const layout = new Layout(body);
 		const ops = (): Op[] => [...layout.layout({ changes: new Set([body, body.firstChild!]) })];
 
-		expect(ops()).toContainEqual(text('hint', { wrap: 2, color: 'rgba(255, 255, 255, 0.5)' }));
+		expect(ops()).toContainEqual(text('hint', { wrap: 2, color: 'rgb(205 214 244 / 0.5)' }));
+		// Placeholders and disabled text take the field's own text color, so they read inside a light panel on a dark
+		// terminal.
+		body.innerHTML =
+			'<div style="color: black"><input placeholder="hint"><input disabled value="off"></div>';
+		const panel = body.firstChild!;
+		const panelOps = (): Op[] => [
+			...layout.layout({ changes: new Set([body, panel, ...panel.childNodes]) }),
+		];
+		expect(panelOps()).toContainEqual(text('hint', { wrap: 2, color: 'rgb(0 0 0 / 0.5)' }));
+		expect(panelOps()).toContainEqual(
+			expect.objectContaining({ id: expect.stringMatching(/^INPUT/), color: 'rgb(0 0 0 / 0.4)' }),
+		);
+		body.innerHTML = '<input placeholder="hint">';
 		// Without one, it draws in the terminal's faint text.
 		setTerminalColors(document, {});
 		expect(ops()).toContainEqual(text('hint', { wrap: 2, attrs: 2 }));
