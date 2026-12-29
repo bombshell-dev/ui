@@ -19,7 +19,7 @@ import {
 	type HTMLTextAreaElement,
 } from '../dom.ts';
 import { getUserAgentStates } from '../dom/element-state.ts';
-import { setStyleEnvironment, setTerminalColors } from './style-document.ts';
+import { setStyleEnvironment, setTerminalColors, type TerminalColor } from './style-document.ts';
 import { asap } from '../terminal/frame-clock.ts';
 import { Layout } from './layout.ts';
 import { RenderApi } from '../terminal/render.ts';
@@ -1049,6 +1049,38 @@ describe('cursor', () => {
 		expect(buttonOp()).toMatchObject({ bg: 'rgb(0, 128, 128)' });
 		setTerminalColors(document, {});
 		expect(buttonOp()).toMatchObject({ bg: '-ansi-cyan' });
+	});
+
+	it('mixes the reported palette in translucent mode, and in the opaque fills', () => {
+		const document = createHTMLDocument(() => {});
+		const palette = Array.from({ length: 16 }, () => undefined as TerminalColor | undefined);
+		palette[6] = { r: 60, g: 100, b: 140 };
+		palette[8] = { r: 80, g: 100, b: 120 };
+		const body = document.body!;
+		body.innerHTML = '<button>a</button><input size="2">';
+		const [button, input] = body.children as unknown as Element[];
+		const layout = new Layout(body);
+		const changes = new Set([body, button!, input!]);
+		const opened = (): Op[] =>
+			[...layout.layout({ changes })].filter(
+				(op) => 'id' in op && /^(BUTTON|INPUT): \d+$/.test(op.id),
+			);
+
+		// Set after the document's styles exist, so css takes the change rather than reading it at start.
+		expect(opened()[0]).toMatchObject({ bg: '-ansi-cyan' });
+		setTerminalColors(document, { palette });
+		// The opaque fills name palette colors, so they draw the reported ones too.
+		expect(opened()).toMatchObject([{ bg: 'rgb(60, 100, 140)' }, { bg: 'rgb(80, 100, 120)' }]);
+
+		setTerminalColors(document, {
+			background: { r: 0x1e, g: 0x1e, b: 0x2e },
+			foreground: { r: 0xcd, g: 0xd6, b: 0xf4 },
+			palette,
+		});
+		expect(opened()).toMatchObject([
+			{ bg: 'rgb(60, 100, 140)', color: 'rgb(30, 30, 46)' },
+			{ bg: 'rgba(0, 0, 0, 0.08)' },
+		]);
 	});
 
 	it('inks placeholders over the fill once the terminal reports its background', () => {

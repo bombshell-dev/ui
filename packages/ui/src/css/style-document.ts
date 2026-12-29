@@ -444,11 +444,11 @@ export interface TerminalColors {
  */
 export function setTerminalColors(document: Document, colors: TerminalColors): void {
 	const systemColors = systemColorsOf(colors);
+	const translucent = colors.background !== undefined && colors.foreground !== undefined;
 	const known = terminalColors.get(document);
-	if (known && sameColors(known.systemColors, systemColors)) {
+	if (known && known.translucent === translucent && sameColors(known.systemColors, systemColors)) {
 		return;
 	}
-	const translucent = colors.background !== undefined && colors.foreground !== undefined;
 	terminalColors.set(document, { systemColors, translucent });
 	// A document whose copy isn't made yet reads the colors when it is.
 	const copy = mirrors.get(document);
