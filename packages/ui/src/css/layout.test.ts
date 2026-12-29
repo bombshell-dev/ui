@@ -732,7 +732,7 @@ describe('cursor', () => {
 		const document = createHTMLDocument(() => {});
 		const body = document.body!;
 		body.innerHTML =
-			'<div style="text-decoration: line-through"><input value="a" style="font-weight: bold; text-decoration: underline"><input value="b"></div>';
+			'<div style="text-decoration: line-through; font-weight: bold"><input value="a" style="font-weight: bold; text-decoration: underline"><input value="b"></div>';
 		const content = [...new Layout(body).layout()].filter((op) => 'content' in op);
 		expect(content).toEqual([
 			text('a', { wrap: 2, attrs: 0x01, underline: 'solid' }),
@@ -1208,7 +1208,7 @@ describe('kbd', () => {
 		);
 	});
 
-	it('draws the edge of an AccentColorText keycap in the palette color', () => {
+	it('mixes the edge of an AccentColorText keycap from the palette color', () => {
 		const document = createHTMLDocument(() => {});
 		const body = document.body!;
 		body.innerHTML = '<kbd style="color: AccentColorText">K</kbd>';
@@ -1216,7 +1216,7 @@ describe('kbd', () => {
 		expect(ops).toContainEqual(
 			expect.objectContaining({
 				color: '-ansi-black',
-				border: expect.objectContaining({ color: '-ansi-black' }),
+				border: expect.objectContaining({ color: 'rgb(0 0 0 / 0.47)' }),
 			}),
 		);
 	});
@@ -1350,6 +1350,18 @@ describe('text-decoration', () => {
 		expect(ops).toContainEqual(text('a', { underline: 'wavy', underlineColor: 'red' }));
 		expect(ops).toContainEqual(text('b', { underline: 'dotted' }));
 		expect(ops).toContainEqual(text('c', { underline: 'double' }));
+	});
+
+	it("draws a currentcolor underline in the decorating box's color, not the text's", () => {
+		const document = createHTMLDocument(() => {});
+		const body = document.body!;
+		body.innerHTML =
+			'<div style="color: red; text-decoration: underline">a<span style="color: blue">b</span></div>';
+		const ops = [...new Layout(body).layout()];
+		expect(ops).toContainEqual(text('a', { underline: 'solid', underlineColor: 'red' }));
+		expect(ops).toContainEqual(
+			text('b', { color: 'blue', underline: 'solid', underlineColor: 'red' }),
+		);
 	});
 
 	it('decorates the elements browsers underline and strike through', () => {
