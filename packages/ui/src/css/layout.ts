@@ -466,7 +466,7 @@ function valueColorText(value: CssValue): string {
 	}
 	return value.type === 'color' && value.space === 'srgb' && !value.legacy
 		? rgbText(srgbChannels(value))
-		: serializeValue(value);
+		: uaAccentFallback(serializeValue(value));
 }
 
 /** CSS px in one terminal cell, across and down. */
@@ -629,10 +629,15 @@ function colorText(element: Element, style: ComputedStyle, property: string): st
 	if (value?.type === 'color' && value.space === 'srgb' && !value.legacy) {
 		return rgbText(srgbChannels(value));
 	}
-	// css leaves the accent system colors unresolved when the accent is `currentcolor` and no text color is
-	// known, which tty can't read, so they take the UA accent's.
-	const text = style.getPropertyValue(property);
-	return text === 'accentcolor' ? UA_ACCENT : text === 'accentcolortext' ? UA_ACCENT_TEXT : text;
+	return uaAccentFallback(style.getPropertyValue(property));
+}
+
+/**
+ * css leaves the accent system colors unresolved when the accent is `currentcolor` and no text color is known,
+ * which tty can't read, so they take the UA accent's.
+ */
+function uaAccentFallback(color: string): string {
+	return color === 'accentcolor' ? UA_ACCENT : color === 'accentcolortext' ? UA_ACCENT_TEXT : color;
 }
 
 /** An element's `accent-color` as a TTY color; `auto` is the UA accent. */
