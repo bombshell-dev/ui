@@ -1,10 +1,18 @@
-import { Element, HTMLDetailsElement, HTMLElement } from '../../dom.ts';
+import { Element, HTMLDetailsElement, HTMLElement, KeyboardActivation } from '../../dom.ts';
 import { isInteractiveContent } from '../interactive-content.ts';
+import { mixin } from '../../dom/mixins/mixin.ts';
 import { activation, type Activatable, type ActivationBehavior } from '../../events/activation.ts';
+import { activationKeys, type ActivationKeys } from '../../events/keyboard-activation.ts';
 import { isMainSummary } from '../../focus/focusable.ts';
 import { parseTabIndex } from '../../focus/parse-tab-index.ts';
 
-export class HTMLSummaryElement extends HTMLElement implements Activatable {
+const NO_KEYS: ActivationKeys = { enter: false, space: false };
+const BOTH: ActivationKeys = { enter: true, space: true };
+
+export class HTMLSummaryElement
+	extends mixin(HTMLElement, [KeyboardActivation])
+	implements Activatable
+{
 	override get tabIndex(): number {
 		return parseTabIndex(this.getAttributeNS(null, 'tabindex')) ?? (isMainSummary(this) ? 0 : -1);
 	}
@@ -39,5 +47,9 @@ export class HTMLSummaryElement extends HTMLElement implements Activatable {
 				}
 			},
 		};
+	}
+
+	override [activationKeys](): ActivationKeys {
+		return isMainSummary(this) ? BOTH : NO_KEYS;
 	}
 }
