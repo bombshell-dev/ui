@@ -25,6 +25,14 @@
 			"types": "./dist/index.d.mts",
 			"import": "./dist/index.mjs"
 		},
+		"./loader": {
+			"types": "./dist/loader.d.mts",
+			"import": "./dist/loader.mjs"
+		},
+		"./loader/dev": {
+			"types": "./dist/loader/dev.d.mts",
+			"import": "./dist/loader/dev.mjs"
+		},
 		"./package.json": "./package.json"
 	},
 	"publishConfig": {
@@ -35,7 +43,7 @@
 	],
 	"scripts": {
 		"dev": "bsh dev",
-		"build": "bsh build src/index.ts --bundle --dts",
+		"build": "bsh build src/index.ts src/loader.ts src/loader/dev.ts --bundle --dts",
 		"format": "bsh format",
 		"lint": "bsh lint",
 		"test:wpt": "pnpm -r --filter '{.}...' run .wpt",
