@@ -329,6 +329,21 @@ describe('preact example', () => {
 		expect(focused()).not.toBe('active');
 	});
 
+	it('draws a hovered inactive tab’s text in the accent, not the accent’s text color', async () => {
+		vi.stubEnv('COLORTERM', 'truecolor');
+		await using ui = await setup();
+		await expect.poll(ui.lines).toContain('show   all  active  done');
+		const tabs = ui.lines().findIndex((line) => line.startsWith('show'));
+		const subtle = ui.cell(tabs, 21).fg;
+
+		ui.type(`\x1b[<35;22;${tabs + 1}M`);
+		await expect.poll(() => ui.cell(tabs, 21).fg).not.toEqual(subtle);
+		// The button's own AccentColorText is black, which would vanish into the dark terminal.
+		expect(ui.cell(tabs, 21).fg).not.toEqual({ r: 0, g: 0, b: 0 });
+		expect(ui.cell(tabs, 21).fg).toEqual(ui.cell(tabs, 6).bg);
+		vi.unstubAllEnvs();
+	});
+
 	it('bolds a task while it is hovered', async () => {
 		await using ui = await setup();
 		await expect.poll(ui.lines).toContain('      □ demo @clack/ui');
