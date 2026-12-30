@@ -6,18 +6,24 @@ import {
 	HTMLSelectElement,
 	isFocusable,
 } from '../dom.ts';
-import { HTML_NS } from '../dom/namespaces.ts';
+import { HTML_NS, SVG_NS } from '../dom/namespaces.ts';
+
+const MATHML_NS = 'http://www.w3.org/1998/Math/MathML';
 import { hasAccessibleName } from './name.ts';
 
 /**
  * The role an element has in the accessibility tree, as WebDriver's Get Computed Role gives it: the
  * first role in its `role` attribute that ARIA defines, or else the role its HTML element maps to. An
- * element with no role of its own is `generic`.
+ * element with no role of its own is `generic`, and one outside a document has none.
  *
  * This is the first piece of an accessibility tree, which needs each element's role, name and states.
  * https://w3c.github.io/core-aam/#roleMappingComputedRole
  */
 export function computedRole(element: Element): string {
+	// An element outside a document isn't in any accessibility tree.
+	if (!element.isConnected) {
+		return '';
+	}
 	return explicitRole(element) ?? implicitRole(element);
 }
 
@@ -61,8 +67,14 @@ function presentationConflicts(element: Element): boolean {
  * https://w3c.github.io/html-aam/#html-element-role-mappings
  */
 function implicitRole(element: Element): string {
+	if (element.namespaceURI === SVG_NS) {
+		return svgRole(element);
+	}
+	if (element.namespaceURI === MATHML_NS) {
+		return element.localName === 'math' ? 'math' : 'generic';
+	}
 	if (element.namespaceURI !== HTML_NS) {
-		return element.localName === 'svg' ? 'graphics-document' : 'generic';
+		return 'generic';
 	}
 	const has = (name: string): boolean => element.hasAttributeNS(null, name);
 	switch (element.localName) {
@@ -89,10 +101,15 @@ function implicitRole(element: Element): string {
 				: 'image';
 		case 'input':
 			return element instanceof HTMLInputElement ? inputRole(element) : 'textbox';
-		case 'li':
-			return ['ol', 'ul', 'menu'].includes(element.parentElement?.localName ?? '')
-				? 'listitem'
-				: 'generic';
+		case 'li': {
+			// A list item takes its role from the list it is in, and none from a presentational list.
+			const parent = element.parentElement;
+			const listRole = parent ? computedRole(parent) : null;
+			if (listRole === 'none' && parent && isHTML(parent, 'ol', 'ul', 'menu', 'dir')) {
+				return 'none';
+			}
+			return listRole === 'list' ? 'listitem' : 'generic';
+		}
 		case 'option':
 			return ['select', 'datalist', 'optgroup'].includes(element.parentElement?.localName ?? '')
 				? 'option'
@@ -101,12 +118,14 @@ function implicitRole(element: Element): string {
 			return element instanceof HTMLSelectElement && !element.multiple && element.size <= 1
 				? 'combobox'
 				: 'listbox';
+		case 'caption':
+		case 'thead':
+		case 'tbody':
+		case 'tfoot':
+		case 'tr':
 		case 'td':
-			return 'cell';
 		case 'th':
-			return has('scope') && asciiLowercase(element.getAttributeNS(null, 'scope')!) === 'row'
-				? 'rowheader'
-				: 'columnheader';
+			return tablePartRole(element);
 		default:
 			return elementRoles.get(element.localName) ?? 'generic';
 	}
@@ -115,13 +134,107 @@ function implicitRole(element: Element): string {
 /** Input types with a text list become comboboxes; the rest map by type. */
 function inputRole(input: HTMLInputElement): string {
 	const { type } = input;
-	if (input.hasAttributeNS(null, 'list') && textboxTypes.has(type)) {
+	if (type === 'checkbox' && input.hasAttributeNS(null, 'switch')) {
+		return 'switch';
+	}
+	if (textboxTypes.has(type) && hasDatalist(input)) {
 		return 'combobox';
 	}
 	if (textboxTypes.has(type)) {
 		return type === 'search' ? 'searchbox' : 'textbox';
 	}
 	return inputRoles.get(type) ?? 'generic';
+}
+
+/** Whether the input's `list` attribute names a datalist in its tree. */
+function hasDatalist(input: HTMLInputElement): boolean {
+	const id = input.getAttributeNS(null, 'list');
+	if (!id) {
+		return false;
+	}
+	const root = input.getRootNode() as { getElementById?: (id: string) => Element | null };
+	const list = root.getElementById?.(id);
+	return list ? isHTML(list, 'datalist') : false;
+}
+
+/**
+ * Table parts map to their table roles, gridcells in a grid or treegrid, and to `none` when the
+ * table they belong to is presentational, as its parts mean nothing without it.
+ * https://w3c.github.io/aria/#presentational-role-inheritance
+ */
+function tablePartRole(element: Element): string {
+	const table = closestHTML(element, 'table');
+	const tableRole = table ? computedRole(table) : 'table';
+	if (tableRole === 'none') {
+		return 'none';
+	}
+	switch (element.localName) {
+		case 'caption':
+			return 'caption';
+		case 'tr':
+			return 'row';
+		case 'td':
+			return tableRole === 'grid' || tableRole === 'treegrid' ? 'gridcell' : 'cell';
+		case 'th':
+			return isRowHeader(element) ? 'rowheader' : 'columnheader';
+		default:
+			return 'rowgroup';
+	}
+}
+
+/**
+ * A header cell heads its row when its scope says so, or with no scope, when it sits outside the table
+ * head in a row that also has data cells.
+ * https://html.spec.whatwg.org/multipage/tables.html#attr-th-scope
+ */
+function isRowHeader(th: Element): boolean {
+	const scope = asciiLowercase(th.getAttributeNS(null, 'scope') ?? '');
+	if (scope === 'row' || scope === 'rowgroup') {
+		return true;
+	}
+	if (scope === 'col' || scope === 'colgroup') {
+		return false;
+	}
+	const row = th.parentElement;
+	if (!row || !isHTML(row, 'tr') || (row.parentElement && isHTML(row.parentElement, 'thead'))) {
+		return false;
+	}
+	return [...row.children].some((cell) => isHTML(cell, 'td'));
+}
+
+/**
+ * The SVG elements SVG-AAM maps to a role of their own; the rest are generic.
+ * https://w3c.github.io/svg-aam/#mapping_role_table
+ */
+function svgRole(element: Element): string {
+	switch (element.localName) {
+		case 'svg':
+			return 'graphics-document';
+		case 'a':
+			return element.hasAttributeNS(null, 'href') ||
+				element.hasAttributeNS('http://www.w3.org/1999/xlink', 'href')
+				? 'link'
+				: 'group';
+		case 'g':
+			return hasAccessibleName(element) ? 'group' : 'generic';
+		case 'image':
+			return 'image';
+		default:
+			return 'generic';
+	}
+}
+
+function isHTML(element: Element, ...names: string[]): boolean {
+	return element.namespaceURI === HTML_NS && names.includes(element.localName);
+}
+
+function closestHTML(element: Element, name: string): Element | null {
+	for (let node = element.parentElement; node; node = node.parentElement) {
+		if (isHTML(node, name)) {
+			return node;
+		}
+	}
+	return null;
 }
 
 const textboxTypes = new Set(['text', 'search', 'tel', 'url', 'email']);
@@ -150,11 +263,17 @@ function scopedToBody(element: Element, { main }: { main: boolean }): boolean {
 		if (sectioningContent.has(node.localName) || (main && node.localName === 'main')) {
 			return false;
 		}
+		// An ancestor with a sectioning role scopes it the same way.
+		const role = explicitRole(node);
+		if (role && (sectioningRoles.has(role) || (main && role === 'main'))) {
+			return false;
+		}
 	}
 	return true;
 }
 
 const sectioningContent = new Set(['article', 'aside', 'nav', 'section']);
+const sectioningRoles = new Set(['article', 'complementary', 'navigation', 'region']);
 
 /** HTML elements whose role doesn't depend on their attributes or context. */
 const elementRoles = new Map<string, string>([
@@ -162,7 +281,6 @@ const elementRoles = new Map<string, string>([
 	['article', 'article'],
 	['blockquote', 'blockquote'],
 	['button', 'button'],
-	['caption', 'caption'],
 	['code', 'code'],
 	['datalist', 'listbox'],
 	['dd', 'definition'],
@@ -185,8 +303,8 @@ const elementRoles = new Map<string, string>([
 	['ins', 'insertion'],
 	['main', 'main'],
 	['mark', 'mark'],
-	['math', 'math'],
 	['menu', 'list'],
+	['dir', 'list'],
 	['meter', 'meter'],
 	['nav', 'navigation'],
 	['ol', 'list'],
@@ -200,12 +318,8 @@ const elementRoles = new Map<string, string>([
 	['sub', 'subscript'],
 	['sup', 'superscript'],
 	['table', 'table'],
-	['tbody', 'rowgroup'],
 	['textarea', 'textbox'],
-	['tfoot', 'rowgroup'],
-	['thead', 'rowgroup'],
 	['time', 'time'],
-	['tr', 'row'],
 	['ul', 'list'],
 ]);
 
@@ -364,12 +478,9 @@ const globalAttributes = [
 	'aria-details',
 	'aria-disabled',
 	'aria-dropeffect',
-	'aria-errormessage',
 	'aria-flowto',
 	'aria-grabbed',
-	'aria-haspopup',
 	'aria-hidden',
-	'aria-invalid',
 	'aria-keyshortcuts',
 	'aria-label',
 	'aria-labelledby',

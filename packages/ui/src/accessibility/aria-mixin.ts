@@ -49,7 +49,7 @@ const reflected = {
 	ariaValueText: 'aria-valuetext',
 } as const;
 
-export type ARIAMixin = Node & { [Property in keyof typeof reflected]: string | null };
+export type ARIAMixin = Node & { -readonly [Property in keyof typeof reflected]: string | null };
 
 /**
  * `role` and the `aria-*` attributes as nullable string properties: null when the attribute is

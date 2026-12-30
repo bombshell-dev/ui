@@ -821,6 +821,21 @@ const config: WPTConfig<Document> = {
 		'html/semantics/interactive-elements/the-summary-element/activation-behavior.html': true,
 		'html/dom/aria-attribute-reflection.html': true,
 		'html/dom/aria-attribute-reflection.tentative.html': true,
+		'core-aam/role/roles-contextual.html': true,
+		'dpub-aam/role/roles.html': true,
+		'graphics-aria/graphics-roles.html': true,
+		'html-aam/dir-role.tentative.html': true,
+		'html-aam/roles-dynamic-switch.tentative.window.js': true,
+		'html-aam/roles-generic.tentative.html': [
+			/^(?!(el-li-within-generic-within-list-parent|el-li-orphaned-in-dom-but-owned-by-list-element)$)/,
+			// These need list items to see through generic parents and aria-owns.
+		],
+		'html-aam/roles.tentative.html': true,
+		'svg-aam/role/roles-generic.html': true,
+		'svg-aam/role/roles.html': true,
+		'wai-aria/role/contextual-roles.tentative.html': true,
+		'wai-aria/role/empty-container-roles.tentative.html': true,
+		'wai-aria/role/roles.tentative.html': true,
 		'html-aam/area-role.html': true,
 		'html-aam/aside-in-prefixed-article.html': true,
 		'html-aam/optgroup-role.tentative.html': true,
@@ -828,10 +843,7 @@ const config: WPTConfig<Document> = {
 		'html-aam/roles-contextual.html': true,
 		'html-aam/roles-generic.html': true,
 		'html-aam/summary.html': true,
-		'html-aam/table-roles.html': [
-			/^(?!el-th-in-row$)/,
-			// A th's role from its place in the table is not modelled.
-		],
+		'html-aam/table-roles.html': true,
 		'wai-aria/role/abstract-roles.html': true,
 		'wai-aria/role/basic.html': true,
 		'wai-aria/role/button-roles.html': true,
