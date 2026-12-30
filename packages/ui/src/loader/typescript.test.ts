@@ -121,6 +121,19 @@ describe('TypeScript', () => {
 		expect(await run(directory, 'app.ts')).toBe('5');
 	});
 
+	it("names the file typestrip can't parse", async () => {
+		const directory = await project({
+			'package.json': '{ "type": "module" }',
+			'broken.ts': 'let a = 1;\nlet b: = ;\n',
+			'app.mjs': "import './broken.ts';",
+		});
+		expect(await run(directory, 'app.mjs')).toMatchObject({
+			error: expect.stringContaining(
+				`SyntaxError: could not parse input in ${new URL('broken.ts', directory).href}`,
+			),
+		});
+	});
+
 	it('leaves files under node_modules to Node, which refuses to strip them', async () => {
 		const directory = await project({
 			'package.json': '{ "type": "module" }',

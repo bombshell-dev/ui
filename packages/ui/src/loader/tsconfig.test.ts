@@ -1,4 +1,4 @@
-import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { pathToFileURL } from 'node:url';
 import { afterAll, describe, expect, it } from 'vitest';
@@ -38,6 +38,21 @@ describe('parseJSONC', () => {
 				"c": "a \\" quote",
 			}`),
 		).toEqual({ a: '// not a comment, /* nor this */', b: ['x,', 'y'], c: 'a " quote' });
+	});
+
+	it('drops a trailing comma that a comment follows, or that is left by a commented-out last option', () => {
+		expect(
+			parseJSONC(`{
+				"a": "preact", // use preact
+			}`),
+		).toEqual({ a: 'preact' });
+		expect(
+			parseJSONC(`{
+				"a": [1, 2, /* 3 */],
+				"b": 1,
+				// "c": 2
+			}`),
+		).toEqual({ a: [1, 2], b: 1 });
 	});
 
 	it('reads an empty file as an empty config', () => {
@@ -87,6 +102,24 @@ describe('compilerOptionsOf', () => {
 			jsx: 'react-jsx',
 			jsxFactory: 'strict',
 			jsxImportSource: 'field',
+		});
+	});
+
+	it("follows a pnpm config package to a base among its own dependencies, through the package's real path", async () => {
+		const directory = await project({
+			'node_modules/.pnpm/cfg@1/node_modules/cfg/tsconfig.json': '{ "extends": "base" }',
+			'node_modules/.pnpm/cfg@1/node_modules/base/tsconfig.json':
+				'{ "compilerOptions": { "jsx": "react-jsx", "jsxImportSource": "preact" } }',
+			'tsconfig.json': '{ "extends": "cfg" }',
+		});
+		await symlink(
+			new URL('node_modules/.pnpm/cfg@1/node_modules/cfg/', directory),
+			new URL('node_modules/cfg', directory),
+			'dir',
+		);
+		expect(compilerOptionsOf(new URL('tsconfig.json', directory))).toEqual({
+			jsx: 'react-jsx',
+			jsxImportSource: 'preact',
 		});
 	});
 

@@ -5,7 +5,7 @@
  *
  * @module
  */
-import { existsSync, readFileSync, statSync } from 'node:fs';
+import { existsSync, readFileSync, realpathSync, statSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
 
 export interface CompilerOptions {
@@ -50,8 +50,9 @@ export function parseJSONC(text: string): unknown {
 		} else if (char === '/' && text[i + 1] === '*') {
 			const end = text.indexOf('*/', i + 2);
 			i = end === -1 ? text.length : end + 1;
-		} else if (char === ',' && /^\s*[}\]]/.test(text.slice(i + 1, i + 1 + 256))) {
-			// A trailing comma. Comments between it and the bracket are rare enough to leave to JSON.parse.
+		} else if (char === '}' || char === ']') {
+			// A trailing comma, with or without comments after it, goes when its bracket closes.
+			json = json.replace(/,\s*$/, '') + char;
 		} else {
 			json += char;
 		}
@@ -119,7 +120,9 @@ function resolveExtends(specifier: string, from: URL): URL {
 	if (!found) {
 		throw new TSConfigError({ url: from, message: `can't find "${specifier}", which it extends` });
 	}
-	return found;
+	// The real path, as tsc reads it: with pnpm, a config package's own dependencies sit beside its real directory,
+	// not beside the symlink in the app's node_modules.
+	return pathToFileURL(realpathSync(found));
 }
 
 const resolved = new Map<string, CompilerOptions>();

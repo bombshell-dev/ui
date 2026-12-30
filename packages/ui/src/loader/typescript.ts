@@ -13,7 +13,7 @@
  *
  * @module
  */
-import { transformSync, type JsxOptions } from '@nibling/typestrip';
+import { transformSync, type JsxOptions, type Result } from '@nibling/typestrip';
 import { readFileSync } from 'node:fs';
 import type {
 	LoadFnOutput,
@@ -186,6 +186,50 @@ function formatOf(
 	return parsesAsCommonJS(code) ? 'commonjs' : 'module';
 }
 
+/** Thrown for a file typestrip can't read, naming the file, and the line and column where typestrip gives them. */
+export class TypeScriptSyntaxError extends SyntaxError {
+	override name = 'SyntaxError';
+	/** The file's URL. */
+	readonly url: string;
+	/** The 1-based `line:column` of the syntax, when typestrip reports where it is. */
+	readonly position: string | undefined;
+
+	constructor({ url, position, cause }: { url: string; position?: string; cause: SyntaxError }) {
+		super(
+			`${cause.message.replace(/^typestrip: /, '')} in ${url}${position ? `:${position}` : ''}`,
+			{ cause },
+		);
+		this.url = url;
+		this.position = position;
+	}
+}
+
+/** The 1-based `line:column` at UTF-16 `offset` in `text`. */
+function positionOf(text: string, offset: number): string {
+	const before = text.slice(0, offset);
+	return `${before.split('\n').length}:${offset - before.lastIndexOf('\n')}`;
+}
+
+function transform(
+	url: string,
+	{ text, jsx }: { text: string; jsx: JsxOptions | boolean },
+): Result {
+	try {
+		return transformSync(text, { mode: 'downlevel', jsx, sourceMap: { source: url } });
+	} catch (error) {
+		if (!(error instanceof SyntaxError)) {
+			throw error;
+		}
+		// Unsupported syntax carries its offsets. A parse failure carries none, so it names only the file.
+		const { start } = error as { start?: number };
+		throw new TypeScriptSyntaxError({
+			url,
+			position: typeof start === 'number' ? positionOf(text, start) : undefined,
+			cause: error,
+		});
+	}
+}
+
 /** A load hook that runs `.ts`, `.mts`, `.cts`, `.tsx` and `.jsx` files outside `node_modules`. */
 // oxlint-disable-next-line bombshell-dev/max-params -- Node's load hook signature.
 export const typescript: NonNullable<RegisterHooksOptions['load']> = (
@@ -209,7 +253,7 @@ export const typescript: NonNullable<RegisterHooksOptions['load']> = (
 	const bytes = source ?? readFileSync(new URL(url));
 	const text = typeof bytes === 'string' ? bytes : decoder.decode(bytes);
 	const jsx = extension === '.tsx' || extension === '.jsx' ? jsxOptionsOf(url, text) : false;
-	const { code, map } = transformSync(text, { mode: 'downlevel', jsx, sourceMap: { source: url } });
+	const { code, map } = transform(url, { text, jsx });
 	const inlineMap = map
 		? `\n//# sourceMappingURL=data:application/json;base64,${Buffer.from(JSON.stringify(map)).toString('base64')}`
 		: '';
