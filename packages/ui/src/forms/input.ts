@@ -404,6 +404,15 @@ export class HTMLInputElement
 		}
 	}
 
+	/** Whether a checkbox shows as a switch, which turns on and off rather than being checked. */
+	get switch(): boolean {
+		return this.hasAttributeNS(null, 'switch');
+	}
+
+	set switch(value: boolean) {
+		setBooleanAttribute(this, { name: 'switch', value });
+	}
+
 	get readOnly(): boolean {
 		return this.hasAttributeNS(null, 'readonly');
 	}

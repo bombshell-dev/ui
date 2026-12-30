@@ -25,6 +25,8 @@ export interface WPTConfig<TDocument = unknown> {
 	createNativeDispatch?(document: TDocument): (event: WPTKeyboardEvent) => void;
 	/** Determine focusability before send_keys focuses its target and runs focus handlers. */
 	isFocusable?(element: unknown): boolean;
+	/** The computed role of an element, as WebDriver's Get Computed Role gives it, for testdriver's `get_computed_role`. */
+	computedRole?(element: unknown): string;
 	/** DOM constructors and other implementation bindings exposed to upstream scripts. */
 	globals?: Record<string, unknown>;
 	include?: WPTSelectors;

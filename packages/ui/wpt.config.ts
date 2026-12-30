@@ -52,6 +52,7 @@ import { RenderApi } from './src/terminal/render.ts';
 import { MutationObserver, MutationRecord } from './src/dom/mutation-observer.ts';
 import { fps } from './src/terminal/frame-clock.ts';
 import { NodeFilter, TreeWalker } from './src/dom/traversal.ts';
+import { computedRole } from './src/accessibility/role.ts';
 
 // Cases that load a document from a file need an iframe.
 const notLoadedFromFile = /^(?!.*(?:from a file|from file|loading a HTML file))/;
@@ -77,6 +78,7 @@ const config: WPTConfig<Document> = {
 	dispatchEvent: dispatch,
 	createNativeDispatch,
 	isFocusable: (element) => element instanceof HTMLElement && isFocusable(element),
+	computedRole: (element) => computedRole(element as Element),
 	globals: {
 		AbortController: globalThis.AbortController,
 		Attr,
@@ -817,6 +819,50 @@ const config: WPTConfig<Document> = {
 			// A details parsed with open fires no toggle, since the parser sets attributes without change steps.
 		],
 		'html/semantics/interactive-elements/the-summary-element/activation-behavior.html': true,
+		'html/dom/aria-attribute-reflection.html': true,
+		'html/dom/aria-attribute-reflection.tentative.html': true,
+		'core-aam/role/roles-contextual.html': true,
+		'dpub-aam/role/roles.html': true,
+		'graphics-aria/graphics-roles.html': true,
+		'html-aam/dir-role.tentative.html': true,
+		'html-aam/roles-dynamic-switch.tentative.window.js': true,
+		'html-aam/roles-generic.tentative.html': [
+			/^(?!(el-li-within-generic-within-list-parent|el-li-orphaned-in-dom-but-owned-by-list-element)$)/,
+			// These need list items to see through generic parents and aria-owns.
+		],
+		'html-aam/roles.tentative.html': true,
+		'svg-aam/role/roles-generic.html': true,
+		'svg-aam/role/roles.html': true,
+		'wai-aria/role/contextual-roles.tentative.html': true,
+		'wai-aria/role/empty-container-roles.tentative.html': true,
+		'wai-aria/role/roles.tentative.html': true,
+		'html-aam/area-role.html': true,
+		'html-aam/aside-in-prefixed-article.html': true,
+		'html-aam/optgroup-role.tentative.html': true,
+		'html-aam/roles.html': true,
+		'html-aam/roles-contextual.html': true,
+		'html-aam/roles-generic.html': true,
+		'html-aam/summary.html': true,
+		'html-aam/table-roles.html': true,
+		'wai-aria/role/abstract-roles.html': true,
+		'wai-aria/role/basic.html': true,
+		'wai-aria/role/button-roles.html': true,
+		'wai-aria/role/contextual-roles.html': true,
+		'wai-aria/role/fallback-roles.html': true,
+		'wai-aria/role/form-roles.html': true,
+		'wai-aria/role/generic-roles.html': true,
+		'wai-aria/role/grid-roles.html': true,
+		'wai-aria/role/invalid-roles.html': true,
+		'wai-aria/role/list-roles.html': true,
+		'wai-aria/role/listbox-roles.html': true,
+		'wai-aria/role/menu-roles.html': true,
+		'wai-aria/role/region-roles.html': true,
+		'wai-aria/role/role_none_conflict_resolution.html': true,
+		'wai-aria/role/roles.html': true,
+		'wai-aria/role/synonym-roles.html': true,
+		'wai-aria/role/tab-roles.html': true,
+		'wai-aria/role/table-roles.html': true,
+		'wai-aria/role/tree-roles.html': true,
 		'dom/events/Event-dispatch-detached-click.html': true,
 		'dom/events/Event-dispatch-other-document.html': true,
 		'dom/events/Event-dispatch-on-disabled-elements.html': [
