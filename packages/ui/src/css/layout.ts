@@ -35,6 +35,27 @@ type Decoration = Readonly<Pick<TTYTextOptions, 'underline' | 'underlineColor' |
 
 const NO_DECORATION: Decoration = Object.freeze({});
 
+/**
+ * An outline, in cells: a ring `width` cells wide on each axis, `offset` cells out from the border box (inside it
+ * when negative). Outlines take no space, so a ring overlaps whatever is around the box.
+ */
+interface Outline {
+	/** The ring's line weight in cells: across for its left and right sides, down for its top and bottom. */
+	readonly width: { readonly across: number; readonly down: number };
+	readonly offset: number;
+	/** A color as CSS text, or `currentcolor`. */
+	readonly color: string;
+	/** Each corner's radius in cells, from the element's `border-radius`, which an outline follows. */
+	readonly radius: Corners;
+}
+
+interface Corners {
+	readonly tl: number;
+	readonly tr: number;
+	readonly bl: number;
+	readonly br: number;
+}
+
 interface LayoutOptions {
 	changes?: ReadonlySet<Node>;
 	info?: RenderInfo;
@@ -64,6 +85,8 @@ interface BoxStyle {
 	readonly height: SizingAxis | undefined;
 	/** Whether overflowing content is clipped across and down: any `overflow` but `visible`. */
 	readonly clip: { readonly horizontal: boolean; readonly vertical: boolean };
+	/** The outline drawn around the border box, or undefined for none. */
+	readonly outline: Outline | undefined;
 }
 
 /** A container being laid out: the children still to visit and the decoration of its own text. */
@@ -77,14 +100,30 @@ export class Layout {
 	#stableIds = new WeakMap<Element, string>();
 	#styles = new WeakMap<Element, BoxStyle>();
 	#root: Element;
+	/** The last frame's render info, which holds each box's size. */
+	#info: RenderInfo | undefined;
+	/** Boxes the last layout drew before it had their size, which the next one lays out afresh. */
+	#unmeasured = new Set<Element>();
+	#remeasure = new Set<Element>();
 
 	constructor(root: Element) {
 		this.#root = root;
 	}
 
+	/**
+	 * Whether the last layout drew a box it had no size for yet, such as an inset outline the first time, so the
+	 * next frame, laid out with this one's info, draws it right.
+	 */
+	get unmeasured(): boolean {
+		return this.#unmeasured.size > 0;
+	}
+
 	/** Serialize the root to TTY Ops, replaying subtrees absent from changes and unchanged in style. */
 	*layout({ changes: notified, info }: LayoutOptions = {}): IterableIterator<Op> {
 		const element = this.#root;
+		this.#info = info;
+		this.#remeasure = this.#unmeasured;
+		this.#unmeasured = new Set();
 		const restyled = updateStyles(element.ownerDocument);
 		const options: LayoutOptions = {
 			info,
@@ -191,6 +230,11 @@ export class Layout {
 		if (!changes || changes.has(element) || !info || !this.#styles.has(element)) {
 			return;
 		}
+		for (const unmeasured of this.#remeasure) {
+			if (element.contains(unmeasured)) {
+				return;
+			}
+		}
 		const id = this.#stableIds.get(element);
 		return id ? info.get(id)?.replay : undefined;
 	}
@@ -246,6 +290,13 @@ export class Layout {
 			};
 		}
 		yield open(stableId, props);
+		if (style.outline) {
+			const size = this.#info?.get(stableId)?.bounds;
+			if (!size && style.outline.width.across + style.outline.offset < 0) {
+				this.#unmeasured.add(element);
+			}
+			yield* outlineOps(stableId, style.outline, { clip: style.clip, size });
+		}
 		if (control) {
 			yield* control.ops;
 		}
@@ -473,6 +524,96 @@ function valueColorText(value: CssValue): string {
 		: uaAccentFallback(serializeValue(value));
 }
 
+/**
+ * An element's outline, from `outline-style`, `outline-width`, `outline-color` and `outline-offset`. The width is a
+ * line weight, scaled to cells as a border's is, but any visible outline is at least one cell wide: a ring can't be
+ * thinner, so `thin`, `medium` and `thick` all draw one cell. The offset is a length, read as cells as padding is,
+ * and may be negative. `auto` draws solid, as a focus ring. Every style draws solid lines, as wide borders do.
+ */
+function outlineOf(element: Element, style: ComputedStyle): Outline | undefined {
+	const outlineStyle = keyword(style.get('outline-style'));
+	if (outlineStyle === undefined || outlineStyle === 'none' || outlineStyle === 'hidden') {
+		return undefined;
+	}
+	const px = lengthPx(style, 'outline-width');
+	if (!(px > 0)) {
+		return undefined;
+	}
+	const color = style.get('outline-color');
+	if (isTransparent(color)) {
+		return undefined;
+	}
+	const offset = signedLengthPx(style, 'outline-offset');
+	return {
+		width: {
+			across: Math.max(1, Math.round(px / CELL.width)),
+			down: Math.max(1, Math.round(px / CELL.height)),
+		},
+		offset: Number.isFinite(offset) ? Math.round(offset) : 0,
+		// `auto`, the initial color, is the text color here, as it is in browsers for an outline that isn't `auto`.
+		color: keyword(color) === 'auto' ? 'currentcolor' : colorText(element, style, 'outline-color'),
+		radius: {
+			tl: radiusCells(style, 'border-top-left-radius'),
+			tr: radiusCells(style, 'border-top-right-radius'),
+			bl: radiusCells(style, 'border-bottom-left-radius'),
+			br: radiusCells(style, 'border-bottom-right-radius'),
+		},
+	};
+}
+
+/**
+ * A corner radius in cells, read as padding is. An elliptical radius takes its horizontal length, and a percentage,
+ * which is of the box's size, isn't known before layout, so it reads as none.
+ */
+function radiusCells(style: ComputedStyle, property: string): number {
+	const value = style.get(property);
+	const first = value?.type === 'list' ? value.items[0] : value;
+	return first?.type === 'number' && first.unit === 'px' ? Math.max(0, Math.round(first.value)) : 0;
+}
+
+/**
+ * The ring an outline draws: a box floating over its element, centred on it and grown past its border box on
+ * every side, with only a border. It takes no space and lets the pointer through to what is under it.
+ *
+ * An ancestor's `overflow` clips the ring, as in browsers. tty can only clip a floating box to the clip around the
+ * box it hangs from, which for an element that clips its own overflow is the element's own clip, and that would hide
+ * the ring outside it; so the ring of an element that clips itself isn't clipped at all.
+ */
+function* outlineOps(
+	id: string,
+	{ width, offset, color, radius }: Outline,
+	{ clip, size }: { clip: BoxStyle['clip']; size: { width: number; height: number } | undefined },
+): IterableIterator<Op> {
+	// A negative offset draws inside the box. However far in, the ring stays at least twice its width on each
+	// axis, as CSS UI 4 asks, so it still draws rather than turn inside out. Until the box has a size, an inset
+	// ring stops at its edge.
+	const inset = (out: number, line: number, cells: number | undefined): number =>
+		out >= 0 ? out : cells === undefined ? 0 : Math.max(out, Math.ceil(line - cells / 2));
+	const across = inset(width.across + offset, width.across, size?.width);
+	const down = inset(width.down + offset, width.down, size?.height);
+	yield open(`${id} outline`, {
+		layout: { width: grow(), height: grow() },
+		floating: {
+			attachTo: 'parent',
+			attachPoints: { element: 'center-center', parent: 'center-center' },
+			expand: { width: across, height: down },
+			pointerCaptureMode: 'passthrough',
+			clipTo: clip.horizontal || clip.vertical ? 'none' : 'attached-parent',
+			zIndex: 1,
+		},
+		border: {
+			top: width.down,
+			right: width.across,
+			bottom: width.down,
+			left: width.across,
+			...(color === 'currentcolor' ? {} : { color }),
+		},
+		// The ring follows the corners outward, as it does in browsers.
+		...(radius.tl || radius.tr || radius.bl || radius.br ? { cornerRadius: radius } : {}),
+	});
+	yield close();
+}
+
 /** CSS px in one terminal cell, across and down. */
 const CELL = { width: 8, height: 16 } as const;
 
@@ -494,6 +635,12 @@ function lengthPx(style: ComputedStyle, property: string): number {
 		return Math.max(0, value.value);
 	}
 	return style.usedLength(property);
+}
+
+/** A length's used value in px, negative ones included. */
+function signedLengthPx(style: ComputedStyle, property: string): number {
+	const value = style.get(property);
+	return value?.type === 'number' && value.unit === 'px' ? value.value : style.usedLength(property);
 }
 
 /** A length in cells. Until tty takes CSS px, ui keeps one cell per px. */
@@ -610,6 +757,7 @@ function boxStyle(element: Element): BoxStyle {
 		width: sizing(style, 'width'),
 		height: sizing(style, 'height'),
 		clip: { horizontal: clips(style, 'overflow-x'), vertical: clips(style, 'overflow-y') },
+		outline: outlineOf(element, style),
 	};
 }
 
