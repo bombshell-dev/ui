@@ -106,7 +106,8 @@ function implicitRole(element: Element): string {
 			const parent = element.parentElement;
 			const listRole = parent ? computedRole(parent) : null;
 			if (listRole === 'none' && parent && isHTML(parent, 'ol', 'ul', 'menu', 'dir')) {
-				return 'none';
+				// A focusable item or one with global ARIA attributes keeps its role all the same.
+				return presentationConflicts(element) ? 'listitem' : 'none';
 			}
 			return listRole === 'list' ? 'listitem' : 'generic';
 		}
@@ -165,7 +166,8 @@ function hasDatalist(input: HTMLInputElement): boolean {
 function tablePartRole(element: Element): string {
 	const table = closestHTML(element, 'table');
 	const tableRole = table ? computedRole(table) : 'table';
-	if (tableRole === 'none') {
+	// An inherited none gives way just as an explicit one does.
+	if (tableRole === 'none' && !presentationConflicts(element)) {
 		return 'none';
 	}
 	switch (element.localName) {
@@ -291,6 +293,7 @@ const elementRoles = new Map<string, string>([
 	['dt', 'term'],
 	['em', 'emphasis'],
 	['fieldset', 'group'],
+	['figcaption', 'caption'],
 	['figure', 'figure'],
 	['h1', 'heading'],
 	['h2', 'heading'],

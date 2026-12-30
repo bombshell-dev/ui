@@ -82,7 +82,9 @@ describe('computedRole', () => {
 				<table role=none><tbody id=tbody><tr id=tr><td id=td>x</td></tr></tbody></table>
 				<ul role=presentation><li id=li>x</li></ul>
 				<div role=list><li id=aria-li>x</li></div>
-				<div><li id=orphan>x</li></div>`),
+				<div><li id=orphan>x</li></div>
+				<table role=none><tr><td id=focusable-td tabindex=0>x</td><td id=labelled-td aria-label=x>y</td></tr></table>
+				<ul role=none><li id=focusable-li tabindex=0>x</li></ul>`),
 		).toEqual({
 			tbody: 'none',
 			tr: 'none',
@@ -90,6 +92,9 @@ describe('computedRole', () => {
 			li: 'none',
 			'aria-li': 'listitem',
 			orphan: 'generic',
+			'focusable-td': 'cell',
+			'labelled-td': 'cell',
+			'focusable-li': 'listitem',
 		});
 	});
 
@@ -124,6 +129,13 @@ describe('computedRole', () => {
 			'in-main': 'generic',
 			'in-nav': 'generic',
 			complementary: 'complementary',
+		});
+	});
+
+	it('maps figcaption to caption', () => {
+		expect(roles('<figure id=f><figcaption id=c>x</figcaption></figure>')).toEqual({
+			f: 'figure',
+			c: 'caption',
 		});
 	});
 
