@@ -1,0 +1,276 @@
+/*
+ * The task list's styles. Text that sets no color keeps the terminal's own. Subtle text and fills are
+ * the ink at a lower opacity: white on dark terminals and black on light ones, which tty blends over
+ * the terminal's background.
+ */
+
+.demo {
+	gap: 3px;
+	padding: 1px 2px;
+}
+
+.app {
+	flex-direction: column;
+	gap: 1px;
+}
+
+.title,
+.field,
+.pointer {
+	gap: 1px;
+}
+
+.title > .name {
+	color: accentcolor;
+	font-weight: bold;
+}
+
+.subtle {
+	color: light-dark(rgb(0 0 0 / 0.5), rgb(255 255 255 / 0.5));
+}
+
+/* A label is a flex box rather than inline text, so it's a pointer target of its own. */
+.label {
+	display: flex;
+	color: light-dark(rgb(0 0 0 / 0.5), rgb(255 255 255 / 0.5));
+}
+
+/* A label follows its controls: bold while one or the label itself is hovered, and bold in the
+   accent while one is focused. */
+.field:hover > .label {
+	color: inherit;
+	font-weight: bold;
+}
+
+.field:focus-within > .label {
+	color: accentcolor;
+	font-weight: bold;
+}
+
+/* A thin bottom border, which a terminal draws as an underline across the box's bottom row, so it
+   takes no space. Terminals draw underline colors opaque, so the resting rule is a solid gray. */
+.field input,
+.tabs > [role='tab'][aria-selected='false'] {
+	border-style: solid;
+	border-color: gray;
+	border-width: 0 0 thin 0;
+}
+
+/* A field's rule is solid while it's hovered or holds a value, and takes the accent while focused.
+   `.filled` stands in for `:not(:placeholder-shown)`, which follows the `value` attribute rather
+   than what's typed. */
+.field:hover input,
+.field input.filled {
+	border-color: light-dark(black, white);
+}
+
+.field input:focus {
+	border-color: accentcolor;
+}
+
+/* Inactive tabs sit flat on the subtle rule, and their rule and text brighten while hovered. The
+   selected tab keeps the button's accent fill. */
+.tabs > [role='tab'][aria-selected='false'] {
+	background-color: transparent;
+	color: light-dark(rgb(0 0 0 / 0.5), rgb(255 255 255 / 0.5));
+}
+
+.tabs > [role='tab'][aria-selected='false']:hover {
+	color: accentcolor;
+	border-color: accentcolor;
+}
+
+.tasks {
+	flex-direction: column;
+	padding-left: 6px;
+}
+
+.task {
+	gap: 1px;
+	cursor: pointer;
+}
+
+.task:hover > span {
+	font-weight: bold;
+}
+
+/* A done task's checkbox and text fade, and its text is struck out. */
+.task.done > * {
+	color: light-dark(rgb(0 0 0 / 0.5), rgb(255 255 255 / 0.5));
+}
+
+.task.done > span {
+	text-decoration: line-through;
+}
+
+/* A task just added flashes a subtle fill that fades away. */
+.task.added {
+	animation: highlight 800ms ease-out;
+}
+
+@keyframes highlight {
+	from {
+		background-color: light-dark(rgb(0 0 0 / 0.24), rgb(255 255 255 / 0.24));
+	}
+	to {
+		background-color: light-dark(rgb(0 0 0 / 0), rgb(255 255 255 / 0));
+	}
+}
+
+/* The sidebar: the event log, then the focused control's shortcuts, stacked. Its rows share a grid: a label
+   column as wide as `pointer` (event-log.ts's LABEL_CELLS), a cell, then values. */
+.sidebar {
+	flex-direction: column;
+	gap: 1px;
+}
+
+.hints {
+	flex-direction: column;
+}
+
+/* A shortcut's keycap fills the label column, so its action starts with the log's values. */
+.hint > .keys {
+	display: flex;
+	width: 7px;
+}
+
+/* A shortcut's keys sit in a keycap, which the user-agent stylesheet draws, with what they do beside it. */
+.hint {
+	display: flex;
+	gap: 1px;
+}
+
+/* A keycap inverts the user-agent's colors while its key is held. */
+.hint kbd.held {
+	color: #444;
+	background-color: #eee;
+}
+
+.events {
+	flex-direction: column;
+	/* The readout and a full log, so the shortcuts below don't move as events come and go. */
+	min-height: 9px;
+}
+
+/* Each logged event fades out as it's added. The log drops it once it has (event-log.ts's LOG_LIFETIME). */
+.entry {
+	animation: fade-out 600ms ease-in forwards;
+}
+
+@keyframes fade-out {
+	from {
+		color: light-dark(rgb(0 0 0), rgb(255 255 255));
+	}
+	to {
+		color: light-dark(rgb(0 0 0 / 0), rgb(255 255 255 / 0));
+	}
+}
+
+/* A pointer coordinate, on a subtle fill. */
+.coordinate {
+	display: flex;
+	background-color: light-dark(rgb(0 0 0 / 0.12), rgb(255 255 255 / 0.12));
+}
+
+/* The accent picker. The root's accent eases from one pick to the next, and every control and `AccentColor`
+   follow it. Palette colors (-ansi-*) blend through css's default palette, then land on the terminal's own
+   color, so the picks are RGB. */
+/* A color to ease from: `auto` isn't one, so a pick from it would switch at once. This is the user-agent's
+   accent, as `auto` gives it, and the `auto` swatch shows it too. */
+:root,
+.swatch[data-accent='auto'] {
+	accent-color: -ansi-cyan;
+}
+
+:root {
+	/* easeOutQuint: fast off the mark, long soft landing. */
+	transition: accent-color 500ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+[data-accent='teal'] {
+	accent-color: rgb(45 212 191);
+}
+
+[data-accent='sky'] {
+	accent-color: rgb(56 189 248);
+}
+
+[data-accent='violet'] {
+	accent-color: rgb(167 139 250);
+}
+
+[data-accent='pink'] {
+	accent-color: rgb(244 114 182);
+}
+
+[data-accent='orange'] {
+	accent-color: rgb(251 146 60);
+}
+
+[data-accent='lime'] {
+	accent-color: rgb(163 230 53);
+}
+
+.swatches {
+	gap: 1px;
+}
+
+/* A square: two cells wide, one tall, filled with its own accent. `auto` shows the stylesheet's. */
+.swatch {
+	display: flex;
+	width: 2px;
+	height: 1px;
+	background-color: accentcolor;
+	cursor: pointer;
+}
+
+/* The picked swatch is underlined in the terminal's own color. */
+.swatch[aria-checked='true'] {
+	border-style: solid;
+	border-color: light-dark(black, white);
+	border-width: 0 0 thin 0;
+}
+
+/* Rounded focus rings, as browsers draw them: only where focus should show (from the keyboard, or in a text field), around
+   the control, in the accent. A ring takes no space, so it overlaps the cells around the control. */
+:focus-visible {
+	outline: 1px solid accentcolor;
+	/* The ring follows the corners, so this rounds it. */
+	border-radius: 1px;
+}
+
+/* A button keeps its own fill under the ring, in place of the user agent's white one. */
+button:focus-visible {
+	background-color: accentcolor;
+	color: accentcolortext;
+}
+
+.tabs > [role='tab'][aria-selected='false']:focus-visible {
+	background-color: transparent;
+	color: accentcolor;
+}
+
+/* Task rows sit flush, so a ring would cover the next row: a focused checkbox colors its row in the accent
+   instead. */
+.task input:focus-visible {
+	outline: none;
+	background-color: transparent;
+	color: inherit;
+	accent-color: accentcolor;
+}
+
+.task:has(input:focus-visible) > * {
+	color: accentcolor;
+}
+
+/* Pressed: a button inverts while the pointer holds it or Space is down on it, and a task row's text dims while
+   it's pressed, as its label passes the press to the checkbox. An inversion rather than a darker mix, because a
+   palette accent can't be mixed until ui has the terminal's real palette. */
+button:active {
+	background-color: accentcolortext;
+	color: accentcolor;
+}
+
+.task:active > span {
+	color: light-dark(rgb(0 0 0 / 0.5), rgb(255 255 255 / 0.5));
+}
