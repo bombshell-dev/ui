@@ -38,6 +38,22 @@ describe('Layout', () => {
 		expect([...new Layout(root).layout()]).toContainEqual(text('a'));
 	});
 
+	it('lays out only the first summary of a closed details, whatever display its content has', () => {
+		const document = createHTMLDocument(() => {});
+		const root = document.createElement('div');
+		root.innerHTML =
+			'<details><summary>More</summary>loose<div style="display: flex">panel</div></details>';
+		const texts = (): string[] =>
+			[...new Layout(root).layout()].flatMap((op) =>
+				JSON.stringify(op).includes('"text"') ? [JSON.stringify(op)] : [],
+			);
+		expect([...new Layout(root).layout()]).toContainEqual(text('More'));
+		expect(texts().some((op) => op.includes('loose') || op.includes('panel'))).toBe(false);
+		root.querySelector('details')!.setAttribute('open', '');
+		expect([...new Layout(root).layout()]).toContainEqual(text('loose'));
+		expect([...new Layout(root).layout()]).toContainEqual(text('panel'));
+	});
+
 	it('keeps a non-breaking space between boxes', () => {
 		const document = createHTMLDocument(() => {});
 		const root = document.createElement('div');

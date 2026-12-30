@@ -3,6 +3,7 @@
 import type { EventOptions } from '../dom.ts';
 import { getModifierState } from './modifiers.ts';
 import { Window } from '../window/window.ts';
+import { mouseEvents } from './activation.ts';
 
 export interface UIEventInit extends EventOptions {
 	view?: Window | null;
@@ -81,6 +82,7 @@ export class MouseEvent extends UIEvent {
 		this.ctrlKey = Boolean(options.ctrlKey);
 		this.metaKey = Boolean(options.metaKey);
 		this.shiftKey = Boolean(options.shiftKey);
+		mouseEvents.add(this);
 	}
 
 	// The viewport doesn't scroll, so page and client coordinates are the same.
