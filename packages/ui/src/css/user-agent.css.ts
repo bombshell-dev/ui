@@ -4,6 +4,11 @@ export const stylesheet = /* css */ `
 * { display: flex; }
 span { display: inline; }
 head, title, script, style, template { display: none; }
+/* Elements with the hidden attribute aren't rendered, unless they can be found by searching the page. */
+[hidden]:not([hidden=until-found i]) { display: none; }
+
+/* A details stacks its summary over its content; layout shows only the summary while it is closed. */
+details { flex-direction: column; }
 
 /* Browsers' own UA stylesheets underline links and give them a pointer. */
 a:any-link { cursor: pointer; text-decoration: underline; }

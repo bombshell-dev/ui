@@ -1,7 +1,24 @@
 /* oxlint-disable bombshell-dev/no-generic-error -- Web IDL requires TypeError for invalid arguments. */
 
 import { asciiLowercase } from '../dom/ascii.ts';
-import { Disablable, Focusable, FormControl, HTMLElement } from '../dom.ts';
+import {
+	Disablable,
+	Focusable,
+	FormControl,
+	type Element,
+	HTMLElement,
+	implicitlySubmit,
+	KeyboardActivation,
+	type KeyboardEvent,
+	submitForm,
+} from '../dom.ts';
+import { activation, type Activatable, type ActivationBehavior } from '../events/activation.ts';
+import { activationKeys, type ActivationKeys } from '../events/keyboard-activation.ts';
+import { keyboardDefault } from '../events/keyboard-default.ts';
+import { fireSyntheticClick } from '../events/synthetic-click.ts';
+import { isActuallyDisabled } from './disabled.ts';
+import { isFocusable } from '../focus/focusable.ts';
+import { computedStyle } from '../css/style-document.ts';
 import { registerSteps } from '../dom/steps.ts';
 import { dispatch } from '../events/event-target.ts';
 import { syncCheckedState } from './checked-state.ts';
@@ -57,7 +74,31 @@ let checkedAttributeChanged: (input: HTMLInputElement) => void;
 
 export let radioGroupChanged: (input: HTMLInputElement) => void;
 
-export class HTMLInputElement extends mixin(HTMLElement, [Disablable, Focusable, FormControl]) {
+/**
+ * Types whose value is their `value` attribute, with what it is when the attribute is missing: the
+ * "default" and "default/on" value modes.
+ */
+const valueModes = new Map<string, string>([
+	...['hidden', 'submit', 'image', 'reset', 'button'].map((type) => [type, ''] as const),
+	['checkbox', 'on'],
+	['radio', 'on'],
+]);
+
+/** Input types that a key clicks, and which keys. */
+const keysByType = new Map<string, ActivationKeys>([
+	['checkbox', { enter: false, space: true }],
+	['radio', { enter: false, space: true }],
+	...['submit', 'reset', 'button', 'image', 'color', 'file'].map(
+		(type) => [type, { enter: true, space: true }] as const,
+	),
+]);
+const NO_KEYS: ActivationKeys = { enter: false, space: false };
+const NOTHING: ActivationBehavior = { activate() {} };
+
+export class HTMLInputElement
+	extends mixin(HTMLElement, [Disablable, Focusable, FormControl, KeyboardActivation])
+	implements Activatable
+{
 	static {
 		// The reset algorithm: drop the dirty value and checkedness, so both follow their attributes.
 		resetInput = (input) => {
@@ -134,11 +175,24 @@ export class HTMLInputElement extends mixin(HTMLElement, [Disablable, Focusable,
 		this.setAttributeNS(null, 'value', value);
 	}
 
+	/**
+	 * Most types keep a value of their own once it is set. Buttons and hidden inputs reflect the `value`
+	 * attribute instead, and checkboxes and radio buttons too, with a value of `on` when it is missing.
+	 * https://html.spec.whatwg.org/multipage/input.html#dom-input-value
+	 */
 	get value(): string {
+		const mode = valueModes.get(this.type);
+		if (mode !== undefined) {
+			return this.getAttributeNS(null, 'value') ?? mode;
+		}
 		return this.#value ?? this.#sanitizeValue(this.defaultValue);
 	}
 
 	set value(value: string) {
+		if (valueModes.has(this.type)) {
+			this.setAttributeNS(null, 'value', value === null ? '' : `${value}`);
+			return;
+		}
 		const previous = this.value;
 		this.#value = this.#sanitizeValue(value === null ? '' : `${value}`);
 		if (this.#value !== previous) {
@@ -207,6 +261,156 @@ export class HTMLInputElement extends mixin(HTMLElement, [Disablable, Focusable,
 				this.notify([other]);
 			}
 		}
+	}
+
+	#indeterminate = false;
+
+	/** Whether a checkbox shows as neither checked nor unchecked. Only script sets it; a click clears it. */
+	get indeterminate(): boolean {
+		return this.#indeterminate;
+	}
+
+	set indeterminate(value: boolean) {
+		value = Boolean(value);
+		if (value !== this.#indeterminate) {
+			this.#indeterminate = value;
+			this.notify([this]);
+		}
+	}
+
+	/**
+	 * A checkbox toggles and a radio button checks before the click's listeners run, and goes back if
+	 * one cancels it; otherwise it fires `input` and `change`. Submit and reset buttons submit or reset
+	 * their form owner.
+	 * https://html.spec.whatwg.org/multipage/input.html#the-input-element:activation-behaviour
+	 */
+	[activation](): ActivationBehavior {
+		const { type } = this;
+		if (type === 'checkbox' || type === 'radio') {
+			const checkedness = this.#checkedness;
+			const indeterminate = this.#indeterminate;
+			let previous: HTMLInputElement | null = null;
+			return {
+				preActivate: () => {
+					if (type === 'checkbox') {
+						this.checked = !checkedness;
+						this.indeterminate = false;
+					} else {
+						previous =
+							radioGroup(this).find((radio) => radio.#checkedness) ?? (checkedness ? this : null);
+						this.checked = true;
+					}
+				},
+				// A listener can change the type; the old checkedness comes back whatever the type is now.
+				cancel: () => {
+					this.checked = checkedness;
+					if (type === 'checkbox') {
+						this.indeterminate = indeterminate;
+					} else if (
+						previous &&
+						previous !== this &&
+						previous.type === 'radio' &&
+						// Compared by name, form and tree rather than group: a listener may have made this
+						// input stop being a radio button.
+						previous.name === this.name &&
+						previous.form === this.form &&
+						previous.getRootNode() === this.getRootNode()
+					) {
+						previous.checked = true;
+					}
+				},
+				activate: () => {
+					// A radio button that was already checked hasn't changed, and an input that stopped being
+					// a checkbox or radio button fires nothing.
+					if (!this.isConnected || this.type !== type || (type === 'radio' && checkedness)) {
+						return;
+					}
+					fireInputAndChange(this);
+				},
+			};
+		}
+		if (type === 'submit' || type === 'image' || type === 'reset') {
+			return {
+				activate: () => {
+					const { form } = this;
+					if (isActuallyDisabled(this) || !form || !this.isConnected) {
+						return;
+					}
+					if (type === 'reset') {
+						form.reset();
+					} else {
+						submitForm(form, this);
+					}
+				},
+			};
+		}
+		// Every input has activation behavior, if only to do nothing, so a click on a text field inside a
+		// label or summary stays the field's own.
+		return NOTHING;
+	}
+
+	override [activationKeys](): ActivationKeys {
+		return keysByType.get(this.type) ?? NO_KEYS;
+	}
+
+	/**
+	 * Besides the keys that click it, arrow keys move to and check the next or previous radio button
+	 * in a group, and Enter in a field submits its form.
+	 */
+	override [keyboardDefault](event: KeyboardEvent): boolean {
+		const { type } = this;
+		const plain = !event.ctrlKey && !event.altKey && !event.metaKey;
+		if (type === 'radio' && event.type === 'keydown' && plain) {
+			const step = radioSteps.get(event.key);
+			if (step) {
+				this.#moveInGroup(step, event);
+				return true;
+			}
+		}
+		if (
+			event.key === 'Enter' &&
+			event.type === 'keydown' &&
+			plain &&
+			!keysByType.get(type)?.enter
+		) {
+			const { form } = this;
+			if (form) {
+				implicitlySubmit(form, event);
+			}
+			return true;
+		}
+		return super[keyboardDefault](event);
+	}
+
+	/** Focus and click the next radio button in this one's group that can take focus, wrapping around. */
+	#moveInGroup(step: 1 | -1, event: KeyboardEvent): void {
+		const group = radioGroup(this);
+		const start = group.indexOf(this);
+		for (let offset = 1; offset < group.length; offset++) {
+			const next = group[(((start + step * offset) % group.length) + group.length) % group.length]!;
+			// Arrows only reach radio buttons that could take focus and are rendered.
+			if (isFocusable(next) && !isHidden(next)) {
+				next.focus();
+				if (this.ownerDocument.activeElement !== next) {
+					return;
+				}
+				const { altKey, ctrlKey, metaKey, shiftKey } = event;
+				fireSyntheticClick(next, {
+					isTrusted: event.isTrusted,
+					modifiers: { altKey, ctrlKey, metaKey, shiftKey },
+				});
+				return;
+			}
+		}
+	}
+
+	/** Whether a checkbox shows as a switch, which turns on and off rather than being checked. */
+	get switch(): boolean {
+		return this.hasAttributeNS(null, 'switch');
+	}
+
+	set switch(value: boolean) {
+		setBooleanAttribute(this, { name: 'switch', value });
 	}
 
 	get readOnly(): boolean {
@@ -377,6 +581,22 @@ export class HTMLInputElement extends mixin(HTMLElement, [Disablable, Focusable,
 	}
 }
 
+const radioSteps = new Map<string, 1 | -1>([
+	['ArrowDown', 1],
+	['ArrowRight', 1],
+	['ArrowUp', -1],
+	['ArrowLeft', -1],
+]);
+
+/** What a checkbox or radio button fires once a click changed it. */
+function fireInputAndChange(input: HTMLInputElement): void {
+	dispatch(input, {
+		event: new Event('input', { bubbles: true, composed: true }),
+		isTrusted: true,
+	});
+	dispatch(input, { event: new Event('change', { bubbles: true }), isTrusted: true });
+}
+
 registerSteps({
 	attributeChanged(element, { name, toggled }) {
 		if (!(element instanceof HTMLInputElement)) {
@@ -400,3 +620,14 @@ registerSteps({
 		}
 	},
 });
+
+/** Whether `element` isn't rendered because it or an ancestor computes to `display: none`. */
+function isHidden(element: Element): boolean {
+	for (let node: Element | null = element; node; node = node.parentElement) {
+		const display = computedStyle(node).get('display');
+		if (display?.type === 'keyword' && display.value === 'none') {
+			return true;
+		}
+	}
+	return false;
+}

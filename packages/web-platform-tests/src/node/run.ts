@@ -269,6 +269,7 @@ export async function runWPTFile({
 				installTestDriver(scope, {
 					dispatch,
 					isFocusable: config.isFocusable,
+					computedRole: config.computedRole,
 				});
 			}
 			await Promise.resolve();

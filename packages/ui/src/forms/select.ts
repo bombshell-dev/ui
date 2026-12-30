@@ -7,14 +7,21 @@ import {
 	type HTMLOptGroupElement,
 	type HTMLOptionElement,
 	HTMLOptionsCollection,
+	type KeyboardEvent,
 	optionState,
 } from '../dom.ts';
+import { dispatch } from '../events/event-target.ts';
+import { keyboardDefault, type KeyboardDefault } from '../events/keyboard-default.ts';
+import { isActuallyDisabled } from './disabled.ts';
 import { HTMLCollection } from '../dom/html-collection.ts';
 import { setBooleanAttribute } from '../dom/attributes/reflect.ts';
 import { listOfOptions, selectedness, setSelectedness } from './selectedness.ts';
 import { mixin } from '../dom/mixins/mixin.ts';
 
-export class HTMLSelectElement extends mixin(HTMLElement, [Disablable, Focusable, FormControl]) {
+export class HTMLSelectElement
+	extends mixin(HTMLElement, [Disablable, Focusable, FormControl])
+	implements KeyboardDefault
+{
 	#options?: HTMLOptionsCollection;
 	#selectedOptions?: HTMLCollection;
 
@@ -96,6 +103,63 @@ export class HTMLSelectElement extends mixin(HTMLElement, [Disablable, Focusable
 	set value(value: string) {
 		const target = `${value}`;
 		this.#selectOnly(listOfOptions(this).find((option) => option.value === target));
+	}
+
+	/**
+	 * There is no picker to open, so arrow keys choose the previous or next option and Home and End the
+	 * first or last, skipping disabled ones, as a closed drop-down does on Windows and Linux. A change
+	 * fires `input` and `change`.
+	 */
+	[keyboardDefault](event: KeyboardEvent): boolean {
+		if (event.type !== 'keydown' || event.ctrlKey || event.altKey || event.metaKey) {
+			return false;
+		}
+		const all = listOfOptions(this);
+		const enabled = (option: HTMLOptionElement | undefined): boolean =>
+			option !== undefined && !isActuallyDisabled(option);
+		if (!all.some(enabled)) {
+			return false;
+		}
+		// Steps start from the selected option even when it is disabled, and skip disabled ones.
+		const current = all.findIndex((option) => selectedness(option));
+		const step = (from: number, by: 1 | -1): HTMLOptionElement | undefined => {
+			for (let index = from + by; index >= 0 && index < all.length; index += by) {
+				if (enabled(all[index])) {
+					return all[index];
+				}
+			}
+			return undefined;
+		};
+		let next: HTMLOptionElement | undefined;
+		switch (event.key) {
+			case 'ArrowDown':
+			case 'ArrowRight':
+				next = step(current, 1);
+				break;
+			case 'ArrowUp':
+			case 'ArrowLeft':
+				next = current < 0 ? step(-1, 1) : step(current, -1);
+				break;
+			case 'Home':
+			case 'PageUp':
+				next = step(-1, 1);
+				break;
+			case 'End':
+			case 'PageDown':
+				next = step(all.length, -1);
+				break;
+			default:
+				return false;
+		}
+		if (next && !selectedness(next)) {
+			this.#selectOnly(next);
+			dispatch(this, {
+				event: new Event('input', { bubbles: true, composed: true }),
+				isTrusted: true,
+			});
+			dispatch(this, { event: new Event('change', { bubbles: true }), isTrusted: true });
+		}
+		return true;
 	}
 
 	#selectOnly(target: HTMLOptionElement | undefined): void {
