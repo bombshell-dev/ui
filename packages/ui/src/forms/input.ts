@@ -18,6 +18,7 @@ import { keyboardDefault } from '../events/keyboard-default.ts';
 import { fireSyntheticClick } from '../events/synthetic-click.ts';
 import { isActuallyDisabled } from './disabled.ts';
 import { isFocusable } from '../focus/focusable.ts';
+import { computedStyle } from '../css/style-document.ts';
 import { registerSteps } from '../dom/steps.ts';
 import { dispatch } from '../events/event-target.ts';
 import { syncCheckedState } from './checked-state.ts';
@@ -387,7 +388,7 @@ export class HTMLInputElement
 		const start = group.indexOf(this);
 		for (let offset = 1; offset < group.length; offset++) {
 			const next = group[(((start + step * offset) % group.length) + group.length) % group.length]!;
-			// Arrows only reach radio buttons that could take focus and are shown.
+			// Arrows only reach radio buttons that could take focus and are rendered.
 			if (isFocusable(next) && !isHidden(next)) {
 				next.focus();
 				if (this.ownerDocument.activeElement !== next) {
@@ -611,10 +612,11 @@ registerSteps({
 	},
 });
 
-/** Whether `element` or an ancestor has the hidden attribute, so it isn't shown. */
+/** Whether `element` isn't rendered because it or an ancestor computes to `display: none`. */
 function isHidden(element: Element): boolean {
 	for (let node: Element | null = element; node; node = node.parentElement) {
-		if (node.hasAttributeNS(null, 'hidden')) {
+		const display = computedStyle(node).get('display');
+		if (display?.type === 'keyword' && display.value === 'none') {
 			return true;
 		}
 	}

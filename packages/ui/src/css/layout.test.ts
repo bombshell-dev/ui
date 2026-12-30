@@ -54,6 +54,15 @@ describe('Layout', () => {
 		expect([...new Layout(root).layout()]).toContainEqual(text('panel'));
 	});
 
+	it('does not lay out elements with the hidden attribute', () => {
+		const document = createHTMLDocument(() => {});
+		const root = document.createElement('div');
+		root.innerHTML = '<div>shown</div><div hidden>gone</div><span hidden>gone too</span>';
+		const ops = JSON.stringify([...new Layout(root).layout()]);
+		expect(ops).toContain('shown');
+		expect(ops).not.toContain('gone');
+	});
+
 	it('keeps a non-breaking space between boxes', () => {
 		const document = createHTMLDocument(() => {});
 		const root = document.createElement('div');

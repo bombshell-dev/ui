@@ -255,14 +255,15 @@ describe('keyboard edge cases', () => {
 		expect(submits).toEqual(['f', 'f']);
 	});
 
-	it('skips hidden radio buttons with arrow keys', () => {
-		const { document, press, $ } = setup(
-			'<input type=radio name=g id=a><input type=radio name=g id=b hidden><input type=radio name=g id=c>',
-		);
+	it('skips radio buttons that are not rendered with arrow keys', () => {
+		const { document, press, $ } = setup(`
+			<input type=radio name=g id=a><input type=radio name=g id=b hidden>
+			<input type=radio name=g id=c style="display: none"><span style="display: none"><input type=radio name=g id=d></span>
+			<input type=radio name=g id=e>`);
 		$('#a').focus();
 		press('ArrowDown');
-		expect(document.activeElement).toBe($('#c'));
-		expect($<HTMLInputElement>('#c').checked).toBe(true);
+		expect(document.activeElement).toBe($('#e'));
+		expect($<HTMLInputElement>('#e').checked).toBe(true);
 	});
 
 	it('steps select options from a disabled selected option', () => {
