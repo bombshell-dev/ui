@@ -204,6 +204,10 @@ export async function createUI(options: UIOptions): Promise<UI> {
 					// while the stream still holds it, so the stream gets its own copy.
 					await write(output, result.output.slice());
 					// Keep painting while an animation or transition runs, including one this frame's styles started.
+					// A box laid out before it had a size, such as an inset outline, draws right on the next frame.
+					if (layout.unmeasured) {
+						render.request();
+					}
 					if (style.animating && tick === undefined) {
 						const wait = Math.max(0, started + ANIMATION_FRAME_PERIOD - performance.now());
 						tick = setTimeout(() => {

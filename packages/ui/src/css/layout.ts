@@ -100,14 +100,30 @@ export class Layout {
 	#stableIds = new WeakMap<Element, string>();
 	#styles = new WeakMap<Element, BoxStyle>();
 	#root: Element;
+	/** The last frame's render info, which holds each box's size. */
+	#info: RenderInfo | undefined;
+	/** Boxes the last layout drew before it had their size, which the next one lays out afresh. */
+	#unmeasured = new Set<Element>();
+	#remeasure = new Set<Element>();
 
 	constructor(root: Element) {
 		this.#root = root;
 	}
 
+	/**
+	 * Whether the last layout drew a box it had no size for yet, such as an inset outline the first time, so the
+	 * next frame, laid out with this one's info, draws it right.
+	 */
+	get unmeasured(): boolean {
+		return this.#unmeasured.size > 0;
+	}
+
 	/** Serialize the root to TTY Ops, replaying subtrees absent from changes and unchanged in style. */
 	*layout({ changes: notified, info }: LayoutOptions = {}): IterableIterator<Op> {
 		const element = this.#root;
+		this.#info = info;
+		this.#remeasure = this.#unmeasured;
+		this.#unmeasured = new Set();
 		const restyled = updateStyles(element.ownerDocument);
 		const options: LayoutOptions = {
 			info,
@@ -214,6 +230,11 @@ export class Layout {
 		if (!changes || changes.has(element) || !info || !this.#styles.has(element)) {
 			return;
 		}
+		for (const unmeasured of this.#remeasure) {
+			if (element.contains(unmeasured)) {
+				return;
+			}
+		}
 		const id = this.#stableIds.get(element);
 		return id ? info.get(id)?.replay : undefined;
 	}
@@ -270,7 +291,11 @@ export class Layout {
 		}
 		yield open(stableId, props);
 		if (style.outline) {
-			yield* outlineOps(stableId, style.outline, style.clip);
+			const size = this.#info?.get(stableId)?.bounds;
+			if (!size && style.outline.width.across + style.outline.offset < 0) {
+				this.#unmeasured.add(element);
+			}
+			yield* outlineOps(stableId, style.outline, { clip: style.clip, size });
 		}
 		if (control) {
 			yield* control.ops;
@@ -557,11 +582,15 @@ function radiusCells(style: ComputedStyle, property: string): number {
 function* outlineOps(
 	id: string,
 	{ width, offset, color, radius }: Outline,
-	clip: BoxStyle['clip'],
+	{ clip, size }: { clip: BoxStyle['clip']; size: { width: number; height: number } | undefined },
 ): IterableIterator<Op> {
-	// A negative offset draws inside the box, but no further in than its middle.
-	const across = Math.max(width.across + offset, 0);
-	const down = Math.max(width.down + offset, 0);
+	// A negative offset draws inside the box. However far in, the ring stays at least twice its width on each
+	// axis, as CSS UI 4 asks, so it still draws rather than turn inside out. Until the box has a size, an inset
+	// ring stops at its edge.
+	const inset = (out: number, line: number, cells: number | undefined): number =>
+		out >= 0 ? out : cells === undefined ? 0 : Math.max(out, Math.ceil(line - cells / 2));
+	const across = inset(width.across + offset, width.across, size?.width);
+	const down = inset(width.down + offset, width.down, size?.height);
 	yield open(`${id} outline`, {
 		layout: { width: grow(), height: grow() },
 		floating: {

@@ -61,7 +61,7 @@ describe('outline', () => {
 			.toEqual([' ╭───╮', ' │abc│', ' ╰───╯', '', '']);
 	});
 
-	it('draws an inset ring for a negative outline-offset, no further in than the box', async () => {
+	it('draws an inset ring for a negative outline-offset', async () => {
 		await using ui = await createTestUI({ cols: 12, rows: 5 });
 		const { document, terminal } = ui;
 		document.body!.innerHTML =
@@ -70,6 +70,19 @@ describe('outline', () => {
 		await expect
 			.poll(() => terminal.screen.getLines())
 			.toEqual(['', '  ┌────┐', '  │ ab │', '  └────┘', '']);
+	});
+
+	it('draws further in for a more negative offset, but keeps the ring twice its width across', async () => {
+		const ring = async (offset: number, lines: string[]): Promise<void> => {
+			await using ui = await createTestUI({ cols: 14, rows: 7 });
+			ui.document.body!.innerHTML = `<div style="padding: 1px"><span style="display: flex; padding: 2px 4px; outline: 1px solid; outline-offset: ${offset}px">ab</span></div>`;
+			// The box is 10 by 5 cells. Its size comes from the first frame, so the ring settles on the next.
+			await expect.poll(() => ui.terminal.screen.getLines()).toEqual(lines);
+		};
+		await ring(-2, ['', '', '  ┌──────┐', '  │  ab  │', '  └──────┘', '', '']);
+		await ring(-3, ['', '', '   ┌────┐', '   │ ab │', '   └────┘', '', '']);
+		// Past the middle the ring stops shrinking, rather than turn inside out.
+		await ring(-6, ['', '', '     ┌┐', '     ││', '     └┘', '', '']);
 	});
 
 	it('draws one cell for the default medium width and for thick', async () => {
