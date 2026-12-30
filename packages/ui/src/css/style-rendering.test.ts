@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { createTestUI } from '../../test/ui.ts';
+import { createTestUI, type TestUI } from '../../test/ui.ts';
 import type { UI } from '../terminal/ui.ts';
-import type { Element } from '../dom.ts';
+import type { Element, HTMLElement } from '../dom.ts';
 import { CSSStyleSheet } from './style-sheet.ts';
 
 const green = { r: 0, g: 205, b: 0 };
@@ -474,5 +474,113 @@ describe('adopted stylesheets', () => {
 
 		sheet.replaceSync('.box { padding-left: 2px }');
 		await expect.poll(() => terminal.screen.getLines()).toEqual(['  X', '', '']);
+	});
+});
+
+describe('dependent styles', () => {
+	const lime = { r: 0, g: 200, b: 0 };
+
+	beforeEach(() => {
+		vi.stubEnv('COLORTERM', 'truecolor');
+	});
+
+	afterEach(() => {
+		vi.unstubAllEnvs();
+	});
+
+	/** Renders `html` under `css`, and returns a probe for the color of the cell that shows `mark`. */
+	async function render(ui: TestUI, { css, html }: { css: string; html: string }) {
+		const { document, terminal } = ui;
+		const sheet = new CSSStyleSheet();
+		sheet.replaceSync(css);
+		document.adoptedStyleSheets = [sheet];
+		document.body!.innerHTML = html;
+		await expect.poll(() => terminal.screen.getLines().join('\n')).toContain('H');
+		return (mark = 'H') => {
+			const lines = terminal.screen.getLines();
+			const row = lines.findIndex((line) => line.includes(mark));
+			return row < 0 ? undefined : terminal.getCell(row, lines[row]!.indexOf(mark)).fg;
+		};
+	}
+
+	it('repaint the next sibling when focus moves onto or off an element', async () => {
+		await using ui = await createTestUI({ cols: 12, rows: 2 });
+		const fg = await render(ui, {
+			css: 'button:focus + .hint { color: rgb(0 200 0) }',
+			html: '<button>b</button><span class="hint">H</span>',
+		});
+		const button = ui.document.querySelector('button') as HTMLElement;
+		expect(fg()).not.toMatchObject(lime);
+		button.focus();
+		await expect.poll(() => fg()).toMatchObject(lime);
+		button.blur();
+		await expect.poll(() => fg()).not.toMatchObject(lime);
+	});
+
+	it('repaint descendants of a focus-within ancestor that are not on the focus path', async () => {
+		await using ui = await createTestUI({ cols: 12, rows: 2 });
+		const fg = await render(ui, {
+			css: '.panel:focus-within .status { color: rgb(0 200 0) }',
+			html: '<div class="panel"><button>b</button><span class="status">H</span></div>',
+		});
+		const button = ui.document.querySelector('button') as HTMLElement;
+		button.focus();
+		await expect.poll(() => fg()).toMatchObject(lime);
+		button.blur();
+		await expect.poll(() => fg()).not.toMatchObject(lime);
+	});
+
+	it('repaint a child of an element whose :has() argument starts or stops matching', async () => {
+		await using ui = await createTestUI({ cols: 12, rows: 2 });
+		const fg = await render(ui, {
+			css: 'section:has(:focus) > .label { color: rgb(0 200 0) }',
+			html: '<section><span class="label">H</span><div><button>b</button></div></section>',
+		});
+		const button = ui.document.querySelector('button') as HTMLElement;
+		button.focus();
+		await expect.poll(() => fg()).toMatchObject(lime);
+		button.remove();
+		await expect.poll(() => fg()).not.toMatchObject(lime);
+	});
+
+	it('repaint descendants when an ancestor attribute changes', async () => {
+		await using ui = await createTestUI({ cols: 12, rows: 2 });
+		const fg = await render(ui, {
+			css: '[data-state="open"] .content { color: rgb(0 200 0) }',
+			html: '<div class="root"><div><span class="content">H</span></div></div>',
+		});
+		const root = ui.document.querySelector('.root')!;
+		root.setAttribute('data-state', 'open');
+		await expect.poll(() => fg()).toMatchObject(lime);
+		root.setAttribute('data-state', 'closed');
+		await expect.poll(() => fg()).not.toMatchObject(lime);
+	});
+
+	it('repaint later siblings when an earlier sibling changes class, moves, or is inserted or removed', async () => {
+		await using ui = await createTestUI({ cols: 12, rows: 2 });
+		const fg = await render(ui, {
+			css: '.selected ~ .item { color: rgb(0 200 0) }',
+			html: '<p><span class="first">a</span><span>b</span><span class="item">H</span></p>',
+		});
+		const { document } = ui;
+		const first = document.querySelector('.first')!;
+		const item = document.querySelector('.item')!;
+		first.classList.add('selected');
+		await expect.poll(() => fg()).toMatchObject(lime);
+		first.classList.remove('selected');
+		await expect.poll(() => fg()).not.toMatchObject(lime);
+
+		const selected = document.createElement('span');
+		selected.className = 'selected';
+		selected.append('s');
+		item.before(selected);
+		await expect.poll(() => fg()).toMatchObject(lime);
+		// Moving it after the item leaves no .selected before it.
+		item.after(selected);
+		await expect.poll(() => fg()).not.toMatchObject(lime);
+		item.before(selected);
+		await expect.poll(() => fg()).toMatchObject(lime);
+		selected.remove();
+		await expect.poll(() => fg()).not.toMatchObject(lime);
 	});
 });
