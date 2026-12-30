@@ -1,6 +1,6 @@
 /**
- * A Node loader for apps built on `@clack/ui`, loaded before the app with `node --import @clack/ui/loader app.js`.
- * It imports CSS module scripts as a browser does:
+ * A Node loader for apps built on `@clack/ui`, loaded before the app with `node --import @clack/ui/loader app.tsx`.
+ * It runs TypeScript, TSX and JSX (see `./loader/typescript.ts`), and imports CSS module scripts as a browser does:
  *
  * ```ts
  * import sheet from './app.css' with { type: 'css' };

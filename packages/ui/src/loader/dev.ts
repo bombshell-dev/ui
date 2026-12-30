@@ -1,5 +1,5 @@
 /**
- * The loader, for development: `node --import @clack/ui/loader/dev app.js`. On top of what `@clack/ui/loader`
+ * The loader, for development: `node --import @clack/ui/loader/dev app.tsx`. On top of what `@clack/ui/loader`
  * does, every CSS module imported from a file follows the file's changes, restyling the app in place.
  *
  * Use it instead of `node --watch` for styles: `--watch` restarts the app when a stylesheet changes too.

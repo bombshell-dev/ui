@@ -53,6 +53,7 @@
 		"@bomb.sh/css": "^0.4.2",
 		"@bomb.sh/html": "^0.2.0",
 		"@bomb.sh/tty": "catalog:",
+		"@nibling/typestrip": "^0.1.0",
 		"hueful": "^0.8.1"
 	},
 	"devDependencies": {
