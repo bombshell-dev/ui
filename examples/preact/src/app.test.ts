@@ -75,7 +75,7 @@ function draftRow(value: string): string {
 const EMPTY_DRAFT = draftRow('what needs doing?');
 
 /** The app's subtle text color, which labels rest in. */
-const SUBTLE = 'rgb(255 255 255 / 0.5)';
+const SUBTLE = 'rgba(255, 255, 255, 0.5)';
 
 /** The column task text starts on, past the label gutter: the checkbox, then a gap. */
 const KEYLINE_CELLS = 6;
@@ -139,6 +139,13 @@ describe('preact example', () => {
 
 		// Hit testing uses the last painted frame, so wait for the first one.
 		await expect.poll(ui.lines).toContain('      □ demo @clack/ui');
+		// The log listens from an effect, which runs after a paint, so wait until it reads the pointer.
+		await expect
+			.poll(() => {
+				ui.type('\x1b[<35;9;7M');
+				return ui.pane()[0];
+			})
+			.toBe('pointer  10   7');
 		// A checked-off task sinks below the unfinished ones.
 		click(8, 6);
 		await expect.poll(ui.lines).toContain('      ■ demo @clack/ui');
@@ -245,7 +252,7 @@ describe('preact example', () => {
 			[...ui.root.querySelectorAll('.label')].map(
 				(label) => (label as unknown as { style: { color: string } }).style.color,
 			);
-		expect(labels()).toEqual(['rgb(0 0 0 / 0.5)', 'rgb(0 0 0 / 0.5)']);
+		expect(labels()).toEqual(['rgba(0, 0, 0, 0.5)', 'rgba(0, 0, 0, 0.5)']);
 		// Body text keeps the terminal's own color.
 		const row = ui.lines().findIndex((line) => line.includes('demo @clack/ui'));
 		expect(ui.cell(row, KEYLINE_CELLS + 2).fg).toBeNull();

@@ -287,7 +287,7 @@ describe('Layout', () => {
 		const layout = new Layout(root);
 		const term = await createTerm({ width: 80, height: 24 });
 		const result = term.render([...layout.layout()]);
-		const values = vi.spyOn(child.style, 'values', 'get');
+		const values = vi.spyOn(child.style, 'cssText', 'get');
 		const padded = (left: number) => [
 			open('DOCUMENT: 0'),
 			open('DOCUMENT: 1', { layout: { padding: { left } } }),

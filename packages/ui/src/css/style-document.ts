@@ -174,13 +174,9 @@ class Mirror {
 		if (node instanceof Element) {
 			const attributes = [];
 			for (const attribute of attributesOf(node)) {
-				if (attribute.namespaceURI === null && attribute.localName !== 'style') {
+				if (attribute.namespaceURI === null) {
 					attributes.push({ ...ATTRIBUTE, localName: attribute.localName, value: attribute.value });
 				}
-			}
-			const inline = inlineStyleOf(node);
-			if (inline !== null) {
-				attributes.push({ ...ATTRIBUTE, localName: 'style', value: inline });
 			}
 			id = tree.createElement(node.localName, node.namespaceURI, attributes);
 			tree.setState(id, stateOf(node, focusPath.has(node)));
@@ -309,14 +305,10 @@ registerSteps({
 		}
 	},
 	attributeChanged(element, { name, value }) {
-		if (name === 'style') {
-			scripted.delete(element);
-		}
 		const entry = entries.get(element);
 		if (entry === undefined) {
 			return;
 		}
-		// The attribute's own text, so css reads declarations `element.style` drops and selectors see it as written.
 		if (value === null) {
 			entry.mirror.style.tree.removeAttribute(entry.id, { localName: name, namespace: null });
 		} else {
@@ -329,39 +321,6 @@ registerSteps({
 export function dataChanged(node: CharacterData): void {
 	const entry = entries.get(node);
 	entry?.mirror.style.tree.setData(entry.id, node.data);
-}
-
-/**
- * Elements whose inline style script changed through `element.style` since their `style` attribute was last set.
- * `element.style` keeps only the declarations ui knows, so the attribute's own text is css's source until then.
- */
-const scripted = new WeakSet<Element>();
-
-/** The inline style css reads: the `style` attribute as written, or `element.style` once script changed it. */
-function inlineStyleOf(element: Element): string | null {
-	const declarations = element.style.cssText;
-	if (scripted.has(element)) {
-		return declarations === '' ? null : declarations;
-	}
-	return element.getAttribute('style') ?? (declarations === '' ? null : declarations);
-}
-
-/**
- * Writes an element's inline style to its copy, as the `style` attribute css reads, after `element.style`
- * changed. Setting the attribute changes `element.style` too, and its own step then writes the attribute's text.
- */
-export function inlineStyleChanged(element: Element): void {
-	scripted.add(element);
-	const entry = entries.get(element);
-	if (entry === undefined) {
-		return;
-	}
-	const value = inlineStyleOf(element);
-	if (value === null) {
-		entry.mirror.style.tree.removeAttribute(entry.id, { localName: 'style', namespace: null });
-	} else {
-		entry.mirror.style.tree.setAttribute(entry.id, { ...ATTRIBUTE, localName: 'style', value });
-	}
 }
 
 /**
