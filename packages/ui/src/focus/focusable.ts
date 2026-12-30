@@ -11,6 +11,7 @@ import {
 } from '../dom.ts';
 import { isActuallyDisabled } from '../forms/disabled.ts';
 import { parseTabIndex } from './parse-tab-index.ts';
+import { isInClosedDetails } from '../html/details-content.ts';
 
 export function isMainSummary(element: HTMLSummaryElement): boolean {
 	const parent = element.parentElement;
@@ -36,6 +37,8 @@ export function isFocusable(element: HTMLElement): boolean {
 	for (let node: Node | null = element; node; node = node.parentNode) {
 		if (node instanceof HTMLElement && node.inert) return false;
 	}
+	// Content a closed details hides isn't rendered, so it can't take focus.
+	if (isInClosedDetails(element)) return false;
 	if (
 		element instanceof HTMLInputElement &&
 		asciiLowercase(element.getAttributeNS(null, 'type') ?? '') === 'hidden'

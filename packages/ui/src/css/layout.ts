@@ -16,6 +16,7 @@ import {
 import { convert, parse } from 'hueful';
 import { Element, Text, type Node } from '../dom.ts';
 import { HTML_NS, SVG_NS } from '../dom/namespaces.ts';
+import { renderedChildNodes } from '../html/details-content.ts';
 import { paintControl, TEXT_DIM, type ControlPaint, type PlaceholderStyle } from './controls.ts';
 import { computedStyle, UA_ACCENT, UA_ACCENT_TEXT, updateStyles } from './style-document.ts';
 import {
@@ -175,7 +176,7 @@ export class Layout {
 				hit = element;
 				rank = index;
 			}
-			for (const child of element.childNodes) {
+			for (const child of renderedChildNodes(element)) {
 				if (child instanceof Element && isRendered(child)) {
 					stack.push(child);
 				}
@@ -217,7 +218,7 @@ export class Layout {
 	*#open(element: Element, style: BoxStyle, stack: OpenContainer[]): IterableIterator<Op> {
 		const control = this.#control(element, style);
 		stack.push({
-			children: control ? NO_CHILDREN : element.childNodes.values(),
+			children: control ? NO_CHILDREN : renderedChildNodes(element),
 			decoration: style.decoration,
 		});
 		const stableId = this.#idOf(element);
@@ -299,7 +300,7 @@ function isRendered(element: Element): boolean {
 /** Inline elements collect descendant text using the outer element's styles. */
 function collectInlineText(element: Element): string {
 	let content = '';
-	const stack = [element.childNodes.values()];
+	const stack = [renderedChildNodes(element)];
 	while (stack.length > 0) {
 		const next = stack.at(-1)!.next();
 		if (next.done) {
@@ -307,7 +308,7 @@ function collectInlineText(element: Element): string {
 		} else if (next.value instanceof Text) {
 			content += next.value.data;
 		} else if (next.value instanceof Element && isRendered(next.value)) {
-			stack.push(next.value.childNodes.values());
+			stack.push(renderedChildNodes(next.value));
 		}
 	}
 	return content;

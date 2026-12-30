@@ -60,6 +60,22 @@ describe('click activation', () => {
 		expect(checkbox.checked).toBe(true);
 	});
 
+	it('keeps the content of a closed details out of the focus order', () => {
+		const { document, dispatch, $ } = setup(
+			'<button id=a>A</button><details id=d><summary id=s>More</summary><input id=i></details><button id=b>B</button>',
+		);
+		$('#a').focus();
+		dispatch({ type: 'keydown', key: 'Tab' });
+		expect(document.activeElement).toBe($('#s'));
+		dispatch({ type: 'keydown', key: 'Tab' });
+		expect(document.activeElement).toBe($('#b'));
+		$('#i').focus();
+		expect(document.activeElement).toBe($('#b'));
+		$<HTMLDetailsElement>('#d').open = true;
+		$('#i').focus();
+		expect(document.activeElement).toBe($('#i'));
+	});
+
 	it('opens and closes details from its summary, coalescing toggle events', async () => {
 		const { $ } = setup('<details id=d><summary id=s>More</summary><p>Body</p></details>');
 		const details = $<HTMLDetailsElement>('#d');
