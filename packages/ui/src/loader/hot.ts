@@ -1,4 +1,4 @@
-import { watch } from 'node:fs';
+import { watch, type FSWatcher } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { CSSStyleSheet } from '../css/style-sheet.ts';
 
@@ -7,7 +7,9 @@ import { CSSStyleSheet } from '../css/style-sheet.ts';
  * document that adopted it, so the app keeps its state.
  *
  * It watches the file's directory, not the file, because editors that save by writing a new file and renaming
- * it over the old one end a watch on the file itself. The watch doesn't keep the process alive.
+ * it over the old one end a watch on the file itself. The watch doesn't keep the process alive, and a watch that
+ * can't start or later fails (such as Linux running out of watchers) warns and leaves the app running without
+ * hot reload for that sheet.
  */
 export function hotStyleSheet(sheet: CSSStyleSheet, url: string): void {
 	const file = new URL(url);
@@ -28,13 +30,24 @@ export function hotStyleSheet(sheet: CSSStyleSheet, url: string): void {
 			sheet.replaceSync(next);
 		}
 	};
-	const watcher = watch(new URL('./', url), (_event, filename) => {
-		if (filename === name) {
-			// A failed reload is reported and the next change still reloads.
-			reading = reading.then(reload).catch((error: unknown) => {
-				process.emitWarning(`Couldn't reload ${url}: ${String(error)}`, 'HotReloadWarning');
-			});
-		}
+	const warn = (what: string, error: unknown): void => {
+		process.emitWarning(`Couldn't ${what} ${url}: ${String(error)}`, 'HotReloadWarning');
+	};
+	let watcher: FSWatcher;
+	try {
+		watcher = watch(new URL('./', url), (_event, filename) => {
+			if (filename === name) {
+				// A failed reload is reported and the next change still reloads.
+				reading = reading.then(reload).catch((error: unknown) => warn('reload', error));
+			}
+		});
+	} catch (error) {
+		warn('watch', error);
+		return;
+	}
+	watcher.on('error', (error) => {
+		warn('watch', error);
+		watcher.close();
 	});
 	watcher.unref();
 }

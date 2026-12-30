@@ -38,10 +38,17 @@ const prelude = `
 	const here = (name) => new URL(name, import.meta.url);
 `;
 
-/** Writes `files` into a new directory, runs `entry` there with `hook`, and gives what it printed. */
+/**
+ * Writes `files` into a new directory, runs `entry` there with `hook` (after the CommonJS `preload`, if any), and
+ * gives what it printed.
+ */
 async function run(
 	hook: string,
-	{ files, entry = 'app.mjs' }: { files: Record<string, string>; entry?: string },
+	{
+		files,
+		entry = 'app.mjs',
+		preload,
+	}: { files: Record<string, string>; entry?: string; preload?: string },
 ): Promise<unknown> {
 	const directory = pathToFileURL(`${await mkdtemp(`${tmpdir()}/loader-dev-`)}/`);
 	directories.push(directory);
@@ -50,6 +57,7 @@ async function run(
 	}
 	const { stdout } = await promisify(execFile)(process.execPath, [
 		'--no-warnings',
+		...(preload ? ['--require', fileURLToPath(new URL(preload, directory))] : []),
 		'--import',
 		hook,
 		fileURLToPath(new URL(entry, directory)),
@@ -178,6 +186,48 @@ describe('loader/dev', () => {
 			},
 		});
 		expect(result).toBe(true);
+	});
+
+	it('warns and keeps the app running when a watch fails to start, or fails later', async () => {
+		const app = `
+			${prelude}
+			const warnings = [];
+			process.on('warning', (warning) => warnings.push(warning.name));
+			const { default: sheet } = await import('./app.css', { with: { type: 'css' } });
+			const document = documentWith(sheet);
+			await until(() => warnings.length > 0);
+			console.log(JSON.stringify({ warnings, color: color(document) }));
+		`;
+		const preload = (watch: string): string => `
+			const fs = require('node:fs');
+			const { EventEmitter } = require('node:events');
+			const { syncBuiltinESMExports } = require('node:module');
+			const enospc = () => Object.assign(new Error('ENOSPC: System limit for number of file watchers reached'), { code: 'ENOSPC' });
+			fs.watch = ${watch};
+			syncBuiltinESMExports();
+		`;
+		const throws = await run(devLoader, {
+			preload: 'preload.cjs',
+			files: {
+				'app.css': 'p { color: red }',
+				'app.mjs': app,
+				'preload.cjs': preload('() => { throw enospc(); }'),
+			},
+		});
+		const fails = await run(devLoader, {
+			preload: 'preload.cjs',
+			files: {
+				'app.css': 'p { color: red }',
+				'app.mjs': app,
+				'preload.cjs': preload(`() => {
+					const watcher = Object.assign(new EventEmitter(), { unref() {}, close() {} });
+					setTimeout(() => watcher.emit('error', enospc()), 20);
+					return watcher;
+				}`),
+			},
+		});
+		expect(throws).toEqual({ warnings: ['HotReloadWarning'], color: 'red' });
+		expect(fails).toEqual({ warnings: ['HotReloadWarning'], color: 'red' });
 	});
 
 	it('leaves sheets alone without the dev loader', async () => {
