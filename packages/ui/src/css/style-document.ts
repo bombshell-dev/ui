@@ -78,6 +78,7 @@ class Mirror {
 		const colors = terminalColors.get(document);
 		this.style = new StyleDocument({
 			environment: {
+				...windowEnvironments.get(document),
 				inherited: ['font-weight'],
 				systemColors: colors?.systemColors ?? systemColorsOf({}),
 			},
@@ -380,9 +381,16 @@ export function styleDocumentOf(document: Document): StyleDocument {
 	return mirrorOf(document).style;
 }
 
-/** Changes what the document's media queries and `light-dark()` read, such as its window's color scheme. */
+/** What each document's window has set of the environment, for a copy made after it changes. */
+const windowEnvironments = new WeakMap<Document, Partial<Environment>>();
+
+/**
+ * Changes what the document's media queries, viewport units and `light-dark()` read, such as its window's color
+ * scheme or size. A document with no copy yet gets them when it is made, so setting them doesn't make one.
+ */
 export function setStyleEnvironment(document: Document, changes: Partial<Environment>): void {
-	mirrorOf(document).style.setEnvironment(changes);
+	windowEnvironments.set(document, { ...windowEnvironments.get(document), ...changes });
+	mirrors.get(document)?.style.setEnvironment(changes);
 }
 
 /** An sRGB color the terminal reports, 0–255 a channel. */

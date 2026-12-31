@@ -15,7 +15,7 @@ describe('outline', () => {
 		await using ui = await createTestUI({ cols: 12, rows: 5 });
 		const { document, terminal } = ui;
 		document.body!.innerHTML =
-			'<div style="padding: 1px 2px"><span style="display: flex; outline: 1px solid rgb(255 0 0)">abc</span>d</div>';
+			'<div style="padding: 1lh 2ch"><span style="display: flex; outline: 1px solid rgb(255 0 0)">abc</span>d</div>';
 
 		await expect
 			.poll(() => terminal.screen.getLines())
@@ -29,7 +29,7 @@ describe('outline', () => {
 		await using ui = await createTestUI({ cols: 12, rows: 7 });
 		const { document, terminal } = ui;
 		document.body!.innerHTML =
-			'<div style="padding: 2px 3px"><span style="display: flex; outline: 1px solid; outline-offset: 1px">ab</span></div>';
+			'<div style="padding: 2lh 3ch"><span style="display: flex; outline: 1px solid; outline-offset: 1ch">ab</span></div>';
 
 		await expect
 			.poll(() => terminal.screen.getLines())
@@ -40,7 +40,7 @@ describe('outline', () => {
 		await using ui = await createTestUI({ cols: 12, rows: 3 });
 		const { document, terminal } = ui;
 		document.body!.innerHTML =
-			'<div style="padding: 1px 2px"><span style="display: flex; outline: 1px none">ab</span></div>';
+			'<div style="padding: 1lh 2ch"><span style="display: flex; outline: 1px none">ab</span></div>';
 		const span = document.querySelector('span')!;
 
 		await expect.poll(() => terminal.screen.getLines()).toEqual(['', '  ab', '']);
@@ -54,7 +54,7 @@ describe('outline', () => {
 		await using ui = await createTestUI({ cols: 12, rows: 5 });
 		const { document, terminal } = ui;
 		document.body!.innerHTML =
-			'<div style="padding: 1px 2px"><span style="display: flex; outline: 1px solid; border-radius: 1px">abc</span></div>';
+			'<div style="padding: 1lh 2ch"><span style="display: flex; outline: 1px solid; border-radius: 1px">abc</span></div>';
 
 		await expect
 			.poll(() => terminal.screen.getLines())
@@ -65,7 +65,7 @@ describe('outline', () => {
 		await using ui = await createTestUI({ cols: 12, rows: 5 });
 		const { document, terminal } = ui;
 		document.body!.innerHTML =
-			'<div style="padding: 1px 2px"><span style="display: flex; padding: 1px 2px; outline: 1px solid; outline-offset: -1px">ab</span></div>';
+			'<div style="padding: 1lh 2ch"><span style="display: flex; padding: 1lh 2ch; outline: 1px solid; outline-offset: -1ch">ab</span></div>';
 
 		await expect
 			.poll(() => terminal.screen.getLines())
@@ -75,14 +75,16 @@ describe('outline', () => {
 	it('draws further in for a more negative offset, but keeps the ring twice its width across', async () => {
 		const ring = async (offset: number, lines: string[]): Promise<void> => {
 			await using ui = await createTestUI({ cols: 14, rows: 7 });
-			ui.document.body!.innerHTML = `<div style="padding: 1px"><span style="display: flex; padding: 2px 4px; outline: 1px solid; outline-offset: ${offset}px">ab</span></div>`;
+			ui.document.body!.innerHTML = `<div style="padding: 1lh 1ch"><span style="display: flex; padding: 2lh 4ch; outline: 1px solid; outline-offset: ${offset}ch">ab</span></div>`;
 			// The box is 10 by 5 cells. Its size comes from the first frame, so the ring settles on the next.
 			await expect.poll(() => ui.terminal.screen.getLines()).toEqual(lines);
 		};
-		await ring(-2, ['', '', '  ┌──────┐', '  │  ab  │', '  └──────┘', '', '']);
+		// An offset is one length for both axes: 2ch is 2 columns but 1 row, and 3ch rounds to 2 rows.
+		await ring(-2, ['', '  ┌──────┐', '  │      │', '  │  ab  │', '  │      │', '  └──────┘', '']);
 		await ring(-3, ['', '', '   ┌────┐', '   │ ab │', '   └────┘', '', '']);
 		// Past the middle the ring stops shrinking, rather than turn inside out.
 		await ring(-6, ['', '', '     ┌┐', '     ││', '     └┘', '', '']);
+		await ring(-12, ['', '', '     ┌┐', '     ││', '     └┘', '', '']);
 	});
 
 	it('draws one cell for the default medium width and for thick', async () => {
@@ -90,8 +92,8 @@ describe('outline', () => {
 		const { document, terminal } = ui;
 		document.body!.style.flexDirection = 'column';
 		document.body!.innerHTML =
-			'<div style="padding: 1px 2px"><span style="display: flex; outline: solid">a</span></div>' +
-			'<div style="padding: 1px 2px"><span style="display: flex; outline: thick solid">b</span></div>';
+			'<div style="padding: 1lh 2ch"><span style="display: flex; outline: solid">a</span></div>' +
+			'<div style="padding: 1lh 2ch"><span style="display: flex; outline: thick solid">b</span></div>';
 
 		await expect
 			.poll(() => terminal.screen.getLines())
@@ -102,7 +104,7 @@ describe('outline', () => {
 		await using ui = await createTestUI({ cols: 12, rows: 3 });
 		const { document, terminal } = ui;
 		document.body!.innerHTML =
-			'<div style="padding: 1px 2px"><span style="display: flex; outline: 1px solid; color: rgb(0 255 0)">ab</span></div>';
+			'<div style="padding: 1lh 2ch"><span style="display: flex; outline: 1px solid; color: rgb(0 255 0)">ab</span></div>';
 		const span = document.querySelector('span')!;
 
 		await expect.poll(() => terminal.getCell(0, 1).fg).toEqual({ r: 0, g: 255, b: 0 });
@@ -121,7 +123,7 @@ describe('outline', () => {
 		]
 			.map(
 				(style) =>
-					`<div style="padding: 1px 2px"><span style="display: flex; ${style}">ab</span></div>`,
+					`<div style="padding: 1lh 2ch"><span style="display: flex; ${style}">ab</span></div>`,
 			)
 			.join('');
 
@@ -134,7 +136,7 @@ describe('outline', () => {
 		await using ui = await createTestUI({ cols: 12, rows: 3 });
 		const { document, terminal } = ui;
 		document.body!.innerHTML =
-			'<div style="overflow: hidden; height: 1px"><span style="display: flex; outline: 1px solid">ab</span></div>';
+			'<div style="overflow: hidden; height: 1lh"><span style="display: flex; outline: 1px solid">ab</span></div>';
 
 		await expect.poll(() => terminal.screen.getLines()).toEqual(['ab', '', '']);
 	});
@@ -143,7 +145,7 @@ describe('outline', () => {
 		await using ui = await createTestUI({ cols: 12, rows: 3 });
 		const { document, terminal } = ui;
 		document.body!.innerHTML =
-			'<div style="padding: 1px 2px"><span style="display: flex; overflow: hidden; outline: 1px solid">ab</span></div>';
+			'<div style="padding: 1lh 2ch"><span style="display: flex; overflow: hidden; outline: 1px solid">ab</span></div>';
 
 		await expect.poll(() => terminal.screen.getLines()).toEqual([' ┌──┐', ' │ab│', ' └──┘']);
 	});
@@ -152,7 +154,7 @@ describe('outline', () => {
 		await using ui = await createTestUI({ cols: 12, rows: 3 });
 		const { document, terminal } = ui;
 		document.body!.innerHTML =
-			'<div style="padding: 1px 2px; gap: 1px"><span style="display: flex; outline: 1px solid">ab</span><span id="next" style="display: flex">cd</span></div>';
+			'<div style="padding: 1lh 2ch; gap: 1ch"><span style="display: flex; outline: 1px solid">ab</span><span id="next" style="display: flex">cd</span></div>';
 		const clicks: string[] = [];
 		document.addEventListener('click', (event) =>
 			clicks.push((event.target as Element).id || (event.target as Element).localName),

@@ -145,7 +145,7 @@ describe('preact example', () => {
 				ui.type('\x1b[<35;9;7M');
 				return ui.pane()[0];
 			})
-			.toBe('pointer  10   7');
+			.toBe('pointer  84 120');
 		// A checked-off task sinks below the unfinished ones.
 		click(8, 6);
 		await expect.poll(ui.lines).toContain('      ■ demo @clack/ui');
@@ -157,11 +157,11 @@ describe('preact example', () => {
 		]);
 		expect(ui.lines()).toContain('tasks · 2 left');
 		expect(ui.pane()).toEqual([
-			// The log reports viewport cells, which count the demo's padding.
-			'pointer  10   7',
-			'click   10   7',
-			'up   0  10   7',
-			'down 0  10   7',
+			// The log reports CSS px at the centre of each cell, which count the demo's padding.
+			'pointer  84 120',
+			'click   84 120',
+			'up   0  84 120',
+			'down 0  84 120',
 		]);
 
 		ui.terminal.press('Tab');
@@ -314,9 +314,9 @@ describe('preact example', () => {
 
 		// A motion report with no button held, at the bottom-right cell of the 64x16 terminal.
 		ui.terminal.type('\x1b[<35;64;16M');
-		await expect.poll(ui.pane).toEqual(['pointer  63  15']);
+		await expect.poll(ui.pane).toEqual(['pointer 508 248']);
 		ui.terminal.type('\x1b[<35;1;1M');
-		await expect.poll(ui.pane).toEqual(['pointer   0   0']);
+		await expect.poll(ui.pane).toEqual(['pointer   4   8']);
 	});
 
 	it('logs events newest first and fades them out', async () => {
@@ -326,7 +326,7 @@ describe('preact example', () => {
 		ui.terminal.type('\x1b[<0;2;2M\x1b[<0;2;2m');
 		await expect
 			.poll(ui.pane)
-			.toEqual(['pointer   1   1', 'click    1   1', 'up   0   1   1', 'down 0   1   1']);
-		await expect.poll(ui.pane, { timeout: 4000 }).toEqual(['pointer   1   1']);
+			.toEqual(['pointer  12  24', 'click   12  24', 'up   0  12  24', 'down 0  12  24']);
+		await expect.poll(ui.pane, { timeout: 4000 }).toEqual(['pointer  12  24']);
 	});
 });

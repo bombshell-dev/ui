@@ -281,7 +281,7 @@ describe('Layout', () => {
 		const document = createHTMLDocument(() => {});
 		const root = document.createElement('document');
 		const child = document.createElement('document');
-		child.style.paddingLeft = '2px';
+		child.style.paddingLeft = '2ch';
 		child.appendChild(document.createTextNode('content'));
 		root.appendChild(child);
 		const layout = new Layout(root);
@@ -302,7 +302,7 @@ describe('Layout', () => {
 		]).toEqual(padded(2));
 		expect(values).not.toHaveBeenCalled();
 
-		child.style.paddingLeft = '4px';
+		child.style.paddingLeft = '4ch';
 		expect([...layout.layout({ changes: new Set([root, child]), info: result.info })]).toEqual(
 			padded(4),
 		);
@@ -321,7 +321,7 @@ describe('Layout', () => {
 		hidden.setAttribute('style', 'display: none');
 		const texts = (ops: Op[]) => ops.flatMap((op) => ('content' in op ? [op.content] : []));
 		expect(texts([...layout.layout({ changes: new Set([root, hidden]) })])).toEqual(['other']);
-		other.style.paddingLeft = '1px';
+		other.style.paddingLeft = '1ch';
 		expect(texts([...layout.layout({ changes: new Set([root, other]) })])).toEqual(['other']);
 	});
 
@@ -467,8 +467,8 @@ describe('sparse layout options', () => {
 		const document = createHTMLDocument(() => {});
 		const body = document.body!;
 		body.style.flexDirection = 'column';
-		body.style.gap = '2px';
-		body.style.paddingLeft = '2px';
+		body.style.gap = '2lh';
+		body.style.paddingLeft = '2ch';
 		body.style.borderStyle = 'solid';
 		body.style.borderColor = 'blue';
 		body.style.borderTopWidth = '0px';
@@ -498,7 +498,7 @@ describe('sparse layout options', () => {
 		const document = createHTMLDocument(() => {});
 		const body = document.body!;
 		body.innerHTML =
-			'<div style="border-style: dashed; border-color: white; border-top-width: 0px; border-right-width: 0px; border-left-width: 0px; border-bottom-width: thin">a</div><div style="border-style: solid; border-left-width: thin; border-bottom-width: thin; border-top-width: thin; border-right-width: medium">b</div>';
+			'<div style="border-style: dashed; border-color: white; border-top-width: 0ch; border-right-width: 0ch; border-left-width: 0ch; border-bottom-width: thin">a</div><div style="border-style: solid; border-left-width: thin; border-bottom-width: thin; border-top-width: thin; border-right-width: medium">b</div>';
 		const opened = [...new Layout(body).layout()].filter((op) => 'id' in op).slice(1);
 		expect(opened[0]).toMatchObject({
 			border: { color: 'white', bottom: { width: 'thin', style: 'dashed' } },
@@ -771,7 +771,7 @@ describe('cursor', () => {
 		const document = createHTMLDocument(() => {});
 		const body = document.body!;
 		body.innerHTML =
-			'<input type="hidden" value="secret"><input size="4" style="padding-left: 1px; border-style: solid">';
+			'<input type="hidden" value="secret"><input size="4" style="padding-left: 1ch; border-style: solid">';
 		const ops = [...new Layout(body).layout()];
 		const field = ops[1];
 		assert(field && 'id' in field);
@@ -782,7 +782,7 @@ describe('cursor', () => {
 	it('lets CSS width and height override a text field’s default size', () => {
 		const document = createHTMLDocument(() => {});
 		const body = document.body!;
-		body.innerHTML = '<input size="4" style="width: 10px; height: 2px">';
+		body.innerHTML = '<input size="4" style="width: 10ch; height: 2lh">';
 		const field = [...new Layout(body).layout()][1];
 		assert(field && 'id' in field);
 		expect(field.layout).toMatchObject({ width: fixed(10), height: fixed(2) });
@@ -1735,9 +1735,9 @@ describe('box size and overflow', () => {
 		const document = createHTMLDocument(() => {});
 		const body = document.body!;
 		body.innerHTML = [
-			'<div style="width: 6px; height: 2px">fixed</div>',
+			'<div style="width: 6ch; height: 2lh">fixed</div>',
 			'<div style="width: 50%">half</div>',
-			'<div style="min-width: 3px; max-height: 4px">bounded</div>',
+			'<div style="min-width: 3ch; max-height: 4lh">bounded</div>',
 			'<div style="overflow: hidden">clipped</div>',
 			'<div style="overflow-x: clip">sideways</div>',
 		].join('');
@@ -1753,7 +1753,7 @@ describe('box size and overflow', () => {
 		]);
 
 		const term = await createTerm({ width: 20, height: 4 });
-		body.innerHTML = '<div style="width: 4px; overflow: clip">abcdefgh</div><div>X</div>';
+		body.innerHTML = '<div style="width: 4ch; overflow: clip">abcdefgh</div><div>X</div>';
 		const layout = new Layout(body);
 		const ops = [...layout.layout()];
 		const box = ops.find((op) => 'id' in op && op.id.startsWith('DIV'));

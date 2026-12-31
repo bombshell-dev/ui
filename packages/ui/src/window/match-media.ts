@@ -7,6 +7,7 @@ import { inheritNodeEventTarget, type EventOptions } from '../dom.ts';
 import { hasEventListeners, type ListenerCallback } from '../events/event-target.ts';
 import { defineEventHandlers } from '../events/event-handlers.ts';
 import { HTML_NS } from '../dom/namespaces.ts';
+import { CELL } from '../css/cell.ts';
 import { setStyleEnvironment } from '../css/style-document.ts';
 import type { Window } from './window.ts';
 
@@ -211,6 +212,27 @@ export function setColorScheme(window: Window, colorScheme: ColorScheme): boolea
 	}
 	environment.setEnvironment({ colorScheme });
 	return true;
+}
+
+/**
+ * Sets the size of `window`'s viewport from the terminal's columns and rows, in CSS px at one cell per 8 by 16 px,
+ * which `width` and `height` media queries, viewport units and `innerWidth` and `innerHeight` read. A change
+ * after the first fires `resize` at the window, as a browser does.
+ */
+export function setViewport(
+	window: Window,
+	{ columns, rows }: { columns: number; rows: number },
+): void {
+	const environment = mediaEnvironment(window);
+	const { width, height } = environment.environment;
+	const next = { width: columns * CELL.width, height: rows * CELL.height };
+	if (next.width === width && next.height === height) {
+		return;
+	}
+	environment.setEnvironment(next);
+	if (Number.isFinite(width)) {
+		window.dispatchEvent(new Event('resize'));
+	}
 }
 
 /**

@@ -33,6 +33,16 @@ export class Window extends EventTarget implements RequestAnimationFrame {
 		return this.document.getSelection();
 	}
 
+	/** The viewport's width in CSS px: 8 a column, or 0 before the window has a terminal. */
+	get innerWidth(): number {
+		return viewportSize(this).width;
+	}
+
+	/** The viewport's height in CSS px: 16 a row, or 0 before the window has a terminal. */
+	get innerHeight(): number {
+		return viewportSize(this).height;
+	}
+
 	/** A live result for a media query, such as `(prefers-color-scheme: dark)`, in this terminal. */
 	matchMedia(query: string): MediaQueryList {
 		if (arguments.length === 0) {
@@ -52,6 +62,14 @@ export class Window extends EventTarget implements RequestAnimationFrame {
 }
 
 inheritNodeEventTarget(Window.prototype);
+
+function viewportSize(window: Window): { width: number; height: number } {
+	const { width, height } = mediaEnvironment(window).environment;
+	return {
+		width: Number.isFinite(width) ? width : 0,
+		height: Number.isFinite(height) ? height : 0,
+	};
+}
 
 // Types the on* accessors defined below.
 export interface Window extends GlobalEventHandlers {}

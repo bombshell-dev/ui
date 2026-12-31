@@ -93,7 +93,8 @@ describe('UI pointer input', () => {
 			const mouse = event as PointerEvent;
 			expect(event.target).toBe(ui.second);
 			expect(event.isTrusted).toBe(true);
-			expect([mouse.clientX, mouse.clientY]).toEqual([2, 1]);
+			// The centre of column 2, row 1, in CSS px.
+			expect([mouse.clientX, mouse.clientY]).toEqual([20, 24]);
 		}
 		const [down, , up, , click] = received as PointerEvent[];
 		expect([down!.button, down!.buttons, down!.pointerType, down!.isPrimary]).toEqual([

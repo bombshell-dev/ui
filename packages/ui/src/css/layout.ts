@@ -17,6 +17,7 @@ import { convert, parse } from 'hueful';
 import { Element, Text, type Node } from '../dom.ts';
 import { HTML_NS, SVG_NS } from '../dom/namespaces.ts';
 import { renderedChildNodes } from '../html/details-content.ts';
+import { CELL } from './cell.ts';
 import { paintControl, TEXT_DIM, type ControlPaint, type PlaceholderStyle } from './controls.ts';
 import { computedStyle, UA_ACCENT, UA_ACCENT_TEXT, updateStyles } from './style-document.ts';
 import {
@@ -42,7 +43,8 @@ const NO_DECORATION: Decoration = Object.freeze({});
 interface Outline {
 	/** The ring's line weight in cells: across for its left and right sides, down for its top and bottom. */
 	readonly width: { readonly across: number; readonly down: number };
-	readonly offset: number;
+	/** How far the ring sits outside the border box in cells, across and down; negative is inside. */
+	readonly offset: { readonly across: number; readonly down: number };
 	/** A color as CSS text, or `currentcolor`. */
 	readonly color: string;
 	/** Each corner's radius in cells, from the element's `border-radius`, which an outline follows. */
@@ -292,7 +294,8 @@ export class Layout {
 		yield open(stableId, props);
 		if (style.outline) {
 			const size = this.#info?.get(stableId)?.bounds;
-			if (!size && style.outline.width.across + style.outline.offset < 0) {
+			const { width: line, offset } = style.outline;
+			if (!size && (line.across + offset.across < 0 || line.down + offset.down < 0)) {
 				this.#unmeasured.add(element);
 			}
 			yield* outlineOps(stableId, style.outline, { clip: style.clip, size });
@@ -527,8 +530,8 @@ function valueColorText(value: CssValue): string {
 /**
  * An element's outline, from `outline-style`, `outline-width`, `outline-color` and `outline-offset`. The width is a
  * line weight, scaled to cells as a border's is, but any visible outline is at least one cell wide: a ring can't be
- * thinner, so `thin`, `medium` and `thick` all draw one cell. The offset is a length, read as cells as padding is,
- * and may be negative. `auto` draws solid, as a focus ring. Every style draws solid lines, as wide borders do.
+ * thinner, so `thin`, `medium` and `thick` all draw one cell. The offset is a length, rounded to cells on each
+ * axis, and may be negative. `auto` draws solid, as a focus ring. Every style draws solid lines, as wide borders do.
  */
 function outlineOf(element: Element, style: ComputedStyle): Outline | undefined {
 	const outlineStyle = keyword(style.get('outline-style'));
@@ -544,12 +547,15 @@ function outlineOf(element: Element, style: ComputedStyle): Outline | undefined 
 		return undefined;
 	}
 	const offset = signedLengthPx(style, 'outline-offset');
+	// One offset spaces both axes, so half a row rounds away from the box: `1ch` is a column and a row.
+	const offsetCells = (cell: number): number =>
+		Number.isFinite(offset) ? Math.sign(offset) * Math.round(Math.abs(offset) / cell) : 0;
 	return {
 		width: {
 			across: Math.max(1, Math.round(px / CELL.width)),
 			down: Math.max(1, Math.round(px / CELL.height)),
 		},
-		offset: Number.isFinite(offset) ? Math.round(offset) : 0,
+		offset: { across: offsetCells(CELL.width), down: offsetCells(CELL.height) },
 		// `auto`, the initial color, is the text color here, as it is in browsers for an outline that isn't `auto`.
 		color: keyword(color) === 'auto' ? 'currentcolor' : colorText(element, style, 'outline-color'),
 		radius: {
@@ -562,13 +568,16 @@ function outlineOf(element: Element, style: ComputedStyle): Outline | undefined 
 }
 
 /**
- * A corner radius in cells, read as padding is. An elliptical radius takes its horizontal length, and a percentage,
- * which is of the box's size, isn't known before layout, so it reads as none.
+ * A corner radius in columns. tty rounds any corner with a radius, so any radius at all is at least one. An
+ * elliptical radius takes its horizontal length, and a percentage, which is of the box's size, isn't known before
+ * layout, so it reads as none.
  */
 function radiusCells(style: ComputedStyle, property: string): number {
 	const value = style.get(property);
 	const first = value?.type === 'list' ? value.items[0] : value;
-	return first?.type === 'number' && first.unit === 'px' ? Math.max(0, Math.round(first.value)) : 0;
+	return first?.type === 'number' && first.unit === 'px' && first.value > 0
+		? Math.max(1, Math.round(first.value / CELL.width))
+		: 0;
 }
 
 /**
@@ -589,8 +598,8 @@ function* outlineOps(
 	// ring stops at its edge.
 	const inset = (out: number, line: number, cells: number | undefined): number =>
 		out >= 0 ? out : cells === undefined ? 0 : Math.max(out, Math.ceil(line - cells / 2));
-	const across = inset(width.across + offset, width.across, size?.width);
-	const down = inset(width.down + offset, width.down, size?.height);
+	const across = inset(width.across + offset.across, width.across, size?.width);
+	const down = inset(width.down + offset.down, width.down, size?.height);
 	yield open(`${id} outline`, {
 		layout: { width: grow(), height: grow() },
 		floating: {
@@ -613,9 +622,6 @@ function* outlineOps(
 	});
 	yield close();
 }
-
-/** CSS px in one terminal cell, across and down. */
-const CELL = { width: 8, height: 16 } as const;
 
 /**
  * A border width in cells. A `thin` (1px) border draws as a line inside the box's edge cells, an underline for a
@@ -643,10 +649,13 @@ function signedLengthPx(style: ComputedStyle, property: string): number {
 	return value?.type === 'number' && value.unit === 'px' ? value.value : style.usedLength(property);
 }
 
-/** A length in cells. Until tty takes CSS px, ui keeps one cell per px. */
-function lengthCells(style: ComputedStyle, property: string): number {
+/**
+ * A length in whole cells along an axis, for padding and gap, which tty only takes in whole cells. Half a cell rounds
+ * down, as tty's cell coverage does (renderer-spec §7.11).
+ */
+function lengthCells(style: ComputedStyle, property: string, axis: 'width' | 'height'): number {
 	const px = lengthPx(style, property);
-	return Number.isFinite(px) ? Math.round(px) : 0;
+	return Number.isFinite(px) ? Math.ceil(px / CELL[axis] - 0.5) : 0;
 }
 
 /**
@@ -666,7 +675,10 @@ function sizing(style: ComputedStyle, axis: 'width' | 'height'): SizingAxis | un
 	return minCells === 0 && maxCells === 0 ? undefined : fit(minCells, maxCells);
 }
 
-/** A length in cells, a percentage as tty's `percent()`, or undefined for `auto` and `none`. */
+/**
+ * A length in cells, which may be fractional, a percentage as tty's `percent()`, or undefined for `auto` and `none`.
+ * A width is in columns and a height in rows.
+ */
 function lengthOrPercent(style: ComputedStyle, property: string): number | SizingAxis | undefined {
 	const value = style.get(property);
 	if (value === undefined || value.type === 'keyword') {
@@ -675,7 +687,8 @@ function lengthOrPercent(style: ComputedStyle, property: string): number | Sizin
 	if (value.type === 'number' && value.unit === '%') {
 		return percent(value.value / 100);
 	}
-	return lengthCells(style, property);
+	const px = lengthPx(style, property);
+	return Number.isFinite(px) ? px / CELL[property.endsWith('width') ? 'width' : 'height'] : 0;
 }
 
 /** Whether `overflow-x` or `overflow-y` clips: every value but `visible` does. */
@@ -728,12 +741,16 @@ function boxStyle(element: Element): BoxStyle {
 	return {
 		display: displayOf(style),
 		direction,
-		gap: lengthCells(style, direction === 'column' ? 'row-gap' : 'column-gap'),
+		gap: lengthCells(
+			style,
+			direction === 'column' ? 'row-gap' : 'column-gap',
+			direction === 'column' ? 'height' : 'width',
+		),
 		padding: {
-			top: lengthCells(style, 'padding-top'),
-			right: lengthCells(style, 'padding-right'),
-			bottom: lengthCells(style, 'padding-bottom'),
-			left: lengthCells(style, 'padding-left'),
+			top: lengthCells(style, 'padding-top', 'height'),
+			right: lengthCells(style, 'padding-right', 'width'),
+			bottom: lengthCells(style, 'padding-bottom', 'height'),
+			left: lengthCells(style, 'padding-left', 'width'),
 		},
 		borderStyle: borderStyleOf(style),
 		border: {

@@ -127,7 +127,7 @@ describe('style rendering', () => {
 		const column = document.createElement('span');
 		column.style.display = 'flex';
 		column.style.flexDirection = 'column';
-		column.style.gap = '1px';
+		column.style.gap = '1lh';
 		column.appendChild(label(document, 'A'));
 		column.appendChild(label(document, 'B'));
 		document.body!.appendChild(column);
@@ -140,12 +140,12 @@ describe('style rendering', () => {
 		await using ui = await createTestUI({ cols: 12, rows: 4 });
 		const { document, terminal } = ui;
 		document.body!.style.flexDirection = 'column';
-		document.body!.style.gap = '1px';
+		document.body!.style.gap = '1lh';
 		const flow = document.createElement('div');
 		flow.style.display = 'inline';
 		// These declarations apply to flex containers, not inline text.
 		flow.style.flexDirection = 'column';
-		flow.style.gap = '3px';
+		flow.style.gap = '3lh';
 		flow.appendChild(document.createTextNode('A'));
 		flow.appendChild(label(document, 'B'));
 		document.body!.appendChild(flow);
@@ -160,11 +160,11 @@ describe('style rendering', () => {
 		document.body!.style.flexDirection = 'column';
 		const row = document.createElement('div');
 		const padded = document.createElement('div');
-		padded.style.gap = '2px';
-		padded.style.paddingTop = '1px';
-		padded.style.paddingRight = '3px';
-		padded.style.paddingBottom = '1px';
-		padded.style.paddingLeft = '2px';
+		padded.style.gap = '2ch';
+		padded.style.paddingTop = '1lh';
+		padded.style.paddingRight = '3ch';
+		padded.style.paddingBottom = '1lh';
+		padded.style.paddingLeft = '2ch';
 		const inner = document.createElement('div');
 		inner.appendChild(label(document, 'A'));
 		inner.appendChild(label(document, 'B'));
@@ -237,10 +237,10 @@ describe('style rendering', () => {
 		const box = document.createElement('div');
 		box.style.borderStyle = 'solid';
 		box.style.borderColor = 'rgb(0 0 238)';
-		box.style.paddingTop = '1px';
-		box.style.paddingRight = '1px';
-		box.style.paddingBottom = '1px';
-		box.style.paddingLeft = '1px';
+		box.style.paddingTop = '1lh';
+		box.style.paddingRight = '1ch';
+		box.style.paddingBottom = '1lh';
+		box.style.paddingLeft = '1ch';
 		box.appendChild(document.createTextNode('X'));
 		document.body!.appendChild(box);
 
@@ -328,7 +328,7 @@ describe('style rendering', () => {
 	it('concatenates adjacent text nodes verbatim without inserting gaps inside a span', async () => {
 		await using ui = await createTestUI({ cols: 32, rows: 2 });
 		const { document, terminal } = ui;
-		document.body!.style.gap = '2px';
+		document.body!.style.gap = '2ch';
 		const flow = document.createElement('span');
 		flow.appendChild(document.createTextNode('  Hello '));
 		flow.appendChild(document.createTextNode('   world  '));
@@ -343,7 +343,7 @@ describe('style rendering', () => {
 		await using ui = await createTestUI({ cols: 10, rows: 5 });
 		const { document, terminal } = ui;
 		document.body!.style.flexDirection = 'column';
-		document.body!.style.gap = '1px';
+		document.body!.style.gap = '1lh';
 		document.body!.style.color = 'rgb(0 205 0)';
 		const flow = document.createElement('span');
 		flow.appendChild(document.createTextNode('one '));
@@ -472,7 +472,7 @@ describe('adopted stylesheets', () => {
 		document.adoptedStyleSheets = [sheet];
 		await expect.poll(() => terminal.screen.getLines()).toEqual(['┌─┐', '│X│', '└─┘']);
 
-		sheet.replaceSync('.box { padding-left: 2px }');
+		sheet.replaceSync('.box { padding-left: 2ch }');
 		await expect.poll(() => terminal.screen.getLines()).toEqual(['  X', '', '']);
 	});
 });

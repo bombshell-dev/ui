@@ -9,6 +9,7 @@ import {
 	type Document,
 	type Element,
 } from '../dom.ts';
+import { CELL } from '../css/cell.ts';
 import { getUserAgentStates } from '../dom/element-state.ts';
 import { setBeingActivated } from './active-state.ts';
 import { dispatch } from './event-target.ts';
@@ -49,10 +50,11 @@ export function createPointerDispatch(
 		cancelable: true,
 		composed: true,
 		view: document.defaultView ?? null,
-		clientX: native.x,
-		clientY: native.y,
-		screenX: native.x,
-		screenY: native.y,
+		// CSS px at the centre of the cell, the point tty hit-tests at.
+		clientX: (native.x + 0.5) * CELL.width,
+		clientY: (native.y + 0.5) * CELL.height,
+		screenX: (native.x + 0.5) * CELL.width,
+		screenY: (native.y + 0.5) * CELL.height,
 		buttons,
 		altKey: native.altKey,
 		ctrlKey: native.ctrlKey,

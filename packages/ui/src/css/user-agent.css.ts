@@ -1,5 +1,7 @@
 /** The built-in stylesheet, in the user-agent origin of every document's cascade. */
 export const stylesheet = /* css */ `
+/* A terminal line is one row, so a line box is 1em, 16px, and \`1lh\` is a row as \`1ch\` is a column. */
+html { line-height: 1; }
 /* Every box lays out as a flex row in the terminal, except inline elements. */
 * { display: flex; }
 span { display: inline; }
@@ -20,7 +22,7 @@ s, strike, del { text-decoration: line-through; }
    on any theme. The line is that color, translucent, so it dims against the fill. */
 kbd {
 	background-color: light-dark(rgb(0 0 0 / 0.12), rgb(255 255 255 / 0.12));
-	padding-left: 1px;
+	padding-left: 1ch;
 	border-style: solid;
 	border-color: color-mix(in srgb, currentcolor 47%, transparent);
 	border-width: 0 thin thin 0;
@@ -33,7 +35,7 @@ input, textarea, select { display: inline-block; font-weight: normal; }
 /* Text fields paint as filled cells with a cell of padding on each side rather than a bordered box, so they
    stay one row tall. Filled controls lay a translucent state layer over the terminal's background, black in a
    light scheme and white in a dark one, and a stronger one on hover and focus. */
-input { background-color: light-dark(rgb(0 0 0 / 0.08), rgb(255 255 255 / 0.08)); padding-left: 1px; padding-right: 1px; }
+input { background-color: light-dark(rgb(0 0 0 / 0.08), rgb(255 255 255 / 0.08)); padding-left: 1ch; padding-right: 1ch; }
 /* Checkboxes and radio buttons paint only their mark, which takes the accent color when checked. */
 input:is([type=checkbox i], [type=radio i]) { background-color: transparent; padding-left: 0px; padding-right: 0px; }
 /* Disabled checkboxes and radio buttons fade, checked or not, to the ink of disabled text. */
@@ -44,7 +46,7 @@ input:is([type=checkbox i], [type=radio i]):disabled {
 
 /* Drop-downs paint as filled cells with a cell of padding on each side rather than a bordered box, so they
    stay one row tall. */
-select { background-color: light-dark(rgb(0 0 0 / 0.08), rgb(255 255 255 / 0.08)); padding-left: 1px; padding-right: 1px; }
+select { background-color: light-dark(rgb(0 0 0 / 0.08), rgb(255 255 255 / 0.08)); padding-left: 1ch; padding-right: 1ch; }
 /* Disabled fields and drop-downs fade their text, as disabled buttons do. The ink is the text color they inherit,
    translucent over the fill, rather than the palette's bright black, which some themes make their background's
    color and others nearly their text's, so it fades by the same amount on every theme and inside any panel. */
@@ -53,7 +55,7 @@ select { background-color: light-dark(rgb(0 0 0 / 0.08), rgb(255 255 255 / 0.08)
 /* Text areas paint as filled cells with a cell of padding on each side rather than a bordered box. Their
    text wraps at the content box, which can't clip sideways without stopping the wrap, so a word wider
    than the box stops at the text area's own edge instead. */
-textarea { background-color: light-dark(rgb(0 0 0 / 0.08), rgb(255 255 255 / 0.08)); padding-left: 1px; padding-right: 1px; overflow-x: clip; }
+textarea { background-color: light-dark(rgb(0 0 0 / 0.08), rgb(255 255 255 / 0.08)); padding-left: 1ch; padding-right: 1ch; overflow-x: clip; }
 
 /* Placeholders take the field's own text color at half strength over the field rather than the terminal's faint text, whose strength each
    terminal sets: at Ghostty's default half opacity it falls under 3:1 on most light themes. Half ink keeps 3:1 on
@@ -67,8 +69,8 @@ input[type=hidden i] { display: none; }
 button, input:is([type=submit i], [type=reset i], [type=button i]) {
 	background-color: AccentColor;
 	color: AccentColorText;
-	padding-left: 1px;
-	padding-right: 1px;
+	padding-left: 1ch;
+	padding-right: 1ch;
 }
 /* Disabled buttons lose the accent and fade like a disabled field, as browsers fade them. */
 :is(button, input:is([type=submit i], [type=reset i], [type=button i])):disabled {
