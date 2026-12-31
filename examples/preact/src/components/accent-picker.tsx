@@ -8,7 +8,7 @@ import { Field } from './field.tsx';
  * The accents to pick from, by name. app.css gives each its `accent-color` (`[data-accent=…]`), and the root
  * transitions between them. `auto` takes away the root's `data-accent`, leaving the stylesheet's own accent.
  */
-export const ACCENTS = ['auto', 'teal', 'sky', 'violet', 'pink', 'orange', 'lime'] as const;
+export const ACCENTS = ['auto', 'blue', 'magenta', 'red', 'yellow', 'green'] as const;
 
 export type Accent = (typeof ACCENTS)[number];
 

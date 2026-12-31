@@ -173,8 +173,8 @@
 }
 
 /* The accent picker. The root's accent eases from one pick to the next, and every control and `AccentColor`
-   follow it. Palette colors (-ansi-*) blend through css's default palette, then land on the terminal's own
-   color, so the picks are RGB. */
+   follow it. The picks are the terminal's own palette colors: with truecolor, css eases between the colors the
+   terminal reported, and each pick lands on its palette entry, so it follows the terminal's theme. */
 /* A color to ease from: `auto` isn't one, so a pick from it would switch at once. This is the user-agent's
    accent, as `auto` gives it, and the `auto` swatch shows it too. */
 :root,
@@ -187,28 +187,24 @@
 	transition: accent-color 500ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
-[data-accent='teal'] {
-	accent-color: rgb(45 212 191);
+[data-accent='blue'] {
+	accent-color: -ansi-blue;
 }
 
-[data-accent='sky'] {
-	accent-color: rgb(56 189 248);
+[data-accent='magenta'] {
+	accent-color: -ansi-magenta;
 }
 
-[data-accent='violet'] {
-	accent-color: rgb(167 139 250);
+[data-accent='red'] {
+	accent-color: -ansi-red;
 }
 
-[data-accent='pink'] {
-	accent-color: rgb(244 114 182);
+[data-accent='yellow'] {
+	accent-color: -ansi-yellow;
 }
 
-[data-accent='orange'] {
-	accent-color: rgb(251 146 60);
-}
-
-[data-accent='lime'] {
-	accent-color: rgb(163 230 53);
+[data-accent='green'] {
+	accent-color: -ansi-green;
 }
 
 .swatches {
@@ -263,12 +259,15 @@ button:focus-visible {
 	color: accentcolor;
 }
 
-/* Pressed: a button inverts while the pointer holds it or Space is down on it, and a task row's text dims while
-   it's pressed, as its label passes the press to the checkbox. An inversion rather than a darker mix, because a
-   palette accent can't be mixed until ui has the terminal's real palette. */
+/* Pressed: a button darkens while the pointer holds it or Space is down on it, and a task row's text dims while
+   it's pressed, as its label passes the press to the checkbox. */
 button:active {
-	background-color: accentcolortext;
-	color: accentcolor;
+	background-color: color-mix(in srgb, accentcolor 70%, black);
+}
+
+.tabs > [role='tab'][aria-selected='false']:active {
+	background-color: transparent;
+	color: color-mix(in srgb, accentcolor 70%, black);
 }
 
 .task:active > span {

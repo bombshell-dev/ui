@@ -23,18 +23,21 @@ screen. The add button's icon is a [Nerd Font](https://www.nerdfonts.com) glyph 
 ## What it exercises
 
 - An author stylesheet, adopted with `document.adoptedStyleSheets`: `:hover`, `:focus-visible`,
-  `:focus-within`, `:has()`, `:active`, `light-dark()`, `accent-color` and
+  `:focus-within`, `:has()`, `:active`, `light-dark()`, `color-mix()`, `accent-color` and
   `AccentColor`.
 - A form: Enter in the draft field submits it, and the add button is its submit button. Buttons
   click on Enter or Space, and checkboxes toggle on Space.
 - Task rows are each checkbox's `<label>`, so a click anywhere on a row toggles it.
 - Filter tabs as an ARIA `tablist` of `tab`s with `aria-selected`, a roving `tabindex`, and arrow,
   Home and End keys. The accent picker is a `radiogroup` of `radio`s, and the event log is a `log`.
-- `:active`: a button inverts while the pointer holds it or Space is down on it, and a task's text
-  dims while its row is pressed.
+- `:active`: a button darkens, through `color-mix()`, while the pointer holds it or Space is down on
+  it, and a task's text dims while its row is pressed.
 - Focus rings drawn from `outline` and `border-radius`, only where `:focus-visible` matches.
 - CSS animations and transitions: log entries fade out with `@keyframes`, a new task flashes, and
-  the root's `accent-color` eases to each pick from the `t` hue picker.
+  the root's `accent-color` eases to each pick from the `t` hue picker. The picks are the
+  terminal's own palette colors (`-ansi-*`): with truecolor, ui hands css the palette the terminal
+  reports, so the ease and the mixes use the terminal's real colors.
+- Text fields scroll sideways to keep the caret in view as the draft grows past the field.
 - Mouse input: hover, click and wheel, plus a pointer readout and an event log listening on the
   document, so they track blank cells outside the app too.
 - Keyboard hints for the focused control, each key in a `kbd` that inverts while the key is held.
@@ -53,11 +56,10 @@ shouldn't be copied.
 | A field's rule turns white once it has a value, through a `.filled` class set from JS | `:placeholder-shown` follows the `value` attribute, not the current value, so it keeps matching after you type | Untracked |
 | Log entries are removed from JS once their fade has run | There are no `animationend` events yet | Untracked |
 | Labels are `display: flex` spans | Inline text paints into its parent's box, so an inline span can't be a pointer target, and draws no outline | Untracked; related to [tty#154](https://github.com/bombshell-dev/tty/issues/154) (styled runs in one text op) |
-| The hue picker's accents are RGB, and a pressed button inverts rather than darkening | A palette color such as `-ansi-cyan` can't be mixed or blended until ui has the terminal's real palette | Next tty release ([tty#230](https://github.com/bombshell-dev/tty/pull/230)) |
 
 These are in the defaults ui draws, not in the example's code:
 
 | Gap | Tracked in |
 | --- | --- |
 | Checkbox and radio marks are glyphs hardcoded in ui, not generated content | [ui#263](https://github.com/bombshell-dev/ui/issues/263) |
-| Typing past the end of the draft field scrolls the caret out of view | Next tty release ([tty#235](https://github.com/bombshell-dev/tty/pull/235)) |
+| A mix of palette colors, such as a pressed button's fill, keeps the RGB it computed to when the terminal switches to another theme of the same scheme; only a dark/light switch refreshes it. Plain palette colors follow at once | [tty#238](https://github.com/bombshell-dev/tty/issues/238) |

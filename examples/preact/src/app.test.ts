@@ -19,6 +19,8 @@ const props: AppProps = {
 const DARK_BACKGROUND = '\x1b]11;rgb:1e1e/1e1e/1e1e\x1b\\';
 /** A light background color report. */
 const LIGHT_BACKGROUND = '\x1b]11;rgb:ffff/ffff/ffff\x1b\\';
+/** The terminal reporting its palette's cyan (OSC 4). */
+const CYAN = '\x1b]4;6;rgb:0000/8080/8080\x1b\\';
 
 async function setup(initial: AppProps = props, background = DARK_BACKGROUND) {
 	const ui = await createTestUI({ cols: 64, rows: 16, clock: fps(60) });
@@ -460,7 +462,13 @@ describe('preact example', () => {
 			.toEqual([hint('←→', 'pick'), hint('↵', 'keep'), hint('esc', 'undo')]);
 
 		ui.type('\x1b[C');
-		await expect.poll(() => root.getAttribute('data-accent')).toBe('teal');
+		await expect.poll(() => root.getAttribute('data-accent')).toBe('blue');
+		// The blue swatch, right after the `auto` one: two cells wide, a cell apart.
+		const blue = () =>
+			ui.cell(
+				ui.lines().findIndex((line) => line.startsWith('hue')),
+				10,
+			).bg;
 		// It eases there through the colors between.
 		const fills = new Set<string>();
 		await expect
@@ -472,7 +480,8 @@ describe('preact example', () => {
 				},
 				{ interval: 10, timeout: 3000 },
 			)
-			.toEqual({ r: 45, g: 212, b: 191 });
+			.toEqual(blue());
+		expect(blue()).not.toEqual(before);
 		expect(fills.size).toBeGreaterThan(2);
 
 		// Escape puts the old accent back and closes the picker.
@@ -540,23 +549,25 @@ describe('preact example', () => {
 		vi.unstubAllEnvs();
 	});
 
-	it('inverts the add button while the pointer holds it down', async () => {
+	it('darkens the add button while the pointer holds it down', async () => {
 		vi.stubEnv('COLORTERM', 'truecolor');
 		await using ui = await setup();
 		await expect.poll(ui.lines).toContain(EMPTY_DRAFT);
 		// The add button's first cell, right of the draft.
 		const addFill = () => ui.cell(2, 30).bg;
-		expect(addFill()).not.toEqual({ r: 0, g: 0, b: 0 });
+		// The terminal reports its cyan, the default accent, so css can mix it.
+		ui.terminal.input.write(CYAN);
+		const rest = { r: 0, g: 0x80, b: 0x80 };
+		await expect.poll(addFill).toEqual(rest);
 		// SGR mouse reports are 1-based: the same cell the mouse test clicks to add a task.
 		const [x, y] = [32, 3];
 
 		ui.type(`\x1b[<0;${x};${y}M`);
-		// The accent's text color fills it, and the accent moves to the text.
-		await expect.poll(addFill).toEqual({ r: 0, g: 0, b: 0 });
-		expect(ui.cell(2, 32).fg).not.toEqual({ r: 0, g: 0, b: 0 });
-		// Released, it's only hovered, which the user agent lightens.
+		// 70% of the accent, mixed with black.
+		await expect.poll(addFill).toEqual({ r: 0, g: 90, b: 90 });
+		// Released, it's only hovered.
 		ui.type(`\x1b[<0;${x};${y}m`);
-		await expect.poll(addFill).not.toEqual({ r: 0, g: 0, b: 0 });
+		await expect.poll(addFill).not.toEqual({ r: 0, g: 90, b: 90 });
 		vi.unstubAllEnvs();
 	});
 
@@ -572,5 +583,16 @@ describe('preact example', () => {
 		await expect
 			.poll(() => tabs.map((tab) => tab.ariaSelected))
 			.toEqual(['false', 'false', 'true']);
+	});
+
+	it('scrolls a long draft to keep the caret in view', async () => {
+		await using ui = await setup();
+		await expect.poll(ui.lines).toContain(EMPTY_DRAFT);
+		ui.query<HTMLInputElement>('input[name=draft]').focus();
+		ui.terminal.type('write the release notes for 0.16');
+		// The field shows 20 cells: the end of the value, then the caret's own cell.
+		await expect.poll(ui.lines).toContain(draftRow('elease notes for 0.16'.slice(-19), true));
+		ui.terminal.press('Ctrl+A');
+		await expect.poll(ui.lines).toContain(draftRow('write the release no', true));
 	});
 });
