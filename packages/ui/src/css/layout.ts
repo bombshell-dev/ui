@@ -298,7 +298,11 @@ export class Layout {
 			const [horizontal, vertical] = boxEdges(style);
 			const width =
 				style.width ??
-				(control.width === undefined ? undefined : fixed(control.width + horizontal));
+				(control.width !== undefined
+					? fixed(control.width + horizontal)
+					: control.minWidth !== undefined
+						? fit(control.minWidth + horizontal)
+						: undefined);
 			props.layout = {
 				...props.layout,
 				...(width === undefined ? {} : { width }),

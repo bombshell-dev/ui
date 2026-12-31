@@ -529,6 +529,19 @@ describe('control parts', () => {
 		(document.body!.firstChild as unknown as { checked: boolean }).checked = false;
 		await expect.poll(() => terminal.screen.getLines()[0]).toBe('□  ab     +');
 	});
+
+	it('keeps a mark when a wide neighbor crowds the row', async () => {
+		await using ui = await createTestUI({ cols: 20, rows: 1 });
+		const { document, terminal } = ui;
+		document.body!.innerHTML =
+			'<div style="display: flex"><input type="checkbox"><input size="30"></div>';
+		await expect.poll(() => terminal.screen.getLines()[0]?.[0]).toBe('□');
+
+		const sheet = new CSSStyleSheet();
+		sheet.replaceSync(`input[type=checkbox]::checkmark { content: '[ ]'; }`);
+		document.adoptedStyleSheets = [sheet];
+		await expect.poll(() => terminal.screen.getLines()[0]?.slice(0, 3)).toBe('[ ]');
+	});
 });
 
 describe('dependent styles', () => {

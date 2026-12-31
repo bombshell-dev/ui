@@ -29,6 +29,11 @@ export interface ControlPaint {
 	 * measures, so wide characters count as the cells they take.
 	 */
 	width?: number;
+	/**
+	 * The fewest cells a content width that tty measures may shrink to, so a crowded row can't squeeze the
+	 * control away. Only read without a `width`.
+	 */
+	minWidth?: number;
 	/** Default content height in cells. */
 	height: number;
 	/** The ops drawn inside the control's box. */
@@ -179,9 +184,11 @@ function paintTextField(input: HTMLInputElement, context: PaintContext): Control
 function paintMark(context: PaintContext): ControlPaint {
 	const mark = partText(context, { pseudo: '::checkmark' });
 	// Without a mark the control keeps one blank cell, so it can still be clicked.
-	return mark
-		? { height: 1, ops: contentBox([mark], context) }
-		: { width: 1, height: 1, ops: contentBox([], context) };
+	if (!mark || !('content' in mark)) {
+		return { width: 1, height: 1, ops: contentBox([], context) };
+	}
+	// At least a cell a character, so a long neighbor can't squeeze it away; tty measures wide characters wider.
+	return { minWidth: [...mark.content].length, height: 1, ops: contentBox([mark], context) };
 }
 
 /** A text op for a control's part, or undefined where its style draws none. */

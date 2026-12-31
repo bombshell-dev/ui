@@ -1305,8 +1305,8 @@ describe('cursor', () => {
 		const ids = ops
 			.slice(1)
 			.flatMap((op) => ('id' in op && !op.id.endsWith(' content') ? [op.id] : []));
-		// The mark's box is as wide as its `::checkmark` content, which tty measures.
-		const mark = { cursor: 'pointer', layout: { height: fixed(1) } } as const;
+		// The mark's box is as wide as its `::checkmark` content, which tty measures, and a cell a character at least.
+		const mark = { cursor: 'pointer', layout: { width: fit(1), height: fixed(1) } } as const;
 		const cell = (id: string): Op =>
 			open(`${id} content`, {
 				layout: { width: grow(), height: grow() },
@@ -1400,8 +1400,8 @@ describe('cursor', () => {
 		const ids = ops
 			.slice(1)
 			.flatMap((op) => ('id' in op && !op.id.endsWith(' content') ? [op.id] : []));
-		// The mark's box is as wide as its `::checkmark` content, which tty measures.
-		const mark = { cursor: 'pointer', layout: { height: fixed(1) } } as const;
+		// The mark's box is as wide as its `::checkmark` content, which tty measures, and a cell a character at least.
+		const mark = { cursor: 'pointer', layout: { width: fit(1), height: fixed(1) } } as const;
 		const cell = (id: string): Op =>
 			open(`${id} content`, {
 				layout: { width: grow(), height: grow() },
