@@ -499,7 +499,8 @@ describe('dependent styles', () => {
 		return (mark = 'H') => {
 			const lines = terminal.screen.getLines();
 			const row = lines.findIndex((line) => line.includes(mark));
-			return row < 0 ? undefined : terminal.getCell(row, lines[row]!.indexOf(mark)).fg;
+			// A missing mark throws, so a poll keeps waiting instead of passing on an empty screen.
+			return terminal.getCell(row, lines[row]!.indexOf(mark)).fg;
 		};
 	}
 
