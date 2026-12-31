@@ -3,11 +3,13 @@
 	"private": true,
 	"type": "module",
 	"scripts": {
-		"start": "node --experimental-strip-types src/index.ts",
+		"start": "node --import @clack/ui/loader src/index.ts",
+		"dev": "node --import @clack/ui/loader/dev src/index.ts",
 		"lint": "bsh lint"
 	},
 	"dependencies": {
 		"@clack/ui": "workspace:*",
+		"@preact/signals": "2.12.0",
 		"preact": "11.2.0"
 	}
 }

@@ -1,5 +1,7 @@
 import { createUI, fps } from '@clack/ui';
-import { mount } from './app.ts';
+import { mount } from './app.tsx';
+// Run with `node --import @clack/ui/loader`, which loads CSS module scripts, as Node itself can't.
+import sheet from './app.css' with { type: 'css' };
 
 const controller = new AbortController();
 const ui = await createUI({
@@ -11,6 +13,7 @@ const ui = await createUI({
 });
 
 const stop = (): void => controller.abort();
+ui.document.adoptedStyleSheets = [sheet];
 const root = ui.document.createElement('div');
 ui.document.documentElement!.appendChild(root);
 const unmount = mount(root, {

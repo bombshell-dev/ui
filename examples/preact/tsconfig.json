@@ -8,6 +8,8 @@
 		"declaration": false,
 		"declarationMap": false,
 		"noEmit": true,
+		"jsx": "react-jsx",
+		"jsxImportSource": "preact",
 		"types": [
 			"node"
 		]
