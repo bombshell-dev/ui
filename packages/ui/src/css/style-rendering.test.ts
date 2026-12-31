@@ -505,6 +505,45 @@ describe('adopted stylesheets', () => {
 	});
 });
 
+describe('control parts', () => {
+	it('draws marks, arrows and handles from their pseudo-elements, and follows a page that restyles them', async () => {
+		await using ui = await createTestUI({ cols: 24, rows: 3 });
+		const { document, terminal } = ui;
+		document.body!.innerHTML =
+			'<input type="checkbox" checked><input type="radio"><select><option>ab</option></select><textarea cols="3" rows="1"></textarea>';
+		await expect.poll(() => terminal.screen.getLines()[0]).toBe('■○ ab ▾     ◢');
+
+		const sheet = new CSSStyleSheet();
+		sheet.replaceSync(`
+			input[type=checkbox]:checked::checkmark { content: '[x]' / 'checked'; }
+			input[type=radio]::checkmark { content: none; }
+			select::picker-icon { display: none; }
+			textarea::-webkit-resizer { content: '+'; }
+		`);
+		document.adoptedStyleSheets = [sheet];
+		// A wider mark widens its box, the radio with none keeps a blank cell, and alternative text after the slash
+		// doesn't draw.
+		await expect.poll(() => terminal.screen.getLines()[0]).toBe('[x]  ab     +');
+
+		// A state change picks the unchecked rule's content again.
+		(document.body!.firstChild as unknown as { checked: boolean }).checked = false;
+		await expect.poll(() => terminal.screen.getLines()[0]).toBe('□  ab     +');
+	});
+
+	it('keeps a mark when a wide neighbor crowds the row', async () => {
+		await using ui = await createTestUI({ cols: 20, rows: 1 });
+		const { document, terminal } = ui;
+		document.body!.innerHTML =
+			'<div style="display: flex"><input type="checkbox"><input size="30"></div>';
+		await expect.poll(() => terminal.screen.getLines()[0]?.[0]).toBe('□');
+
+		const sheet = new CSSStyleSheet();
+		sheet.replaceSync(`input[type=checkbox]::checkmark { content: '[ ]'; }`);
+		document.adoptedStyleSheets = [sheet];
+		await expect.poll(() => terminal.screen.getLines()[0]?.slice(0, 3)).toBe('[ ]');
+	});
+});
+
 describe('dependent styles', () => {
 	const lime = { r: 0, g: 200, b: 0 };
 
