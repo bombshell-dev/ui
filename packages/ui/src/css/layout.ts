@@ -20,6 +20,8 @@ import { renderedChildNodes } from '../html/details-content.ts';
 import {
 	paintControl,
 	scrollsToCaret,
+	type ControlPart,
+	type PartStyle,
 	TEXT_DIM,
 	type ControlPaint,
 	type PlaceholderStyle,
@@ -90,8 +92,6 @@ interface BoxStyle {
 	readonly cursor: CursorValue;
 	/** The lines css propagates to the element's text, and bold from its inherited `font-weight`. */
 	readonly decoration: Decoration;
-	/** The TTY color of the element's inherited `accent-color`. */
-	readonly accent: string;
 	/** The box's sizing across and down, or undefined where CSS leaves it to its content. */
 	readonly width: SizingAxis | undefined;
 	readonly height: SizingAxis | undefined;
@@ -298,7 +298,11 @@ export class Layout {
 			const [horizontal, vertical] = boxEdges(style);
 			const width =
 				style.width ??
-				(control.width === undefined ? undefined : fixed(control.width + horizontal));
+				(control.width !== undefined
+					? fixed(control.width + horizontal)
+					: control.minWidth !== undefined
+						? fit(control.minWidth + horizontal)
+						: undefined);
 			props.layout = {
 				...props.layout,
 				...(width === undefined ? {} : { width }),
@@ -336,7 +340,7 @@ export class Layout {
 		return paintControl(element, {
 			id,
 			decoration: style.decoration,
-			accent: style.accent,
+			part: (pseudo) => partStyle(element, pseudo),
 			placeholder: placeholderStyle(element),
 			scrolled: this.#info?.get(`${id} content`)?.offset,
 		});
@@ -771,7 +775,6 @@ function boxStyle(element: Element): BoxStyle {
 			weight?.type === 'number' && weight.value >= BOLD_WEIGHT,
 			colorText(element, style, 'color'),
 		),
-		accent: accentOf(element, style),
 		width: sizing(style, 'width'),
 		height: sizing(style, 'height'),
 		clip: { horizontal: clips(style, 'overflow-x'), vertical: clips(style, 'overflow-y') },
@@ -828,19 +831,54 @@ function placeholderStyle(element: Element): PlaceholderStyle {
 }
 
 /**
+ * A control part's text and color, from its pseudo-element's style: its `content` strings, before any alternative
+ * text after `/`. None where no rule styles it, its `content` is `none` or `normal`, or it doesn't display.
+ */
+function partStyle(element: Element, pseudo: ControlPart): PartStyle | undefined {
+	const style = computedStyle(element, { pseudo });
+	if (!style || keyword(style.get('display')) === 'none') {
+		return undefined;
+	}
+	const content = contentText(style.get('content'));
+	if (content === undefined) {
+		return undefined;
+	}
+	// The control's own color already paints its content, so only a different one is passed on.
+	const color = colorText(element, style, 'color');
+	const own = colorText(element, computedStyle(element), 'color');
+	return { text: content, ...(color && color !== own ? { color } : {}) };
+}
+
+/**
+ * The text a `content` value draws: its strings, up to an alternative text after `/`. Content with anything but
+ * strings before the `/`, such as a counter, draws nothing.
+ */
+function contentText(value: CssValue | undefined): string | undefined {
+	if (value?.type === 'string') {
+		return value.value;
+	}
+	if (value?.type !== 'list') {
+		return undefined;
+	}
+	let drawn = '';
+	for (const item of value.items) {
+		if (item.type === 'delim' && item.value === '/') {
+			break;
+		}
+		if (item.type !== 'string') {
+			return undefined;
+		}
+		drawn += item.value;
+	}
+	return drawn;
+}
+
+/**
  * css leaves the accent system colors unresolved when the accent is `currentcolor` and no text color is known,
  * which tty can't read, so they take the UA accent's.
  */
 function uaAccentFallback(color: string): string {
 	return color === 'accentcolor' ? UA_ACCENT : color === 'accentcolortext' ? UA_ACCENT_TEXT : color;
-}
-
-/** An element's `accent-color` as a TTY color; `auto` is the UA accent. */
-function accentOf(element: Element, style: ComputedStyle): string {
-	const value = style.get('accent-color');
-	return value === undefined || keyword(value) === 'auto'
-		? UA_ACCENT
-		: colorText(element, style, 'accent-color');
 }
 
 type Rgba = [number, number, number, number];

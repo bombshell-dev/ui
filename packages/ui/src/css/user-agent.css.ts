@@ -36,6 +36,10 @@ input, textarea, select { display: inline-block; font-weight: normal; }
 input { background-color: light-dark(rgb(0 0 0 / 0.08), rgb(255 255 255 / 0.08)); padding-left: 1px; padding-right: 1px; }
 /* Checkboxes and radio buttons paint only their mark, which takes the accent color when checked. */
 input:is([type=checkbox i], [type=radio i]) { background-color: transparent; padding-left: 0px; padding-right: 0px; }
+input[type=checkbox i]::checkmark { content: '□'; }
+input[type=checkbox i]:checked::checkmark { content: '■'; color: AccentColor; }
+input[type=radio i]::checkmark { content: '○'; }
+input[type=radio i]:checked::checkmark { content: '●'; color: AccentColor; }
 /* Disabled checkboxes and radio buttons fade, checked or not, to the ink of disabled text. */
 input:is([type=checkbox i], [type=radio i]):disabled {
 	color: color-mix(in srgb, currentcolor 40%, transparent);
@@ -45,6 +49,8 @@ input:is([type=checkbox i], [type=radio i]):disabled {
 /* Drop-downs paint as filled cells with a cell of padding on each side rather than a bordered box, so they
    stay one row tall. */
 select { background-color: light-dark(rgb(0 0 0 / 0.08), rgb(255 255 255 / 0.08)); padding-left: 1px; padding-right: 1px; }
+/* A drop-down's arrow follows its label, a cell apart. */
+select::picker-icon { content: ' ▾'; }
 /* Disabled fields and drop-downs fade their text, as disabled buttons do. The ink is the text color they inherit,
    translucent over the fill, rather than the palette's bright black, which some themes make their background's
    color and others nearly their text's, so it fades by the same amount on every theme and inside any panel. */
@@ -54,6 +60,8 @@ select { background-color: light-dark(rgb(0 0 0 / 0.08), rgb(255 255 255 / 0.08)
    text wraps at the content box, which can't clip sideways without stopping the wrap, so a word wider
    than the box stops at the text area's own edge instead. */
 textarea { background-color: light-dark(rgb(0 0 0 / 0.08), rgb(255 255 255 / 0.08)); padding-left: 1px; padding-right: 1px; overflow-x: clip; }
+/* The resize handle sits in the text area's bottom-right corner. */
+textarea::-webkit-resizer { content: '◢'; }
 
 /* Placeholders take the field's own text color at half strength over the field rather than the terminal's faint text, whose strength each
    terminal sets: at Ghostty's default half opacity it falls under 3:1 on most light themes. Half ink keeps 3:1 on

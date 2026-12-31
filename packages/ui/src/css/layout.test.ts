@@ -22,6 +22,7 @@ import { getUserAgentStates } from '../dom/element-state.ts';
 import { setStyleEnvironment, setTerminalColors, type TerminalColor } from './style-document.ts';
 import { asap } from '../terminal/frame-clock.ts';
 import { Layout } from './layout.ts';
+import { CSSStyleSheet } from './style-sheet.ts';
 import { RenderApi } from '../terminal/render.ts';
 import type { ColorValue } from './style.ts';
 
@@ -1032,7 +1033,8 @@ describe('cursor', () => {
 		expect(opened()[0]).toMatchObject({ bg: 'rgb(205, 214, 244)', color: 'canvas' });
 		checkbox!.focus();
 		expect(opened()[2]).toMatchObject({ bg: 'rgb(205, 214, 244)', color: 'canvas' });
-		expect(ops()).toContainEqual(text('■', { color: 'canvas' }));
+		// The mark takes the box's own color, so it draws in the background's color too.
+		expect(ops()).toContainEqual(text('■'));
 
 		// Until it reports one again, they fall back to the palette.
 		setTerminalColors(document, {});
@@ -1155,7 +1157,7 @@ describe('cursor', () => {
 
 		checkbox!.focus();
 		expect(opened()[1]).toMatchObject({ bg: '-ansi-white', color: '-ansi-black' });
-		expect(ops()).toContainEqual(text('■', { color: '-ansi-black' }));
+		expect(ops()).toContainEqual(text('■'));
 		radio!.focus();
 		expect(opened()[1]).not.toHaveProperty('bg');
 		expect(opened()[2]).toMatchObject({ bg: '-ansi-white', color: '-ansi-black' });
@@ -1287,8 +1289,9 @@ describe('cursor', () => {
 		expect(boxes).toMatchObject([faded, faded, faded]);
 		expect(ops.filter((op) => 'content' in op)).toEqual([
 			text('□'),
-			text('■', { color: '-ansi-bright-black' }),
-			text('●', { color: '-ansi-bright-black' }),
+			// Their accent is the faded text color, which the box already draws in.
+			text('■'),
+			text('●'),
 		]);
 	});
 
@@ -1302,7 +1305,8 @@ describe('cursor', () => {
 		const ids = ops
 			.slice(1)
 			.flatMap((op) => ('id' in op && !op.id.endsWith(' content') ? [op.id] : []));
-		const mark = { cursor: 'pointer', layout: { width: fixed(1), height: fixed(1) } } as const;
+		// The mark's box is as wide as its `::checkmark` content, which tty measures, and a cell a character at least.
+		const mark = { cursor: 'pointer', layout: { width: fit(1), height: fixed(1) } } as const;
 		const cell = (id: string): Op =>
 			open(`${id} content`, {
 				layout: { width: grow(), height: grow() },
@@ -1331,6 +1335,61 @@ describe('cursor', () => {
 		]);
 	});
 
+	it('lays a control out again when only its pseudo-element style changes, and replays the rest', async () => {
+		const document = createHTMLDocument(() => {});
+		const sheet = new CSSStyleSheet();
+		sheet.replaceSync(`
+			.on input::checkmark { content: 'x'; }
+			body:has(.flag) input::checkmark { content: 'y'; }
+		`);
+		document.adoptedStyleSheets = [sheet];
+		const body = document.body!;
+		body.innerHTML = '<div><input type="checkbox"></div><div>other</div>';
+		const [wrapper, other] = body.children as unknown as Element[];
+		const layout = new Layout(body);
+		const term = await createTerm({ width: 20, height: 2 });
+		let result = term.render([...layout.layout()]);
+		const marks = (ops: Op[]): string[] =>
+			ops.flatMap((op) => ('content' in op && op.content !== 'other' ? [op.content] : []));
+
+		// A class on an ancestor matches only the mark: the control lays out again, the other box replays.
+		wrapper!.classList.add('on');
+		let ops = [...layout.layout({ changes: new Set([wrapper!]), info: result.info })];
+		expect(marks(ops)).toEqual(['x']);
+		expect(ops).not.toContainEqual(text('other'));
+		result = term.render(ops);
+
+		// So does a `:has()` that a change elsewhere in the tree flips.
+		wrapper!.classList.remove('on');
+		other!.classList.add('flag');
+		ops = [...layout.layout({ changes: new Set([wrapper!, other!]), info: result.info })];
+		expect(marks(ops)).toEqual(['y']);
+	});
+
+	it('draws no handle or arrow the page turns off, and a part in its own color', () => {
+		const document = createHTMLDocument(() => {});
+		const sheet = new CSSStyleSheet();
+		sheet.replaceSync(`
+			textarea::-webkit-resizer { content: none; }
+			select::picker-icon { color: -ansi-red; }
+			input::checkmark { content: ''; }
+		`);
+		document.adoptedStyleSheets = [sheet];
+		const body = document.body!;
+		body.innerHTML =
+			'<textarea></textarea><select><option>a</option></select><input type="checkbox">';
+		const ops = [...new Layout(body).layout()];
+		expect(ops.some((op) => 'id' in op && op.id.endsWith(' corner'))).toBe(false);
+		expect(ops).toContainEqual(text(' ▾', { wrap: 2, color: '-ansi-red' }));
+		// A checkbox with no mark keeps a blank cell, so it can still be clicked.
+		expect(ops).toContainEqual(
+			expect.objectContaining({
+				id: expect.stringMatching(/^INPUT: \d+$/),
+				layout: expect.objectContaining({ width: fixed(1) }),
+			}),
+		);
+	});
+
 	it('paints checkboxes as a one-cell mark in the accent color when checked', () => {
 		const document = createHTMLDocument(() => {});
 		const body = document.body!;
@@ -1341,7 +1400,8 @@ describe('cursor', () => {
 		const ids = ops
 			.slice(1)
 			.flatMap((op) => ('id' in op && !op.id.endsWith(' content') ? [op.id] : []));
-		const mark = { cursor: 'pointer', layout: { width: fixed(1), height: fixed(1) } } as const;
+		// The mark's box is as wide as its `::checkmark` content, which tty measures, and a cell a character at least.
+		const mark = { cursor: 'pointer', layout: { width: fit(1), height: fixed(1) } } as const;
 		const cell = (id: string): Op =>
 			open(`${id} content`, {
 				layout: { width: grow(), height: grow() },
