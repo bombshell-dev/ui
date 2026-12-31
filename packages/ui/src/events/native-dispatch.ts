@@ -2,7 +2,6 @@
 
 import {
 	getActiveElement,
-	getFocusOrder,
 	incrementFocus,
 	KeyboardEvent,
 	setInputModality,
@@ -69,9 +68,7 @@ export function createNativeDispatch(
 /** Sequential focus navigation, starting from either end of the focus order when nothing has focus. */
 function moveFocus(document: Document, backward: boolean): void {
 	const current = getActiveElement(document);
-	const next = current
-		? incrementFocus(current, backward ? -1 : 1)
-		: getFocusOrder(document).at(backward ? -1 : 0);
+	const next = incrementFocus(document, { from: current, direction: backward ? -1 : 1 });
 	if (next) {
 		transitionActiveElement(document, next);
 	}

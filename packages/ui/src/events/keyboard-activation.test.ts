@@ -193,6 +193,60 @@ describe('keyboard activation', () => {
 	});
 });
 
+describe('radio group tab stop', () => {
+	function order(html: string, keys: { shiftKey?: boolean }[]): string[] {
+		const { document, dispatch, $ } = setup(html);
+		$('#start').focus();
+		return keys.map((modifiers) => {
+			dispatch({ type: 'keydown', key: 'Tab', ...modifiers });
+			return (document.activeElement as HTMLElement).id;
+		});
+	}
+	const forward = { shiftKey: false };
+	const back = { shiftKey: true };
+
+	it('stops once on a group, at its checked radio button', () => {
+		const html = `<button id=start>A</button>
+			<input type=radio name=g id=r1><input type=radio name=g id=r2 checked><input type=radio name=g id=r3>
+			<button id=end>B</button>`;
+		expect(order(html, [forward, forward, back, back])).toEqual(['r2', 'end', 'r2', 'start']);
+	});
+
+	it('stops at the first radio button it meets when none is checked', () => {
+		const html = `<button id=start>A</button>
+			<input type=radio name=g id=r1><input type=radio name=g id=r2><input type=radio name=g id=r3>
+			<button id=end>B</button>`;
+		expect(order(html, [forward, forward, back])).toEqual(['r1', 'end', 'r3']);
+	});
+
+	it('treats unnamed radio buttons as groups of one, and skips a checked one that cannot take focus', () => {
+		expect(
+			order(
+				`<button id=start>A</button><input type=radio id=u1><input type=radio id=u2>
+				<input type=radio name=g id=r1><input type=radio name=g id=r2 checked disabled><button id=end>B</button>`,
+				[forward, forward, forward, forward],
+			),
+		).toEqual(['u1', 'u2', 'r1', 'end']);
+	});
+
+	it('moves on from an element outside the focus order, wrapping past the end', () => {
+		expect(
+			order('<button id=a>A</button><button id=b>B</button><div id=start tabindex=-1>x</div>', [
+				forward,
+			]),
+		).toEqual(['a']);
+	});
+
+	it('keeps groups in different forms apart', () => {
+		expect(
+			order(
+				`<button id=start>A</button><form><input type=radio name=g id=f1></form><form><input type=radio name=g id=f2></form>`,
+				[forward, forward],
+			),
+		).toEqual(['f1', 'f2']);
+	});
+});
+
 describe('form submission', () => {
 	function submissions(form: HTMLFormElement): (string | null)[] {
 		const submitted: (string | null)[] = [];
