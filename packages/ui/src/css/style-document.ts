@@ -439,21 +439,24 @@ export interface TerminalColors {
 	readonly background?: TerminalColor;
 	/** Its text color, which translucent ink mixes from; set with the background. */
 	readonly foreground?: TerminalColor;
+	/** Its 16 ANSI palette entries, by index, each undefined until the terminal reports it. */
+	readonly palette?: readonly (TerminalColor | undefined)[];
 }
 
 /**
  * The colors the terminal reports, once tty can blend over its background. With a background, filled form controls
  * paint translucent state layers, and text on the UA accent takes the background's color, as inverse video does,
  * since a theme picks its palette to read on its background. Without one, controls paint opaque fills and accent
- * text is the palette's black.
+ * text is the palette's black. Each reported palette entry lets css compute that `-ansi-*` color, in mixes and
+ * the UA accent among them, as the terminal draws it rather than as xterm's default.
  */
 export function setTerminalColors(document: Document, colors: TerminalColors): void {
 	const systemColors = systemColorsOf(colors);
+	const translucent = colors.background !== undefined && colors.foreground !== undefined;
 	const known = terminalColors.get(document);
-	if (known && sameColors(known.systemColors, systemColors)) {
+	if (known && known.translucent === translucent && sameColors(known.systemColors, systemColors)) {
 		return;
 	}
-	const translucent = colors.background !== undefined && colors.foreground !== undefined;
 	terminalColors.set(document, { systemColors, translucent });
 	// A document whose copy isn't made yet reads the colors when it is.
 	const copy = mirrors.get(document);
@@ -471,11 +474,65 @@ const terminalColors = new WeakMap<
 	{ systemColors: Environment['systemColors']; translucent: boolean }
 >();
 
-function systemColorsOf({ background, foreground }: TerminalColors): Environment['systemColors'] {
+/**
+ * The `-ansi-*` keyword for a computed color that is exactly a palette entry the terminal reported, as css
+ * serializes it, or undefined for any other color. css computes a reported palette color to its value, so a plain
+ * `-ansi-red` reads as the red the terminal reported; passing the keyword back lets tty draw it as the palette index,
+ * which follows the terminal's theme when it changes. A mix of palette colors stays the color it computed to.
+ */
+export function paletteKeywordOf(document: Document, color: string): string | undefined {
+	const systemColors = terminalColors.get(document)?.systemColors;
+	if (!systemColors) {
+		return undefined;
+	}
+	for (const name of PALETTE) {
+		const value = systemColors[name];
+		if (typeof value === 'number' && color === rgbText(value)) {
+			return name;
+		}
+	}
+	return undefined;
+}
+
+/** A packed 0xRRGGBB color as css serializes an opaque sRGB color. */
+function rgbText(color: number): string {
+	return `rgb(${(color >> 16) & 0xff}, ${(color >> 8) & 0xff}, ${color & 0xff})`;
+}
+
+/** The palette's keywords, by index, as css names them in `systemColors`. */
+const PALETTE = [
+	'-ansi-black',
+	'-ansi-red',
+	'-ansi-green',
+	'-ansi-yellow',
+	'-ansi-blue',
+	'-ansi-magenta',
+	'-ansi-cyan',
+	'-ansi-white',
+	'-ansi-bright-black',
+	'-ansi-bright-red',
+	'-ansi-bright-green',
+	'-ansi-bright-yellow',
+	'-ansi-bright-blue',
+	'-ansi-bright-magenta',
+	'-ansi-bright-cyan',
+	'-ansi-bright-white',
+] as const satisfies readonly (keyof Environment['systemColors'])[];
+
+function systemColorsOf({
+	background,
+	foreground,
+	palette = [],
+}: TerminalColors): Environment['systemColors'] {
+	const reported = PALETTE.flatMap((name, index) => {
+		const color = palette[index];
+		return color ? [[name, rgbOf(color)] as const] : [];
+	});
 	return {
 		accentcolor: UA_ACCENT,
 		accentcolortext: background ? rgbOf(background) : UA_ACCENT_TEXT,
 		...(foreground ? { canvastext: rgbOf(foreground) } : {}),
+		...Object.fromEntries(reported),
 	};
 }
 

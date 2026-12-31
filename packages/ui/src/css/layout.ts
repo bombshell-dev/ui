@@ -17,8 +17,20 @@ import { convert, parse } from 'hueful';
 import { Element, Text, type Node } from '../dom.ts';
 import { HTML_NS, SVG_NS } from '../dom/namespaces.ts';
 import { renderedChildNodes } from '../html/details-content.ts';
-import { paintControl, TEXT_DIM, type ControlPaint, type PlaceholderStyle } from './controls.ts';
-import { computedStyle, UA_ACCENT, UA_ACCENT_TEXT, updateStyles } from './style-document.ts';
+import {
+	paintControl,
+	scrollsToCaret,
+	TEXT_DIM,
+	type ControlPaint,
+	type PlaceholderStyle,
+} from './controls.ts';
+import {
+	computedStyle,
+	paletteKeywordOf,
+	UA_ACCENT,
+	UA_ACCENT_TEXT,
+	updateStyles,
+} from './style-document.ts';
 import {
 	CURSOR_KEYWORDS,
 	type BorderStyleValue,
@@ -100,7 +112,7 @@ export class Layout {
 	#stableIds = new WeakMap<Element, string>();
 	#styles = new WeakMap<Element, BoxStyle>();
 	#root: Element;
-	/** The last frame's render info, which holds each box's size. */
+	/** The last frame's render info, which holds each box's size and where scrolled clips ended up. */
 	#info: RenderInfo | undefined;
 	/** Boxes the last layout drew before it had their size, which the next one lays out afresh. */
 	#unmeasured = new Set<Element>();
@@ -235,6 +247,10 @@ export class Layout {
 				return;
 			}
 		}
+		const active = element.ownerDocument.activeElement;
+		if (active && scrollsToCaret(active) && element.contains(active)) {
+			return;
+		}
 		const id = this.#stableIds.get(element);
 		return id ? info.get(id)?.replay : undefined;
 	}
@@ -316,11 +332,13 @@ export class Layout {
 	 * stylesheet, so css propagates no ancestor's decoration into them, as in browsers.
 	 */
 	#control(element: Element, style: BoxStyle): ControlPaint | undefined {
+		const id = this.#idOf(element);
 		return paintControl(element, {
-			id: this.#idOf(element),
+			id,
 			decoration: style.decoration,
 			accent: style.accent,
 			placeholder: placeholderStyle(element),
+			scrolled: this.#info?.get(`${id} content`)?.offset,
 		});
 	}
 }
@@ -785,7 +803,8 @@ function colorText(element: Element, style: ComputedStyle, property: string): st
 	if (value?.type === 'color' && value.space === 'srgb' && !value.legacy) {
 		return rgbText(srgbChannels(value));
 	}
-	return uaAccentFallback(style.getPropertyValue(property));
+	const serialized = uaAccentFallback(style.getPropertyValue(property));
+	return paletteKeywordOf(element.ownerDocument, serialized) ?? serialized;
 }
 
 /**

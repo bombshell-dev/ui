@@ -44,6 +44,8 @@ export interface PaintContext {
 	readonly accent: string;
 	/** How a text control's placeholder draws, from its `::placeholder` style. */
 	readonly placeholder: PlaceholderStyle;
+	/** Where the control's scrolled content ended up in the last frame, which it starts this frame from. */
+	readonly scrolled?: { readonly x: number; readonly y: number } | undefined;
 }
 
 /** A placeholder's text color, and whether it draws faint, as an opacity under 1 can in a terminal. */
@@ -112,6 +114,18 @@ function decorate(op: Op & { attrs?: number }, decoration: ControlDecoration): O
 /** Input types that paint as a single-line text field. */
 const TEXT_FIELD_TYPES = new Set(['text', 'search', 'tel', 'url', 'email', 'number', 'password']);
 
+/**
+ * Whether `element` is a focused text field, which scrolls to its caret from where tty left it last frame. A replay
+ * would repeat the offset it asked for then rather than the one tty applied, so it and its ancestors don't replay.
+ */
+export function scrollsToCaret(element: Element): boolean {
+	return (
+		element instanceof HTMLInputElement &&
+		TEXT_FIELD_TYPES.has(element.type) &&
+		hasUserAgentState(element, 'focus')
+	);
+}
+
 /** Clay's `CLAY_TEXT_WRAP_NONE`: a single-line field clips its value instead of wrapping it. */
 const TEXT_WRAP_NONE = 2;
 
@@ -137,7 +151,18 @@ function paintTextField(input: HTMLInputElement, context: PaintContext): Control
 	return {
 		width: size !== null && size > 0 ? size : DEFAULT_SIZE,
 		height: 1,
-		ops: contentBox(content, context),
+		// tty scrolls the value sideways to keep the caret in view. While focused the field starts from where the
+		// last frame left it, so the value only moves when the caret would leave the box, as in browsers. A
+		// blurred field scrolls back to the start, as Chrome's do (Firefox's keep their scroll).
+		ops: clippedBox(content, {
+			context,
+			clip: {
+				horizontal: true,
+				vertical: true,
+				offset: { x: caret === undefined ? 0 : (context.scrolled?.x ?? 0), y: 0 },
+			},
+			width: grow(),
+		}),
 	};
 }
 

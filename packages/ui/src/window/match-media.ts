@@ -217,7 +217,9 @@ export function setColorScheme(window: Window, colorScheme: ColorScheme): boolea
  * The terminal's color scheme: what it reports, or else whether its background is dark. Undefined
  * until it has answered either.
  */
-export function colorSchemeOfTheme(theme: RuntimeCapabilities['theme']): ColorScheme | undefined {
+export function colorSchemeOfTheme(
+	theme: Pick<RuntimeCapabilities['theme'], 'scheme' | 'background'>,
+): ColorScheme | undefined {
 	if (theme.scheme) {
 		return theme.scheme;
 	}
