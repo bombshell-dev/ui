@@ -20,6 +20,8 @@ import { renderedChildNodes } from '../html/details-content.ts';
 import {
 	paintControl,
 	scrollsToCaret,
+	type ControlPart,
+	type PartStyle,
 	TEXT_DIM,
 	type ControlPaint,
 	type PlaceholderStyle,
@@ -336,7 +338,7 @@ export class Layout {
 		return paintControl(element, {
 			id,
 			decoration: style.decoration,
-			accent: style.accent,
+			part: (pseudo) => partStyle(element, pseudo),
 			placeholder: placeholderStyle(element),
 			scrolled: this.#info?.get(`${id} content`)?.offset,
 		});
@@ -825,6 +827,46 @@ function placeholderStyle(element: Element): PlaceholderStyle {
 	const color = colorText(element, style, 'color');
 	const own = colorText(element, computedStyle(element), 'color');
 	return { ...(color && color !== own ? { color } : {}), ...(faint ? { attrs: TEXT_DIM } : {}) };
+}
+
+/**
+ * A control part's text and color, from its pseudo-element's style: its `content` strings, before any alternative
+ * text after `/`. None where no rule styles it, its `content` is `none` or `normal`, or it doesn't display.
+ */
+function partStyle(element: Element, pseudo: ControlPart): PartStyle | undefined {
+	const style = computedStyle(element, { pseudo });
+	if (!style || keyword(style.get('display')) === 'none') {
+		return undefined;
+	}
+	const content = contentText(style.get('content'));
+	if (content === undefined) {
+		return undefined;
+	}
+	// The control's own color already paints its content, so only a different one is passed on.
+	const color = colorText(element, style, 'color');
+	const own = colorText(element, computedStyle(element), 'color');
+	return { text: content, ...(color && color !== own ? { color } : {}) };
+}
+
+/** The text a `content` value draws: its strings, up to an alternative text after `/`. */
+function contentText(value: CssValue | undefined): string | undefined {
+	if (value?.type === 'string') {
+		return value.value;
+	}
+	if (value?.type !== 'list') {
+		return undefined;
+	}
+	let drawn = '';
+	for (const item of value.items) {
+		if (item.type === 'delim' && item.value === '/') {
+			break;
+		}
+		if (item.type !== 'string') {
+			return undefined;
+		}
+		drawn += item.value;
+	}
+	return drawn;
 }
 
 /**

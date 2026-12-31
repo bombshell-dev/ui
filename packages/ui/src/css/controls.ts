@@ -40,12 +40,21 @@ export interface PaintContext {
 	/** The control's own box id; boxes inside it take ids under it. */
 	readonly id: string;
 	readonly decoration: ControlDecoration;
-	/** The TTY color of the element's inherited `accent-color`. */
-	readonly accent: string;
+	/** The control's mark, arrow or handle, from its pseudo-element's style: undefined where none draws. */
+	readonly part: (pseudo: ControlPart) => PartStyle | undefined;
 	/** How a text control's placeholder draws, from its `::placeholder` style. */
 	readonly placeholder: PlaceholderStyle;
 	/** Where the control's scrolled content ended up in the last frame, which it starts this frame from. */
 	readonly scrolled?: { readonly x: number; readonly y: number } | undefined;
+}
+
+/** The pseudo-elements a control draws a part of itself from. */
+export type ControlPart = '::checkmark' | '::picker-icon' | '::-webkit-resizer';
+
+/** A part's text, from its `content`, and its color where it differs from the control's own. */
+export interface PartStyle {
+	readonly text: string;
+	readonly color?: string;
 }
 
 /** A placeholder's text color, and whether it draws faint, as an opacity under 1 can in a terminal. */
@@ -57,11 +66,8 @@ export function paintControl(element: Element, context: PaintContext): ControlPa
 		if (TEXT_FIELD_TYPES.has(element.type)) {
 			return paintTextField(element, context);
 		}
-		if (element.type === 'checkbox') {
-			return paintMark(element, { marks: CHECKBOX_MARKS, context });
-		}
-		if (element.type === 'radio') {
-			return paintMark(element, { marks: RADIO_MARKS, context });
+		if (element.type === 'checkbox' || element.type === 'radio') {
+			return paintMark(context);
 		}
 		if (BUTTON_LABELS.has(element.type)) {
 			return paintInputButton(element, context);
@@ -166,21 +172,25 @@ function paintTextField(input: HTMLInputElement, context: PaintContext): Control
 	};
 }
 
-/** The marks an input shows when unchecked and checked. */
-type Marks = readonly [unchecked: string, checked: string];
-
-const CHECKBOX_MARKS: Marks = ['□', '■'];
-const RADIO_MARKS: Marks = ['○', '●'];
-
 /**
- * A one-cell mark that shows whether the input is checked, in its accent color when it is.
+ * A checkbox or radio button draws only its `::checkmark`, whose `content` the UA sheet sets per state: □ and ■, ○ and
+ * ●, the checked one in the accent color.
  */
-function paintMark(
-	input: HTMLInputElement,
-	{ marks: [unchecked, checked], context }: { marks: Marks; context: PaintContext },
-): ControlPaint {
-	const mark = input.checked ? text(checked, { color: context.accent }) : text(unchecked);
-	return { width: 1, height: 1, ops: contentBox([mark], context) };
+function paintMark(context: PaintContext): ControlPaint {
+	const mark = partText(context, { pseudo: '::checkmark' });
+	return { height: 1, ops: contentBox(mark ? [mark] : [], context) };
+}
+
+/** A text op for a control's part, or undefined where its style draws none. */
+function partText(
+	context: PaintContext,
+	{ pseudo, ...options }: TextOptions & { pseudo: ControlPart },
+): Op | undefined {
+	const part = context.part(pseudo);
+	if (!part || part.text === '') {
+		return undefined;
+	}
+	return text(part.text, { ...options, ...(part.color ? { color: part.color } : {}) });
 }
 
 /** Selects with `multiple` or a `size` over 1 are list boxes, which keep laying out their options. */
@@ -188,10 +198,8 @@ function isDropDown(select: HTMLSelectElement): boolean {
 	return !select.multiple && select.size <= 1;
 }
 
-const ARROW = ' ▾';
-
 /**
- * A drop-down shows its selected option and an arrow, and is as wide as its widest
+ * A drop-down shows its selected option and its `::picker-icon`, and is as wide as its widest
  * option, as in browsers. Every distinct label is stacked in a one-row column under the
  * selected one, so tty sizes the column to the widest label in cells and clips the rest.
  */
@@ -201,6 +209,7 @@ function paintDropDown(select: HTMLSelectElement, context: PaintContext): Contro
 	const label = selected ? optionLabel(selected) : '';
 	const labels = new Set([label, ...options.map(optionLabel)]);
 	labels.delete('');
+	const arrow = partText(context, { pseudo: '::picker-icon', wrap: TEXT_WRAP_NONE });
 	return {
 		height: 1,
 		ops: contentBox(
@@ -211,7 +220,7 @@ function paintDropDown(select: HTMLSelectElement, context: PaintContext): Contro
 				}),
 				...[...labels].map((each) => text(each, { wrap: TEXT_WRAP_NONE })),
 				close(),
-				text(ARROW, { wrap: TEXT_WRAP_NONE }),
+				...(arrow ? [arrow] : []),
 			],
 			context,
 		),
@@ -226,13 +235,14 @@ function optionLabel(option: HTMLOptionElement): string {
 
 /**
  * A text area paints its text in a box `cols` cells wide and `rows` tall (20 by 2 by
- * default), wrapping at words, with a resize handle in the bottom-right corner.
+ * default), wrapping at words, with its `::-webkit-resizer` handle in the bottom-right corner.
  */
 function paintTextArea(textarea: HTMLTextAreaElement, context: PaintContext): ControlPaint {
 	// https://html.spec.whatwg.org/multipage/form-elements.html#attr-textarea-cols
 	const cols = parseInteger(textarea.getAttributeNS(null, 'cols'));
 	const rows = parseInteger(textarea.getAttributeNS(null, 'rows'));
 	const { value } = textarea;
+	const handle = partText(context, { pseudo: '::-webkit-resizer' });
 	return {
 		width: cols !== null && cols > 0 ? cols : 20,
 		height: rows !== null && rows > 0 ? rows : 2,
@@ -245,15 +255,19 @@ function paintTextArea(textarea: HTMLTextAreaElement, context: PaintContext): Co
 				width: percent(1),
 			}),
 			// The resize handle lets pointer hits through to the text area.
-			open(`${context.id} corner`, {
-				floating: {
-					attachTo: 'parent',
-					attachPoints: { element: 'right-bottom', parent: 'right-bottom' },
-					pointerCaptureMode: 'passthrough',
-				},
-			}),
-			text('◢'),
-			close(),
+			...(handle
+				? [
+						open(`${context.id} corner`, {
+							floating: {
+								attachTo: 'parent',
+								attachPoints: { element: 'right-bottom', parent: 'right-bottom' },
+								pointerCaptureMode: 'passthrough',
+							},
+						}),
+						handle,
+						close(),
+					]
+				: []),
 		],
 	};
 }

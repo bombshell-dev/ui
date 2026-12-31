@@ -1032,7 +1032,8 @@ describe('cursor', () => {
 		expect(opened()[0]).toMatchObject({ bg: 'rgb(205, 214, 244)', color: 'canvas' });
 		checkbox!.focus();
 		expect(opened()[2]).toMatchObject({ bg: 'rgb(205, 214, 244)', color: 'canvas' });
-		expect(ops()).toContainEqual(text('■', { color: 'canvas' }));
+		// The mark takes the box's own color, so it draws in the background's color too.
+		expect(ops()).toContainEqual(text('■'));
 
 		// Until it reports one again, they fall back to the palette.
 		setTerminalColors(document, {});
@@ -1155,7 +1156,7 @@ describe('cursor', () => {
 
 		checkbox!.focus();
 		expect(opened()[1]).toMatchObject({ bg: '-ansi-white', color: '-ansi-black' });
-		expect(ops()).toContainEqual(text('■', { color: '-ansi-black' }));
+		expect(ops()).toContainEqual(text('■'));
 		radio!.focus();
 		expect(opened()[1]).not.toHaveProperty('bg');
 		expect(opened()[2]).toMatchObject({ bg: '-ansi-white', color: '-ansi-black' });
@@ -1287,8 +1288,9 @@ describe('cursor', () => {
 		expect(boxes).toMatchObject([faded, faded, faded]);
 		expect(ops.filter((op) => 'content' in op)).toEqual([
 			text('□'),
-			text('■', { color: '-ansi-bright-black' }),
-			text('●', { color: '-ansi-bright-black' }),
+			// Their accent is the faded text color, which the box already draws in.
+			text('■'),
+			text('●'),
 		]);
 	});
 
@@ -1302,7 +1304,8 @@ describe('cursor', () => {
 		const ids = ops
 			.slice(1)
 			.flatMap((op) => ('id' in op && !op.id.endsWith(' content') ? [op.id] : []));
-		const mark = { cursor: 'pointer', layout: { width: fixed(1), height: fixed(1) } } as const;
+		// The mark's box is as wide as its `::checkmark` content, which tty measures.
+		const mark = { cursor: 'pointer', layout: { height: fixed(1) } } as const;
 		const cell = (id: string): Op =>
 			open(`${id} content`, {
 				layout: { width: grow(), height: grow() },
@@ -1341,7 +1344,8 @@ describe('cursor', () => {
 		const ids = ops
 			.slice(1)
 			.flatMap((op) => ('id' in op && !op.id.endsWith(' content') ? [op.id] : []));
-		const mark = { cursor: 'pointer', layout: { width: fixed(1), height: fixed(1) } } as const;
+		// The mark's box is as wide as its `::checkmark` content, which tty measures.
+		const mark = { cursor: 'pointer', layout: { height: fixed(1) } } as const;
 		const cell = (id: string): Op =>
 			open(`${id} content`, {
 				layout: { width: grow(), height: grow() },
