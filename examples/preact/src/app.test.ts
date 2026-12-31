@@ -595,4 +595,42 @@ describe('preact example', () => {
 		ui.terminal.press('Ctrl+A');
 		await expect.poll(ui.lines).toContain(draftRow('write the release no', true));
 	});
+
+	it('closes the picker on a second t, and when Tab takes focus out of it', async () => {
+		await using ui = await setup();
+		await expect.poll(ui.lines).toContain(EMPTY_DRAFT);
+		const picker = (): string | undefined => ui.lines().find((line) => line.startsWith('hue'));
+
+		ui.type('t');
+		await expect.poll(picker).toBeDefined();
+		ui.type('t');
+		await expect.poll(picker).toBeUndefined();
+		// It stays closed: the closing `t` doesn't open it again.
+		await new Promise((resolve) => setTimeout(resolve, 50));
+		expect(picker()).toBeUndefined();
+
+		ui.type('t');
+		await expect.poll(picker).toBeDefined();
+		ui.terminal.press('Tab');
+		await expect.poll(picker).toBeUndefined();
+		// And `t` opens it again from wherever Tab went.
+		ui.query<HTMLButtonElement>('button[name=add]').focus();
+		ui.type('t');
+		await expect.poll(picker).toBeDefined();
+	});
+
+	it('highlights a new task only as it appears, not again on coming back to its tab', async () => {
+		await using ui = await setup();
+		await expect.poll(ui.lines).toContain(EMPTY_DRAFT);
+		ui.query<HTMLInputElement>('input[name=draft]').focus();
+		ui.terminal.type('flash once');
+		ui.terminal.press('Enter');
+		await expect.poll(() => ui.root.querySelector('.task.added')).not.toBeNull();
+
+		const tabs = [...ui.root.querySelectorAll('[role=tab]')] as unknown as HTMLButtonElement[];
+		tabs[2]!.click();
+		tabs[0]!.click();
+		await expect.poll(ui.lines).toContain('      □ flash once');
+		expect(ui.root.querySelector('.task.added')).toBeNull();
+	});
 });

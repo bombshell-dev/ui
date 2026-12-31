@@ -35,6 +35,8 @@ export function AccentPicker() {
 	useDocumentEvent<KeyboardEvent>('keydown', (event) => {
 		if (
 			event.key === 't' &&
+			// The picker's own `t`, which closes it, has already been handled.
+			!event.defaultPrevented &&
 			!open.peek() &&
 			!event.ctrlKey &&
 			!event.metaKey &&
@@ -82,6 +84,8 @@ function Swatches({ accent, onClose }: { accent: Signal<Accent>; onClose: () => 
 				tabIndex={-1}
 				role="radiogroup"
 				data-hints="swatches"
+				// Focus leaving the row some other way, by Tab or a click elsewhere, keeps the pick and closes it.
+				onFocusOut={onClose}
 				onKeyDown={(event) => {
 					const step = (by: number): Accent =>
 						ACCENTS[(ACCENTS.indexOf(accent.value) + by + ACCENTS.length) % ACCENTS.length]!;

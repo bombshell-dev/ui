@@ -21,7 +21,7 @@ export interface TaskList {
 	/** The text typed into the new task field. */
 	readonly draft: ReadonlySignal<string>;
 	readonly filter: ReadonlySignal<Filter>;
-	/** The task added last, until it's toggled: the one app.css highlights as it appears. */
+	/** The task added last, until a task is toggled or the filter changes: the one app.css highlights as it appears. */
 	readonly added: ReadonlySignal<number | null>;
 	/** How many tasks are still to do. */
 	readonly remaining: ReadonlySignal<number>;
@@ -81,15 +81,20 @@ export function createTaskList(initial: readonly Task[] = []): TaskList {
 			});
 		},
 		toggle(id) {
-			tasks.value = tasks.value.map((task) =>
-				task.id === id ? { ...task, done: !task.done } : task,
-			);
+			batch(() => {
+				tasks.value = tasks.value.map((task) =>
+					task.id === id ? { ...task, done: !task.done } : task,
+				);
+				added.value = null;
+			});
 		},
 		select(next) {
 			if (next !== filter.value) {
 				batch(() => {
 					filter.value = next;
 					complete('tabs');
+					// The new task's highlight has played: coming back to its tab shouldn't play it again.
+					added.value = null;
 				});
 			}
 		},
