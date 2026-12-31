@@ -24,7 +24,13 @@ import {
 	type ControlPaint,
 	type PlaceholderStyle,
 } from './controls.ts';
-import { computedStyle, UA_ACCENT, UA_ACCENT_TEXT, updateStyles } from './style-document.ts';
+import {
+	computedStyle,
+	paletteKeywordOf,
+	UA_ACCENT,
+	UA_ACCENT_TEXT,
+	updateStyles,
+} from './style-document.ts';
 import {
 	CURSOR_KEYWORDS,
 	type BorderStyleValue,
@@ -797,7 +803,8 @@ function colorText(element: Element, style: ComputedStyle, property: string): st
 	if (value?.type === 'color' && value.space === 'srgb' && !value.legacy) {
 		return rgbText(srgbChannels(value));
 	}
-	return uaAccentFallback(style.getPropertyValue(property));
+	const serialized = uaAccentFallback(style.getPropertyValue(property));
+	return paletteKeywordOf(element.ownerDocument, serialized) ?? serialized;
 }
 
 /**

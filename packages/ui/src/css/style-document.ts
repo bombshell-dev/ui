@@ -474,6 +474,31 @@ const terminalColors = new WeakMap<
 	{ systemColors: Environment['systemColors']; translucent: boolean }
 >();
 
+/**
+ * The `-ansi-*` keyword for a computed color that is exactly a palette entry the terminal reported, as css
+ * serializes it, or undefined for any other color. css computes a reported palette color to its value, so a plain
+ * `-ansi-red` reads as the red the terminal reported; passing the keyword back lets tty draw it as the palette index,
+ * which follows the terminal's theme when it changes. A mix of palette colors stays the color it computed to.
+ */
+export function paletteKeywordOf(document: Document, color: string): string | undefined {
+	const systemColors = terminalColors.get(document)?.systemColors;
+	if (!systemColors) {
+		return undefined;
+	}
+	for (const name of PALETTE) {
+		const value = systemColors[name];
+		if (typeof value === 'number' && color === rgbText(value)) {
+			return name;
+		}
+	}
+	return undefined;
+}
+
+/** A packed 0xRRGGBB color as css serializes an opaque sRGB color. */
+function rgbText(color: number): string {
+	return `rgb(${(color >> 16) & 0xff}, ${(color >> 8) & 0xff}, ${color & 0xff})`;
+}
+
 /** The palette's keywords, by index, as css names them in `systemColors`. */
 const PALETTE = [
 	'-ansi-black',

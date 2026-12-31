@@ -1041,7 +1041,7 @@ describe('cursor', () => {
 		expect(opened()[3]).toMatchObject({ bg: 'rgb(68, 68, 68)', color: 'rgb(238, 238, 238)' });
 	});
 
-	it('mixes palette colors as the terminal reports them, and leaves unreported ones to the terminal', () => {
+	it('mixes palette colors as the terminal reports them, and draws plain ones as the palette', () => {
 		const document = createHTMLDocument(() => {});
 		const cyan = { r: 0x89, g: 0xdc, b: 0xeb };
 		const palette = Array.from({ length: 16 }, (_, index) => (index === 6 ? cyan : undefined));
@@ -1056,46 +1056,46 @@ describe('cursor', () => {
 		const buttonOp = (): Op | undefined =>
 			ops().find((op) => 'id' in op && op.id.startsWith('BUTTON'));
 
-		// A reported entry computes to its color, in the UA accent too; one the terminal hasn't reported stays the
-		// keyword, which tty draws as the palette index.
-		expect(buttonOp()).toMatchObject({ bg: 'rgb(137, 220, 235)' });
-		expect(ops()).toContainEqual(text('c', { color: 'rgb(137, 220, 235)' }));
+		// Plain palette colors, the UA accent among them, stay keywords, which tty draws as the palette index so they
+		// follow a theme change; reported or not.
+		expect(buttonOp()).toMatchObject({ bg: '-ansi-cyan' });
+		expect(ops()).toContainEqual(text('c', { color: '-ansi-cyan' }));
 		expect(ops()).toContainEqual(text('r', { color: '-ansi-red' }));
 
 		// The hover mix starts from the terminal's cyan, not xterm's 0 205 205: 70% of it with black.
 		getUserAgentStates(button!).add('hover');
 		expect(buttonOp()).toMatchObject({ bg: 'rgb(96 154 164 / 1)' });
-		getUserAgentStates(button!).delete('hover');
 
-		// A later report replaces it, and losing the palette puts the keyword back.
+		// A later report replaces it, and losing the palette mixes xterm's again.
 		setTerminalColors(document, {
 			palette: palette.map((color, index) => (index === 6 ? { r: 0, g: 0x80, b: 0x80 } : color)),
 		});
-		expect(buttonOp()).toMatchObject({ bg: 'rgb(0, 128, 128)' });
+		expect(buttonOp()).toMatchObject({ bg: 'rgb(0 90 90 / 1)' });
 		setTerminalColors(document, {});
-		expect(buttonOp()).toMatchObject({ bg: '-ansi-cyan' });
+		expect(buttonOp()).toMatchObject({ bg: 'rgb(0 144 144 / 1)' });
 	});
 
-	it('mixes the reported palette in translucent mode, and in the opaque fills', () => {
+	it('takes a palette reported after the styles exist, in translucent mode too', () => {
 		const document = createHTMLDocument(() => {});
 		const palette = Array.from({ length: 16 }, () => undefined as TerminalColor | undefined);
 		palette[6] = { r: 60, g: 100, b: 140 };
 		palette[8] = { r: 80, g: 100, b: 120 };
 		const body = document.body!;
-		body.innerHTML = '<button>a</button><input size="2">';
-		const [button, input] = body.children as unknown as Element[];
+		body.innerHTML =
+			'<button>a</button><input size="2"><span style="color: color-mix(in srgb, -ansi-cyan 50%, -ansi-bright-black)">m</span>';
+		const [button, input, mixed] = body.children as unknown as Element[];
 		const layout = new Layout(body);
-		const changes = new Set([body, button!, input!]);
+		const changes = new Set([body, button!, input!, mixed!]);
+		const ops = (): Op[] => [...layout.layout({ changes })];
 		const opened = (): Op[] =>
-			[...layout.layout({ changes })].filter(
-				(op) => 'id' in op && /^(BUTTON|INPUT): \d+$/.test(op.id),
-			);
+			ops().filter((op) => 'id' in op && /^(BUTTON|INPUT): \d+$/.test(op.id));
 
-		// Set after the document's styles exist, so css takes the change rather than reading it at start.
-		expect(opened()[0]).toMatchObject({ bg: '-ansi-cyan' });
+		// Before the report, the mix uses xterm's cyan 0 205 205 and bright black 127 127 127.
+		expect(ops()).toContainEqual(text('m', { color: 'rgb(64 166 166 / 1)' }));
 		setTerminalColors(document, { palette });
-		// The opaque fills name palette colors, so they draw the reported ones too.
-		expect(opened()).toMatchObject([{ bg: 'rgb(60, 100, 140)' }, { bg: 'rgb(80, 100, 120)' }]);
+		expect(ops()).toContainEqual(text('m', { color: 'rgb(70 100 130 / 1)' }));
+		// The opaque fills name palette colors, which stay the terminal's own.
+		expect(opened()).toMatchObject([{ bg: '-ansi-cyan' }, { bg: '-ansi-bright-black' }]);
 
 		setTerminalColors(document, {
 			background: { r: 0x1e, g: 0x1e, b: 0x2e },
@@ -1103,9 +1103,10 @@ describe('cursor', () => {
 			palette,
 		});
 		expect(opened()).toMatchObject([
-			{ bg: 'rgb(60, 100, 140)', color: 'rgb(30, 30, 46)' },
+			{ bg: '-ansi-cyan', color: 'rgb(30, 30, 46)' },
 			{ bg: 'rgba(0, 0, 0, 0.08)' },
 		]);
+		expect(ops()).toContainEqual(text('m', { color: 'rgb(70 100 130 / 1)' }));
 	});
 
 	it('inks placeholders over the fill once the terminal reports its background', () => {
