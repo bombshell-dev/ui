@@ -521,12 +521,13 @@ describe('control parts', () => {
 			textarea::-webkit-resizer { content: '+'; }
 		`);
 		document.adoptedStyleSheets = [sheet];
-		// A wider mark widens its box; alternative text after the slash doesn't draw.
-		await expect.poll(() => terminal.screen.getLines()[0]).toBe('[x] ab     +');
+		// A wider mark widens its box, the radio with none keeps a blank cell, and alternative text after the slash
+		// doesn't draw.
+		await expect.poll(() => terminal.screen.getLines()[0]).toBe('[x]  ab     +');
 
 		// A state change picks the unchecked rule's content again.
 		(document.body!.firstChild as unknown as { checked: boolean }).checked = false;
-		await expect.poll(() => terminal.screen.getLines()[0]).toBe('□ ab     +');
+		await expect.poll(() => terminal.screen.getLines()[0]).toBe('□  ab     +');
 	});
 });
 

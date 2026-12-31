@@ -92,8 +92,6 @@ interface BoxStyle {
 	readonly cursor: CursorValue;
 	/** The lines css propagates to the element's text, and bold from its inherited `font-weight`. */
 	readonly decoration: Decoration;
-	/** The TTY color of the element's inherited `accent-color`. */
-	readonly accent: string;
 	/** The box's sizing across and down, or undefined where CSS leaves it to its content. */
 	readonly width: SizingAxis | undefined;
 	readonly height: SizingAxis | undefined;
@@ -773,7 +771,6 @@ function boxStyle(element: Element): BoxStyle {
 			weight?.type === 'number' && weight.value >= BOLD_WEIGHT,
 			colorText(element, style, 'color'),
 		),
-		accent: accentOf(element, style),
 		width: sizing(style, 'width'),
 		height: sizing(style, 'height'),
 		clip: { horizontal: clips(style, 'overflow-x'), vertical: clips(style, 'overflow-y') },
@@ -848,7 +845,10 @@ function partStyle(element: Element, pseudo: ControlPart): PartStyle | undefined
 	return { text: content, ...(color && color !== own ? { color } : {}) };
 }
 
-/** The text a `content` value draws: its strings, up to an alternative text after `/`. */
+/**
+ * The text a `content` value draws: its strings, up to an alternative text after `/`. Content with anything but
+ * strings before the `/`, such as a counter, draws nothing.
+ */
 function contentText(value: CssValue | undefined): string | undefined {
 	if (value?.type === 'string') {
 		return value.value;
@@ -875,14 +875,6 @@ function contentText(value: CssValue | undefined): string | undefined {
  */
 function uaAccentFallback(color: string): string {
 	return color === 'accentcolor' ? UA_ACCENT : color === 'accentcolortext' ? UA_ACCENT_TEXT : color;
-}
-
-/** An element's `accent-color` as a TTY color; `auto` is the UA accent. */
-function accentOf(element: Element, style: ComputedStyle): string {
-	const value = style.get('accent-color');
-	return value === undefined || keyword(value) === 'auto'
-		? UA_ACCENT
-		: colorText(element, style, 'accent-color');
 }
 
 type Rgba = [number, number, number, number];

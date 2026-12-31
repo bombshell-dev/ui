@@ -174,11 +174,14 @@ function paintTextField(input: HTMLInputElement, context: PaintContext): Control
 
 /**
  * A checkbox or radio button draws only its `::checkmark`, whose `content` the UA sheet sets per state: □ and ■, ○ and
- * ●, the checked one in the accent color.
+ * ●, the checked one in the accent color. Its box is as wide as the mark.
  */
 function paintMark(context: PaintContext): ControlPaint {
 	const mark = partText(context, { pseudo: '::checkmark' });
-	return { height: 1, ops: contentBox(mark ? [mark] : [], context) };
+	// Without a mark the control keeps one blank cell, so it can still be clicked.
+	return mark
+		? { height: 1, ops: contentBox([mark], context) }
+		: { width: 1, height: 1, ops: contentBox([], context) };
 }
 
 /** A text op for a control's part, or undefined where its style draws none. */
