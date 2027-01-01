@@ -220,16 +220,14 @@ export class StyleDeclaration {
 			return;
 		}
 		const before = this.cssText;
-		for (const declaration of parsed) {
-			const index = this.#declarations.findIndex(
-				(other) => other.property === declaration.property,
-			);
-			if (index === -1) {
-				this.#declarations.push(declaration);
-			} else {
-				this.#declarations[index] = declaration;
-			}
-		}
+		// The new declarations go last, as a later declaration wins over an earlier one of its logical group
+		// (`padding-inline-start` after `padding-left`), and a longhand set on its own no longer shares its
+		// shorthand's `var()` value with the ones still declared through it.
+		const replaced = new Set(parsed.map((declaration) => declaration.property));
+		this.#declarations = [
+			...this.#declarations.filter((declaration) => !replaced.has(declaration.property)),
+			...parsed,
+		];
 		const after = this.cssText;
 		if (after !== before) {
 			this.#changed(after);

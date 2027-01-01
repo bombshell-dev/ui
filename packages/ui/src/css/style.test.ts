@@ -3,6 +3,7 @@ import { describe, expect, expectTypeOf, it } from 'vitest';
 import { createHTMLDocument, Document, type Element } from '../dom.ts';
 import { parseStyleAttribute } from '@bomb.sh/css';
 import { PROPERTY_NAMES } from './property-names.ts';
+import { computedStyle } from './style-document.ts';
 import { StyleDeclaration, type ColorValue } from './style.ts';
 
 describe('inline style declarations', () => {
@@ -592,6 +593,23 @@ describe('string styles', () => {
 		expect(style.getPropertyValue('--accent')).toBe('');
 		expect(style.color).toBe('var(--Accent)');
 		expect(style.cssText).toBe('--Accent: -ansi-cyan; color: var(--Accent);');
+	});
+
+	it('puts a property it sets after the declarations already there', () => {
+		const style = createDiv().style;
+		style.cssText = 'padding-left: 1px; padding-inline-start: 2px';
+		style.paddingLeft = '5px';
+		expect(style.cssText).toBe('padding-inline-start: 2px; padding-left: 5px;');
+
+		// A longhand of a shorthand written with var() keeps the shorthand's value for the others.
+		const document = new Document(() => {});
+		const div = document.createElement('div');
+		div.setAttribute('style', '--g: 2px; gap: var(--g); display: flex');
+		div.style.rowGap = '1px';
+		document.appendChild(div);
+		expect(div.getAttribute('style')).toBe('--g: 2px; gap: var(--g); display: flex; row-gap: 1px;');
+		expect(computedStyle(div).getPropertyValue('column-gap')).toBe('2px');
+		expect(computedStyle(div).getPropertyValue('row-gap')).toBe('1px');
 	});
 
 	it('rejects a value that would declare another property', () => {
