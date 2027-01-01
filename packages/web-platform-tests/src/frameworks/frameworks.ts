@@ -171,6 +171,7 @@ export const frameworks = {
 			'Node#lastChild',
 			'Node#nextSibling',
 			'Node#parentNode',
+			'Node#getRootNode',
 			'ChildNode#remove',
 			'ChildNode#before',
 			'ChildNode#after',
