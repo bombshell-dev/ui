@@ -55,30 +55,40 @@ export class MutationRecord {
 	}
 }
 
+type Enqueue = (record: MutationRecord) => void;
+
 interface Registration {
-	observer: MutationObserver;
+	enqueue: Enqueue;
 	options: Required<Omit<MutationObserverInit, 'attributeFilter'>> & { attributeFilter?: string[] };
 }
 
 const registrations = new WeakMap<Node, Registration[]>();
 /** How many registrations exist, so DOM changes skip building records while nothing observes. */
 let registered = 0;
-const queues = new WeakMap<MutationObserver, MutationRecord[]>();
-const callbacks = new WeakMap<MutationObserver, MutationCallback>();
-const observedNodes = new WeakMap<MutationObserver, Set<Node>>();
-let pending = new Set<MutationObserver>();
-let scheduled = false;
+let pending = new Set<() => void>();
 
 /** Watches a subtree and reports its changes in a microtask, batched per observer. */
 export class MutationObserver {
+	readonly #callback: MutationCallback;
+	#records: MutationRecord[] = [];
+	readonly #observedNodes = new Set<Node>();
+
 	constructor(callback: MutationCallback) {
 		if (typeof callback !== 'function') {
 			throw new TypeError('MutationObserver requires a callback');
 		}
-		callbacks.set(this, callback);
-		queues.set(this, []);
-		observedNodes.set(this, new Set());
+		this.#callback = callback;
 	}
+
+	readonly #enqueue = (record: MutationRecord): void => {
+		this.#records.push(record);
+		schedule(this.#deliver);
+	};
+
+	readonly #deliver = (): void => {
+		const records = this.takeRecords();
+		if (records.length) this.#callback(records, this);
+	};
 
 	observe(target: Node, options: MutationObserverInit = {}): void {
 		let { attributes, characterData } = options;
@@ -106,7 +116,7 @@ export class MutationObserver {
 			throw new TypeError('characterDataOldValue needs characterData');
 		}
 		const registration: Registration = {
-			observer: this,
+			enqueue: this.#enqueue,
 			options: {
 				childList,
 				attributes: !!attributes,
@@ -118,7 +128,7 @@ export class MutationObserver {
 			},
 		};
 		const list = registrations.get(target) ?? [];
-		const existing = list.findIndex((entry) => entry.observer === this);
+		const existing = list.findIndex((entry) => entry.enqueue === this.#enqueue);
 		if (existing >= 0) {
 			list[existing] = registration;
 		} else {
@@ -126,25 +136,25 @@ export class MutationObserver {
 			registered++;
 		}
 		registrations.set(target, list);
-		observedNodes.get(this)!.add(target);
+		this.#observedNodes.add(target);
 	}
 
 	disconnect(): void {
-		for (const node of observedNodes.get(this)!) {
+		for (const node of this.#observedNodes) {
 			const list = registrations.get(node);
 			if (list) {
-				const remaining = list.filter((entry) => entry.observer !== this);
+				const remaining = list.filter((entry) => entry.enqueue !== this.#enqueue);
 				registered -= list.length - remaining.length;
 				registrations.set(node, remaining);
 			}
 		}
-		observedNodes.get(this)!.clear();
-		queues.set(this, []);
+		this.#observedNodes.clear();
+		this.#records = [];
 	}
 
 	takeRecords(): MutationRecord[] {
-		const records = queues.get(this)!;
-		queues.set(this, []);
+		const records = this.#records;
+		this.#records = [];
 		return records;
 	}
 }
@@ -166,9 +176,9 @@ export function queueMutationRecord(init: MutationRecordInit): void {
 	if (suppressed > 0 || registered === 0) {
 		return;
 	}
-	const interested = new Map<MutationObserver, string | null>();
+	const interested = new Map<Enqueue, string | null>();
 	for (let node: Node | null = init.target; node; node = node.parentNode) {
-		for (const { observer, options } of registrations.get(node) ?? []) {
+		for (const { enqueue, options } of registrations.get(node) ?? []) {
 			if (node !== init.target && !options.subtree) continue;
 			if (init.type === 'attributes') {
 				if (!options.attributes) continue;
@@ -185,30 +195,29 @@ export function queueMutationRecord(init: MutationRecordInit): void {
 			const wantsOldValue =
 				(init.type === 'attributes' && options.attributeOldValue) ||
 				(init.type === 'characterData' && options.characterDataOldValue);
-			if (!interested.has(observer) || wantsOldValue) {
-				interested.set(observer, wantsOldValue ? (init.oldValue ?? null) : null);
+			if (!interested.has(enqueue) || wantsOldValue) {
+				interested.set(enqueue, wantsOldValue ? (init.oldValue ?? null) : null);
 			}
 		}
 	}
-	for (const [observer, oldValue] of interested) {
-		queues.get(observer)!.push(new MutationRecord({ ...init, oldValue }));
-		pending.add(observer);
-	}
-	if (interested.size > 0 && !scheduled) {
-		scheduled = true;
-		queueMicrotask(notifyMutationObservers);
+	for (const [enqueue, oldValue] of interested) {
+		enqueue(new MutationRecord({ ...init, oldValue }));
 	}
 }
 
+function schedule(deliver: () => void): void {
+	if (pending.size === 0) {
+		queueMicrotask(notifyMutationObservers);
+	}
+	pending.add(deliver);
+}
+
 function notifyMutationObservers(): void {
-	scheduled = false;
-	const observers = pending;
+	const batch = pending;
 	pending = new Set();
-	for (const observer of observers) {
-		const records = observer.takeRecords();
-		if (records.length === 0) continue;
+	for (const deliver of batch) {
 		try {
-			callbacks.get(observer)!.call(observer, records, observer);
+			deliver();
 		} catch (error) {
 			// Report like an event listener would, without stopping the other observers.
 			queueMicrotask(() => {
