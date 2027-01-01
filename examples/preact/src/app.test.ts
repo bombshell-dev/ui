@@ -677,6 +677,48 @@ describe('preact example', () => {
 		await expect.poll(picker).toBeDefined();
 	});
 
+	it('keeps the picker open and focused when a click lands between swatches', async () => {
+		await using ui = await setup();
+		await expect.poll(ui.lines).toContain(EMPTY_DRAFT);
+		const hue = (): number => ui.lines().findIndex((line) => line.startsWith('hue'));
+
+		ui.type('t');
+		await expect.poll(hue).toBeGreaterThan(0);
+		const swatch = ui.document.activeElement;
+		expect(swatch?.getAttribute('name')).toBe('accent');
+		// The gap between the `auto` and blue swatches.
+		ui.type(`\x1b[<0;9;${hue() + 1}M\x1b[<0;9;${hue() + 1}m`);
+		await new Promise((resolve) => setTimeout(resolve, 100));
+		expect(hue()).toBeGreaterThan(0);
+		expect(ui.document.activeElement).toBe(swatch);
+	});
+
+	it('draws one focus ring after Escape and reopening', async () => {
+		vi.stubEnv('COLORTERM', 'truecolor');
+		await using ui = await setup();
+		await expect.poll(ui.lines).toContain(EMPTY_DRAFT);
+		const hue = (): number => ui.lines().findIndex((line) => line.startsWith('hue'));
+
+		ui.type('t');
+		await expect.poll(hue).toBeGreaterThan(0);
+		// Magenta takes focus and its ring, then Escape puts `auto` back while the row hides.
+		ui.type('\x1b[C\x1b[C');
+		await expect
+			.poll(() => ui.root.querySelector('input[name=accent]:checked')?.getAttribute('value'))
+			.toBe('magenta');
+		ui.type('\x1b');
+		await expect.poll(hue).toBe(-1);
+
+		ui.type('t');
+		await expect.poll(hue).toBeGreaterThan(0);
+		// Only `auto`, focused again, has a ring: its sides sit in the cells either side of the swatch.
+		await new Promise((resolve) => setTimeout(resolve, 100));
+		const row = ui.lines()[hue()]!;
+		expect(row.slice(5, 9)).toBe('│  │');
+		expect(row.slice(11, 15)).not.toContain('│');
+		vi.unstubAllEnvs();
+	});
+
 	it('highlights a new task only as it appears, not again on coming back to its tab', async () => {
 		await using ui = await setup();
 		await expect.poll(ui.lines).toContain(EMPTY_DRAFT);

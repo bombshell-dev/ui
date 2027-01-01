@@ -137,6 +137,11 @@ export class Layout {
 		this.#remeasure = this.#unmeasured;
 		this.#unmeasured = new Set();
 		const restyled = updateStyles(element.ownerDocument);
+		// A restyled element this frame doesn't reach, under a `display: none` ancestor, is laid out from a fresh
+		// style once it shows rather than from the one cached before it changed.
+		for (const changed of restyled) {
+			this.#styles.delete(changed);
+		}
 		const options: LayoutOptions = {
 			info,
 			changes: notified && new Set([...notified, ...restyled]),

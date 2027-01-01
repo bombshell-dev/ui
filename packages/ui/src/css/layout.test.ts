@@ -326,6 +326,34 @@ describe('Layout', () => {
 		expect(texts([...layout.layout({ changes: new Set([root, other]) })])).toEqual(['other']);
 	});
 
+	it('lays out a style that changed under a display: none ancestor once the ancestor shows', () => {
+		const document = createHTMLDocument(() => {});
+		const root = document.createElement('document');
+		const parent = document.createElement('document');
+		const child = document.createElement('document');
+		child.setAttribute('style', 'padding-left: 1px');
+		child.append('child');
+		parent.append(child);
+		root.append(parent);
+		// Connected, so css tracks which styles changed.
+		document.body!.append(root);
+		const layout = new Layout(root);
+		const padding = (ops: Op[]) =>
+			ops.flatMap((op) =>
+				'id' in op && op.id === 'DOCUMENT: 2' ? [op.layout?.padding?.left ?? 0] : [],
+			);
+		expect(padding([...layout.layout()])).toEqual([1]);
+
+		parent.setAttribute('style', 'display: none');
+		expect(padding([...layout.layout({ changes: new Set([parent]) })])).toEqual([]);
+		// The child restyles while its parent is hidden, so this frame doesn't lay it out.
+		child.setAttribute('style', 'padding-left: 3px');
+		expect(padding([...layout.layout({ changes: new Set([root]) })])).toEqual([]);
+
+		parent.removeAttribute('style');
+		expect(padding([...layout.layout({ changes: new Set([parent]) })])).toEqual([3]);
+	});
+
 	it('rebuilds elements when switching between flex and inline display', async () => {
 		const document = createHTMLDocument(() => {});
 		const root = document.createElement('document');
