@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { CSSStyleSheet } from '../../../packages/ui/src/index.ts';
 import { createTestUI, type TestUI } from '../../../packages/ui/test/ui.ts';
 import { fps } from '../../../packages/ui/src/terminal/frame-clock.ts';
+import { computedStyle } from '../../../packages/ui/src/css/style-document.ts';
 import type { HTMLInputElement } from '@clack/ui';
 import { mount, type AppProps } from './app.tsx';
 
@@ -234,6 +235,32 @@ describe('preact example', () => {
 		expect(ui.cell(draft, 26).underline).toBe('single');
 		expect(ui.cell(done, 8).strikethrough).toBe(true);
 		expect(ui.cell(done, 6).strikethrough).toBeFalsy();
+	});
+
+	it('rules the draft field white while it holds text, through :placeholder-shown', async () => {
+		await using ui = await setup();
+		await expect.poll(ui.lines).toContain(EMPTY_DRAFT);
+		const input = ui.query<HTMLInputElement>('input[name=draft]');
+		// The test terminal draws no underline colors, so read the rule's color from the stylesheet.
+		const rule = (): unknown => computedStyle(input).get('border-bottom-color');
+		const gray = rule();
+
+		input.focus();
+		ui.terminal.type('milk');
+		await expect.poll(ui.lines).toContain(draftRow('milk', true));
+		// Focused, the rule takes the accent; once focus leaves, it stays solid while the field holds text.
+		input.blur();
+		expect(input.matches(':placeholder-shown')).toBe(false);
+		expect(input.hasAttribute('value')).toBe(false);
+		expect(rule()).not.toEqual(gray);
+
+		// Adding the task empties the field, and the rule goes back to gray.
+		input.focus();
+		ui.terminal.press('Enter');
+		await expect.poll(ui.lines).toContain('      □ milk');
+		input.blur();
+		expect(input.matches(':placeholder-shown')).toBe(true);
+		expect(rule()).toEqual(gray);
 	});
 
 	it('keeps the selected tab on accent text once clicking has focused it', async () => {

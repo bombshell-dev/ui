@@ -39,6 +39,12 @@ interface Entry {
 /** Every copied node's entry. A node is in at most one copy, its document's. */
 const entries = new WeakMap<Node, Entry>();
 
+/**
+ * Each text control's value once it's dirty, by control: what the user typed or a script set, in place of its
+ * default value. A control's copy takes it, so `:placeholder-shown` follows the current value.
+ */
+const controlValues = new WeakMap<Element, string>();
+
 /** The user agent's accent, which `accent-color: auto` and `AccentColor` resolve to. */
 export const UA_ACCENT = '-ansi-cyan';
 /** Text drawn on the user agent's accent, which `AccentColorText` resolves to. */
@@ -180,6 +186,10 @@ class Mirror {
 			}
 			id = tree.createElement(node.localName, node.namespaceURI, attributes);
 			tree.setState(id, stateOf(node, focusPath.has(node)));
+			const value = controlValues.get(node);
+			if (value !== undefined) {
+				tree.setValue(id, value);
+			}
 		} else if (node instanceof DocumentFragment) {
 			const host = tree.createElement('template', HTML_NS, []);
 			id = tree.templateContents(host);
@@ -353,6 +363,20 @@ export function updateStyles(document: Document): Set<Element> {
 	}
 	copy.style.tree.clearDirty(0, Dirty.Build);
 	return new Set(ids.map((id) => copy.nodeOf(id)));
+}
+
+/**
+ * Writes a text control's dirty value to its copy, or with null clears it, so the control's default value applies
+ * again. https://html.spec.whatwg.org/multipage/semantics-other.html#selector-placeholder-shown
+ */
+export function controlValueChanged(element: Element, value: string | null): void {
+	if (value === null) {
+		controlValues.delete(element);
+	} else {
+		controlValues.set(element, value);
+	}
+	const entry = entries.get(element);
+	entry?.mirror.style.tree.setValue(entry.id, value);
 }
 
 /** Writes an element's user agent states to its copy. */

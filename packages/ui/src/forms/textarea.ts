@@ -2,6 +2,7 @@ import { Disablable, Focusable, FormControl, HTMLElement } from '../dom.ts';
 import { mixin } from '../dom/mixins/mixin.ts';
 import { registerSteps } from '../dom/steps.ts';
 import { childTextContent } from '../dom/text-content.ts';
+import { controlValueChanged } from '../css/style-document.ts';
 
 /** The textarea reset algorithm, which `form.reset()` runs. */
 export let resetTextArea: (textarea: HTMLTextAreaElement) => void;
@@ -13,19 +14,26 @@ export class HTMLTextAreaElement extends mixin(HTMLElement, [Disablable, Focusab
 		// Clearing the dirty value flag makes the value follow the child text content again.
 		resetTextArea = (textarea) => {
 			const previous = textarea.value;
-			textarea.#value = null;
+			textarea.#storeValue(null);
 			if (textarea.value !== previous) {
 				textarea.notify([textarea]);
 			}
 		};
 		// https://html.spec.whatwg.org/multipage/form-elements.html#the-textarea-element:concept-node-clone-ext
 		cloneTextArea = (textarea, copy) => {
-			copy.#value = textarea.#value;
+			copy.#storeValue(textarea.#value);
 		};
 	}
 
 	/** The raw value once the dirty value flag is set; until then the child text content is. */
 	#value: string | null = null;
+
+	/** Sets the raw value, or clears the dirty value flag with null, and tells the stylesheet, which matches
+	 * `:placeholder-shown` on it. */
+	#storeValue(value: string | null): void {
+		this.#value = value;
+		controlValueChanged(this, value);
+	}
 
 	get type(): string {
 		return 'textarea';
@@ -46,7 +54,7 @@ export class HTMLTextAreaElement extends mixin(HTMLElement, [Disablable, Focusab
 
 	set value(value: string) {
 		const previous = this.value;
-		this.#value = value === null ? '' : `${value}`;
+		this.#storeValue(value === null ? '' : `${value}`);
 		if (this.value !== previous) {
 			this.notify([this]);
 		}
