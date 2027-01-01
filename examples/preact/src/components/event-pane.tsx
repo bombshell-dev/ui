@@ -6,10 +6,11 @@ export function EventPane() {
 	return (
 		<div class="events" role="log">
 			<PointerReadout log={log} />
-			{/* app.css fades each entry out as it's added. */}
+			{/* app.css fades each entry out as it's added, and puts its label in the sidebar's label column. */}
 			{log.entries.value.map((entry) => (
 				<span key={entry.id} class="entry">
-					{entry.text}
+					<span class="what">{entry.label}</span>
+					{entry.value}
 				</span>
 			))}
 		</div>
@@ -20,7 +21,7 @@ function PointerReadout({ log }: { log: EventLog }) {
 	const pointer = log.pointer.value;
 	return (
 		<div class="pointer">
-			<span class="subtle">pointer</span>
+			<span class="what subtle">pointer</span>
 			<Coordinate value={pointer?.[0]} />
 			<Coordinate value={pointer?.[1]} />
 		</div>

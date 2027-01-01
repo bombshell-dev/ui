@@ -27,9 +27,13 @@ screen. The add button's icon is a [Nerd Font](https://www.nerdfonts.com) glyph 
   `AccentColor`.
 - A form: Enter in the draft field submits it, and the add button is its submit button. Buttons
   click on Enter or Space, and checkboxes toggle on Space.
-- Task rows are each checkbox's `<label>`, so a click anywhere on a row toggles it.
-- Filter tabs as an ARIA `tablist` of `tab`s with `aria-selected`, a roving `tabindex`, and arrow,
-  Home and End keys. The accent picker is a `radiogroup` of `radio`s, and the event log is a `log`.
+- Labels: task rows are each checkbox's `<label>`, so a click anywhere on a row toggles it, and
+  each field's gutter label is a `<label for>` that focuses its control.
+- Native radio groups: the filter tabs and the accent picker's swatches are radio buttons, so each
+  group is one Tab stop and the arrow keys check the next option, with no key handling in the
+  app. The stylesheet draws them: `::checkmark` with no content hides a radio's mark, and
+  `:has(input:checked)` fills the checked tab, fades done tasks and sets the root's `accent-color`
+  from the checked swatch. The event log is an ARIA `log`.
 - `:active`: a button darkens, through `color-mix()`, while the pointer holds it or Space is down on
   it, and a task's text dims while its row is pressed.
 - Focus rings drawn from `outline` and `border-radius`, only where `:focus-visible` matches.
@@ -55,11 +59,12 @@ shouldn't be copied.
 | --- | --- | --- |
 | A field's rule turns white once it has a value, through a `.filled` class set from JS | `:placeholder-shown` follows the `value` attribute, not the current value, so it keeps matching after you type | Untracked |
 | Log entries are removed from JS once their fade has run | There are no `animationend` events yet | Untracked |
-| Labels are `display: flex` spans | Inline text paints into its parent's box, so an inline span can't be a pointer target, and draws no outline | Untracked; related to [tty#154](https://github.com/bombshell-dev/tty/issues/154) (styled runs in one text op) |
+| Spans the pointer or a width applies to are `display: flex` | Inline text paints into its parent's box, so an inline span can't be a pointer target, takes no width and draws no outline | Untracked; related to [tty#154](https://github.com/bombshell-dev/tty/issues/154) (styled runs in one text op) |
+| Radio buttons drawn as tabs and swatches hide their mark with `width: 0px` and an empty `::checkmark` | `appearance: none` has no effect yet | [ui#285](https://github.com/bombshell-dev/ui/issues/285) |
+| The pointer readout pads its coordinates with spaces to right-align them | Layout doesn't align content within a box yet: `text-align` and `justify-content` have no effect | Untracked |
 
 These are in the defaults ui draws, not in the example's code:
 
 | Gap | Tracked in |
 | --- | --- |
-| Checkbox and radio marks are glyphs hardcoded in ui, not generated content | [ui#263](https://github.com/bombshell-dev/ui/issues/263) |
 | A mix of palette colors, such as a pressed button's fill, keeps the RGB it computed to when the terminal switches to another theme of the same scheme; only a dark/light switch refreshes it. Plain palette colors follow at once | [tty#238](https://github.com/bombshell-dev/tty/issues/238) |

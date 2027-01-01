@@ -1,4 +1,4 @@
-import { useRef } from 'preact/hooks';
+import { useId } from 'preact/hooks';
 import type { TaskList } from '../model.ts';
 import { Field } from './field.tsx';
 
@@ -7,7 +7,7 @@ const ICON_ADD = '\uf067';
 
 /** The draft field and its add button, in a form: Enter in the field submits it, as the button does. */
 export function NewTask({ list }: { list: TaskList }) {
-	const input = useRef<HTMLInputElement>(null);
+	const id = useId();
 	const draft = list.draft.value;
 	return (
 		<form
@@ -16,9 +16,9 @@ export function NewTask({ list }: { list: TaskList }) {
 				list.add();
 			}}
 		>
-			<Field label="new" onLabelClick={() => input.current?.focus()}>
+			<Field label="new" for={id}>
 				<input
-					ref={input}
+					id={id}
 					// Stands in for `:not(:placeholder-shown)`, which follows the `value` attribute.
 					class={draft === '' ? undefined : 'filled'}
 					name="draft"
