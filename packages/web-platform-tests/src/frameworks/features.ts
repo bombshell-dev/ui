@@ -53,7 +53,12 @@ export const features = {
 	},
 	'Node#nodeValue': { 'dom/nodes/Node-nodeValue.html': ['Text.nodeValue', 'Comment.nodeValue'] },
 	'Node#contains': { 'dom/nodes/Node-contains.html': true },
-	'Node#getRootNode': {},
+	'Node#getRootNode': {
+		// The remaining case needs shadow DOM.
+		'dom/nodes/rootNode.html': [
+			/^getRootNode\(\) must return (the context object when|the parent node|the document|a document fragment)/,
+		],
+	},
 	'Node#isConnected': { 'dom/nodes/Node-isConnected.html': true },
 	'Node#compareDocumentPosition': { 'dom/nodes/Node-compareDocumentPosition.html': true },
 
