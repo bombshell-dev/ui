@@ -27,7 +27,7 @@ import {
 	globalEventHandlers,
 	type GlobalEventHandlers,
 } from '../events/event-handlers.ts';
-import { createEvent } from '../events/event-target.ts';
+import { createEvent, eventParent } from '../events/event-target.ts';
 import { adoptStyleSheets, CSSStyleSheet } from '../css/style-sheet.ts';
 import { getActiveElement } from '../focus/active-element.ts';
 import { HTMLCollection } from './html-collection.ts';
@@ -68,6 +68,11 @@ export class Document extends mixin(Node, [ParentNode]) {
 			(element) => element.namespaceURI === HTML_NS && element.localName === 'form',
 		),
 	);
+
+	/** A load event stops at the document. https://dom.spec.whatwg.org/#interface-document */
+	override [eventParent](event: Event): Window | null {
+		return event.type === 'load' ? null : this.defaultView;
+	}
 
 	get defaultView(): Window | null {
 		return null;

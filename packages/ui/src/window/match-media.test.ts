@@ -69,6 +69,25 @@ describe('matchMedia', () => {
 		expect(events).toHaveLength(2);
 	});
 
+	it('requires a listener argument even when registering for change', () => {
+		const list = setup().matchMedia('screen');
+		expect(() => Reflect.apply(list.addEventListener, list, ['change'])).toThrow(TypeError);
+		expect(() => list.addEventListener('change', null)).not.toThrow();
+	});
+
+	it('adds and removes change listeners through the legacy methods', () => {
+		const window = setup();
+		const list = window.matchMedia('(prefers-color-scheme: dark)');
+		const listener = vi.fn();
+		list.addListener(listener);
+		setColorScheme(window, 'dark');
+		expect(listener).toHaveBeenCalledOnce();
+
+		list.removeListener(listener);
+		setColorScheme(window, 'light');
+		expect(listener).toHaveBeenCalledOnce();
+	});
+
 	it('keeps each window to its own scheme', () => {
 		const one = setup();
 		const two = setup();

@@ -119,6 +119,10 @@ describe('applyShims', () => {
 		const window = ui.window as unknown as Record<string, unknown>;
 		expect(window.Event).toBe(Event);
 		expect(window.EventTarget).toBe(EventTarget);
+		expect('DOMEventTarget' in window).toBe(false);
+		expect(ui.window).toBeInstanceOf(EventTarget);
+		expect(ui.document).toBeInstanceOf(EventTarget);
+		expect(ui.window.matchMedia('screen')).toBeInstanceOf(EventTarget);
 		expect(window.CustomEvent).toBe(CustomEvent);
 		const target: Record<string, unknown> = {};
 		using _ = ui.applyShims(target);
