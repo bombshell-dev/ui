@@ -6,8 +6,6 @@ import { childTextContent } from '../dom/text-content.ts';
 /** The textarea reset algorithm, which `form.reset()` runs. */
 export let resetTextArea: (textarea: HTMLTextAreaElement) => void;
 
-let cloneTextArea: (textarea: HTMLTextAreaElement, copy: HTMLTextAreaElement) => void;
-
 export class HTMLTextAreaElement extends mixin(HTMLElement, [Disablable, Focusable, FormControl]) {
 	static {
 		// Clearing the dirty value flag makes the value follow the child text content again.
@@ -18,10 +16,15 @@ export class HTMLTextAreaElement extends mixin(HTMLElement, [Disablable, Focusab
 				textarea.notify([textarea]);
 			}
 		};
-		// https://html.spec.whatwg.org/multipage/form-elements.html#the-textarea-element:concept-node-clone-ext
-		cloneTextArea = (textarea, copy) => {
-			copy.#value = textarea.#value;
-		};
+
+		registerSteps({
+			// https://html.spec.whatwg.org/multipage/form-elements.html#the-textarea-element:concept-node-clone-ext
+			cloned(node, { copy }) {
+				if (node instanceof HTMLTextAreaElement) {
+					(copy as HTMLTextAreaElement).#value = node.#value;
+				}
+			},
+		});
 	}
 
 	/** The raw value once the dirty value flag is set; until then the child text content is. */
@@ -56,15 +59,6 @@ export class HTMLTextAreaElement extends mixin(HTMLElement, [Disablable, Focusab
 		return this.value.length;
 	}
 }
-
-registerSteps({
-	// A clone keeps the raw value and the dirty value flag, so it doesn't fall back to its text.
-	cloned(node, { copy }) {
-		if (node instanceof HTMLTextAreaElement) {
-			cloneTextArea(node, copy as HTMLTextAreaElement);
-		}
-	},
-});
 
 /** https://infra.spec.whatwg.org/#normalize-newlines */
 function normalizeNewlines(value: string): string {
