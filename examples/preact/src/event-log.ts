@@ -22,7 +22,7 @@ export interface EventLog {
 const LOG_LIMIT = 8;
 /**
  * How long, in milliseconds, an entry stays in the log: as long as app.css's `fade-out` animation takes to
- * fade it out.
+ * fade it out. It goes on a timer because there are no `animationend` events yet (ui#289).
  */
 const LOG_LIFETIME = 600;
 
@@ -76,7 +76,7 @@ export function useEventLog(): EventLog {
 
 /**
  * A coordinate right-aligned in a fixed width, so the readout doesn't shift as it changes. It's padded here because
- * ui's layout doesn't align text within its box yet (`text-align`, `justify-content`).
+ * ui's layout doesn't align text within its box yet (`text-align`, `justify-content`: ui#290).
  */
 export function padded(value: number | undefined): string {
 	return String(value ?? '-').padStart(3);
