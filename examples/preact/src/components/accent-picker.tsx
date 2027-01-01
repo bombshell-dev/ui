@@ -81,6 +81,12 @@ export function AccentPicker() {
 					class="swatches"
 					role="radiogroup"
 					aria-label="hue"
+					// A press on the row between swatches would take focus from them, as the row isn't focusable.
+					onMouseDown={(event) => {
+						if (event.target === row.current) {
+							event.preventDefault();
+						}
+					}}
 					// Focus leaving the row some other way, by Tab or a click elsewhere, keeps the pick and closes it.
 					onFocusOut={(event) => {
 						const next = event.relatedTarget as Node | null;
