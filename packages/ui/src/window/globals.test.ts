@@ -23,9 +23,10 @@ describe('createUI window', () => {
 
 	it('exposes interface objects', async () => {
 		await using ui = await createTestUI();
-		expect((ui.window as unknown as Record<string, unknown>).HTMLIFrameElement).toBe(
-			HTMLIFrameElement,
-		);
+		const window = ui.window as unknown as Record<string, unknown>;
+		expect(window.Element).toBe(Element);
+		expect(window.HTMLIFrameElement).toBe(HTMLIFrameElement);
+		expect('ParentNode' in window).toBe(false);
 		expect(Object.keys(ui.window)).not.toContain('Element');
 	});
 });
@@ -55,13 +56,17 @@ describe('applyShims', () => {
 
 	it('applies to any target, such as a vm context', async () => {
 		await using ui = await createTestUI();
-		const target: Record<string, unknown> = {};
+		const original = Symbol('original Element');
+		const target: Record<string, unknown> = { Element: original };
 		{
 			using _ = ui.applyShims(target);
 			expect(target.document).toBe(ui.document);
+			expect(target.Element).toBe(Element);
+			expect('ParentNode' in target).toBe(false);
 			expect('document' in scope).toBe(false);
 		}
-		expect(Object.keys(target)).toEqual([]);
+		expect(target.Element).toBe(original);
+		expect(Object.getOwnPropertyNames(target)).toEqual(['Element']);
 	});
 
 	it('restores globals that were already defined', async () => {
