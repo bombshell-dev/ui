@@ -1,14 +1,15 @@
 /* oxlint-disable bombshell-dev/max-params -- Style setters take a property, value, and priority. */
 /* oxlint-disable bombshell-dev/no-generic-error -- Web IDL requires TypeError for missing arguments. */
 import {
+	PROPERTY_NAMES,
 	parseStyleAttribute,
 	serializeDeclarations,
 	tokenize,
 	type Declaration,
+	type PropertyName,
 } from '@bomb.sh/css';
 import type { names } from 'hueful';
 import { asciiLowercase } from '../dom/ascii.ts';
-import { PROPERTY_NAMES, type PropertyName } from './property-names.ts';
 
 /**
  * The terminal's own colors, which follow its theme: `canvas` and `canvastext` name its

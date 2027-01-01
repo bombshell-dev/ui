@@ -1,8 +1,7 @@
 // Independent tests for our terminal style subset; upstream coverage runs through WPT.
 import { describe, expect, expectTypeOf, it } from 'vitest';
 import { createHTMLDocument, Document, type Element } from '../dom.ts';
-import { parseStyleAttribute } from '@bomb.sh/css';
-import { PROPERTY_NAMES } from './property-names.ts';
+import { PROPERTY_NAMES, parseStyleAttribute } from '@bomb.sh/css';
 import { computedStyle } from './style-document.ts';
 import { StyleDeclaration, type ColorValue } from './style.ts';
 
