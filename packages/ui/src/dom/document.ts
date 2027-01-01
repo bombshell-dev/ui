@@ -33,7 +33,7 @@ import { getActiveElement } from '../focus/active-element.ts';
 import { HTMLCollection } from './html-collection.ts';
 import { mixin } from './mixins/mixin.ts';
 import { HTML_NS, SVG_NS, toNamespace, toQualifiedName } from './namespaces.ts';
-import { getSelection, type Selection } from '../window/selection.ts';
+import { Selection } from '../window/selection.ts';
 import { NodeFilter, type NodeFilterInput, TreeWalker } from './traversal.ts';
 import {
 	validateAttributeName,
@@ -94,8 +94,10 @@ export class Document extends mixin(Node, [ParentNode]) {
 		return this.#contentType;
 	}
 
+	#selection?: Selection;
+
 	getSelection(): Selection | null {
-		return getSelection(this);
+		return (this.#selection ??= new Selection());
 	}
 
 	readonly #contentType: string;

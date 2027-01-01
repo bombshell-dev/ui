@@ -57,15 +57,3 @@ export class Selection {
 		return '';
 	}
 }
-
-const selections = new WeakMap<object, Selection>();
-
-/** The one Selection a document hands out. */
-export function getSelection(document: object): Selection {
-	let selection = selections.get(document);
-	if (!selection) {
-		selection = new Selection();
-		selections.set(document, selection);
-	}
-	return selection;
-}
