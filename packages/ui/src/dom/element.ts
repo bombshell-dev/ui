@@ -1,7 +1,7 @@
 /* oxlint-disable bombshell-dev/no-generic-error -- Web IDL requires TypeError for invalid arguments. */
 
 import { asciiUppercase } from './ascii.ts';
-import { inlineStyleChanged, matches } from '../css/style-document.ts';
+import { matches } from '../css/style-document.ts';
 import { DOMTokenList } from './attributes/dom-token-list.ts';
 import {
 	Attr,
@@ -12,7 +12,7 @@ import {
 	Node,
 	ParentNode,
 } from '../dom.ts';
-import { attributeChanged } from './attributes/attribute-changed.ts';
+import { attributeChanged, updateStyleAttribute } from './attributes/attribute-changed.ts';
 import { replaceAll } from './insertion.ts';
 import { getTextContent, setTextContent } from './text-content.ts';
 import { mixin } from './mixins/mixin.ts';
@@ -49,10 +49,7 @@ export class Element extends mixin(Node, [ParentNode, ChildNode, ARIAMixin]) {
 		{ namespaceURI = HTML_NS, prefix = null }: Partial<ElementNamespace> = {},
 	) {
 		super(owner);
-		this.style = new StyleDeclaration(() => {
-			inlineStyleChanged(this);
-			this.notify([this]);
-		});
+		this.style = new StyleDeclaration((cssText) => updateStyleAttribute(this, cssText));
 		this.localName = localName;
 		this.namespaceURI = namespaceURI;
 		this.prefix = prefix;

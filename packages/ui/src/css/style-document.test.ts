@@ -38,15 +38,18 @@ describe('selectors', () => {
 		expect(document.querySelector('p:first-child')).toBe(added);
 	});
 
-	it('read the style attribute as written until script changes element.style', () => {
+	it('keep the style attribute as written and every declaration when script changes element.style', () => {
 		const { document } = setup();
 		document.body!.innerHTML = '<div style="color:red; display: none">a</div>';
 		const div = document.querySelector('div')!;
 		expect(document.querySelector('[style="color:red; display: none"]')).toBe(div);
 		expect(computedStyle(div).getPropertyValue('display')).toBe('none');
 		div.style.paddingLeft = '1px';
-		expect(computedStyle(div).getPropertyValue('display')).not.toBe('none');
+		expect(computedStyle(div).getPropertyValue('display')).toBe('none');
 		expect(computedStyle(div).getPropertyValue('padding-left')).toBe('1px');
+		div.style.display = '';
+		expect(computedStyle(div).getPropertyValue('display')).not.toBe('none');
+		expect(computedStyle(div).getPropertyValue('color')).toBe('red');
 		div.setAttribute('style', 'display: none; color: blue');
 		expect(computedStyle(div).getPropertyValue('display')).toBe('none');
 		div.removeAttribute('style');

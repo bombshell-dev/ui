@@ -333,12 +333,7 @@ const config: WPTConfig<Document> = {
 			/^parseFromString as HTML,/,
 			// The others need an XML parser.
 		],
-		'domparsing/style_attribute_html.html': [
-			'Parsing of initial style attribute',
-			'Parsing of invalid style attribute',
-			'Parsing of style attribute',
-			// background-color is not a supported style property.
-		],
+		'domparsing/style_attribute_html.html': true,
 		'domparsing/svg-template.html': true,
 		'dom/nodes/ParentNode-querySelector-dupe-id.html': true,
 		'dom/nodes/Element-classlist.html': true,

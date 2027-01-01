@@ -1,6 +1,8 @@
 // Independent tests for our terminal style subset; upstream coverage runs through WPT.
 import { describe, expect, expectTypeOf, it } from 'vitest';
 import { createHTMLDocument, Document, type Element } from '../dom.ts';
+import { PROPERTY_NAMES, parseStyleAttribute } from '@bomb.sh/css';
+import { computedStyle } from './style-document.ts';
 import { StyleDeclaration, type ColorValue } from './style.ts';
 
 describe('inline style declarations', () => {
@@ -28,7 +30,7 @@ describe('inline style declarations', () => {
 			['borderStyle', 'border-style', 'none', 'solid'],
 			['borderColor', 'border-color', 'red', 'blue'],
 			['backgroundColor', 'background-color', 'red', '-ansi-bright-black'],
-			['accentColor', 'accent-color', 'auto', 'AccentColor'],
+			['accentColor', 'accent-color', 'auto', 'accentcolor'],
 			['cursor', 'cursor', 'pointer', 'text'],
 			['fontWeight', 'font-weight', 'bold', '300'],
 			['textDecorationLine', 'text-decoration-line', 'underline', 'none'],
@@ -57,7 +59,7 @@ describe('inline style declarations', () => {
 			expect(style.fontWeight).toBe(value);
 		}
 		// Through setProperty, since the typed setter doesn't take most invalid values.
-		for (const value of ['0', '1001', 'bolder', 'heavy', '-5']) {
+		for (const value of ['0', '1001', 'heavy', '-5']) {
 			style.fontWeight = 'bold';
 			style.setProperty('font-weight', value);
 			expect(style.fontWeight, value).toBe('bold');
@@ -76,14 +78,14 @@ describe('inline style declarations', () => {
 
 		style.setProperty('text-decoration', 'underline rgb(0 0 255)', 'important');
 		expect(style.textDecorationStyle).toBe('solid');
-		expect(style.textDecorationColor).toBe('rgb(0 0 255)');
-		expect(style.getPropertyValue('text-decoration')).toBe('underline rgb(0 0 255)');
+		expect(style.textDecorationColor).toBe('rgb(0, 0, 255)');
+		expect(style.getPropertyValue('text-decoration')).toBe('underline rgb(0, 0, 255)');
 		expect(style.getPropertyPriority('text-decoration')).toBe('important');
 
 		// Invalid values change nothing, and a missing longhand leaves the shorthand empty.
 		style.textDecoration = 'underline underline';
 		style.textDecoration = 'wavy dotted';
-		expect(style.textDecoration).toBe('underline rgb(0 0 255)');
+		expect(style.textDecoration).toBe('underline rgb(0, 0, 255)');
 		style.textDecorationStyle = '';
 		expect(style.textDecoration).toBe('');
 		style.textDecoration = '';
@@ -99,12 +101,6 @@ describe('inline style declarations', () => {
 		const style = new StyleDeclaration();
 		style.textDecorationLine = 'line-through underline';
 		expect(style.textDecorationLine).toBe('underline line-through');
-		expect(style.values.textDecorationLine?.value).toEqual({
-			underline: true,
-			overline: false,
-			lineThrough: true,
-			blink: false,
-		});
 		style.textDecorationLine = 'blink overline line-through underline';
 		expect(style.textDecorationLine).toBe('underline overline line-through blink');
 
@@ -151,11 +147,11 @@ describe('inline style declarations', () => {
 		const style = new StyleDeclaration();
 		style.textDecoration = 'underline red';
 		style.textDecoration = 'underline currentcolor';
-		expect(style.values.textDecorationColor?.value).toBe('currentColor');
+		expect(style.textDecorationColor).toBe('currentcolor');
 		expect(style.textDecoration).toBe('underline');
 		style.textDecorationColor = 'red';
 		style.setProperty('text-decoration-color', 'CurrentColor');
-		expect(style.values.textDecorationColor?.value).toBe('currentColor');
+		expect(style.textDecorationColor).toBe('currentcolor');
 	});
 
 	it('commits values and priorities together before notifying the terminal', () => {
@@ -319,41 +315,44 @@ describe('inline style declarations', () => {
 		expect(style.flexDirection).toBe('row');
 	});
 
-	it('ignores unsupported display and flexDirection values', () => {
+	it('ignores invalid display and flexDirection values', () => {
 		const style = new Document(() => {}).createElement('div').style;
 		style.display = 'inline';
 		style.flexDirection = 'column';
 
-		Reflect.set(style, 'display', 'grid');
-		Reflect.set(style, 'flexDirection', 'row-reverse');
+		style.display = 'squiggly';
+		style.flexDirection = 'sideways';
 
 		expect(style.display).toBe('inline');
 		expect(style.flexDirection).toBe('column');
 	});
 
-	it('accepts nonnegative whole-cell px lengths for gap and each padding side', () => {
+	it('accepts lengths for gap and each padding side', () => {
 		const style = new Document(() => {}).createElement('div').style;
 		style.gap = '0px';
 		style.paddingTop = '1px';
 		style.paddingRight = '2px';
 		style.paddingBottom = '3px';
-		style.paddingLeft = '4px';
+		style.paddingLeft = '1.5ch';
 
 		expect(style.gap).toBe('0px');
 		expect(style.paddingTop).toBe('1px');
 		expect(style.paddingRight).toBe('2px');
 		expect(style.paddingBottom).toBe('3px');
-		expect(style.paddingLeft).toBe('4px');
+		expect(style.paddingLeft).toBe('1.5ch');
+		style.padding = '1lh 2ch';
+		expect(style.paddingTop).toBe('1lh');
+		expect(style.paddingLeft).toBe('2ch');
+		expect(style.padding).toBe('1lh 2ch');
 	});
 
-	it('types gap and padding as px strings or empty declarations', () => {
+	it('types every property as a string', () => {
 		const style = new Document(() => {}).createElement('div').style;
 
-		expectTypeOf(style.gap).toEqualTypeOf<`${number}px` | ''>();
-		expectTypeOf(style.paddingTop).toEqualTypeOf<`${number}px` | ''>();
-		expectTypeOf(style.paddingRight).toEqualTypeOf<`${number}px` | ''>();
-		expectTypeOf(style.paddingBottom).toEqualTypeOf<`${number}px` | ''>();
-		expectTypeOf(style.paddingLeft).toEqualTypeOf<`${number}px` | ''>();
+		expectTypeOf(style.gap).toEqualTypeOf<string>();
+		expectTypeOf(style.paddingTop).toEqualTypeOf<string>();
+		expectTypeOf(style['padding-top']).toEqualTypeOf<string>();
+		expectTypeOf(style.outlineOffset).toEqualTypeOf<string>();
 	});
 
 	it('preserves previous lengths after invalid assignments', () => {
@@ -368,14 +367,14 @@ describe('inline style declarations', () => {
 		] as const) {
 			style[property] = '2px';
 
-			for (const value of ['-1px', '1.5px', '1ch', '2', 'auto', 'NaNpx', 2]) {
+			for (const value of ['-1px', '2', 'red', 'NaNpx', 2]) {
 				Reflect.set(style, property, value);
 				expect(style[property], `${property} after ${String(value)}`).toBe('2px');
 			}
 		}
 	});
 
-	it('accepts zero or one cell for each border width and preserves other sides', () => {
+	it('accepts each border width and preserves other sides', () => {
 		const style = new Document(() => {}).createElement('div').style;
 		style.borderTopWidth = '0px';
 		style.borderRightWidth = '1px';
@@ -388,7 +387,7 @@ describe('inline style declarations', () => {
 		expect(style.borderLeftWidth).toBe('1px');
 	});
 
-	it('preserves previous border widths after unsupported assignments', () => {
+	it('preserves previous border widths after invalid assignments', () => {
 		const style = new Document(() => {}).createElement('div').style;
 
 		for (const property of [
@@ -399,7 +398,7 @@ describe('inline style declarations', () => {
 		] as const) {
 			style[property] = '1px';
 
-			for (const value of ['2px', '-1px', '0.5px', '1ch', 'thicker', 1]) {
+			for (const value of ['-1px', '50%', 'thicker', 1]) {
 				Reflect.set(style, property, value);
 				expect(style[property], `${property} after ${String(value)}`).toBe('1px');
 			}
@@ -419,7 +418,7 @@ describe('inline style declarations', () => {
 		expect(style.borderTopWidth).toBe('1px');
 		expect(style.borderColor).toBe(color);
 
-		Reflect.set(style, 'borderStyle', 'groove');
+		Reflect.set(style, 'borderStyle', 'squiggly');
 		expect(style.borderStyle).toBe('none');
 
 		style.borderStyle = 'dashed';
@@ -476,12 +475,10 @@ describe('inline style declarations', () => {
 	it('accepts terminal system colors in any case for text and border colors', () => {
 		const style = new Document(() => {}).createElement('span').style;
 		style.color = '-ansi-cyan';
-		style.borderColor = 'CanvasText' as ColorValue;
+		style.borderColor = 'CanvasText';
 
 		expect(style.color).toBe('-ansi-cyan');
-		expect(style.borderColor).toBe('CanvasText');
-		expect(style.values.color?.value).toBe('-ansi-cyan');
-		expect(style.values.borderColor?.value).toBe('canvastext');
+		expect(style.borderColor).toBe('canvastext');
 
 		Reflect.set(style, 'color', '-ansi-pink');
 		expect(style.color).toBe('-ansi-cyan');
@@ -548,6 +545,93 @@ describe('string styles', () => {
 		style.cssText = '';
 		expect(style.cssText).toBe('');
 		expect(style.gap).toBe('');
+	});
+
+	it("keeps declarations ui doesn't lay out when script sets another property", () => {
+		const style = createDiv().style;
+		style.cssText = 'outline: 1px solid blue; margin-left: 2ch';
+		style.color = 'red';
+
+		expect(style.cssText).toBe('outline: blue solid 1px; margin-left: 2ch; color: red;');
+		expect(style.outlineWidth).toBe('1px');
+		expect(style.getPropertyValue('margin-left')).toBe('2ch');
+	});
+
+	it('expands, reads and removes shorthands through their longhands', () => {
+		const style = createDiv().style;
+		style.padding = '1lh 2ch';
+		expect(style.length).toBe(4);
+		expect(Array.from({ length: style.length }, (_, i) => style.item(i))).toEqual([
+			'padding-top',
+			'padding-right',
+			'padding-bottom',
+			'padding-left',
+		]);
+		expect(style.item(4)).toBe('');
+
+		style.paddingLeft = '3ch';
+		expect(style.padding).toBe('1lh 2ch 1lh 3ch');
+		style.setProperty('padding-top', '0px', 'important');
+		// Longhands of different priorities can't share one shorthand.
+		expect(style.padding).toBe('');
+		expect(style.getPropertyPriority('padding')).toBe('');
+		expect(style.getPropertyPriority('padding-top')).toBe('important');
+
+		expect(style.removeProperty('padding-right')).toBe('2ch');
+		expect(style.padding).toBe('');
+		style.removeProperty('padding');
+		expect(style.length).toBe(0);
+	});
+
+	it('takes custom properties, keeping the case of their names', () => {
+		const style = createDiv().style;
+		style.setProperty('--Accent', '-ansi-cyan');
+		style.setProperty('color', 'var(--Accent)');
+
+		expect(style.getPropertyValue('--Accent')).toBe('-ansi-cyan');
+		expect(style.getPropertyValue('--accent')).toBe('');
+		expect(style.color).toBe('var(--Accent)');
+		expect(style.cssText).toBe('--Accent: -ansi-cyan; color: var(--Accent);');
+	});
+
+	it('puts a property it sets after the declarations already there', () => {
+		const style = createDiv().style;
+		style.cssText = 'padding-left: 1px; padding-inline-start: 2px';
+		style.paddingLeft = '5px';
+		expect(style.cssText).toBe('padding-inline-start: 2px; padding-left: 5px;');
+
+		// A longhand of a shorthand written with var() keeps the shorthand's value for the others.
+		const document = new Document(() => {});
+		const div = document.createElement('div');
+		div.setAttribute('style', '--g: 2px; gap: var(--g); display: flex');
+		div.style.rowGap = '1px';
+		document.appendChild(div);
+		expect(div.getAttribute('style')).toBe('--g: 2px; gap: var(--g); display: flex; row-gap: 1px;');
+		expect(computedStyle(div).getPropertyValue('column-gap')).toBe('2px');
+		expect(computedStyle(div).getPropertyValue('row-gap')).toBe('1px');
+	});
+
+	it('rejects a value that would declare another property', () => {
+		const style = createDiv().style;
+		style.color = 'red';
+		for (const value of ['blue; display: none', 'blue } div { color: green', 'blue !important']) {
+			style.setProperty('color', value);
+			expect(style.cssText, value).toBe('color: red;');
+		}
+		style.setProperty('content', '"a; b"');
+		expect(style.getPropertyValue('content')).toBe('"a; b"');
+	});
+
+	it('names every property css parses under its dashed and camel-cased names', () => {
+		const style = createDiv().style;
+		for (const name of PROPERTY_NAMES) {
+			expect(parseStyleAttribute(`${name}: initial`).length, name).toBeGreaterThan(0);
+			expect(name in style, name).toBe(true);
+		}
+		style.webkitTextSecurity = 'disc';
+		expect(style.WebkitTextSecurity).toBe('disc');
+		expect(style['-webkit-text-security']).toBe('disc');
+		expect('notAProperty' in style).toBe(false);
 	});
 
 	it('round-trips !important declarations', () => {
@@ -628,11 +712,19 @@ describe('string styles', () => {
 		expect(div.style.color).toBe('');
 	});
 
-	it('clears the style when toggleAttribute adds an empty style attribute', () => {
+	it('writes element.style back to the style attribute, and clears it when the attribute goes', () => {
 		const div = createDiv();
 		div.style.color = 'red';
-		expect(div.toggleAttribute('style')).toBe(true);
+		div.style.setProperty('padding', '1px 2px');
+		expect(div.getAttribute('style')).toBe('color: red; padding: 1px 2px;');
+		expect(div.toggleAttribute('style')).toBe(false);
 		expect(div.style.color).toBe('');
+		expect(div.toggleAttribute('style')).toBe(true);
+		expect(div.getAttribute('style')).toBe('');
+		div.setAttribute('style', 'color:blue');
+		// The attribute keeps its text as written until script changes the style.
+		expect(div.getAttribute('style')).toBe('color:blue');
+		expect(div.style.color).toBe('blue');
 	});
 
 	it('ignores namespaced style attributes', () => {
