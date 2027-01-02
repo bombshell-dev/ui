@@ -6,7 +6,9 @@ export type Point = readonly [x: number, y: number];
 
 export interface LogEntry {
 	id: number;
-	text: string;
+	/** What happened, which app.css sets in the sidebar's label column. */
+	label: string;
+	value: string;
 }
 
 export interface EventLog {
@@ -20,7 +22,7 @@ export interface EventLog {
 const LOG_LIMIT = 8;
 /**
  * How long, in milliseconds, an entry stays in the log: as long as app.css's `fade-out` animation takes to
- * fade it out.
+ * fade it out. It goes on a timer because there are no `animationend` events yet (ui#289).
  */
 const LOG_LIFETIME = 600;
 
@@ -34,12 +36,12 @@ export function useEventLog(): EventLog {
 	const nextId = useRef(0);
 	const after = useTimeouts();
 
-	const record = (text: string, point?: Point): void => {
+	const record = ({ label, value }: Omit<LogEntry, 'id'>, point?: Point): void => {
 		if (point) {
 			pointer.value = point;
 		}
 		const id = nextId.current++;
-		entries.value = [{ id, text }, ...entries.peek()].slice(0, LOG_LIMIT);
+		entries.value = [{ id, label, value }, ...entries.peek()].slice(0, LOG_LIMIT);
 		after(() => {
 			entries.value = entries.peek().filter((entry) => entry.id !== id);
 		}, LOG_LIFETIME);
@@ -49,40 +51,35 @@ export function useEventLog(): EventLog {
 		pointer.value = [clientX, clientY];
 	});
 	useDocumentEvent<PointerEvent>('pointerdown', ({ button, clientX, clientY }) =>
-		record(row(`down ${button}`, coords(clientX, clientY)), [clientX, clientY]),
+		record({ label: `down ${button}`, value: coords(clientX, clientY) }, [clientX, clientY]),
 	);
 	useDocumentEvent<PointerEvent>('pointerup', ({ button, clientX, clientY }) =>
-		record(row(`up   ${button}`, coords(clientX, clientY)), [clientX, clientY]),
+		record({ label: `up   ${button}`, value: coords(clientX, clientY) }, [clientX, clientY]),
 	);
 	// A click with no pointer behind it, such as the one a label forwards to its control or a key's, has no
 	// position, so only clicks a press made (detail 1 and up) are logged.
 	useDocumentEvent<MouseEvent>('click', ({ detail, clientX, clientY }) => {
 		if (detail > 0) {
-			record(row('click', coords(clientX, clientY)), [clientX, clientY]);
+			record({ label: 'click', value: coords(clientX, clientY) }, [clientX, clientY]);
 		}
 	});
 	useDocumentEvent<WheelEvent>('wheel', ({ deltaY, clientX, clientY }) =>
-		record(row(`wheel${deltaY < 0 ? '↑' : '↓'}`, coords(clientX, clientY)), [clientX, clientY]),
+		record({ label: `wheel${deltaY < 0 ? '↑' : '↓'}`, value: coords(clientX, clientY) }, [
+			clientX,
+			clientY,
+		]),
 	);
-	useDocumentEvent<KeyboardEvent>('keydown', ({ key }) => record(row('key', key)));
+	useDocumentEvent<KeyboardEvent>('keydown', ({ key }) => record({ label: 'key', value: key }));
 
 	return { pointer, entries };
 }
 
-/** A coordinate right-aligned in a fixed width, so the readout doesn't shift as it changes. */
+/**
+ * A coordinate right-aligned in a fixed width, so the readout doesn't shift as it changes. It's padded here because
+ * ui's layout doesn't align text within its box yet (`text-align`, `justify-content`: ui#290).
+ */
 export function padded(value: number | undefined): string {
 	return String(value ?? '-').padStart(3);
-}
-
-/**
- * The sidebar's grid: a label column as wide as `pointer`, then a cell, then values, so the log's coordinates
- * line up under the readout's and the shortcuts' actions under both. app.css sizes the other columns to match.
- */
-export const LABEL_CELLS = 7;
-
-/** A log row on the sidebar's grid. */
-function row(label: string, value: string): string {
-	return `${label.padEnd(LABEL_CELLS)} ${value}`;
 }
 
 /** Pointer coordinates for the log, in the readout's columns. */

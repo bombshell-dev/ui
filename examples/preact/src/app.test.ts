@@ -209,7 +209,7 @@ describe('preact example', () => {
 		await expect.poll(ui.lines).toContain(draftRow('by mouse', true));
 		click(31, 2);
 		await expect.poll(ui.lines).toContain('      □ by mouse');
-		// The filter tabs are buttons too: showing only finished tasks hides the new one.
+		// The filter tabs are radio buttons in labels: showing only finished tasks hides the new one.
 		click(23, 4);
 		await expect.poll(ui.lines).not.toContain('      □ by mouse');
 		expect(ui.lines()).toContain('      ■ type into an input');
@@ -303,7 +303,7 @@ describe('preact example', () => {
 		await expect.poll(ui.lines).toContain('show   all  active  done');
 		const tabs = ui.lines().findIndex((line) => line.startsWith('show'));
 		const selected = (): string | null | undefined =>
-			ui.root.querySelector('[role=tab][aria-selected=true]')?.getAttributeNS(null, 'value');
+			ui.root.querySelector('input[name=filter]:checked')?.getAttributeNS(null, 'value');
 		const focused = (): string | null | undefined =>
 			ui.document.activeElement?.getAttributeNS(null, 'value');
 		const visible = (): boolean => ui.document.activeElement?.matches(':focus-visible') ?? false;
@@ -313,22 +313,21 @@ describe('preact example', () => {
 		await expect.poll(focused).toBe('all');
 		expect(visible()).toBe(false);
 
-		// Arrows select and focus the next tab, wrapping, and the keyboard indicates focus.
+		// Arrows check and focus the next radio button, wrapping, and the keyboard indicates focus.
 		ui.terminal.press('ArrowLeft');
 		await expect.poll(selected).toBe('done');
 		expect([focused(), visible()]).toEqual(['done', true]);
+		// The list follows the checked radio button.
+		await expect.poll(ui.lines).toContain('      ■ render with preact');
+		expect(ui.lines()).not.toContain('      □ demo @clack/ui');
 		ui.terminal.press('ArrowRight');
-		await expect.poll(selected).toBe('all');
-		ui.terminal.press('End');
-		await expect.poll(selected).toBe('done');
-		ui.terminal.press('Home');
 		await expect.poll(selected).toBe('all');
 		expect(focused()).toBe('all');
 
-		// Only the selected tab is in the tab order.
+		// The group is one Tab stop.
 		ui.terminal.press('Tab');
 		await expect.poll(focused).not.toBe('all');
-		expect(focused()).not.toBe('active');
+		expect(ui.document.activeElement?.getAttribute('name')).not.toBe('filter');
 	});
 
 	it('draws a hovered inactive tab’s text in the accent, not the accent’s text color', async () => {
@@ -449,7 +448,6 @@ describe('preact example', () => {
 		vi.stubEnv('COLORTERM', 'truecolor');
 		await using ui = await setup();
 		await expect.poll(ui.lines).toContain(EMPTY_DRAFT);
-		const root = ui.document.documentElement!;
 		const picker = (): string | undefined => ui.lines().find((line) => line.startsWith('hue'));
 		// The add button fills with the accent: its first cell, right of the draft.
 		const addFill = () => ui.cell(2, 30).bg;
@@ -461,15 +459,18 @@ describe('preact example', () => {
 			.poll(ui.hints)
 			.toEqual([hint('←→', 'pick'), hint('↵', 'keep'), hint('esc', 'undo')]);
 
+		const picked = (): string | null | undefined =>
+			ui.root.querySelector('input[name=accent]:checked')?.getAttributeNS(null, 'value');
+		expect(picked()).toBe('auto');
 		ui.type('\x1b[C');
-		await expect.poll(() => root.getAttribute('data-accent')).toBe('blue');
+		await expect.poll(picked).toBe('blue');
 		// The blue swatch, right after the `auto` one: two cells wide, a cell apart.
 		const blue = () =>
 			ui.cell(
 				ui.lines().findIndex((line) => line.startsWith('hue')),
 				10,
 			).bg;
-		// It eases there through the colors between.
+		// The root takes the checked swatch's accent through `:has()`, and eases there through the colors between.
 		const fills = new Set<string>();
 		await expect
 			.poll(
@@ -487,8 +488,36 @@ describe('preact example', () => {
 		// Escape puts the old accent back and closes the picker.
 		ui.type('\x1b');
 		await expect.poll(picker).toBeUndefined();
-		expect(root.hasAttribute('data-accent')).toBe(false);
+		expect(picked()).toBe('auto');
 		await expect.poll(addFill, { timeout: 3000 }).toEqual(before);
+		vi.unstubAllEnvs();
+	});
+
+	it('keeps the pick on Enter, underlining the checked swatch', async () => {
+		vi.stubEnv('COLORTERM', 'truecolor');
+		await using ui = await setup();
+		await expect.poll(ui.lines).toContain(EMPTY_DRAFT);
+		const hue = (): number => ui.lines().findIndex((line) => line.startsWith('hue'));
+		const addFill = () => ui.cell(2, 30).bg;
+		const before = addFill();
+
+		ui.type('t');
+		await expect.poll(hue).toBeGreaterThan(0);
+		// The swatches start a cell past the label, two cells each with a cell between: `auto` is checked.
+		expect(ui.cell(hue(), 6).underline).toBe('single');
+		expect(ui.cell(hue(), 9).underline).toBeFalsy();
+		ui.type('\x1b[C\x1b[C\x1b[C');
+		await expect.poll(() => ui.cell(hue(), 15).underline).toBe('single');
+		expect(ui.cell(hue(), 6).underline).toBeFalsy();
+		const red = ui.cell(hue(), 15).bg;
+		await expect.poll(addFill, { interval: 10, timeout: 3000 }).toEqual(red);
+
+		// The picker hides, but the root keeps the accent of the radio button still checked in it.
+		ui.type('\r');
+		await expect.poll(hue).toBe(-1);
+		await new Promise((resolve) => setTimeout(resolve, 100));
+		expect(addFill()).toEqual(red);
+		expect(red).not.toEqual(before);
 		vi.unstubAllEnvs();
 	});
 
@@ -496,7 +525,7 @@ describe('preact example', () => {
 		await using ui = await setup();
 		await expect.poll(ui.lines).toContain(EMPTY_DRAFT);
 		const picker = (): string | undefined => ui.lines().find((line) => line.startsWith('hue'));
-		const tab = ui.query<HTMLButtonElement>('button[role=tab][aria-selected=true]');
+		const tab = ui.query<HTMLInputElement>('input[name=filter]:checked');
 
 		tab.focus();
 		ui.type('t');
@@ -571,18 +600,20 @@ describe('preact example', () => {
 		vi.unstubAllEnvs();
 	});
 
-	it('marks the filter as ARIA tabs, with the selection on aria-selected', async () => {
+	it('marks the filter and the picker as radio groups, and the event pane as a log', async () => {
 		await using ui = await setup();
 		await expect.poll(ui.lines).toContain(EMPTY_DRAFT);
-		const tabs = [...ui.root.querySelectorAll('[role=tab]')] as unknown as HTMLButtonElement[];
-		expect(tabs.map((tab) => tab.ariaSelected)).toEqual(['true', 'false', 'false']);
-		expect(ui.root.querySelector('[role=tablist]')?.getAttribute('aria-label')).toBe('show');
+		const options = [
+			...ui.root.querySelectorAll('input[name=filter]'),
+		] as unknown as HTMLInputElement[];
+		expect(options.map((option) => option.checked)).toEqual([true, false, false]);
+		const groups = [...ui.root.querySelectorAll('[role=radiogroup]')];
+		expect(groups.map((group) => group.getAttribute('aria-label'))).toEqual(['show', 'hue']);
 		expect(ui.root.querySelector('.events')?.role).toBe('log');
 
-		tabs[2]!.click();
-		await expect
-			.poll(() => tabs.map((tab) => tab.ariaSelected))
-			.toEqual(['false', 'false', 'true']);
+		options[2]!.click();
+		await expect.poll(() => options.map((option) => option.checked)).toEqual([false, false, true]);
+		await expect.poll(ui.lines).not.toContain('      □ demo @clack/ui');
 	});
 
 	it('scrolls a long draft to keep the caret in view', async () => {
@@ -619,6 +650,48 @@ describe('preact example', () => {
 		await expect.poll(picker).toBeDefined();
 	});
 
+	it('keeps the picker open and focused when a click lands between swatches', async () => {
+		await using ui = await setup();
+		await expect.poll(ui.lines).toContain(EMPTY_DRAFT);
+		const hue = (): number => ui.lines().findIndex((line) => line.startsWith('hue'));
+
+		ui.type('t');
+		await expect.poll(hue).toBeGreaterThan(0);
+		const swatch = ui.document.activeElement;
+		expect(swatch?.getAttribute('name')).toBe('accent');
+		// The gap between the `auto` and blue swatches.
+		ui.type(`\x1b[<0;9;${hue() + 1}M\x1b[<0;9;${hue() + 1}m`);
+		await new Promise((resolve) => setTimeout(resolve, 100));
+		expect(hue()).toBeGreaterThan(0);
+		expect(ui.document.activeElement).toBe(swatch);
+	});
+
+	it('draws one focus ring after Escape and reopening', async () => {
+		vi.stubEnv('COLORTERM', 'truecolor');
+		await using ui = await setup();
+		await expect.poll(ui.lines).toContain(EMPTY_DRAFT);
+		const hue = (): number => ui.lines().findIndex((line) => line.startsWith('hue'));
+
+		ui.type('t');
+		await expect.poll(hue).toBeGreaterThan(0);
+		// Magenta takes focus and its ring, then Escape puts `auto` back while the row hides.
+		ui.type('\x1b[C\x1b[C');
+		await expect
+			.poll(() => ui.root.querySelector('input[name=accent]:checked')?.getAttribute('value'))
+			.toBe('magenta');
+		ui.type('\x1b');
+		await expect.poll(hue).toBe(-1);
+
+		ui.type('t');
+		await expect.poll(hue).toBeGreaterThan(0);
+		// Only `auto`, focused again, has a ring: its sides sit in the cells either side of the swatch.
+		await new Promise((resolve) => setTimeout(resolve, 100));
+		const row = ui.lines()[hue()]!;
+		expect(row.slice(5, 9)).toBe('│  │');
+		expect(row.slice(11, 15)).not.toContain('│');
+		vi.unstubAllEnvs();
+	});
+
 	it('highlights a new task only as it appears, not again on coming back to its tab', async () => {
 		await using ui = await setup();
 		await expect.poll(ui.lines).toContain(EMPTY_DRAFT);
@@ -627,7 +700,9 @@ describe('preact example', () => {
 		ui.terminal.press('Enter');
 		await expect.poll(() => ui.root.querySelector('.task.added')).not.toBeNull();
 
-		const tabs = [...ui.root.querySelectorAll('[role=tab]')] as unknown as HTMLButtonElement[];
+		const tabs = [
+			...ui.root.querySelectorAll('input[name=filter]'),
+		] as unknown as HTMLInputElement[];
 		tabs[2]!.click();
 		tabs[0]!.click();
 		await expect.poll(ui.lines).toContain('      □ flash once');

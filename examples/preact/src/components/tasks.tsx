@@ -21,12 +21,11 @@ export function Tasks({ list }: { list: TaskList }) {
 	);
 }
 
-/** One task: highlighted as it's added, bold while hovered, faded and struck out once done. */
+/** One task: highlighted as it's added, and bold while hovered. app.css fades and strikes out a checked one. */
 function TaskRow({ task, added, onToggle }: { task: Task; added: boolean; onToggle: () => void }) {
-	const classes = ['task', task.done && 'done', added && 'added'].filter(Boolean).join(' ');
 	return (
 		// The row is the checkbox's label, so a click anywhere on it toggles the checkbox.
-		<label class={classes}>
+		<label class={added ? 'task added' : 'task'}>
 			<input
 				type="checkbox"
 				name={`task-${task.id}`}

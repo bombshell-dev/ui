@@ -29,9 +29,9 @@
 	color: light-dark(rgb(0 0 0 / 0.5), rgb(255 255 255 / 0.5));
 }
 
-/* A label is a flex box rather than inline text, so it's a pointer target of its own. */
+/* Labels share one width, so every control starts on the same column (`.tasks` lines up with it too). */
 .label {
-	display: flex;
+	width: 5px;
 	color: light-dark(rgb(0 0 0 / 0.5), rgb(255 255 255 / 0.5));
 }
 
@@ -49,8 +49,8 @@
 
 /* A thin bottom border, which a terminal draws as an underline across the box's bottom row, so it
    takes no space. Terminals draw underline colors opaque, so the resting rule is a solid gray. */
-.field input,
-.tabs > [role='tab'][aria-selected='false'] {
+.field input:not([type='radio']),
+.tab:not(:has(input:checked)) {
 	border-style: solid;
 	border-color: gray;
 	border-width: 0 0 thin 0;
@@ -59,23 +59,40 @@
 /* A field's rule is solid while it's hovered or holds a value, and takes the accent while focused.
    `.filled` stands in for `:not(:placeholder-shown)`, which follows the `value` attribute rather
    than what's typed. */
-.field:hover input,
+.field:hover input:not([type='radio']),
 .field input.filled {
 	border-color: light-dark(black, white);
 }
 
-.field input:focus {
+.field input:not([type='radio']):focus {
 	border-color: accentcolor;
 }
 
-/* Inactive tabs sit flat on the subtle rule, and their rule and text brighten while hovered. The
-   selected tab keeps the button's accent fill. */
-.tabs > [role='tab'][aria-selected='false'] {
-	background-color: transparent;
+/* The filter's options are radio buttons drawn as tabs: each label is the tab, and its radio draws no mark. The
+   checked option fills with the accent, as a button does; the others sit flat on the subtle rule, and their rule
+   and text brighten while hovered. */
+.tab {
+	padding-left: 1px;
+	padding-right: 1px;
+	cursor: pointer;
 	color: light-dark(rgb(0 0 0 / 0.5), rgb(255 255 255 / 0.5));
 }
 
-.tabs > [role='tab'][aria-selected='false']:hover {
+/* `appearance: none` would hide the mark, once ui supports it (ui#285). */
+.tab > input {
+	width: 0px;
+}
+
+.tab > input::checkmark {
+	content: '';
+}
+
+.tab:has(input:checked) {
+	background-color: accentcolor;
+	color: accentcolortext;
+}
+
+.tab:not(:has(input:checked)):hover {
 	color: accentcolor;
 	border-color: accentcolor;
 }
@@ -95,11 +112,11 @@
 }
 
 /* A done task's checkbox and text fade, and its text is struck out. */
-.task.done > * {
+.task:has(input:checked) > * {
 	color: light-dark(rgb(0 0 0 / 0.5), rgb(255 255 255 / 0.5));
 }
 
-.task.done > span {
+.task:has(input:checked) > span {
 	text-decoration: line-through;
 }
 
@@ -118,7 +135,7 @@
 }
 
 /* The sidebar: the event log, then the focused control's shortcuts, stacked. Its rows share a grid: a label
-   column as wide as `pointer` (event-log.ts's LABEL_CELLS), a cell, then values. */
+   column as wide as `pointer`, a cell, then values. */
 .sidebar {
 	flex-direction: column;
 	gap: 1px;
@@ -128,7 +145,8 @@
 	flex-direction: column;
 }
 
-/* A shortcut's keycap fills the label column, so its action starts with the log's values. */
+/* The label column: what a logged event was, and a shortcut's keycap, so the values and actions line up. */
+.what,
 .hint > .keys {
 	display: flex;
 	width: 7px;
@@ -154,6 +172,8 @@
 
 /* Each logged event fades out as it's added. The log drops it once it has (event-log.ts's LOG_LIFETIME). */
 .entry {
+	display: flex;
+	gap: 1px;
 	animation: fade-out 600ms ease-in forwards;
 }
 
@@ -172,13 +192,14 @@
 	background-color: light-dark(rgb(0 0 0 / 0.12), rgb(255 255 255 / 0.12));
 }
 
-/* The accent picker. The root's accent eases from one pick to the next, and every control and `AccentColor`
-   follow it. The picks are the terminal's own palette colors: with truecolor, css eases between the colors the
-   terminal reported, and each pick lands on its palette entry, so it follows the terminal's theme. */
+/* The accent picker. Its swatches are radio buttons, and the root takes the checked one's accent, which eases
+   from one pick to the next; every control and `AccentColor` follow it. The picks are the terminal's own palette
+   colors: with truecolor, css eases between the colors the terminal reported, and each pick lands on its palette
+   entry, so it follows the terminal's theme. */
 /* A color to ease from: `auto` isn't one, so a pick from it would switch at once. This is the user-agent's
    accent, as `auto` gives it, and the `auto` swatch shows it too. */
 :root,
-.swatch[data-accent='auto'] {
+.swatch[value='auto'] {
 	accent-color: -ansi-cyan;
 }
 
@@ -187,23 +208,28 @@
 	transition: accent-color 500ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
-[data-accent='blue'] {
+:root:has(.swatch[value='blue']:checked),
+.swatch[value='blue'] {
 	accent-color: -ansi-blue;
 }
 
-[data-accent='magenta'] {
+:root:has(.swatch[value='magenta']:checked),
+.swatch[value='magenta'] {
 	accent-color: -ansi-magenta;
 }
 
-[data-accent='red'] {
+:root:has(.swatch[value='red']:checked),
+.swatch[value='red'] {
 	accent-color: -ansi-red;
 }
 
-[data-accent='yellow'] {
+:root:has(.swatch[value='yellow']:checked),
+.swatch[value='yellow'] {
 	accent-color: -ansi-yellow;
 }
 
-[data-accent='green'] {
+:root:has(.swatch[value='green']:checked),
+.swatch[value='green'] {
 	accent-color: -ansi-green;
 }
 
@@ -211,17 +237,20 @@
 	gap: 1px;
 }
 
-/* A square: two cells wide, one tall, filled with its own accent. `auto` shows the stylesheet's. */
+/* A square: two cells wide, one tall, filled with its own accent in place of a radio's mark. `auto` shows the
+   stylesheet's. */
 .swatch {
-	display: flex;
 	width: 2px;
 	height: 1px;
 	background-color: accentcolor;
-	cursor: pointer;
+}
+
+.swatch::checkmark {
+	content: '';
 }
 
 /* The picked swatch is underlined in the terminal's own color. */
-.swatch[aria-checked='true'] {
+.swatch:checked {
 	border-style: solid;
 	border-color: light-dark(black, white);
 	border-width: 0 0 thin 0;
@@ -241,9 +270,23 @@ button:focus-visible {
 	color: accentcolortext;
 }
 
-.tabs > [role='tab'][aria-selected='false']:focus-visible {
-	background-color: transparent;
+/* A tab's radio has no width, so the ring goes around the tab. */
+.tab > input:focus-visible {
+	outline: none;
+}
+
+.tab:has(input:focus-visible) {
+	outline: 1px solid accentcolor;
+	border-radius: 1px;
+}
+
+.tab:not(:has(input:checked)):has(input:focus-visible) {
 	color: accentcolor;
+}
+
+/* A swatch keeps its own fill under the ring, in place of the user agent's inverted one. */
+.swatch:focus-visible {
+	background-color: accentcolor;
 }
 
 /* Task rows sit flush, so a ring would cover the next row: a focused checkbox colors its row in the accent
@@ -265,8 +308,11 @@ button:active {
 	background-color: color-mix(in srgb, accentcolor 70%, black);
 }
 
-.tabs > [role='tab'][aria-selected='false']:active {
-	background-color: transparent;
+.tab:has(input:checked):active {
+	background-color: color-mix(in srgb, accentcolor 70%, black);
+}
+
+.tab:not(:has(input:checked)):active {
 	color: color-mix(in srgb, accentcolor 70%, black);
 }
 
