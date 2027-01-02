@@ -308,7 +308,7 @@ function propertyName(property: string): string {
 const longhandCache = new Map<string, readonly string[]>();
 
 /** The longhands a property sets: itself for a longhand, none for a property css doesn't know. */
-function longhandsOf(name: string): readonly string[] {
+export function longhandsOf(name: string): readonly string[] {
 	let longhands = longhandCache.get(name);
 	if (longhands === undefined) {
 		longhands = /^-?-?[a-z_][\w-]*$/i.test(name)
@@ -323,7 +323,7 @@ function longhandsOf(name: string): readonly string[] {
  * Whether a value is one declaration's value: no semicolon, `!` or unmatched block end outside its blocks and
  * strings. A priority goes in `setProperty`'s own argument.
  */
-function isOneValue(value: string): boolean {
+export function isOneValue(value: string): boolean {
 	let depth = 0;
 	for (const token of tokenize(value)) {
 		if (

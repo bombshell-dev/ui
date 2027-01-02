@@ -115,7 +115,7 @@ class Mirror {
 	}
 
 	nodeOf(id: number): Element {
-		return this.#nodes[id]!.deref() as Element;
+		return this.#nodes[id]?.deref() as Element;
 	}
 
 	inserted(node: Node, parentId: number): void {
@@ -437,6 +437,17 @@ function select<T>(run: () => T): T {
  */
 export function takeAnimationEvents(document: Document): AnimationEventOf[] {
 	return mirrors.get(document)?.takeAnimationEvents() ?? [];
+}
+
+/** `node`'s id in its document's css copy, copying its tree first if it has none. */
+export function styleIdOf(node: Node): number {
+	return mirrorOf(node).idOf(node);
+}
+
+/** The element that has `id` in `document`'s css copy, or undefined for none, or one the page let go of. */
+export function elementOfStyleId(document: Document, id: number): Element | undefined {
+	const node = mirrors.get(document)?.nodeOf(id);
+	return node instanceof Element ? node : undefined;
 }
 
 /** The css document that holds `document`'s copy and cascade. */

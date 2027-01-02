@@ -8,7 +8,7 @@ export interface RenderApiOptions {
 	 * Runs at the start of each frame, with its time, before the animation frame callbacks: where a document moves its
 	 * animations to the frame's time and sends their events.
 	 */
-	update?: (timestamp: number) => void;
+	update?: (timestamp: number) => Promise<void> | undefined | void;
 }
 
 /**
@@ -33,7 +33,7 @@ export class RenderApi {
 	/** When the pending frame was first asked for, so the clock can tell whether it is late. */
 	#requestedAt: number | undefined = undefined;
 	#timestamp = Number.NaN;
-	#update: ((timestamp: number) => void) | undefined;
+	#update: RenderApiOptions['update'];
 
 	constructor({ clock, signal, update }: RenderApiOptions) {
 		this.#clock = clock;
@@ -93,9 +93,15 @@ export class RenderApi {
 
 			const errors: unknown[] = [];
 			try {
-				this.#update?.(timestamp);
+				const updating = this.#update?.(timestamp);
+				if (updating) {
+					await updating;
+				}
 			} catch (error) {
 				errors.push(error);
+			}
+			if (this.#signal.aborted) {
+				break;
 			}
 
 			// Collect callbacks to run in this frame.

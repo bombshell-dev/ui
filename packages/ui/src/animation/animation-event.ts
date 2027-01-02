@@ -13,6 +13,13 @@ export interface AnimationEventInit extends EventOptions {
  * https://drafts.csswg.org/css-animations-1/#interface-animationevent
  */
 export class AnimationEvent extends Event {
+	static {
+		Object.defineProperty(this.prototype, Symbol.toStringTag, {
+			value: 'AnimationEvent',
+			configurable: true,
+		});
+	}
+
 	readonly #animationName: string;
 	readonly #elapsedTime: number;
 	readonly #pseudoElement: string;
@@ -52,6 +59,13 @@ export interface TransitionEventInit extends EventOptions {
  * https://drafts.csswg.org/css-transitions-1/#interface-transitionevent
  */
 export class TransitionEvent extends Event {
+	static {
+		Object.defineProperty(this.prototype, Symbol.toStringTag, {
+			value: 'TransitionEvent',
+			configurable: true,
+		});
+	}
+
 	readonly #propertyName: string;
 	readonly #elapsedTime: number;
 	readonly #pseudoElement: string;

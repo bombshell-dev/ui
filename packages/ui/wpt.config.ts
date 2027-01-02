@@ -59,6 +59,9 @@ const config: WPTConfig<Document> = {
 			/^(?!AnimationEventInit animation property sets value$)/,
 			// `animation` needs the events to name their CSSAnimation.
 		],
+		'css/css-animations/style-animation-parsing.html': true,
+		'css/css-transitions/display-none-no-animations.html': true,
+		'css/css-transitions/starting-style-adjustment.html': true,
 		'css/css-transitions/transitionevent-interface.html': [
 			/^(?!TransitionEventInit animation property sets value$)/,
 		],
@@ -71,6 +74,10 @@ const config: WPTConfig<Document> = {
 		'html/webappapis/animation-frames/nested-raf-not-sync.html': true,
 		'html/webappapis/animation-frames/no-interference-timers.html': true,
 		'html/webappapis/animation-frames/same-dispatch-time.html': true,
+		'web-animations/interfaces/Animation/finished.html': true,
+		'web-animations/interfaces/Animation/id.html': true,
+		'web-animations/interfaces/AnimationEffect/getComputedTiming.html': true,
+		'web-animations/interfaces/AnimationEffect/updateTiming.html': true,
 		// Other animation-frame cases require exception reporting, iframe realms,
 		// innerText, or manual interaction.
 		'infrastructure/testdriver/actions/pause.html': true,

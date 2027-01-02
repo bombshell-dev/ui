@@ -56,6 +56,7 @@ export * from './forms/options-collection.ts';
 export * from './forms/select.ts';
 export * from './svg/svg-element.ts';
 export * from './html/create-element.ts';
+export * from './animation/web-animations.ts';
 
 export {
 	getActiveElement,
