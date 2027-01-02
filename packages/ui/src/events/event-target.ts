@@ -1,13 +1,49 @@
 /* oxlint-disable bombshell-dev/no-generic-error -- Web IDL requires TypeError for missing arguments. */
 
 import { asciiLowercase } from '../dom/ascii.ts';
-import { Document, Node } from '../dom.ts';
 import { activationBehaviorOf, isActivationEvent, type ActivationBehavior } from './activation.ts';
 
 const NONE = 0;
 const CAPTURING_PHASE = 1;
 const AT_TARGET = 2;
 const BUBBLING_PHASE = 3;
+
+export const eventParent: unique symbol = Symbol('event parent');
+
+/** Use the DOM dispatcher even on a window initialized without running its constructor. */
+export abstract class DOMEventTarget extends EventTarget {
+	// Nodes supply their parent at dispatch time so this base class needn't import its subclasses.
+	// https://dom.spec.whatwg.org/#get-the-parent
+	[eventParent]?(event: Event): EventTarget | null;
+
+	override addEventListener(
+		this: EventTarget,
+		type: string,
+		listener: ListenerCallback | null,
+		options: ListenerOptions | boolean = false,
+	): void {
+		if (arguments.length < 2) {
+			throw new TypeError('addEventListener requires two arguments');
+		}
+		addEventListener(this, { type, listener, options });
+	}
+
+	override removeEventListener(
+		this: EventTarget,
+		type: string,
+		listener: ListenerCallback | null,
+		options: EventListenerOptions | boolean = false,
+	): void {
+		if (arguments.length < 2) {
+			throw new TypeError('removeEventListener requires two arguments');
+		}
+		removeEventListener(this, { type, listener, options });
+	}
+
+	override dispatchEvent(this: EventTarget, event: Event): boolean {
+		return dispatch(this, { event, isTrusted: false });
+	}
+}
 
 function assertListener(listener: ListenerCallback | null): void {
 	if (listener != null && typeof listener !== 'function' && typeof listener !== 'object') {
@@ -22,7 +58,7 @@ function asDictionary<T extends EventListenerOptions>(options: T | boolean): T |
 		: undefined;
 }
 
-export function addEventListener(
+function addEventListener(
 	target: EventTarget,
 	{
 		type,
@@ -88,7 +124,7 @@ export function hasEventListeners(target: EventTarget, type: string): boolean {
 	return listeners !== undefined && listeners.capture.size + listeners.bubble.size > 0;
 }
 
-export function removeEventListener(
+function removeEventListener(
 	target: EventTarget,
 	{
 		type,
@@ -139,18 +175,11 @@ export function dispatch(
 	if (!state.initialized) {
 		throw new DOMException('Event is not initialized', 'InvalidStateError');
 	}
-	const path: EventTarget[] = [node];
-	if (node instanceof Node) {
-		let root = node;
-		while (root.parentNode) {
-			root = root.parentNode;
-			path.push(root);
-		}
-		// A document's event parent is null for "load", so its path stops at the document.
-		// https://dom.spec.whatwg.org/#interface-document
-		if (root instanceof Document && root.defaultView && event.type !== 'load') {
-			path.push(root.defaultView);
-		}
+	const path: EventTarget[] = [];
+	let current: DOMEventTarget | null = node;
+	while (current) {
+		path.push(current);
+		current = current[eventParent]?.(event) ?? null;
 	}
 	// A click runs the activation behavior of its target, or else of the nearest ancestor that has one.
 	// https://dom.spec.whatwg.org/#concept-event-dispatch
@@ -346,10 +375,7 @@ function removeRegistration(
 }
 
 export type ListenerCallback = Parameters<EventTarget['addEventListener']>[1];
-export type ListenerOptions = Exclude<
-	Parameters<EventTarget['addEventListener']>[2],
-	boolean | undefined
->;
+type ListenerOptions = Exclude<Parameters<EventTarget['addEventListener']>[2], boolean | undefined>;
 
 type ListenerRegistry = Map<
 	string,
