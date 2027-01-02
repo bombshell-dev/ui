@@ -20,6 +20,7 @@ import { applyShims } from '../window/globals.ts';
 import { colorSchemeOfTheme, setColorScheme } from '../window/match-media.ts';
 import { RenderApi } from './render.ts';
 import { Layout } from '../css/layout.ts';
+import { updateAnimationsAndSendEvents } from '../animation/frame.ts';
 import { setTerminalColors, styleDocumentOf, type TerminalColors } from '../css/style-document.ts';
 import { asap, type FrameClock } from './frame-clock.ts';
 import { createNativeDispatch } from '../events/native-dispatch.ts';
@@ -110,7 +111,13 @@ export async function createUI(options: UIOptions): Promise<UI> {
 	const parser = await createInput({ terminfo });
 	const interrupt = new AbortController();
 	const lifetime = AbortSignal.any([signal, interrupt.signal]);
-	const render = new RenderApi({ signal: lifetime, clock });
+	const render = new RenderApi({
+		signal: lifetime,
+		clock,
+		// css has no clock: each frame moves its animations and transitions to the frame's time, before the frame's
+		// callbacks and layout read the styles they change.
+		update: (timestamp) => updateAnimationsAndSendEvents(document, timestamp),
+	});
 
 	const document = createHTMLDocument((nodes) => render.request(nodes));
 	const window = createWindow({
@@ -194,9 +201,6 @@ export async function createUI(options: UIOptions): Promise<UI> {
 					// The frame clock's timestamps needn't be on performance's timebase, so the wait to the next
 					// animation frame is measured from when this one started.
 					const started = performance.now();
-					// css has no clock: each frame moves its animations and transitions to the frame's time,
-					// before layout reads the styles they change.
-					style.setTime(render.timestamp);
 					const ops = [...layout.layout({ changes, info })];
 					const result = term.render(ops, { title: document.title, pointer: pointerAt });
 					info = result.info;

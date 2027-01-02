@@ -4,6 +4,11 @@ import type { FrameClock } from './frame-clock.ts';
 export interface RenderApiOptions {
 	clock: FrameClock;
 	signal: AbortSignal;
+	/**
+	 * Runs at the start of each frame, with its time, before the animation frame callbacks: where a document moves its
+	 * animations to the frame's time and sends their events.
+	 */
+	update?: (timestamp: number) => void;
 }
 
 /**
@@ -28,9 +33,11 @@ export class RenderApi {
 	/** When the pending frame was first asked for, so the clock can tell whether it is late. */
 	#requestedAt: number | undefined = undefined;
 	#timestamp = Number.NaN;
+	#update: ((timestamp: number) => void) | undefined;
 
-	constructor({ clock, signal }: RenderApiOptions) {
+	constructor({ clock, signal, update }: RenderApiOptions) {
 		this.#clock = clock;
+		this.#update = update;
 		this.#signal = signal;
 		if (!signal.aborted) {
 			signal.addEventListener('abort', () => this.#requested.resolve(), { once: true });
@@ -84,10 +91,15 @@ export class RenderApi {
 			// This frame serves every request so far; the next one counts from the first after this.
 			this.#requestedAt = undefined;
 
+			const errors: unknown[] = [];
+			try {
+				this.#update?.(timestamp);
+			} catch (error) {
+				errors.push(error);
+			}
+
 			// Collect callbacks to run in this frame.
 			const ids = [...this.#callbacks.keys()];
-
-			const errors: unknown[] = [];
 
 			for (const id of ids) {
 				const callback = this.#callbacks.get(id);

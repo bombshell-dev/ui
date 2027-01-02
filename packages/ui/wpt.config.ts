@@ -6,6 +6,8 @@ import {
 	HTMLElement,
 	isFocusable,
 } from './src/dom.ts';
+import { updateAnimationsAndSendEvents } from './src/animation/frame.ts';
+import { styleDocumentOf, updateStyles } from './src/css/style-document.ts';
 import { computedRole } from './src/accessibility/role.ts';
 import { dispatch } from './src/events/event-target.ts';
 import { createNativeDispatch } from './src/events/native-dispatch.ts';
@@ -19,13 +21,21 @@ const notLoadedFromFile = /^(?!.*(?:from a file|from file|loading a HTML file))/
 
 const config: WPTConfig<Document> = {
 	createWindow(scope) {
-		const render = new RenderApi({ clock: fps(60), signal: new AbortController().signal });
+		const render = new RenderApi({
+			clock: fps(60),
+			signal: new AbortController().signal,
+			update: (timestamp) => updateAnimationsAndSendEvents(document, timestamp),
+		});
 		const document = createHTMLDocument((nodes) => render.request(nodes));
 		// The fixture represents a visible window; the worker owns its lifetime.
 		Object.defineProperty(document, 'hidden', { value: false });
 		void (async () => {
 			for await (const _changes of render) {
-				// Advance frame callbacks without a terminal or layout pass.
+				// Advance frame callbacks and styles, which start and end animations, without a terminal or layout pass.
+				updateStyles(document);
+				if (styleDocumentOf(document).animating) {
+					render.request();
+				}
 			}
 		})();
 		const window = Object.setPrototypeOf(scope, Window.prototype) as Window;
@@ -45,6 +55,13 @@ const config: WPTConfig<Document> = {
 		DOMException: globalThis.DOMException,
 	},
 	include: {
+		'css/css-animations/animationevent-interface.html': [
+			/^(?!AnimationEventInit animation property sets value$)/,
+			// `animation` needs the events to name their CSSAnimation.
+		],
+		'css/css-transitions/transitionevent-interface.html': [
+			/^(?!TransitionEventInit animation property sets value$)/,
+		],
 		'html/webappapis/animation-frames/callback-handle.html': true,
 		'html/webappapis/animation-frames/callback-invoked.html': true,
 		'html/webappapis/animation-frames/callback-multicalls.html': true,

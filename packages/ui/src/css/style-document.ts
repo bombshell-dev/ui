@@ -1,6 +1,7 @@
 /* oxlint-disable bombshell-dev/exported-function-async -- DOM apis are synchronous. */
 
 import {
+	type AnimationEventRecord,
 	type ComputedStyle,
 	type ComputedStyleOptions,
 	type PseudoStyleOptions,
@@ -79,6 +80,8 @@ class Mirror {
 	readonly #nodes: WeakRef<Node>[] = [];
 	/** Fragments have no store node of their own, so each one is a template's contents. Their hosts, by fragment id. */
 	readonly #fragmentHosts = new Map<number, number>();
+	/** Animation and transition events css has reported but the page hasn't been sent, with their elements. */
+	#animationEvents: AnimationEventOf[] = [];
 
 	constructor(document: Document) {
 		const colors = terminalColors.get(document);
@@ -137,8 +140,28 @@ class Mirror {
 	}
 
 	release(id: number): void {
+		// css drops a released element's events, and may give its id to another, so they are taken first.
+		this.#collectAnimationEvents();
 		this.style.tree.release(this.#fragmentHosts.get(id) ?? id);
 		this.#fragmentHosts.delete(id);
+	}
+
+	/** The animation and transition events since the last call, in the order css fired them. */
+	takeAnimationEvents(): AnimationEventOf[] {
+		this.#collectAnimationEvents();
+		const events = this.#animationEvents;
+		this.#animationEvents = [];
+		return events;
+	}
+
+	#collectAnimationEvents(): void {
+		for (const record of this.style.takeAnimationEvents()) {
+			// An element the page let go of can't be listened to.
+			const element = this.#nodes[record.element]?.deref();
+			if (element instanceof Element) {
+				this.#animationEvents.push({ element, record });
+			}
+		}
 	}
 
 	/** Copies `node` and its subtree into the store, detached. Iterative, since trees can be deeper than the stack. */
@@ -211,6 +234,12 @@ class Mirror {
 		entries.set(node, { mirror: this, id });
 		this.#nodes[id] = new WeakRef(node);
 	}
+}
+
+/** An animation or transition event css reported, with the element it is for. */
+export interface AnimationEventOf {
+	readonly element: Element;
+	readonly record: AnimationEventRecord;
 }
 
 /** css reads only attributes without a namespace, as css-select did. */
@@ -400,6 +429,14 @@ function select<T>(run: () => T): T {
 		}
 		throw error;
 	}
+}
+
+/**
+ * The CSS animation and transition events `document`'s animations fired since the last call, in the order they are
+ * dispatched. Take them each frame, after the frame's `setTime`.
+ */
+export function takeAnimationEvents(document: Document): AnimationEventOf[] {
+	return mirrors.get(document)?.takeAnimationEvents() ?? [];
 }
 
 /** The css document that holds `document`'s copy and cascade. */

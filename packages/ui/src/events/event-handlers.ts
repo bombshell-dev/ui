@@ -1,6 +1,10 @@
 /** The GlobalEventHandlers names, without the `on` prefix, that a terminal can raise or a script can dispatch. */
 export const globalEventHandlers = [
 	'abort',
+	'animationcancel',
+	'animationend',
+	'animationiteration',
+	'animationstart',
 	'auxclick',
 	'beforeinput',
 	'blur',
@@ -44,6 +48,10 @@ export const globalEventHandlers = [
 	'selectstart',
 	'submit',
 	'toggle',
+	'transitioncancel',
+	'transitionend',
+	'transitionrun',
+	'transitionstart',
 	'wheel',
 ] as const;
 

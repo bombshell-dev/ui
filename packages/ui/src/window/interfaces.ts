@@ -47,6 +47,7 @@ import {
 	ToggleEvent,
 	XMLDocument,
 } from '../dom.ts';
+import { AnimationEvent, TransitionEvent } from '../animation/animation-event.ts';
 import { CSSStyleSheet } from '../css/style-sheet.ts';
 import { StyleDeclaration } from '../css/style.ts';
 import { DOMStringMap } from '../dom/attributes/dom-string-map.ts';
@@ -64,6 +65,7 @@ import { Window } from './window.ts';
 
 /** Interface objects shared by runtime windows and Web Platform Tests. */
 export const interfaces: Record<string, unknown> = {
+	AnimationEvent,
 	Attr,
 	CDATASection,
 	CharacterData,
@@ -129,6 +131,7 @@ export const interfaces: Record<string, unknown> = {
 	SVGElement,
 	Text,
 	ToggleEvent,
+	TransitionEvent,
 	TreeWalker,
 	UIEvent,
 	WheelEvent,
