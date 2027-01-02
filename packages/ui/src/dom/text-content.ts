@@ -1,16 +1,12 @@
 import { type DocumentFragment, type Element, Text } from '../dom.ts';
 import { replaceAll } from './insertion.ts';
+import { inclusiveDescendants } from './traverse.ts';
 
 export function getTextContent(node: Element | DocumentFragment): string {
 	const parts: string[] = [];
-	const stack = node.childNodes.toReversed();
-	while (stack.length > 0) {
-		const descendant = stack.pop()!;
+	for (const descendant of inclusiveDescendants(node)) {
 		if (descendant instanceof Text) {
 			parts.push(descendant.data);
-		}
-		for (const child of descendant.childNodes.toReversed()) {
-			stack.push(child);
 		}
 	}
 	return parts.join('');
