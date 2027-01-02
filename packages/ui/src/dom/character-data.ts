@@ -2,6 +2,7 @@ import { ChildNode, type Document, Node } from '../dom.ts';
 import { mixin } from './mixins/mixin.ts';
 import { queueMutationRecord } from './mutation-observer.ts';
 import { dataChanged } from '../css/style-document.ts';
+import { ownerOfNewNode } from './node-owner.ts';
 
 export abstract class CharacterData extends mixin(Node, [ChildNode]) {
 	declare readonly ownerDocument: Document;
@@ -49,6 +50,11 @@ export abstract class CharacterData extends mixin(Node, [ChildNode]) {
 }
 
 export class Text extends CharacterData {
+	/** https://dom.spec.whatwg.org/#dom-text-text */
+	constructor(data: unknown = '') {
+		super(ownerOfNewNode(), `${data as string}`);
+	}
+
 	get nodeType(): number {
 		return Node.TEXT_NODE;
 	}
@@ -69,6 +75,11 @@ export class CDATASection extends Text {
 }
 
 export class Comment extends CharacterData {
+	/** https://dom.spec.whatwg.org/#dom-comment-comment */
+	constructor(data: unknown = '') {
+		super(ownerOfNewNode(), `${data as string}`);
+	}
+
 	get nodeType(): number {
 		return Node.COMMENT_NODE;
 	}

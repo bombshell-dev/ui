@@ -21,6 +21,7 @@ import {
 } from '../dom.ts';
 import { isParserDocument } from '../parsing/parser-document.ts';
 import { domSteps } from './steps.ts';
+import { ownedBy } from './node-owner.ts';
 import { childTextContent, setTextContent } from './text-content.ts';
 import {
 	defineEventHandlers,
@@ -296,7 +297,7 @@ export class Document extends mixin(Node, [ParentNode]) {
 	}
 
 	createTextNode(data: string): Text {
-		return new Text(this, String(data));
+		return ownedBy(this, () => new Text(String(data)));
 	}
 
 	createCDATASection(data: string): CDATASection {
@@ -310,11 +311,11 @@ export class Document extends mixin(Node, [ParentNode]) {
 		if (content.includes(']]>')) {
 			throw new DOMException('CDATA sections cannot contain ]]>', 'InvalidCharacterError');
 		}
-		return new CDATASection(this, content);
+		return ownedBy(this, () => new CDATASection(content));
 	}
 
 	createDocumentFragment(): DocumentFragment {
-		return new DocumentFragment(this);
+		return ownedBy(this, () => new DocumentFragment());
 	}
 
 	/** A cloned document is the document of its own descendants, and forwards its notifications to this one. */
@@ -366,13 +367,13 @@ export class Document extends mixin(Node, [ParentNode]) {
 			return new Attr(this, localName, { namespaceURI, prefix, value });
 		}
 		if (node instanceof CDATASection) {
-			return new CDATASection(this, node.data);
+			return ownedBy(this, () => new CDATASection(node.data));
 		}
 		if (node instanceof Text) {
-			return new Text(this, node.data);
+			return ownedBy(this, () => new Text(node.data));
 		}
 		if (node instanceof Comment) {
-			return new Comment(this, node.data);
+			return ownedBy(this, () => new Comment(node.data));
 		}
 		if (node instanceof ProcessingInstruction) {
 			return new ProcessingInstruction(this, node.target, node.data);
@@ -382,7 +383,7 @@ export class Document extends mixin(Node, [ParentNode]) {
 			return new DocumentType({ owner: this, name, publicId, systemId });
 		}
 		if (node instanceof DocumentFragment) {
-			return new DocumentFragment(this);
+			return ownedBy(this, () => new DocumentFragment());
 		}
 		throw new DOMException(`Cannot import a ${node.nodeName} node`, 'NotSupportedError');
 	}
@@ -428,7 +429,7 @@ export class Document extends mixin(Node, [ParentNode]) {
 	}
 
 	createComment(data: string): Text {
-		return new Comment(this, String(data));
+		return ownedBy(this, () => new Comment(String(data)));
 	}
 
 	createProcessingInstruction(target: string, data: string): ProcessingInstruction {

@@ -1350,10 +1350,7 @@ const config: WPTConfig<Document> = {
 			'Getting implementation off different documents',
 			// DOMImplementation is not cached per document.
 		],
-		'dom/nodes/DocumentFragment-constructor.html': [
-			'Create a valid document DocumentFragment',
-			// The constructor does not use the global object's associated document.
-		],
+		'dom/nodes/DocumentFragment-constructor.html': true,
 		'dom/nodes/DocumentType-literal.html': true,
 		'dom/nodes/DocumentType-remove.html': true,
 		'dom/nodes/Element-childElement-null.html': true,

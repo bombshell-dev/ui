@@ -1,12 +1,14 @@
 import { type Document, Node, ParentNode } from '../dom.ts';
 import { getTextContent, setTextContent } from './text-content.ts';
 import { mixin } from './mixins/mixin.ts';
+import { ownerOfNewNode } from './node-owner.ts';
 
 export class DocumentFragment extends mixin(Node, [ParentNode]) {
 	declare readonly ownerDocument: Document;
 
-	constructor(owner: Document) {
-		super(owner);
+	/** https://dom.spec.whatwg.org/#dom-documentfragment-documentfragment */
+	constructor() {
+		super(ownerOfNewNode());
 	}
 
 	get nodeType(): number {
