@@ -1,57 +1,7 @@
 /* oxlint-disable bombshell-dev/exported-function-async -- installing globals is synchronous. */
 
-import * as dom from '../dom.ts';
-import { DOMParser } from '../parsing/dom-parser.ts';
-import { DOMStringMap } from '../dom/attributes/dom-string-map.ts';
-import { HTMLCollection } from '../dom/html-collection.ts';
-import { NamedNodeMap } from '../dom/attributes/named-node-map.ts';
-import { StyleDeclaration } from '../css/style.ts';
-import { CSSStyleSheet } from '../css/style-sheet.ts';
-import { MouseEvent, PointerEvent, UIEvent, WheelEvent } from '../events/ui-events.ts';
-import { Selection } from './selection.ts';
-import { CustomElementRegistry } from './custom-elements.ts';
+import { interfaces } from './interfaces.ts';
 import { Window } from './window.ts';
-import { MediaQueryList, MediaQueryListEvent } from './match-media.ts';
-
-/** Mixins dom.ts exports for its own classes; a window has no interface objects for them. */
-const mixins = new Set([
-	'ChildNode',
-	'Disablable',
-	'Focusable',
-	'FormControl',
-	'KeyboardActivation',
-	'ParentNode',
-]);
-
-/**
- * The interface objects a window exposes, keyed by their global name: every interface dom.ts
- * exports, so an interface added there becomes a global without a change here, and the ones
- * other modules define.
- */
-const interfaces: Record<string, unknown> = {
-	...Object.fromEntries(
-		Object.entries(dom).filter(([name]) => /^[A-Z]/.test(name) && !mixins.has(name)),
-	),
-	CSSStyleDeclaration: StyleDeclaration,
-	CSSStyleSheet,
-	// Events are Node's own, which dom.ts dispatches and extends.
-	CustomEvent,
-	Event,
-	EventTarget,
-	CustomElementRegistry,
-	DOMParser,
-	DOMStringMap,
-	HTMLCollection,
-	MediaQueryList,
-	MediaQueryListEvent,
-	MouseEvent,
-	NamedNodeMap,
-	PointerEvent,
-	Selection,
-	UIEvent,
-	WheelEvent,
-	Window,
-};
 
 // Interface objects are writable, configurable, non-enumerable properties of a window (WebIDL).
 for (const [name, value] of Object.entries(interfaces)) {
