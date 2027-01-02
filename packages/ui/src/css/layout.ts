@@ -33,6 +33,7 @@ import {
 	UA_ACCENT_TEXT,
 	updateStyles,
 } from './style-document.ts';
+import { linearTransform, type Linear, turnText } from './transform.ts';
 import {
 	CURSOR_KEYWORDS,
 	type BorderStyleValue,
@@ -99,12 +100,32 @@ interface BoxStyle {
 	readonly clip: { readonly horizontal: boolean; readonly vertical: boolean };
 	/** The outline drawn around the border box, or undefined for none. */
 	readonly outline: Outline | undefined;
+	/**
+	 * How the box's transform turns, flips or stretches it, or undefined for not at all. A terminal can't draw a
+	 * box at an angle, so only a box that holds one glyph with a turned form shows it. Inline boxes take no
+	 * transform (CSS Transforms 1 §3).
+	 */
+	readonly turn: Linear | undefined;
 }
 
-/** A container being laid out: the children still to visit and the decoration of its own text. */
+type GeneratedPseudo = '::before' | '::after';
+
+/** A `::before` or `::after` box with the text its `content` draws. */
+interface Generated {
+	readonly pseudo: GeneratedPseudo;
+	readonly style: BoxStyle;
+	readonly content: string;
+}
+
+/**
+ * A container being laid out: the children still to visit, its `::before` and `::after` boxes among them, the
+ * decoration of its own text, and the transform that turns that text where it is one glyph.
+ */
 interface OpenContainer {
-	readonly children: Iterator<Node, undefined>;
+	readonly id: string;
+	readonly children: Iterator<Node | Generated, undefined>;
 	readonly decoration: Decoration;
+	readonly turn: Linear | undefined;
 }
 
 export class Layout {
@@ -169,11 +190,11 @@ export class Layout {
 			yield* this.#open(element, style, stack);
 			let content = '';
 			while (stack.length > 0) {
-				const { children, decoration } = stack.at(-1)!;
+				const { children, decoration, turn } = stack.at(-1)!;
 				const next = children.next();
 				if (next.done) {
 					if (!isWhitespaceOnly(content)) {
-						yield text(content, { ...decoration });
+						yield text(turn ? turnText(content, turn) : content, { ...decoration });
 					}
 					content = '';
 					stack.pop();
@@ -183,6 +204,12 @@ export class Layout {
 				const child = next.value;
 				if (child instanceof Text) {
 					content += child.data;
+				} else if (isGenerated(child)) {
+					if (!isWhitespaceOnly(content)) {
+						yield text(content, { ...decoration });
+					}
+					content = '';
+					yield* this.#generated(stack.at(-1)!, child);
 				} else if (child instanceof Element && isRendered(child)) {
 					const childStyle = this.#style(child, options);
 					if (childStyle.display === 'none') {
@@ -214,6 +241,22 @@ export class Layout {
 			}
 		}
 	}
+	/** A `::before` or `::after` box of the container on top of the stack, with its content. */
+	*#generated(
+		container: OpenContainer,
+		{ pseudo, style, content }: Generated,
+	): IterableIterator<Op> {
+		if (style.display === 'inline') {
+			yield text(content, ttyTextOptions(style));
+			return;
+		}
+		yield open(`${container.id} ${pseudo}`, ttyContainerOptions(style));
+		if (!isWhitespaceOnly(content)) {
+			yield text(style.turn ? turnText(content, style.turn) : content, { ...style.decoration });
+		}
+		yield close();
+	}
+
 	/**
 	 * The topmost rendered box at cell (`x`, `y`) in the frame `info` describes. Inline
 	 * elements are laid out as text inside their box, so a point over one resolves to that box.
@@ -282,11 +325,16 @@ export class Layout {
 	 */
 	*#open(element: Element, style: BoxStyle, stack: OpenContainer[]): IterableIterator<Op> {
 		const control = this.#control(element, style);
-		stack.push({
-			children: control ? NO_CHILDREN : renderedChildNodes(element),
-			decoration: style.decoration,
-		});
 		const stableId = this.#idOf(element);
+		// A control paints its own parts in place of its children and generated content, as a replaced element does.
+		const before = control ? undefined : generated(element, '::before');
+		const after = control ? undefined : generated(element, '::after');
+		stack.push({
+			id: stableId,
+			children: control ? NO_CHILDREN : withGenerated(renderedChildNodes(element), before, after),
+			decoration: style.decoration,
+			turn: style.turn && !before && !after && holdsOnlyText(element) ? style.turn : undefined,
+		});
 		this.#styles.set(element, style);
 		const props = ttyContainerOptions(style);
 		// The root element fills the viewport, as in a browser, so every cell has a box under it.
@@ -378,15 +426,19 @@ function isRendered(element: Element): boolean {
 /** Inline elements collect descendant text using the outer element's styles. */
 function collectInlineText(element: Element): string {
 	let content = '';
-	const stack = [renderedChildNodes(element)];
+	const inline = (of: Element): Iterator<Node | Generated, undefined> =>
+		withGenerated(renderedChildNodes(of), generated(of, '::before'), generated(of, '::after'));
+	const stack = [inline(element)];
 	while (stack.length > 0) {
 		const next = stack.at(-1)!.next();
 		if (next.done) {
 			stack.pop();
 		} else if (next.value instanceof Text) {
 			content += next.value.data;
+		} else if (isGenerated(next.value)) {
+			content += next.value.content;
 		} else if (next.value instanceof Element && isRendered(next.value)) {
-			stack.push(renderedChildNodes(next.value));
+			stack.push(inline(next.value));
 		}
 	}
 	return content;
@@ -746,7 +798,11 @@ const CURSORS: ReadonlySet<string> = new Set<string>(CURSOR_KEYWORDS);
 function boxStyle(element: Element): BoxStyle {
 	// tty inherits color and cursor itself, so only the element's own values are read. The inherited
 	// properties layout needs are resolved into them (see the Mirror in style-document.ts).
-	const style = computedStyle(element, { inherit: false });
+	return boxStyleOf(element, computedStyle(element, { inherit: false }));
+}
+
+/** The box style of `element`, or of one of its pseudo-elements, from that box's computed style. */
+function boxStyleOf(element: Element, style: ComputedStyle): BoxStyle {
 	const direction = keyword(style.get('flex-direction'))?.startsWith('column') ? 'column' : 'row';
 	const cursor = keyword(style.get('cursor')) ?? 'auto';
 	const color = style.get('color');
@@ -784,7 +840,56 @@ function boxStyle(element: Element): BoxStyle {
 		height: sizing(style, 'height'),
 		clip: { horizontal: clips(style, 'overflow-x'), vertical: clips(style, 'overflow-y') },
 		outline: outlineOf(element, style),
+		turn: displayOf(style) === 'inline' ? undefined : linearTransform(style),
 	};
+}
+
+/**
+ * An element's `::before` or `::after` box, or undefined where it generates none: where no rule gives it
+ * `content`, its `content` draws nothing a terminal can, or it doesn't display.
+ */
+function generated(element: Element, pseudo: GeneratedPseudo): Generated | undefined {
+	const style = computedStyle(element, { pseudo, inherit: false });
+	if (!style) {
+		return undefined;
+	}
+	const content = contentText(style.get('content'));
+	if (content === undefined || content === '') {
+		return undefined;
+	}
+	const box = boxStyleOf(element, style);
+	return box.display === 'none' ? undefined : { pseudo, style: box, content };
+}
+
+/** An element's children, with its `::before` box first and its `::after` box last. */
+function* withGenerated(
+	children: Iterator<Node, undefined>,
+	before: Generated | undefined,
+	after: Generated | undefined,
+): Iterator<Node | Generated, undefined> {
+	if (before) {
+		yield before;
+	}
+	for (let next = children.next(); !next.done; next = children.next()) {
+		yield next.value;
+	}
+	if (after) {
+		yield after;
+	}
+}
+
+function isGenerated(child: Node | Generated): child is Generated {
+	return (child as Partial<Generated>).pseudo !== undefined;
+}
+
+/** Whether every rendered child of `element` is text, so its own text is all it draws. */
+function holdsOnlyText(element: Element): boolean {
+	for (const child of renderedChildNodes(element)) {
+		if (!(child instanceof Text)) {
+			return false;
+		}
+	}
+	return true;
 }
 
 type ColorMix = Extract<CssValue, { type: 'color-mix' }>;
