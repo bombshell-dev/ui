@@ -22,6 +22,7 @@ import { computedStyle, controlValueChanged } from '../css/style-document.ts';
 import { registerSteps } from '../dom/steps.ts';
 import { dispatch } from '../events/event-target.ts';
 import { syncCheckedState } from './checked-state.ts';
+import { getBuiltInInternals } from './element-internals.ts';
 import { markRadioTree, radioGroup, radiosInserted } from './radio-group.ts';
 import { setBooleanAttribute } from '../dom/attributes/reflect.ts';
 import type { Direction, SelectionOffsets, TextUpdate } from '../editing/editor.ts';
@@ -282,6 +283,13 @@ export class HTMLInputElement
 		value = Boolean(value);
 		if (value !== this.#indeterminate) {
 			this.#indeterminate = value;
+			// The user agent's `indeterminate` state, which `:indeterminate` matches on a checkbox.
+			const { states } = getBuiltInInternals(this);
+			if (value) {
+				states.add('indeterminate');
+			} else {
+				states.delete('indeterminate');
+			}
 			this.notify([this]);
 		}
 	}

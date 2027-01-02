@@ -265,6 +265,9 @@ function stateOf(element: Element, focusWithin: boolean): number {
 		if (hasUserAgentState(element, 'checked')) {
 			state |= State.Checked;
 		}
+		if (hasUserAgentState(element, 'indeterminate')) {
+			state |= State.Indeterminate;
+		}
 	}
 	return state;
 }

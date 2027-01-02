@@ -92,3 +92,44 @@ describe(':placeholder-shown', () => {
 		expect(shown(copy)).toBe(false);
 	});
 });
+
+describe('selectors that read the current value', () => {
+	it('match :valid and :invalid on the value, not the value attribute', () => {
+		const document = createHTMLDocument(() => {});
+		document.body!.innerHTML = '<input required><input type="email">';
+		const [required, email] = [...document.querySelectorAll('input')] as HTMLInputElement[];
+		expect([required!.matches(':invalid'), email!.matches(':invalid')]).toEqual([true, false]);
+
+		required!.value = 'ada';
+		email!.value = 'not an address';
+		expect([required!.matches(':valid'), email!.matches(':invalid')]).toEqual([true, true]);
+	});
+
+	it('match :in-range and :out-of-range on the value', () => {
+		const document = createHTMLDocument(() => {});
+		document.body!.innerHTML = '<input type="number" min="1" max="5" value="3">';
+		const input = document.querySelector('input') as HTMLInputElement;
+		expect(input.matches(':in-range')).toBe(true);
+
+		input.value = '9';
+		expect([input.matches(':in-range'), input.matches(':out-of-range')]).toEqual([false, true]);
+	});
+});
+
+describe(':indeterminate', () => {
+	it('follows a checkbox’s indeterminate property, which has no attribute', () => {
+		const document = createHTMLDocument(() => {});
+		document.body!.innerHTML = '<input type="checkbox">';
+		const checkbox = document.querySelector('input') as HTMLInputElement;
+		expect(checkbox.matches(':indeterminate')).toBe(false);
+
+		checkbox.indeterminate = true;
+		expect(checkbox.matches(':indeterminate')).toBe(true);
+		// A click clears it, as it checks the box.
+		checkbox.click();
+		expect([checkbox.matches(':indeterminate'), checkbox.matches(':checked')]).toEqual([
+			false,
+			true,
+		]);
+	});
+});
