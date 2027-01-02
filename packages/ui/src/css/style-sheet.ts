@@ -1,5 +1,9 @@
+/* oxlint-disable bombshell-dev/no-generic-error -- Web IDL requires TypeError for missing arguments. */
+/* oxlint-disable bombshell-dev/max-params -- addRule is WebIDL's, with a selector, a style and an index. */
 import type { Document, Element } from '../dom.ts';
-import { isArrayIndex } from '../dom/array-index.ts';
+import { cascadeTextOf, CSSRuleList, RuleContainer, setMediaListFactory } from './css-rules.ts';
+import { liveList } from './live-list.ts';
+import { parseRuleList } from './rule-syntax.ts';
 import { authorSheetsChanged, setAuthorSheetSource } from './style-document.ts';
 
 /** Each document's adopted sheets, in its `adoptedStyleSheets` order. */
@@ -67,6 +71,8 @@ export class MediaList {
 		return this.mediaText;
 	}
 }
+
+setMediaListFactory((source) => new MediaList(source));
 
 export interface CSSStyleSheetInit {
 	media?: string | MediaList;
@@ -180,7 +186,71 @@ export class CSSStyleSheet {
 	replaceSync(text: string): void {
 		this.#assertConstructed();
 		this.#text = `${text}`;
+		// The old rules leave the sheet; new ones are read from the text when asked for.
+		this.#rules?.detach();
+		this.#rules = undefined;
 		this.#changed();
+	}
+
+	/** The sheet's rules, read from its text the first time they're asked for. */
+	#rules: RuleContainer | undefined;
+
+	#ruleContainer(): RuleContainer {
+		if (this.#rules === undefined) {
+			this.#rules = new RuleContainer(
+				{
+					sheet: this,
+					rule: null,
+					changed: () => {
+						// Once CSSOM changes a rule, the rules are the sheet's text.
+						this.#text = this.#rules!.rules.map(cascadeTextOf).join('\n');
+						this.#changed();
+					},
+				},
+				{ context: 'top', constructed: this.#owner === undefined },
+			);
+			this.#rules.load(parseRuleList(this.#text));
+		}
+		return this.#rules;
+	}
+
+	/** One list for the sheet's life, though `replaceSync` swaps the rules it holds. */
+	readonly #cssRules = new CSSRuleList(() => this.#ruleContainer().rules);
+
+	/** https://drafts.csswg.org/cssom/#dom-cssstylesheet-cssrules */
+	get cssRules(): CSSRuleList {
+		return this.#cssRules;
+	}
+
+	/** @deprecated As `cssRules`. */
+	get rules(): CSSRuleList {
+		return this.cssRules;
+	}
+
+	insertRule(rule: string, index = 0): number {
+		if (arguments.length === 0) {
+			throw new TypeError('insertRule requires a rule');
+		}
+		return this.#ruleContainer().insert(`${rule}`, index);
+	}
+
+	deleteRule(index: number): void {
+		if (arguments.length === 0) {
+			throw new TypeError('deleteRule requires an index');
+		}
+		this.#ruleContainer().delete(index);
+	}
+
+	/** @deprecated Use `insertRule`. https://drafts.csswg.org/cssom/#dom-cssstylesheet-addrule */
+	addRule(selector = 'undefined', style = 'undefined', index?: number): number {
+		const text = `${selector} { ${style} }`;
+		this.insertRule(text, index ?? this.cssRules.length);
+		return -1;
+	}
+
+	/** @deprecated Use `deleteRule`. */
+	removeRule(index = 0): void {
+		this.deleteRule(index);
 	}
 
 	/** As `replaceSync`. The engine loads no `@import`, so nothing is awaited. */
@@ -308,37 +378,7 @@ export class StyleSheetList implements Iterable<CSSStyleSheet> {
 	/** @internal */
 	constructor(document: Document) {
 		const sheets = (): CSSStyleSheet[] => ownStyleSheets(document);
-		const sheetAt = (key: PropertyKey): CSSStyleSheet | undefined =>
-			isArrayIndex(key) ? sheets()[Number(key)] : undefined;
-		const list = new Proxy(this, {
-			get(target, key, receiver) {
-				return sheetAt(key) ?? Reflect.get(target, key, receiver);
-			},
-			has(target, key) {
-				return sheetAt(key) !== undefined || Reflect.has(target, key);
-			},
-			getOwnPropertyDescriptor(target, key) {
-				const sheet = sheetAt(key);
-				return sheet
-					? { value: sheet, writable: false, enumerable: true, configurable: true }
-					: Reflect.getOwnPropertyDescriptor(target, key);
-			},
-			ownKeys(target) {
-				return [...Object.keys(sheets()), ...Reflect.ownKeys(target)];
-			},
-			set(target, key, value) {
-				return sheetAt(key) === undefined && !isArrayIndex(key) && Reflect.set(target, key, value);
-			},
-			defineProperty(target, key, descriptor) {
-				return !isArrayIndex(key) && Reflect.defineProperty(target, key, descriptor);
-			},
-			deleteProperty(target, key) {
-				return isArrayIndex(key) ? sheetAt(key) === undefined : Reflect.deleteProperty(target, key);
-			},
-			preventExtensions() {
-				return false;
-			},
-		});
+		const list = liveList(this, sheets);
 		listSources.set(list, sheets);
 		return list;
 	}

@@ -316,7 +316,8 @@ export function authorSheetsChanged(document: Document): void {
 	document.notify([]);
 }
 
-function mirrorOf(node: Node): Mirror {
+/** `node`'s document's copy, for a selector: its sheets needn't be current, so a change to them waits. */
+function treeMirrorOf(node: Node): Mirror {
 	const document = node instanceof Document ? node : node.ownerDocument!;
 	let copy = mirrors.get(document);
 	if (!copy) {
@@ -324,6 +325,13 @@ function mirrorOf(node: Node): Mirror {
 		mirrors.set(document, copy);
 		staleAuthorSheets.add(document);
 	}
+	return copy;
+}
+
+/** `node`'s document's copy, with its author sheets brought up to date, for reading styles. */
+function mirrorOf(node: Node): Mirror {
+	const copy = treeMirrorOf(node);
+	const document = node instanceof Document ? node : node.ownerDocument!;
 	if (staleAuthorSheets.has(document)) {
 		staleAuthorSheets.delete(document);
 		copy.setAuthorSheets(authorSheetsOf(document));
@@ -565,18 +573,18 @@ function rgbOf({ r, g, b }: TerminalColor): number {
 }
 
 export function matches(element: Element, selector: string): boolean {
-	const copy = mirrorOf(element);
+	const copy = treeMirrorOf(element);
 	return select(() => copy.style.matches(copy.idOf(element), selector));
 }
 
 export function querySelector(root: Node, selector: string): Element | null {
-	const copy = mirrorOf(root);
+	const copy = treeMirrorOf(root);
 	const id = select(() => copy.style.querySelector(copy.idOf(root), selector));
 	return id === null ? null : copy.nodeOf(id);
 }
 
 export function querySelectorAll(root: Node, selector: string): Element[] {
-	const copy = mirrorOf(root);
+	const copy = treeMirrorOf(root);
 	const ids = select(() => copy.style.querySelectorAll(copy.idOf(root), selector));
 	return ids.map((id) => copy.nodeOf(id));
 }

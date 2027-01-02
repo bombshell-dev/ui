@@ -77,6 +77,27 @@ export type {
 	BorderStyleValue,
 } from './css/style.ts';
 export { CSSStyleSheet, MediaList, StyleSheetList } from './css/style-sheet.ts';
+export {
+	CSSConditionRule,
+	CSSContainerRule,
+	CSSFontFaceRule,
+	CSSGroupingRule,
+	CSSImportRule,
+	CSSKeyframeRule,
+	CSSKeyframesRule,
+	CSSLayerBlockRule,
+	CSSLayerStatementRule,
+	CSSMediaRule,
+	CSSNamespaceRule,
+	CSSNestedDeclarations,
+	CSSPageRule,
+	CSSRule,
+	CSSRuleList,
+	CSSScopeRule,
+	CSSStartingStyleRule,
+	CSSStyleRule,
+	CSSSupportsRule,
+} from './css/css-rules.ts';
 export { Window } from './window/window.ts';
 export { Selection } from './window/selection.ts';
 export { CustomElementRegistry } from './window/custom-elements.ts';

@@ -42,6 +42,27 @@ import {
 import { NamedNodeMap } from './src/dom/attributes/named-node-map.ts';
 import { HTMLCollection } from './src/dom/html-collection.ts';
 import { StyleDeclaration } from './src/css/style.ts';
+import {
+	CSSConditionRule,
+	CSSContainerRule,
+	CSSFontFaceRule,
+	CSSGroupingRule,
+	CSSImportRule,
+	CSSKeyframeRule,
+	CSSKeyframesRule,
+	CSSLayerBlockRule,
+	CSSLayerStatementRule,
+	CSSMediaRule,
+	CSSNamespaceRule,
+	CSSNestedDeclarations,
+	CSSPageRule,
+	CSSRule,
+	CSSRuleList,
+	CSSScopeRule,
+	CSSStartingStyleRule,
+	CSSStyleRule,
+	CSSSupportsRule,
+} from './src/css/css-rules.ts';
 import { CSSStyleSheet, MediaList, StyleSheetList } from './src/css/style-sheet.ts';
 import { dispatch } from './src/events/event-target.ts';
 import { Window } from './src/window/window.ts';
@@ -88,6 +109,25 @@ const config: WPTConfig<Document> = {
 		CharacterData,
 		Comment,
 		CSSStyleDeclaration: StyleDeclaration,
+		CSSConditionRule,
+		CSSContainerRule,
+		CSSFontFaceRule,
+		CSSGroupingRule,
+		CSSImportRule,
+		CSSKeyframeRule,
+		CSSKeyframesRule,
+		CSSLayerBlockRule,
+		CSSLayerStatementRule,
+		CSSMediaRule,
+		CSSNamespaceRule,
+		CSSNestedDeclarations,
+		CSSPageRule,
+		CSSRule,
+		CSSRuleList,
+		CSSScopeRule,
+		CSSStartingStyleRule,
+		CSSStyleRule,
+		CSSSupportsRule,
 		CSSStyleSheet,
 		CustomEvent: globalThis.CustomEvent,
 		Document,
@@ -143,6 +183,52 @@ const config: WPTConfig<Document> = {
 		XMLDocument,
 	},
 	include: {
+		'css/cssom/CSSGroupingRule-cssRules.html': true,
+		'css/cssom/CSSGroupingRule-insertRule.html': true,
+		'css/cssom/CSSImportRule-layer-false-positive.html': [
+			/^(?!@import with invalid layer\()/,
+			// An invalid layer() needs a layer name grammar to fall back to media.
+		],
+		'css/cssom/CSSImportRule-layer-media.html': true,
+		'css/cssom/CSSKeyframeRule-keyText-edge-cases.html': true,
+		'css/cssom/CSSKeyframeRule-keyText.html': true,
+		'css/cssom/CSSKeyframeRule.html': [
+			/^(?!CSSKeyframeRule: style property has \[PutForwards\])/,
+			// The other case requires percentage margins in the declaration engine.
+		],
+		'css/cssom/CSSKeyframesRule-appendRule-invalid.html': true,
+		'css/cssom/CSSKeyframesRule-appendRule-multiple.html': true,
+		'css/cssom/CSSKeyframesRule-deleteRule-detach.html': true,
+		'css/cssom/CSSKeyframesRule-indexed-getter.html': true,
+		'css/cssom/CSSKeyframesRule.html': true,
+		'css/cssom/CSSNamespaceRule.html': true,
+		'css/cssom/CSSRule-type.html': [
+			/^(?!CSSCounterStyleRule\.type)/,
+			// ui keeps @counter-style as text, without an interface.
+		],
+		'css/cssom/CSSRuleList.html': true,
+		'css/cssom/CSSStyleRule-selectorText-setter.html': true,
+		'css/cssom/CSSStyleRule.html': true,
+		'css/cssom/CSSStyleSheet-constructable-replace-thenable.html': true,
+		'css/cssom/CSSStyleSheet-constructable-replaceSync-detached.html': true,
+		'css/cssom/CSSStyleSheet-replace-detach-old-rules.html': true,
+		'css/cssom/CSSStyleSheet-replace-parse-errors.html': true,
+		'css/cssom/CSSStyleSheet.html': true,
+		'css/cssom/insertRule-font-face.html': true,
+		'css/cssom/insertRule-import-no-index.html': true,
+		'css/cssom/insertRule-namespace-after-import.html': true,
+		'css/cssom/insertRule-namespace-no-index.html': true,
+		'css/cssom/insertRule-no-index.html': true,
+		'css/cssom/serialize-media-rule.html': [
+			/^(?!type - no features - character case normalization$|type - omission of all$|features - character case normalization$)/,
+			// Other cases require media query serialization, which @bomb.sh/css doesn't offer.
+		],
+		'css/cssom/serialize-namespaced-type-selectors.html': [
+			/^(?!.*(?:any namespace|equal to default namespace)|Universal selector followed by)/,
+			// Other cases require selector serialization, which @bomb.sh/css doesn't offer.
+		],
+		'css/cssom/serialize-whitespace.html': true,
+		'css/cssom/style-sheet-interfaces-002.html': true,
 		'css/cssom/stylesheet-title.html': [
 			'StyleSheet.title',
 			// The other case requires getComputedStyle.
