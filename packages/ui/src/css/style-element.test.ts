@@ -182,6 +182,37 @@ describe('style elements', () => {
 		expect(color()).toBe('red');
 	});
 
+	it('enables only the preferred style sheet set, the first titled one', () => {
+		const { document, color, style } = setup();
+		const untitled = style('p { cursor: pointer }');
+		const empty = style('');
+		empty.title = '';
+		const preferred = style('p { color: green }');
+		preferred.title = 'Preferred';
+		const other = style('p { color: red }');
+		other.title = 'Other';
+		const same = style('.note { color: blue }');
+		same.title = 'Preferred';
+		document.head!.append(untitled, empty, preferred, other);
+		expect(untitled.sheet!.title).toBe(null);
+		expect(empty.sheet!.title).toBe(null);
+		expect(preferred.sheet!.title).toBe('Preferred');
+		expect(other.disabled).toBe(true);
+		expect(preferred.disabled).toBe(false);
+		expect(color()).toBe('green');
+		document.head!.append(same);
+		expect(color()).toBe('blue');
+		// The preferred set stays chosen after its first sheet leaves.
+		preferred.remove();
+		same.remove();
+		other.remove();
+		document.head!.append(other);
+		expect(other.disabled).toBe(true);
+		expect(color()).toBe('canvastext');
+		other.disabled = false;
+		expect(color()).toBe('red');
+	});
+
 	it("can't replace an owned sheet", async () => {
 		const { document, style } = setup();
 		const element = style('p { color: red }');

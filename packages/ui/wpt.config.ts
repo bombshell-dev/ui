@@ -143,6 +143,18 @@ const config: WPTConfig<Document> = {
 		XMLDocument,
 	},
 	include: {
+		'css/cssom/stylesheet-title.html': [
+			'StyleSheet.title',
+			// The other case requires getComputedStyle.
+		],
+		'css/cssom/StyleSheet-properties.html': [
+			/^<style>: (?!cssRules)/,
+			// Other cases require cssRules, link elements or @import.
+		],
+		'css/cssom/style-sheet-interfaces-001.html': [
+			'disabled attribute getter/setter',
+			// Other cases require cssRules, link elements or @import.
+		],
 		'dom/nodes/Element-insertAdjacentElement.html': [
 			/^(?!Adding more than one child to document)/,
 			// Inserting a second document element requires pre-insertion validity checks.

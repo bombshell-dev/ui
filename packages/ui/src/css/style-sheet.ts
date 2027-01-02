@@ -90,7 +90,7 @@ export class CSSStyleSheet {
 	#text = '';
 	#disabled = false;
 	readonly #owner: Owner | undefined;
-	readonly media: MediaList;
+	readonly #media: MediaList;
 	/**
 	 * The documents whose `adoptedStyleSheets` hold this sheet, held weakly so that a sheet shared between
 	 * UIs doesn't keep a closed one's document alive.
@@ -107,11 +107,11 @@ export class CSSStyleSheet {
 		CSSStyleSheet.#pendingOwner = undefined;
 		if (this.#owner) {
 			this.#text = this.#owner.text;
-			this.media = new MediaList(this.#owner.media);
+			this.#media = new MediaList(this.#owner.media);
 			return;
 		}
 		let media = '';
-		this.media = new MediaList({
+		this.#media = new MediaList({
 			get: () => media,
 			set: (text) => {
 				media = text;
@@ -127,6 +127,15 @@ export class CSSStyleSheet {
 	static ownedBy(owner: Owner): CSSStyleSheet {
 		CSSStyleSheet.#pendingOwner = owner;
 		return new CSSStyleSheet();
+	}
+
+	/** The media the sheet applies to. Setting it sets the list's text. */
+	get media(): MediaList {
+		return this.#media;
+	}
+
+	set media(text: string | MediaList) {
+		this.#media.mediaText = `${text}`;
 	}
 
 	get type(): string {
@@ -149,8 +158,9 @@ export class CSSStyleSheet {
 		return null;
 	}
 
+	/** The sheet's style sheet set, or null for none. An empty title is none. */
 	get title(): string | null {
-		return this.#owner?.title() ?? null;
+		return this.#owner?.title() || null;
 	}
 
 	/** A disabled sheet stays in its document's lists but leaves the cascade. */
@@ -243,7 +253,16 @@ export function adoptStyleSheets(document: Document, sheets: readonly CSSStyleSh
 	authorSheetsChanged(document);
 }
 
-/** Adds a connected `style` element's sheet to its document's own sheets. */
+/**
+ * Each document's preferred CSS style sheet set name: the title of the first titled sheet it added, or none. Sheets
+ * with another title start disabled. (https://drafts.csswg.org/cssom/#preferred-css-style-sheet-set-name)
+ */
+const preferredSetNames = new WeakMap<Document, string>();
+
+/**
+ * Adds a connected `style` element's sheet to its document's own sheets.
+ * https://drafts.csswg.org/cssom/#add-a-css-style-sheet
+ */
 export function addOwnSheet(document: Document, sheet: CSSStyleSheet): void {
 	let sheets = ownSheets.get(document);
 	if (!sheets) {
@@ -252,6 +271,17 @@ export function addOwnSheet(document: Document, sheet: CSSStyleSheet): void {
 	}
 	sheets.add(sheet);
 	authorSheetsChanged(document);
+	if (sheet.disabled) {
+		return;
+	}
+	// A style element's sheet is never an alternate one, and nothing here sets a last set name, so those steps fall away.
+	const title = sheet.title ?? '';
+	if (title !== '' && (preferredSetNames.get(document) ?? '') === '') {
+		preferredSetNames.set(document, title);
+	}
+	if (title !== '' && title !== preferredSetNames.get(document)) {
+		sheet.disabled = true;
+	}
 }
 
 /** Removes a `style` element's sheet from its document's own sheets. */

@@ -20,6 +20,15 @@ export class HTMLElement extends Element {
 		return this.#dataset;
 	}
 
+	/** The element's advisory information, such as a tooltip would show. On `style`, its style sheet set. */
+	get title(): string {
+		return this.getAttributeNS(null, 'title') ?? '';
+	}
+
+	set title(value: string) {
+		this.setAttributeNS(null, 'title', `${value}`);
+	}
+
 	get tabIndex(): number {
 		return parseTabIndex(this.getAttributeNS(null, 'tabindex')) ?? -1;
 	}
