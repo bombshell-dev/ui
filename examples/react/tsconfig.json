@@ -1,0 +1,20 @@
+{
+	"extends": "../../tsconfig.json",
+	"compilerOptions": {
+		"paths": {
+			"@clack/ui": ["../../packages/ui/src/index.ts"]
+		},
+		"composite": false,
+		"declaration": false,
+		"declarationMap": false,
+		"noEmit": true,
+		"jsx": "react-jsx",
+		"jsxImportSource": "react",
+		// React's types, unlike Preact's, don't pull in the DOM lib, which the event types its JSX names come from.
+		"lib": ["es2024", "dom"],
+		"types": [
+			"node"
+		]
+	},
+	"include": ["src"]
+}

@@ -1,0 +1,19 @@
+{
+	"name": "@examples/react",
+	"private": true,
+	"type": "module",
+	"scripts": {
+		"start": "node --import @clack/ui/loader src/index.ts",
+		"dev": "node --import @clack/ui/loader/dev src/index.ts",
+		"lint": "bsh lint"
+	},
+	"dependencies": {
+		"@clack/ui": "workspace:*",
+		"react": "19.3.1",
+		"react-dom": "19.3.1"
+	},
+	"devDependencies": {
+		"@types/react": "^19.3.0",
+		"@types/react-dom": "^19.3.0"
+	}
+}

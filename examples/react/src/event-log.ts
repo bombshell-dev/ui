@@ -1,0 +1,85 @@
+import { useRef, useState } from 'react';
+import { useDocumentEvent, useTimeouts } from './hooks.ts';
+
+export type Point = readonly [x: number, y: number];
+
+export interface LogEntry {
+	id: number;
+	/** What happened, which app.css sets in the sidebar's label column. */
+	label: string;
+	value: string;
+}
+
+export interface EventLog {
+	/** Where the pointer last was, anywhere in the terminal. */
+	readonly pointer: Point | null;
+	/** The latest events, newest first, until they have faded out. */
+	readonly entries: readonly LogEntry[];
+}
+
+/** How many events the log keeps, newest first. */
+const LOG_LIMIT = 8;
+/**
+ * How long, in milliseconds, an entry stays in the log: as long as app.css's `fade-out` animation takes to
+ * fade it out. It goes on a timer because there are no `animationend` events yet (ui#289).
+ */
+const LOG_LIFETIME = 600;
+
+/**
+ * Logs pointer and key events from the whole document, and drops each entry once it has faded out. CSS does
+ * the fading.
+ */
+export function useEventLog(): EventLog {
+	const [pointer, setPointer] = useState<Point | null>(null);
+	const [entries, setEntries] = useState<readonly LogEntry[]>([]);
+	const nextId = useRef(0);
+	const after = useTimeouts();
+
+	const record = ({ label, value }: Omit<LogEntry, 'id'>, point?: Point): void => {
+		if (point) {
+			setPointer(point);
+		}
+		const id = nextId.current++;
+		setEntries((log) => [{ id, label, value }, ...log].slice(0, LOG_LIMIT));
+		after(() => setEntries((log) => log.filter((entry) => entry.id !== id)), LOG_LIFETIME);
+	};
+
+	useDocumentEvent<PointerEvent>('pointermove', ({ clientX, clientY }) => {
+		setPointer([clientX, clientY]);
+	});
+	useDocumentEvent<PointerEvent>('pointerdown', ({ button, clientX, clientY }) =>
+		record({ label: `down ${button}`, value: coords(clientX, clientY) }, [clientX, clientY]),
+	);
+	useDocumentEvent<PointerEvent>('pointerup', ({ button, clientX, clientY }) =>
+		record({ label: `up   ${button}`, value: coords(clientX, clientY) }, [clientX, clientY]),
+	);
+	// A click with no pointer behind it, such as the one a label forwards to its control or a key's, has no
+	// position, so only clicks a press made (detail 1 and up) are logged.
+	useDocumentEvent<MouseEvent>('click', ({ detail, clientX, clientY }) => {
+		if (detail > 0) {
+			record({ label: 'click', value: coords(clientX, clientY) }, [clientX, clientY]);
+		}
+	});
+	useDocumentEvent<WheelEvent>('wheel', ({ deltaY, clientX, clientY }) =>
+		record({ label: `wheel${deltaY < 0 ? '↑' : '↓'}`, value: coords(clientX, clientY) }, [
+			clientX,
+			clientY,
+		]),
+	);
+	useDocumentEvent<KeyboardEvent>('keydown', ({ key }) => record({ label: 'key', value: key }));
+
+	return { pointer, entries };
+}
+
+/**
+ * A coordinate right-aligned in a fixed width, so the readout doesn't shift as it changes. It's padded here because
+ * ui's layout doesn't align text within its box yet (`text-align`, `justify-content`: ui#290).
+ */
+export function padded(value: number | undefined): string {
+	return String(value ?? '-').padStart(3);
+}
+
+/** Pointer coordinates for the log, in the readout's columns. */
+function coords(x: number, y: number): string {
+	return `${padded(x)} ${padded(y)}`;
+}
