@@ -155,6 +155,7 @@ export class HTMLInputElement
 				}
 			},
 			inserted: radiosInserted,
+			moved: radiosInserted,
 			// The copy keeps the value, checkedness and their dirty flags.
 			cloned(node, { copy }) {
 				if (node instanceof HTMLInputElement) {

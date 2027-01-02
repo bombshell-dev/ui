@@ -125,6 +125,12 @@ class Mirror {
 		this.style.tree.insert(parentId, id, anchor ? entries.get(anchor)!.id : null);
 	}
 
+	/** Moves `node`, which is already copied, as `moveBefore()` does: it keeps its animations and transitions. */
+	moved(node: Node, { id, parentId }: { id: number; parentId: number }): void {
+		const anchor = node.nextSibling;
+		this.style.tree.move(parentId, id, anchor ? entries.get(anchor)!.id : null);
+	}
+
 	removed(node: Node, id: number): void {
 		this.style.tree.remove(id);
 		released.register(node, { mirror: new WeakRef(this), id }, node);
@@ -336,6 +342,33 @@ registerSteps({
 				ancestor = ancestor.parentNode
 			) {
 				stateChanged(ancestor);
+			}
+		}
+	},
+	moved(node, oldParent) {
+		const parent = entries.get(node.parentNode!);
+		const entry = entries.get(node);
+		if (!parent || !holdsChildren(node.parentNode!)) {
+			// Its new parent has no copy to move it into, so its copy goes, as a removal's does.
+			if (entry) {
+				entry.mirror.removed(node, entry.id);
+			}
+		} else if (entry) {
+			parent.mirror.moved(node, { id: entry.id, parentId: parent.id });
+		} else {
+			parent.mirror.inserted(node, parent.id);
+		}
+		// The focused element keeps its focus, but `:focus-within` leaves its old ancestors for its new ones.
+		const active = getActiveElement(node.ownerDocument!);
+		if (active && node.contains(active)) {
+			for (const from of [oldParent, node.parentNode]) {
+				for (
+					let ancestor: Node | null = from;
+					ancestor instanceof Element;
+					ancestor = ancestor.parentNode
+				) {
+					stateChanged(ancestor);
+				}
 			}
 		}
 	},

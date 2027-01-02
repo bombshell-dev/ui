@@ -143,4 +143,8 @@ registerSteps({
 	removed(node, parent) {
 		optionsChanged(parent, { child: node, inserted: false });
 	},
+	moved(node, oldParent) {
+		optionsChanged(oldParent, { child: node, inserted: false });
+		optionsChanged(node.parentNode!, { child: node, inserted: true });
+	},
 });

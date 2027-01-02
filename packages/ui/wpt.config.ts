@@ -116,6 +116,17 @@ const config: WPTConfig<Document> = {
 			// Wildcard namespace selectors and webkitMatchesSelector remain unsupported.
 		],
 		'dom/nodes/ParentNode-querySelector-matches.html': true,
+		'dom/nodes/moveBefore/Node-moveBefore.html': [
+			// Iframes, shadow roots and custom elements are not implemented.
+			/^(?!moveBefore\(\) (on a cross-document target node|into a Document|CharacterData into a Document)|Moving a node from a disconnected container|No custom element callbacks)/,
+		],
+		'dom/nodes/moveBefore/fieldset-child-blur-event.html': true,
+		'dom/nodes/moveBefore/fieldset-child-date-input-blur-event.html': true,
+		'dom/nodes/moveBefore/listed-form-element-reset.html': true,
+		'dom/nodes/moveBefore/moveBefore-option-recalc-style.html': true,
+		'dom/nodes/moveBefore/mutation-observer.html': true,
+		'dom/nodes/moveBefore/object-crash-regression.html': true,
+		'dom/nodes/moveBefore/select-option-optgroup.html': true,
 		'dom/traversal/NodeFilter-constants.html': true,
 		'dom/traversal/TreeWalker-acceptNode-filter.html': true,
 		'dom/traversal/TreeWalker-basic.html': true,

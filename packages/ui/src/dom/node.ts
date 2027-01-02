@@ -50,6 +50,9 @@ function ancestry(node: Node): Node[] {
 	return path.toReversed();
 }
 
+/** Moves `node` into `parent` before `child`, keeping its state: `ParentNode.moveBefore()`'s move, once checked. */
+export let moveNode: (parent: Node, node: Node, child: Node | null) => void;
+
 export abstract class Node extends DOMEventTarget {
 	static readonly ELEMENT_NODE = 1;
 	static readonly ATTRIBUTE_NODE = 2;
@@ -99,10 +102,41 @@ export abstract class Node extends DOMEventTarget {
 	}
 
 	static {
+		moveNode = (parent, node, child) => parent.#move(node, child);
 		// Web IDL constants live on the interface object and its prototype, not on each instance.
 		for (const name of [...NODE_TYPE_NAMES, ...DOCUMENT_POSITION_NAMES]) {
 			Object.defineProperty(Node.prototype, name, { value: Node[name], enumerable: true });
 		}
+	}
+
+	/** https://dom.spec.whatwg.org/#concept-node-move, once `moveBefore()` has checked it can. */
+	#move(node: Node, child: Node | null): void {
+		const oldParent = node.#parentNode!;
+		const oldIndex = oldParent.#childNodes.indexOf(node);
+		const oldPreviousSibling = oldParent.#childNodes[oldIndex - 1] ?? null;
+		const oldNextSibling = oldParent.#childNodes[oldIndex + 1] ?? null;
+		oldParent.#childNodes.splice(oldIndex, 1);
+		queueMutationRecord({
+			type: 'childList',
+			target: oldParent,
+			removedNodes: [node],
+			previousSibling: oldPreviousSibling,
+			nextSibling: oldNextSibling,
+		});
+		const index = child ? this.#childNodes.indexOf(child) : this.#childNodes.length;
+		this.#childNodes.splice(index, 0, node);
+		node.#parentNode = this;
+		queueMutationRecord({
+			type: 'childList',
+			target: this,
+			addedNodes: [node],
+			previousSibling: this.#childNodes[index - 1] ?? null,
+			nextSibling: child,
+		});
+		for (const moved of domSteps.moved) {
+			moved(node, oldParent);
+		}
+		this.notify([oldParent, this, node]);
 	}
 
 	protected notify(nodes: Iterable<Node>): void {

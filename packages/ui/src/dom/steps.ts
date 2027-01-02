@@ -19,6 +19,11 @@ export interface DOMSteps {
 	inserted?(node: Node): void;
 	/** Runs once for the root of the removed tree. */
 	removed?(node: Node, parent: Node): void;
+	/**
+	 * Runs once for the root of a tree that `moveBefore()` moved within its document, which neither removes nor
+	 * inserts it: https://dom.spec.whatwg.org/#concept-node-move-ext
+	 */
+	moved?(node: Node, oldParent: Node): void;
 	/** Runs for every cloned node, before its children are cloned. */
 	cloned?(node: Node, options: { copy: Node; subtree: boolean }): void;
 	/** Runs for every adopted node. */
@@ -32,6 +37,7 @@ export const domSteps: StepLists = {
 	attributeChanged: [],
 	inserted: [],
 	removed: [],
+	moved: [],
 	cloned: [],
 	adopted: [],
 };
