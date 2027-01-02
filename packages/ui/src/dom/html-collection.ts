@@ -1,52 +1,15 @@
-import { isArrayIndex } from './array-index.ts';
+import { createIndexedProxy } from './indexed-proxy.ts';
 import type { Element } from '../dom.ts';
 import { HTML_NS } from './namespaces.ts';
 
 const sources = new WeakMap<HTMLCollection, () => Element[]>();
 
+/** A live collection of elements accessible by index, ID or name. */
 export class HTMLCollection implements Iterable<Element> {
 	readonly [index: number]: Element;
 
 	constructor(elements: () => Element[]) {
-		sources.set(this, elements);
-		// Indices come and go as the tree changes, so each trap looks its element up again.
-		const elementAt = (key: PropertyKey): Element | undefined =>
-			isArrayIndex(key) ? elements()[Number(key)] : undefined;
-		const collection = new Proxy(this, {
-			get(target, key, receiver) {
-				if (typeof key === 'string' && !isArrayIndex(key) && !(key in target)) {
-					return namedElement(elements(), key) ?? undefined;
-				}
-				return elementAt(key) ?? Reflect.get(target, key, receiver);
-			},
-			has(target, key) {
-				return elementAt(key) !== undefined || Reflect.has(target, key);
-			},
-			getOwnPropertyDescriptor(target, key) {
-				const element = elementAt(key);
-				return element
-					? { value: element, writable: false, enumerable: true, configurable: true }
-					: Reflect.getOwnPropertyDescriptor(target, key);
-			},
-			ownKeys(target) {
-				return [...Object.keys(elements()), ...Reflect.ownKeys(target)];
-			},
-			set(target, key, value, receiver) {
-				return elementAt(key) === undefined && Reflect.set(target, key, value, receiver);
-			},
-			defineProperty(target, key, descriptor) {
-				return !isArrayIndex(key) && Reflect.defineProperty(target, key, descriptor);
-			},
-			deleteProperty(target, key) {
-				return isArrayIndex(key)
-					? elementAt(key) === undefined
-					: Reflect.deleteProperty(target, key);
-			},
-			preventExtensions() {
-				// Live indices must remain able to appear and disappear.
-				return false;
-			},
-		});
+		const collection = createIndexedProxy(this, { items: elements, namedItem: namedElement });
 		sources.set(collection, elements);
 		return collection;
 	}
