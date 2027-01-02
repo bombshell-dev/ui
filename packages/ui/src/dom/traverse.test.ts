@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { createHTMLDocument, type Node } from '../dom.ts';
-import { traverse } from './traverse.ts';
+import { findElement, findElements, traverse } from './traverse.ts';
 
 function expectTraversal(nodes: Iterable<Node>, expected: Node[]): void {
 	const iterator = nodes[Symbol.iterator]();
@@ -8,6 +8,50 @@ function expectTraversal(nodes: Iterable<Node>, expected: Node[]): void {
 	expect(actual).toEqual(expected);
 	expect(iterator.next().done).toBe(true);
 }
+
+describe('findElement', () => {
+	it('stops testing elements at the first match', () => {
+		const document = createHTMLDocument(() => {});
+		const root = document.createElement('div');
+		const match = root.appendChild(document.createElement('span'));
+		match.appendChild(document.createElement('button'));
+		const visited: string[] = [];
+
+		const found = findElement([root, document.createElement('p')], (element) => {
+			visited.push(element.localName);
+			return element === match;
+		});
+
+		expect(found).toBe(match);
+		expect(visited).toEqual(['div', 'span']);
+	});
+
+	it('returns null when nothing matches', () => {
+		const document = createHTMLDocument(() => {});
+		const roots = [document.createElement('div')];
+
+		expect(findElement(roots, () => false)).toBeNull();
+	});
+});
+
+describe('findElements', () => {
+	it('includes each root and its descendant elements in tree order', () => {
+		const document = createHTMLDocument(() => {});
+		const first = document.createElement('div');
+		const nested = document.createElement('span');
+		first.append('text', nested, document.createComment('comment'));
+		const second = document.createElement('p');
+
+		expect(findElements([first, second], () => true)).toEqual([first, nested, second]);
+	});
+
+	it('returns an empty list when nothing matches', () => {
+		const document = createHTMLDocument(() => {});
+		const roots = [document.createElement('div')];
+
+		expect(findElements(roots, () => false)).toEqual([]);
+	});
+});
 
 describe('traverse', () => {
 	it('visits the document and all node types in preorder', () => {

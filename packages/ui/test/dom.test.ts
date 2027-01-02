@@ -7,6 +7,23 @@
 import { describe, expect, it } from 'vitest';
 import { createHTMLDocument } from '../src/dom.ts';
 
+describe('Node.textContent outside WPT coverage', () => {
+	it('collects text and nested CDATA in tree order', () => {
+		const document = createHTMLDocument(() => {}).implementation.createDocument(null, '');
+		const fragment = document.createDocumentFragment();
+		const element = document.createElement('item');
+		element.append(
+			'text',
+			document.createComment('ignored'),
+			document.createCDATASection('<data>'),
+		);
+		fragment.append('before', element, 'after');
+
+		expect(element.textContent).toBe('text<data>');
+		expect(fragment.textContent).toBe('beforetext<data>after');
+	});
+});
+
 describe('Node sibling properties outside WPT coverage', () => {
 	it.each(['createElement', 'createTextNode', 'createComment'] as const)(
 		'%s has no siblings when detached or an only child',

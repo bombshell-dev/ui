@@ -48,19 +48,25 @@ export function* traverse(
 	} while (current !== from);
 }
 
+function* matchingElements(
+	nodes: readonly Node[],
+	predicate: (element: Element) => boolean,
+): Generator<Element, void> {
+	for (const node of nodes) {
+		for (const descendant of inclusiveDescendants(node)) {
+			if (descendant.nodeType === 1 && predicate(descendant as Element)) {
+				yield descendant as Element;
+			}
+		}
+	}
+}
+
 /** The first element among `nodes` and their descendants, in tree order, that satisfies `predicate`. */
 export function findElement(
 	nodes: readonly Node[],
 	predicate: (element: Element) => boolean,
 ): Element | null {
-	for (const node of nodes) {
-		for (const descendant of inclusiveDescendants(node)) {
-			if (descendant.nodeType === 1 && predicate(descendant as Element)) {
-				return descendant as Element;
-			}
-		}
-	}
-	return null;
+	return matchingElements(nodes, predicate).next().value ?? null;
 }
 
 /** The elements among `nodes` and their descendants, in tree order, that satisfy `predicate`. */
@@ -68,13 +74,5 @@ export function findElements(
 	nodes: readonly Node[],
 	predicate: (element: Element) => boolean,
 ): Element[] {
-	const found: Element[] = [];
-	for (const node of nodes) {
-		for (const descendant of inclusiveDescendants(node)) {
-			if (descendant.nodeType === 1 && predicate(descendant as Element)) {
-				found.push(descendant as Element);
-			}
-		}
-	}
-	return found;
+	return [...matchingElements(nodes, predicate)];
 }
