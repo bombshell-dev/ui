@@ -26,9 +26,11 @@ import {
 	type ControlPaint,
 	type PlaceholderStyle,
 } from './controls.ts';
+import { fadeOp, nestedFade, OPAQUE, type Fade } from './opacity.ts';
 import {
 	computedStyle,
 	paletteKeywordOf,
+	reportedColors,
 	UA_ACCENT,
 	UA_ACCENT_TEXT,
 	updateStyles,
@@ -99,18 +101,35 @@ interface BoxStyle {
 	readonly clip: { readonly horizontal: boolean; readonly vertical: boolean };
 	/** The outline drawn around the border box, or undefined for none. */
 	readonly outline: Outline | undefined;
+	/** The element's own `opacity`, from 0 to 1. */
+	readonly opacity: number;
 }
 
-/** A container being laid out: the children still to visit and the decoration of its own text. */
+/**
+ * A container being laid out: the children still to visit, the decoration of its own text, the color its text draws
+ * in, its own or inherited, and how its group's opacity fades it.
+ */
 interface OpenContainer {
 	readonly children: Iterator<Node, undefined>;
 	readonly decoration: Decoration;
+	readonly color: string;
+	readonly fade: Fade;
 }
+
+/** What the root element inherits: the terminal's own text color, at full opacity. */
+const ROOT: Pick<OpenContainer, 'color' | 'fade'> = { color: 'canvastext', fade: OPAQUE };
 
 export class Layout {
 	#lastIdNumber = 0;
 	#stableIds = new WeakMap<Element, string>();
 	#styles = new WeakMap<Element, BoxStyle>();
+	/** The opacity each box was last drawn at, its own and its ancestors', which a replay of it repeats. */
+	#opacities = new WeakMap<Element, number>();
+	/**
+	 * The terminal colors faded boxes were drawn with, or undefined while none are. tty resolves a system color
+	 * itself only at full opacity, so a faded one is baked in, and the whole tree draws afresh once they change.
+	 */
+	#fadedWith: { colors: object | undefined } | undefined;
 	#root: Element;
 	/** The last frame's render info, which holds each box's size and where scrolled clips ended up. */
 	#info: RenderInfo | undefined;
@@ -142,9 +161,14 @@ export class Layout {
 		for (const changed of restyled) {
 			this.#styles.delete(changed);
 		}
+		const colors = reportedColors(element.ownerDocument);
+		const recolored = this.#fadedWith !== undefined && this.#fadedWith.colors !== colors;
+		if (recolored) {
+			this.#fadedWith = undefined;
+		}
 		const options: LayoutOptions = {
 			info,
-			changes: notified && new Set([...notified, ...restyled]),
+			changes: recolored ? undefined : notified && new Set([...notified, ...restyled]),
 		};
 		const style = boxStyle(element);
 		if (style.display === 'none') {
@@ -153,12 +177,12 @@ export class Layout {
 		if (style.display === 'inline') {
 			const content = collectInlineText(element);
 			if (content !== '') {
-				yield text(content, ttyTextOptions(style));
+				yield this.#inlineText(element, content, style, ROOT);
 			}
 			return;
 		}
 
-		const replay = this.#replay(element, options);
+		const replay = this.#replay(element, options, this.#fadeOf(element, style, ROOT));
 		if (replay) {
 			yield replay;
 			return;
@@ -166,14 +190,15 @@ export class Layout {
 
 		const stack: OpenContainer[] = [];
 		try {
-			yield* this.#open(element, style, stack);
+			yield* this.#open(element, style, stack, ROOT);
 			let content = '';
 			while (stack.length > 0) {
-				const { children, decoration } = stack.at(-1)!;
+				const container = stack.at(-1)!;
+				const { children, decoration } = container;
 				const next = children.next();
 				if (next.done) {
 					if (!isWhitespaceOnly(content)) {
-						yield text(content, { ...decoration });
+						yield this.#text(content, decoration, container);
 					}
 					content = '';
 					stack.pop();
@@ -189,20 +214,21 @@ export class Layout {
 						continue;
 					}
 					if (!isWhitespaceOnly(content)) {
-						yield text(content, { ...decoration });
+						yield this.#text(content, decoration, container);
 					}
 					content = '';
 					if (childStyle.display === 'inline') {
 						const inlineContent = collectInlineText(child);
 						if (inlineContent !== '') {
-							yield text(inlineContent, ttyTextOptions(childStyle));
+							yield this.#inlineText(child, inlineContent, childStyle, container);
 						}
 					} else {
-						const childReplay = this.#replay(child, options);
+						const fade = this.#fadeOf(child, childStyle, container);
+						const childReplay = this.#replay(child, options, fade);
 						if (childReplay) {
 							yield childReplay;
 						} else {
-							yield* this.#open(child, childStyle, stack);
+							yield* this.#open(child, childStyle, stack, container);
 						}
 					}
 				}
@@ -241,10 +267,17 @@ export class Layout {
 		return hit;
 	}
 
-	#replay(element: Element, { changes, info }: LayoutOptions): Op | undefined {
+	#replay(element: Element, { changes, info }: LayoutOptions, fade: Fade): Op | undefined {
 		// A subtree replays only if it is unchanged. A change to an inherited property or a propagated decoration
-		// restyles the descendants it reaches, so they show up in changes.
-		if (!changes || changes.has(element) || !info || !this.#styles.has(element)) {
+		// restyles the descendants it reaches, so they show up in changes. `opacity` isn't inherited, so a subtree
+		// an ancestor's opacity now fades differently draws afresh.
+		if (
+			!changes ||
+			changes.has(element) ||
+			!info ||
+			!this.#styles.has(element) ||
+			this.#opacities.get(element) !== fade.opacity
+		) {
 			return;
 		}
 		for (const unmeasured of this.#remeasure) {
@@ -280,14 +313,27 @@ export class Layout {
 	 * Opens a container and pushes it on `stack`, then paints a form control's content in place of its children.
 	 * Each open container carries the decoration of its own text, which css resolves from its ancestors.
 	 */
-	*#open(element: Element, style: BoxStyle, stack: OpenContainer[]): IterableIterator<Op> {
+	*#open(
+		element: Element,
+		style: BoxStyle,
+		stack: OpenContainer[],
+		parent: Pick<OpenContainer, 'color' | 'fade'>,
+	): IterableIterator<Op> {
 		const control = this.#control(element, style);
+		const color = style.color ?? parent.color;
+		const fade = this.#fadeOf(element, style, parent);
 		stack.push({
 			children: control ? NO_CHILDREN : renderedChildNodes(element),
 			decoration: style.decoration,
+			color,
+			fade,
 		});
 		const stableId = this.#idOf(element);
 		this.#styles.set(element, style);
+		this.#opacities.set(element, fade.opacity);
+		this.#noteFade(element, fade);
+		const document = element.ownerDocument;
+		const faded = (op: Op): Op => fadeOp(document, op, fade);
 		const props = ttyContainerOptions(style);
 		// The root element fills the viewport, as in a browser, so every cell has a box under it.
 		if (element === element.ownerDocument.documentElement) {
@@ -314,17 +360,56 @@ export class Layout {
 				height: style.height ?? fixed(control.height + vertical),
 			};
 		}
-		yield open(stableId, props);
+		yield fadeOp(document, open(stableId, props), fade, color);
 		if (style.outline) {
 			const size = this.#info?.get(stableId)?.bounds;
 			if (!size && style.outline.width.across + style.outline.offset < 0) {
 				this.#unmeasured.add(element);
 			}
-			yield* outlineOps(stableId, style.outline, { clip: style.clip, size });
+			yield* map(outlineOps(stableId, style.outline, { clip: style.clip, size }), faded);
 		}
 		if (control) {
-			yield* control.ops;
+			yield* map(control.ops, faded);
 		}
+	}
+
+	/** How `element`'s group draws: its own opacity and its ancestors', and whether its text can fade. */
+	#fadeOf(element: Element, style: BoxStyle, parent: Pick<OpenContainer, 'color' | 'fade'>): Fade {
+		return nestedFade(
+			element.ownerDocument,
+			parent.fade,
+			style.opacity,
+			style.color ?? parent.color,
+		);
+	}
+
+	/** Remember that a box is faded, so a change of terminal colors redraws it. */
+	#noteFade(element: Element, fade: Fade): void {
+		if (fade.opacity < 1) {
+			this.#fadedWith ??= { colors: reportedColors(element.ownerDocument) };
+		}
+	}
+
+	/** A run of a container's own text, faded with it. */
+	#text(content: string, decoration: Decoration, container: OpenContainer): Op {
+		return fadeOp(this.#root.ownerDocument, text(content, { ...decoration }), container.fade);
+	}
+
+	/** An inline element's text, drawn in its box's place, under its own opacity and its container's. */
+	#inlineText(
+		element: Element,
+		content: string,
+		style: BoxStyle,
+		container: Pick<OpenContainer, 'color' | 'fade'>,
+	): Op {
+		const fade = this.#fadeOf(element, style, container);
+		this.#noteFade(element, fade);
+		return fadeOp(
+			element.ownerDocument,
+			text(content, ttyTextOptions(style)),
+			fade,
+			style.color ?? container.color,
+		);
 	}
 
 	#idOf(element: Element): string {
@@ -784,7 +869,21 @@ function boxStyle(element: Element): BoxStyle {
 		height: sizing(style, 'height'),
 		clip: { horizontal: clips(style, 'overflow-x'), vertical: clips(style, 'overflow-y') },
 		outline: outlineOf(element, style),
+		opacity: opacityOf(style),
 	};
+}
+
+/** An element's `opacity`, clamped to 0–1 as CSS does when it paints. */
+function opacityOf(style: ComputedStyle): number {
+	const value = style.get('opacity');
+	return value?.type === 'number' ? Math.min(Math.max(value.value, 0), 1) : 1;
+}
+
+/** Each of `ops`, mapped. */
+function* map(ops: Iterable<Op>, mapper: (op: Op) => Op): IterableIterator<Op> {
+	for (const op of ops) {
+		yield mapper(op);
+	}
 }
 
 type ColorMix = Extract<CssValue, { type: 'color-mix' }>;

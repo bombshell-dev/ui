@@ -416,7 +416,8 @@ export function setTerminalColors(document: Document, colors: TerminalColors): v
 	if (known && known.translucent === translucent && sameColors(known.systemColors, systemColors)) {
 		return;
 	}
-	terminalColors.set(document, { systemColors, translucent });
+	const canvas = colors.background && rgbOf(colors.background);
+	terminalColors.set(document, { systemColors, translucent, canvas });
 	// A document whose copy isn't made yet reads the colors when it is.
 	const copy = mirrors.get(document);
 	if (copy) {
@@ -430,8 +431,41 @@ export function setTerminalColors(document: Document, colors: TerminalColors): v
 /** Each document's last setTerminalColors() value, as the system colors it gives css. */
 const terminalColors = new WeakMap<
 	Document,
-	{ systemColors: Environment['systemColors']; translucent: boolean }
+	{
+		systemColors: Environment['systemColors'];
+		translucent: boolean;
+		/** The background the terminal reported, packed 0xRRGGBB. */
+		canvas: number | undefined;
+	}
 >();
+
+/**
+ * What the terminal last reported for its colors, as a value that changes identity each time they change, or
+ * undefined before any report.
+ */
+export function reportedColors(document: Document): object | undefined {
+	return terminalColors.get(document);
+}
+
+/**
+ * The color, packed 0xRRGGBB, that a system color keyword such as `canvastext` or `-ansi-red` draws in, from the
+ * colors the terminal reported; undefined where it reported none, as tty then draws the keyword from the theme.
+ */
+export function systemColorOf(document: Document, keyword: string): number | undefined {
+	const known = terminalColors.get(document);
+	if (!known) {
+		return undefined;
+	}
+	if (keyword === 'canvas') {
+		return known.canvas;
+	}
+	const value = known.systemColors[keyword as keyof Environment['systemColors']];
+	// The UA accent names a palette entry, which the terminal may have reported.
+	if (typeof value === 'string') {
+		return value === keyword ? undefined : systemColorOf(document, value);
+	}
+	return value;
+}
 
 /**
  * The `-ansi-*` keyword for a computed color that is exactly a palette entry the terminal reported, as css
