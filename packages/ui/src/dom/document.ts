@@ -28,7 +28,7 @@ import {
 	type GlobalEventHandlers,
 } from '../events/event-handlers.ts';
 import { createEvent } from '../events/event-target.ts';
-import { adoptStyleSheets, CSSStyleSheet } from '../css/style-sheet.ts';
+import { adoptStyleSheets, CSSStyleSheet, StyleSheetList } from '../css/style-sheet.ts';
 import { getActiveElement } from '../focus/active-element.ts';
 import { HTMLCollection } from './html-collection.ts';
 import { mixin } from './mixins/mixin.ts';
@@ -110,6 +110,14 @@ export class Document extends mixin(Node, [ParentNode]) {
 
 	override notify(nodes: Iterable<Node>): void {
 		this.#notify(nodes);
+	}
+
+	#styleSheets: StyleSheetList | undefined;
+
+	/** The document's own sheets, those of its `style` elements, in tree order. Adopted sheets aren't listed. */
+	get styleSheets(): StyleSheetList {
+		this.#styleSheets ??= new StyleSheetList(this);
+		return this.#styleSheets;
 	}
 
 	/** The sheets themselves, behind the one proxy every caller sees, so a kept reference stays live. */

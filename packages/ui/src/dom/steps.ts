@@ -19,6 +19,11 @@ export interface DOMSteps {
 	inserted?(node: Node): void;
 	/** Runs once for the root of the removed tree. */
 	removed?(node: Node, parent: Node): void;
+	/**
+	 * The [children changed steps](https://dom.spec.whatwg.org/#concept-node-children-changed-ext): run for a parent
+	 * after a child is inserted or removed, or a child's data changes.
+	 */
+	childrenChanged?(parent: Node): void;
 	/** Runs for every cloned node, before its children are cloned. */
 	cloned?(node: Node, options: { copy: Node; subtree: boolean }): void;
 	/** Runs for every adopted node. */
@@ -32,6 +37,7 @@ export const domSteps: StepLists = {
 	attributeChanged: [],
 	inserted: [],
 	removed: [],
+	childrenChanged: [],
 	cloned: [],
 	adopted: [],
 };

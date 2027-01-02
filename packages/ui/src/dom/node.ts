@@ -326,6 +326,9 @@ export abstract class Node implements EventTarget {
 		for (const removed of domSteps.removed) {
 			removed(node, this);
 		}
+		for (const childrenChanged of domSteps.childrenChanged) {
+			childrenChanged(this);
+		}
 
 		this.notify([this]);
 		return node;
@@ -444,6 +447,9 @@ export abstract class Node implements EventTarget {
 		this.notify([this, node]);
 		for (const inserted of domSteps.inserted) {
 			inserted(node);
+		}
+		for (const childrenChanged of domSteps.childrenChanged) {
+			childrenChanged(this);
 		}
 
 		return node;

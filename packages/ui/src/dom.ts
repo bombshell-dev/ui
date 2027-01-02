@@ -31,6 +31,7 @@ export * from './html/elements/unknown.ts';
 export * from './html/elements/html.ts';
 export * from './html/elements/head.ts';
 export * from './html/elements/title.ts';
+export * from './html/elements/style.ts';
 export * from './html/elements/body.ts';
 export * from './html/elements/div.ts';
 export * from './html/elements/paragraph.ts';

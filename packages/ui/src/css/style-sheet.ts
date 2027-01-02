@@ -1,16 +1,96 @@
-import type { StyleSheet } from '@bomb.sh/css';
-import type { Document } from '../dom.ts';
-import { styleDocumentOf } from './style-document.ts';
+import type { Document, Element } from '../dom.ts';
+import { isArrayIndex } from '../dom/array-index.ts';
+import { authorSheetsChanged, setAuthorSheetSource } from './style-document.ts';
 
-/** The css sheets each document adopted, in its `adoptedStyleSheets` order. */
-const adopted = new WeakMap<Document, { sheet: CSSStyleSheet; handle: StyleSheet }[]>();
+/** Each document's adopted sheets, in its `adoptedStyleSheets` order. */
+const adopted = new WeakMap<Document, readonly CSSStyleSheet[]>();
+/** Each document's own sheets: those of its connected `style` elements, in no particular order. */
+const ownSheets = new WeakMap<Document, Set<CSSStyleSheet>>();
+
+/** Where a sheet's media list reads and writes its text: a constructed sheet's own, or its owner's `media`. */
+interface MediaSource {
+	get(): string;
+	set(text: string): void;
+}
+
+/** The queries of a media list, split at its top-level commas. */
+function mediaQueries(text: string): string[] {
+	const queries: string[] = [];
+	let depth = 0;
+	let start = 0;
+	for (let index = 0; index <= text.length; index++) {
+		const char = text[index];
+		if (char === '(') {
+			depth++;
+		} else if (char === ')') {
+			depth = Math.max(0, depth - 1);
+		} else if (index === text.length || (char === ',' && depth === 0)) {
+			const query = text.slice(start, index).trim();
+			if (query !== '') {
+				queries.push(query);
+			}
+			start = index + 1;
+		}
+	}
+	return queries;
+}
 
 /**
- * A constructed stylesheet (https://drafts.csswg.org/cssom/#the-cssstylesheet-interface), shared by the
- * documents that adopt it. Rules aren't exposed yet: a sheet is read and written as text.
+ * The media a sheet applies to (https://drafts.csswg.org/cssom/#the-medialist-interface). Queries are kept as
+ * written rather than serialized again, as css evaluates them.
+ */
+export class MediaList {
+	readonly #source: MediaSource;
+
+	/** @internal */
+	constructor(source: MediaSource) {
+		this.#source = source;
+	}
+
+	get mediaText(): string {
+		return mediaQueries(this.#source.get()).join(', ');
+	}
+
+	set mediaText(text: string) {
+		this.#source.set(`${text ?? ''}`);
+	}
+
+	get length(): number {
+		return mediaQueries(this.#source.get()).length;
+	}
+
+	item(index: number): string | null {
+		return mediaQueries(this.#source.get())[index] ?? null;
+	}
+
+	toString(): string {
+		return this.mediaText;
+	}
+}
+
+export interface CSSStyleSheetInit {
+	media?: string | MediaList;
+	disabled?: boolean;
+}
+
+/** What a `style` element gives the sheet it owns. */
+interface Owner {
+	node: Element;
+	text: string;
+	media: MediaSource;
+	title(): string | null;
+}
+
+/**
+ * A CSS style sheet (https://drafts.csswg.org/cssom/#the-cssstylesheet-interface). A constructed one is shared by
+ * the documents that adopt it; a `style` element's belongs to it. Rules aren't exposed yet: a sheet is read and
+ * written as text.
  */
 export class CSSStyleSheet {
 	#text = '';
+	#disabled = false;
+	readonly #owner: Owner | undefined;
+	readonly media: MediaList;
 	/**
 	 * The documents whose `adoptedStyleSheets` hold this sheet, held weakly so that a sheet shared between
 	 * UIs doesn't keep a closed one's document alive.
@@ -19,29 +99,112 @@ export class CSSStyleSheet {
 	/** Each held document's entry in `#documents`, to drop it again. */
 	readonly #refs = new WeakMap<Document, WeakRef<Document>>();
 
+	/** Set while `ownedBy` makes a `style` element's sheet, which the constructor then doesn't treat as constructed. */
+	static #pendingOwner: Owner | undefined;
+
+	constructor(options: CSSStyleSheetInit = {}) {
+		this.#owner = CSSStyleSheet.#pendingOwner;
+		CSSStyleSheet.#pendingOwner = undefined;
+		if (this.#owner) {
+			this.#text = this.#owner.text;
+			this.media = new MediaList(this.#owner.media);
+			return;
+		}
+		let media = '';
+		this.media = new MediaList({
+			get: () => media,
+			set: (text) => {
+				media = text;
+				this.#changed();
+			},
+		});
+		options ??= {};
+		media = typeof options.media === 'string' ? options.media : (options.media?.mediaText ?? '');
+		this.#disabled = Boolean(options.disabled);
+	}
+
+	/** @internal A `style` element's new sheet (https://drafts.csswg.org/cssom/#create-a-css-style-sheet). */
+	static ownedBy(owner: Owner): CSSStyleSheet {
+		CSSStyleSheet.#pendingOwner = owner;
+		return new CSSStyleSheet();
+	}
+
+	get type(): string {
+		return 'text/css';
+	}
+
+	get href(): string | null {
+		return null;
+	}
+
+	get ownerNode(): Element | null {
+		return this.#owner?.node ?? null;
+	}
+
+	get parentStyleSheet(): CSSStyleSheet | null {
+		return null;
+	}
+
+	get ownerRule(): null {
+		return null;
+	}
+
+	get title(): string | null {
+		return this.#owner?.title() ?? null;
+	}
+
+	/** A disabled sheet stays in its document's lists but leaves the cascade. */
+	get disabled(): boolean {
+		return this.#disabled;
+	}
+
+	set disabled(value: boolean) {
+		const disabled = Boolean(value);
+		if (disabled !== this.#disabled) {
+			this.#disabled = disabled;
+			this.#changed();
+		}
+	}
+
 	/** Replaces the sheet's rules with `text`, and restyles every document that adopted it. */
 	replaceSync(text: string): void {
+		this.#assertConstructed();
 		this.#text = `${text}`;
-		for (const ref of this.#documents) {
-			const document = ref.deref();
-			if (document === undefined) {
-				this.#documents.delete(ref);
-				continue;
-			}
-			const style = styleDocumentOf(document);
-			for (const entry of adopted.get(document) ?? []) {
-				if (entry.sheet === this) {
-					style.replaceStyleSheet(entry.handle, this.#text);
-				}
-			}
-			document.notify([]);
-		}
+		this.#changed();
 	}
 
 	/** As `replaceSync`. The engine loads no `@import`, so nothing is awaited. */
 	async replace(text: string): Promise<CSSStyleSheet> {
 		this.replaceSync(text);
 		return this;
+	}
+
+	/** Only a constructed sheet can be replaced: an owned one follows its owner. */
+	#assertConstructed(): void {
+		if (this.#owner) {
+			throw new DOMException(
+				"Can't replace a style sheet that wasn't constructed",
+				'NotAllowedError',
+			);
+		}
+	}
+
+	/** Restyles the documents whose cascade holds this sheet. */
+	#changed(): void {
+		if (this.#owner) {
+			if (this.#owner.node.isConnected) {
+				authorSheetsChanged(this.#owner.node.ownerDocument);
+			}
+			return;
+		}
+		for (const ref of this.#documents) {
+			const document = ref.deref();
+			if (document === undefined) {
+				this.#documents.delete(ref);
+			} else {
+				authorSheetsChanged(document);
+			}
+		}
 	}
 
 	/** @internal The sheet's text. */
@@ -66,24 +229,135 @@ export class CSSStyleSheet {
 	}
 }
 
-/** Gives `document`'s cascade `sheets`, in order, after its built-in sheet and replacing what it adopted before. */
+/** Gives `document`'s cascade `sheets`, in order, after its own sheets and replacing what it adopted before. */
 export function adoptStyleSheets(document: Document, sheets: readonly CSSStyleSheet[]): void {
-	const style = styleDocumentOf(document);
-	const previous = adopted.get(document) ?? [];
-	for (const { sheet, handle } of previous) {
-		style.removeStyleSheet(handle);
+	for (const sheet of adopted.get(document) ?? []) {
 		CSSStyleSheet.setAdopted(sheet, { document, held: false });
 	}
 	// An array changed in place can pass through holes, as `pop()` deletes before it shortens.
-	const next = sheets
-		.filter((sheet) => sheet !== undefined)
-		.map((sheet) => {
-			CSSStyleSheet.setAdopted(sheet, { document, held: true });
-			return {
-				sheet,
-				handle: style.addStyleSheet(CSSStyleSheet.textOf(sheet), { origin: 'author' }),
-			};
-		});
+	const next = sheets.filter((sheet) => sheet !== undefined);
+	for (const sheet of next) {
+		CSSStyleSheet.setAdopted(sheet, { document, held: true });
+	}
 	adopted.set(document, next);
-	document.notify([]);
+	authorSheetsChanged(document);
 }
+
+/** Adds a connected `style` element's sheet to its document's own sheets. */
+export function addOwnSheet(document: Document, sheet: CSSStyleSheet): void {
+	let sheets = ownSheets.get(document);
+	if (!sheets) {
+		sheets = new Set();
+		ownSheets.set(document, sheets);
+	}
+	sheets.add(sheet);
+	authorSheetsChanged(document);
+}
+
+/** Removes a `style` element's sheet from its document's own sheets. */
+export function removeOwnSheet(document: Document, sheet: CSSStyleSheet): void {
+	if (ownSheets.get(document)?.delete(sheet)) {
+		authorSheetsChanged(document);
+	}
+}
+
+/** `Node.DOCUMENT_POSITION_FOLLOWING`, which this module can't import without a cycle. */
+const DOCUMENT_POSITION_FOLLOWING = 4;
+
+/** https://drafts.csswg.org/cssom/#documentorshadowroot-document-or-shadow-root-css-style-sheets */
+export function ownStyleSheets(document: Document): CSSStyleSheet[] {
+	return [...(ownSheets.get(document) ?? [])].toSorted((a, b) =>
+		a.ownerNode!.compareDocumentPosition(b.ownerNode!) & DOCUMENT_POSITION_FOLLOWING ? -1 : 1,
+	);
+}
+
+/** https://drafts.csswg.org/cssom/#the-stylesheetlist-interface: a document's own sheets, live, in tree order. */
+export class StyleSheetList implements Iterable<CSSStyleSheet> {
+	readonly [index: number]: CSSStyleSheet;
+
+	/** @internal */
+	constructor(document: Document) {
+		const sheets = (): CSSStyleSheet[] => ownStyleSheets(document);
+		const sheetAt = (key: PropertyKey): CSSStyleSheet | undefined =>
+			isArrayIndex(key) ? sheets()[Number(key)] : undefined;
+		const list = new Proxy(this, {
+			get(target, key, receiver) {
+				return sheetAt(key) ?? Reflect.get(target, key, receiver);
+			},
+			has(target, key) {
+				return sheetAt(key) !== undefined || Reflect.has(target, key);
+			},
+			getOwnPropertyDescriptor(target, key) {
+				const sheet = sheetAt(key);
+				return sheet
+					? { value: sheet, writable: false, enumerable: true, configurable: true }
+					: Reflect.getOwnPropertyDescriptor(target, key);
+			},
+			ownKeys(target) {
+				return [...Object.keys(sheets()), ...Reflect.ownKeys(target)];
+			},
+			set(target, key, value) {
+				return sheetAt(key) === undefined && !isArrayIndex(key) && Reflect.set(target, key, value);
+			},
+			defineProperty(target, key, descriptor) {
+				return !isArrayIndex(key) && Reflect.defineProperty(target, key, descriptor);
+			},
+			deleteProperty(target, key) {
+				return isArrayIndex(key) ? sheetAt(key) === undefined : Reflect.deleteProperty(target, key);
+			},
+			preventExtensions() {
+				return false;
+			},
+		});
+		listSources.set(list, sheets);
+		return list;
+	}
+
+	get length(): number {
+		return listSources.get(this)!().length;
+	}
+
+	item(index: number): CSSStyleSheet | null {
+		return listSources.get(this)!()[index >>> 0] ?? null;
+	}
+
+	*[Symbol.iterator](): IterableIterator<CSSStyleSheet> {
+		yield* listSources.get(this)!();
+	}
+}
+
+/** Each list's sheets, kept outside it since a list is a proxy that private fields can't see through. */
+const listSources = new WeakMap<StyleSheetList, () => CSSStyleSheet[]>();
+
+/**
+ * A media list css can't read as one, since it holds a block or a declaration, matches nothing, as an invalid
+ * query doesn't.
+ */
+const UNSAFE_MEDIA = /[{};]/;
+
+/**
+ * The text css compiles for `sheet`: its rules, inside an `@media` rule for its media list. The `@media` wrap
+ * gives the same result as a media list for every rule the engine reads, `@import` aside, which it doesn't load.
+ */
+function cascadeText(sheet: CSSStyleSheet): string {
+	const text = CSSStyleSheet.textOf(sheet);
+	const media = sheet.media.mediaText;
+	if (media === '') {
+		return text;
+	}
+	if (UNSAFE_MEDIA.test(media)) {
+		return '';
+	}
+	return `@media ${media} {\n${text}\n}`;
+}
+
+/**
+ * The final CSS style sheets (https://drafts.csswg.org/cssom/#css-style-sheet-collections) that are enabled: a
+ * document's own, in tree order, then the ones it adopted. An owned sheet's key is its owner, so a `style`
+ * element whose text changes, which gets a new sheet, keeps its place in the cascade.
+ */
+setAuthorSheetSource((document) =>
+	[...ownStyleSheets(document), ...(adopted.get(document) ?? [])]
+		.filter((sheet) => !sheet.disabled)
+		.map((sheet) => ({ key: sheet.ownerNode ?? sheet, text: cascadeText(sheet) })),
+);

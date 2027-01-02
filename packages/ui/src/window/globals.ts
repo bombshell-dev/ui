@@ -6,7 +6,7 @@ import { DOMStringMap } from '../dom/attributes/dom-string-map.ts';
 import { HTMLCollection } from '../dom/html-collection.ts';
 import { NamedNodeMap } from '../dom/attributes/named-node-map.ts';
 import { StyleDeclaration } from '../css/style.ts';
-import { CSSStyleSheet } from '../css/style-sheet.ts';
+import { CSSStyleSheet, MediaList, StyleSheetList } from '../css/style-sheet.ts';
 import { MouseEvent, PointerEvent, UIEvent, WheelEvent } from '../events/ui-events.ts';
 import { Selection } from './selection.ts';
 import { CustomElementRegistry } from './custom-elements.ts';
@@ -42,12 +42,14 @@ const interfaces: Record<string, unknown> = {
 	DOMParser,
 	DOMStringMap,
 	HTMLCollection,
+	MediaList,
 	MediaQueryList,
 	MediaQueryListEvent,
 	MouseEvent,
 	NamedNodeMap,
 	PointerEvent,
 	Selection,
+	StyleSheetList,
 	UIEvent,
 	WheelEvent,
 	Window,

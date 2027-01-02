@@ -71,6 +71,8 @@ class Mirror {
 	readonly opaqueFills: StyleSheet;
 	/** Each store id's node. Weak, so a node the page drops can be collected and its id released. */
 	readonly #nodes: WeakRef<Node>[] = [];
+	/** The author sheets in the cascade, in order: the document's own sheets in tree order, then its adopted ones. */
+	#authorSheets: { key: object; text: string; handle: StyleSheet }[] = [];
 	/** Fragments have no store node of their own, so each one is a template's contents. Their hosts, by fragment id. */
 	readonly #fragmentHosts = new Map<number, number>();
 
@@ -89,6 +91,35 @@ class Mirror {
 		});
 		this.#remember(document, 0);
 		this.#append([0, document], focusPathOf(document));
+	}
+
+	/**
+	 * Gives the cascade `sheets`, in order, after the built-in sheets. A sheet whose key holds the same place keeps
+	 * its compiled handle and is only recompiled when its text changed, so editing one sheet doesn't recompile the
+	 * ones after it. css only appends, so everything from the first sheet that moved is added again.
+	 */
+	setAuthorSheets(sheets: readonly AuthorSheet[]): void {
+		const applied = this.#authorSheets;
+		let kept = 0;
+		while (
+			kept < applied.length &&
+			kept < sheets.length &&
+			applied[kept]!.key === sheets[kept]!.key
+		) {
+			const entry = applied[kept]!;
+			const { text } = sheets[kept]!;
+			if (entry.text !== text) {
+				this.style.replaceStyleSheet(entry.handle, text);
+				entry.text = text;
+			}
+			kept++;
+		}
+		for (const { handle } of applied.splice(kept)) {
+			this.style.removeStyleSheet(handle);
+		}
+		for (const { key, text } of sheets.slice(kept)) {
+			applied.push({ key, text, handle: this.style.addStyleSheet(text, { origin: 'author' }) });
+		}
 	}
 
 	/** The store id of `node`, copying its whole tree first if it has none. */
@@ -261,12 +292,41 @@ function stateOf(element: Element, focusWithin: boolean): number {
 
 const mirrors = new WeakMap<Document, Mirror>();
 
+/** A sheet for a document's cascade. Its key says which sheet it is, so that a place holding the same key keeps it. */
+export interface AuthorSheet {
+	key: object;
+	text: string;
+}
+
+/** The author sheets each document's cascade should hold, in order; set by `style-sheet.ts`. */
+let authorSheetsOf: (document: Document) => AuthorSheet[] = () => [];
+/** The documents whose author sheets changed since their copy last read them. */
+const staleAuthorSheets = new WeakSet<Document>();
+
+export function setAuthorSheetSource(source: (document: Document) => AuthorSheet[]): void {
+	authorSheetsOf = source;
+}
+
+/**
+ * Marks `document`'s author sheets changed. They are read again the next time its styles are, so the several
+ * changes of one script, such as a `style` element's `textContent` being set, compile once.
+ */
+export function authorSheetsChanged(document: Document): void {
+	staleAuthorSheets.add(document);
+	document.notify([]);
+}
+
 function mirrorOf(node: Node): Mirror {
 	const document = node instanceof Document ? node : node.ownerDocument!;
 	let copy = mirrors.get(document);
 	if (!copy) {
 		copy = new Mirror(document);
 		mirrors.set(document, copy);
+		staleAuthorSheets.add(document);
+	}
+	if (staleAuthorSheets.has(document)) {
+		staleAuthorSheets.delete(document);
+		copy.setAuthorSheets(authorSheetsOf(document));
 	}
 	return copy;
 }

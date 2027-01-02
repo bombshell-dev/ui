@@ -97,6 +97,19 @@ export class Element extends mixin(Node, [ParentNode, ChildNode, ARIAMixin]) {
 		return matches(this, `${selector}`);
 	}
 
+	/** https://dom.spec.whatwg.org/#dom-element-insertadjacentelement */
+	insertAdjacentElement(where: string, element: Element): Element | null {
+		if (!(element instanceof Element)) {
+			throw new TypeError('insertAdjacentElement requires an Element');
+		}
+		return insertAdjacent(this, { where: `${where}`, node: element }) as Element | null;
+	}
+
+	/** https://dom.spec.whatwg.org/#dom-element-insertadjacenttext */
+	insertAdjacentText(where: string, data: string): void {
+		insertAdjacent(this, { where: `${where}`, node: this.ownerDocument.createTextNode(`${data}`) });
+	}
+
 	override get textContent(): string {
 		return getTextContent(this);
 	}
@@ -204,5 +217,24 @@ export class Element extends mixin(Node, [ParentNode, ChildNode, ARIAMixin]) {
 
 	set className(value: string) {
 		this.#attributes.setAttributeNS(null, 'class', `${value}`);
+	}
+}
+
+/** https://dom.spec.whatwg.org/#insert-adjacent */
+function insertAdjacent(
+	element: Element,
+	{ where, node }: { where: string; node: Node },
+): Node | null {
+	switch (where.toLowerCase()) {
+		case 'beforebegin':
+			return element.parentNode ? element.parentNode.insertBefore(node, element) : null;
+		case 'afterbegin':
+			return element.insertBefore(node, element.firstChild);
+		case 'beforeend':
+			return element.insertBefore(node, null);
+		case 'afterend':
+			return element.parentNode ? element.parentNode.insertBefore(node, element.nextSibling) : null;
+		default:
+			throw new DOMException(`${where} is not a position to insert at`, 'SyntaxError');
 	}
 }

@@ -27,6 +27,7 @@ import {
 	HTMLParagraphElement,
 	HTMLSelectElement,
 	HTMLSpanElement,
+	HTMLStyleElement,
 	HTMLTemplateElement,
 	HTMLTitleElement,
 	HTMLUnknownElement,
@@ -41,6 +42,7 @@ import {
 import { NamedNodeMap } from './src/dom/attributes/named-node-map.ts';
 import { HTMLCollection } from './src/dom/html-collection.ts';
 import { StyleDeclaration } from './src/css/style.ts';
+import { CSSStyleSheet, MediaList, StyleSheetList } from './src/css/style-sheet.ts';
 import { dispatch } from './src/events/event-target.ts';
 import { Window } from './src/window/window.ts';
 import { DOMStringMap } from './src/dom/attributes/dom-string-map.ts';
@@ -86,6 +88,7 @@ const config: WPTConfig<Document> = {
 		CharacterData,
 		Comment,
 		CSSStyleDeclaration: StyleDeclaration,
+		CSSStyleSheet,
 		CustomEvent: globalThis.CustomEvent,
 		Document,
 		DocumentFragment,
@@ -114,11 +117,13 @@ const config: WPTConfig<Document> = {
 		HTMLParagraphElement,
 		HTMLSelectElement,
 		HTMLSpanElement,
+		HTMLStyleElement,
 		HTMLTemplateElement,
 		HTMLTitleElement,
 		HTMLUnknownElement,
 		InputEvent,
 		KeyboardEvent,
+		MediaList,
 		MouseEvent,
 		MutationObserver,
 		MutationRecord,
@@ -127,6 +132,7 @@ const config: WPTConfig<Document> = {
 		NodeFilter,
 		PointerEvent,
 		ProcessingInstruction,
+		StyleSheetList,
 		SubmitEvent,
 		Text,
 		ToggleEvent,
@@ -137,6 +143,39 @@ const config: WPTConfig<Document> = {
 		XMLDocument,
 	},
 	include: {
+		'dom/nodes/Element-insertAdjacentElement.html': [
+			/^(?!Adding more than one child to document)/,
+			// Inserting a second document element requires pre-insertion validity checks.
+		],
+		'dom/nodes/Element-insertAdjacentText.html': [
+			/^(?!Adding more than one child to document)/,
+			// Inserting a second document element requires pre-insertion validity checks.
+		],
+		'dom/nodes/insert-adjacent.html': [
+			/^insertAdjacent(?:Element|Text)\(/,
+			// Other cases require brand checks on the receiver.
+		],
+		'html/semantics/document-metadata/the-style-element/historical.html': true,
+		'html/semantics/document-metadata/the-style-element/mutations.window.js': [
+			'Mutating the style element: inserting a Comment node',
+			'Mutating the style element: removing a Comment node',
+			'Mutating the style element: inserting an empty DocumentFragment node',
+			// Other cases require CharacterData.appendData and Node.normalize.
+		],
+		'html/semantics/document-metadata/the-style-element/no-browsing-context.html': [
+			'Inserting an importing style without a browsing context does not throw',
+			// The other case requires getComputedStyle.
+		],
+		'html/semantics/document-metadata/the-style-element/non-parser-created-doc.html': true,
+		'html/semantics/document-metadata/the-style-element/sheet-with-disconnected-style.html': true,
+		'html/semantics/document-metadata/the-style-element/sheet-with-empty-style.html': true,
+		'html/semantics/document-metadata/the-style-element/style_non_matching_media.html': true,
+		'html/semantics/document-metadata/the-style-element/style_type_change.html': [
+			'Check initial styleSheets length type',
+			// Other cases require getComputedStyle.
+		],
+		// style_disabled, style_media, style_media_change and style_type_html require getComputedStyle, and the
+		// load and error event cases require event handler content attributes.
 		'html/webappapis/animation-frames/callback-handle.html': true,
 		'html/webappapis/animation-frames/callback-invoked.html': true,
 		'html/webappapis/animation-frames/callback-multicalls.html': true,

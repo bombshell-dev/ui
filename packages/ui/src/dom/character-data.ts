@@ -2,6 +2,7 @@ import { ChildNode, type Document, Node } from '../dom.ts';
 import { mixin } from './mixins/mixin.ts';
 import { queueMutationRecord } from './mutation-observer.ts';
 import { dataChanged } from '../css/style-document.ts';
+import { domSteps } from './steps.ts';
 
 export abstract class CharacterData extends mixin(Node, [ChildNode]) {
 	declare readonly ownerDocument: Document;
@@ -24,6 +25,12 @@ export abstract class CharacterData extends mixin(Node, [ChildNode]) {
 			queueMutationRecord({ type: 'characterData', target: this, oldValue });
 			dataChanged(this);
 			this.notify([this]);
+			// https://dom.spec.whatwg.org/#concept-cd-replace
+			if (this.parentNode) {
+				for (const childrenChanged of domSteps.childrenChanged) {
+					childrenChanged(this.parentNode);
+				}
+			}
 		}
 	}
 
