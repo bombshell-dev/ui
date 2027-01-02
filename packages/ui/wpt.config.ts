@@ -1,58 +1,18 @@
 import type { WPTConfig } from '@bomb.sh/web-platform-tests/config';
 import {
 	createHTMLDocument,
-	isFocusable,
-	KeyboardEvent,
-	Attr,
-	CDATASection,
-	CharacterData,
-	Comment,
-	Document,
-	DocumentFragment,
-	DocumentType,
-	Element,
-	HTMLBodyElement,
-	HTMLAnchorElement,
-	HTMLButtonElement,
-	HTMLDetailsElement,
-	HTMLDivElement,
+	type Document,
+	type Element,
 	HTMLElement,
-	HTMLFormElement,
-	HTMLHeadElement,
-	HTMLHtmlElement,
-	HTMLInputElement,
-	HTMLLabelElement,
-	HTMLOptGroupElement,
-	HTMLOptionElement,
-	HTMLParagraphElement,
-	HTMLSelectElement,
-	HTMLSpanElement,
-	HTMLTemplateElement,
-	HTMLTitleElement,
-	HTMLUnknownElement,
-	InputEvent,
-	Node,
-	ProcessingInstruction,
-	SubmitEvent,
-	Text,
-	ToggleEvent,
-	XMLDocument,
+	isFocusable,
 } from './src/dom.ts';
-import { NamedNodeMap } from './src/dom/attributes/named-node-map.ts';
-import { HTMLCollection } from './src/dom/html-collection.ts';
-import { StyleDeclaration } from './src/css/style.ts';
-import { dispatch } from './src/events/event-target.ts';
-import { Window } from './src/window/window.ts';
-import { DOMStringMap } from './src/dom/attributes/dom-string-map.ts';
-import { DOMTokenList } from './src/dom/attributes/dom-token-list.ts';
-import { DOMParser } from './src/parsing/dom-parser.ts';
-import { createNativeDispatch } from './src/events/native-dispatch.ts';
-import { MouseEvent, PointerEvent, UIEvent, WheelEvent } from './src/events/ui-events.ts';
-import { RenderApi } from './src/terminal/render.ts';
-import { MutationObserver, MutationRecord } from './src/dom/mutation-observer.ts';
-import { fps } from './src/terminal/frame-clock.ts';
-import { NodeFilter, TreeWalker } from './src/dom/traversal.ts';
 import { computedRole } from './src/accessibility/role.ts';
+import { dispatch } from './src/events/event-target.ts';
+import { createNativeDispatch } from './src/events/native-dispatch.ts';
+import { fps } from './src/terminal/frame-clock.ts';
+import { RenderApi } from './src/terminal/render.ts';
+import { interfaces } from './src/window/interfaces.ts';
+import { Window } from './src/window/window.ts';
 
 // Cases that load a document from a file need an iframe.
 const notLoadedFromFile = /^(?!.*(?:from a file|from file|loading a HTML file))/;
@@ -80,61 +40,9 @@ const config: WPTConfig<Document> = {
 	isFocusable: (element) => element instanceof HTMLElement && isFocusable(element),
 	computedRole: (element) => computedRole(element as Element),
 	globals: {
+		...interfaces,
 		AbortController: globalThis.AbortController,
-		Attr,
-		CDATASection,
-		CharacterData,
-		Comment,
-		CSSStyleDeclaration: StyleDeclaration,
-		CustomEvent: globalThis.CustomEvent,
-		Document,
-		DocumentFragment,
-		DocumentType,
 		DOMException: globalThis.DOMException,
-		DOMParser,
-		DOMStringMap,
-		DOMTokenList,
-		Element,
-		Event: globalThis.Event,
-		EventTarget: globalThis.EventTarget,
-		HTMLAnchorElement,
-		HTMLBodyElement,
-		HTMLButtonElement,
-		HTMLDetailsElement,
-		HTMLDivElement,
-		HTMLCollection,
-		HTMLElement,
-		HTMLFormElement,
-		HTMLHeadElement,
-		HTMLHtmlElement,
-		HTMLInputElement,
-		HTMLLabelElement,
-		HTMLOptGroupElement,
-		HTMLOptionElement,
-		HTMLParagraphElement,
-		HTMLSelectElement,
-		HTMLSpanElement,
-		HTMLTemplateElement,
-		HTMLTitleElement,
-		HTMLUnknownElement,
-		InputEvent,
-		KeyboardEvent,
-		MouseEvent,
-		MutationObserver,
-		MutationRecord,
-		NamedNodeMap,
-		Node,
-		NodeFilter,
-		PointerEvent,
-		ProcessingInstruction,
-		SubmitEvent,
-		Text,
-		ToggleEvent,
-		TreeWalker,
-		UIEvent,
-		WheelEvent,
-		Window,
-		XMLDocument,
 	},
 	include: {
 		'html/webappapis/animation-frames/callback-handle.html': true,
@@ -170,7 +78,6 @@ const config: WPTConfig<Document> = {
 		],
 		'dom/events/Event-timestamp-high-resolution.html': [
 			/^Constructed (?:KeyboardEvent|MouseEvent|WheelEvent) timestamp /,
-			// FocusEvent is not exposed by this fixture.
 		],
 		'css/selectors/child-indexed-pseudo-class.html': [
 			/^Expected (?:HTML|DIV) element (?!.*\(n\))/,
@@ -875,7 +782,7 @@ const config: WPTConfig<Document> = {
 		'dom/events/Event-returnValue.html': true,
 		'dom/events/Event-subclasses-constructors.html': [
 			/^(?:Event|SubclassedEvent|UIEvent|MouseEvent|WheelEvent) constructor /,
-			// FocusEvent and CompositionEvent aren't exposed, and KeyboardEvent doesn't inherit UIEvent yet.
+			// FocusEvent and KeyboardEvent don't inherit UIEvent yet. CompositionEvent isn't exposed.
 		],
 		'dom/events/Event-type-empty.html': true,
 		'dom/events/Event-type.html': true,

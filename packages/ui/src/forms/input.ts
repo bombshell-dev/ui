@@ -70,9 +70,6 @@ export let updateInputSelection: (input: HTMLInputElement, selection: SelectionO
 
 export let resetInput: (input: HTMLInputElement) => void;
 
-let cloneInput: (input: HTMLInputElement, copy: HTMLInputElement) => void;
-let checkedAttributeChanged: (input: HTMLInputElement) => void;
-
 export let radioGroupChanged: (input: HTMLInputElement) => void;
 
 /**
@@ -110,19 +107,6 @@ export class HTMLInputElement
 			input.#setCheckedness(input.defaultChecked);
 			input.notify([input]);
 		};
-		// The cloning steps: the copy keeps the value, checkedness and their dirty flags.
-		cloneInput = (input, copy) => {
-			copy.#storeValue(input.#value);
-			copy.#checkedness = input.#checkedness;
-			copy.#dirtyCheckedness = input.#dirtyCheckedness;
-			copy.#syncChecked();
-		};
-		// Until checkedness is dirty, the `checked` attribute sets it.
-		checkedAttributeChanged = (input) => {
-			if (!input.#dirtyCheckedness) {
-				input.#setCheckedness(input.defaultChecked);
-			}
-		};
 		// A checked radio button whose group changed unchecks the rest of its new group.
 		radioGroupChanged = (input) => {
 			input.#syncChecked();
@@ -151,6 +135,37 @@ export class HTMLInputElement
 				anchor !== focus,
 			);
 		};
+
+		registerSteps({
+			attributeChanged(element, { name, toggled }) {
+				if (!(element instanceof HTMLInputElement)) {
+					return;
+				}
+				switch (name) {
+					case 'checked':
+						if (toggled && !element.#dirtyCheckedness) {
+							element.#setCheckedness(element.defaultChecked);
+						}
+						break;
+					case 'type':
+					case 'name':
+					case 'form':
+						radioGroupChanged(element);
+						break;
+				}
+			},
+			inserted: radiosInserted,
+			// The copy keeps the value, checkedness and their dirty flags.
+			cloned(node, { copy }) {
+				if (node instanceof HTMLInputElement) {
+					const input = copy as HTMLInputElement;
+					input.#storeValue(node.#value);
+					input.#checkedness = node.#checkedness;
+					input.#dirtyCheckedness = node.#dirtyCheckedness;
+					input.#syncChecked();
+				}
+			},
+		});
 	}
 
 	/** The value once the dirty value flag is set; until then the `value` attribute is. */
@@ -612,30 +627,6 @@ function fireInputAndChange(input: HTMLInputElement): void {
 	});
 	dispatch(input, { event: new Event('change', { bubbles: true }), isTrusted: true });
 }
-
-registerSteps({
-	attributeChanged(element, { name, toggled }) {
-		if (!(element instanceof HTMLInputElement)) {
-			return;
-		}
-		switch (name) {
-			case 'checked':
-				if (toggled) checkedAttributeChanged(element);
-				break;
-			case 'type':
-			case 'name':
-			case 'form':
-				radioGroupChanged(element);
-				break;
-		}
-	},
-	inserted: radiosInserted,
-	cloned(node, { copy }) {
-		if (node instanceof HTMLInputElement) {
-			cloneInput(node, copy as HTMLInputElement);
-		}
-	},
-});
 
 /** Whether `element` isn't rendered because it or an ancestor computes to `display: none`. */
 function isHidden(element: Element): boolean {

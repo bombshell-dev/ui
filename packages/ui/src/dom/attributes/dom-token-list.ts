@@ -1,6 +1,6 @@
 /* oxlint-disable bombshell-dev/exported-function-async -- DOM apis are synchronous. */
 /* oxlint-disable bombshell-dev/no-generic-error -- Web IDL requires TypeError for bad arguments. */
-import { isArrayIndex } from '../array-index.ts';
+import { createIndexedProxy } from '../indexed-proxy.ts';
 import type { Element } from '../../dom.ts';
 
 const owners = new WeakMap<object, { element: Element; attribute: string }>();
@@ -32,33 +32,7 @@ export class DOMTokenList {
 
 	/** Use `element.classList`. */
 	constructor(element: Element, attribute: string) {
-		// Indices read the live token set, as a supported property index does.
-		const list = new Proxy(this, {
-			get(target, key, receiver) {
-				return isArrayIndex(key)
-					? (target.item(Number(key)) ?? undefined)
-					: Reflect.get(target, key, receiver);
-			},
-			has(target, key) {
-				return isArrayIndex(key) ? Number(key) < target.length : Reflect.has(target, key);
-			},
-			getOwnPropertyDescriptor(target, key) {
-				const token = isArrayIndex(key) ? target.item(Number(key)) : null;
-				return token === null
-					? Reflect.getOwnPropertyDescriptor(target, key)
-					: { value: token, writable: false, enumerable: true, configurable: true };
-			},
-			ownKeys(target) {
-				return [...[...target.keys()].map(String), ...Reflect.ownKeys(target)];
-			},
-			set(target, key, value, receiver) {
-				return isArrayIndex(key) ? false : Reflect.set(target, key, value, receiver);
-			},
-			defineProperty(target, key, descriptor) {
-				return isArrayIndex(key) ? false : Reflect.defineProperty(target, key, descriptor);
-			},
-		});
-		owners.set(this, { element, attribute });
+		const list: DOMTokenList = createIndexedProxy(this, { items: () => tokensOf(list) });
 		owners.set(list, { element, attribute });
 		return list;
 	}

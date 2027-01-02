@@ -3,8 +3,12 @@
 
 import { StyleDocument, type Environment } from '@bomb.sh/css';
 import type { RuntimeCapabilities } from '@bomb.sh/tty';
-import { inheritNodeEventTarget, type EventOptions } from '../dom.ts';
-import { hasEventListeners, type ListenerCallback } from '../events/event-target.ts';
+import type { EventOptions } from '../events/event-options.ts';
+import {
+	DOMEventTarget,
+	hasEventListeners,
+	type ListenerCallback,
+} from '../events/event-target.ts';
 import { defineEventHandlers } from '../events/event-handlers.ts';
 import { HTML_NS } from '../dom/namespaces.ts';
 import { setStyleEnvironment } from '../css/style-document.ts';
@@ -44,7 +48,7 @@ let updateList: (list: MediaQueryList, media: string, matches: boolean) => boole
  * https://drafts.csswg.org/cssom-view/#the-mediaquerylist-interface
  */
 // oxlint-disable-next-line typescript/no-unsafe-declaration-merging -- an interface below types onchange.
-export class MediaQueryList extends EventTarget {
+export class MediaQueryList extends DOMEventTarget {
 	#media = '';
 	#matches = false;
 
@@ -65,6 +69,14 @@ export class MediaQueryList extends EventTarget {
 		return this.#matches;
 	}
 
+	override addEventListener(...args: Parameters<DOMEventTarget['addEventListener']>): void {
+		super.addEventListener(...args);
+		// Keep subscribed lists alive even when the page drops them.
+		if (hasEventListeners(this, 'change')) {
+			owners.get(this)?.keepAlive(this);
+		}
+	}
+
 	/** @deprecated Use `addEventListener('change', listener)`. */
 	addListener(callback: LegacyListener): void {
 		if (callback !== null) {
@@ -80,22 +92,8 @@ export class MediaQueryList extends EventTarget {
 	}
 }
 
-inheritNodeEventTarget(MediaQueryList.prototype);
-
 /** The environment each list came from. */
 const owners = new WeakMap<MediaQueryList, MediaEnvironment>();
-
-// A list with a `change` listener stays alive, as in a browser, even when the page drops it.
-const { addEventListener } = MediaQueryList.prototype;
-Object.defineProperty(MediaQueryList.prototype, 'addEventListener', {
-	...Object.getOwnPropertyDescriptor(MediaQueryList.prototype, 'addEventListener'),
-	value: function (this: MediaQueryList, ...args: Parameters<EventTarget['addEventListener']>) {
-		Reflect.apply(addEventListener, this, args);
-		if (`${args[0]}` === 'change' && hasEventListeners(this, 'change')) {
-			owners.get(this)?.keepAlive(this);
-		}
-	},
-});
 
 export interface MediaQueryList {
 	onchange: ((this: MediaQueryList, event: MediaQueryListEvent) => unknown) | null;

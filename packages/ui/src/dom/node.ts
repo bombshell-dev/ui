@@ -3,13 +3,7 @@
 import { Attr, attributesOf, Document, DocumentFragment, Element } from '../dom.ts';
 import { assertNotAncestor } from './insertion.ts';
 import { domSteps } from './steps.ts';
-import {
-	addEventListener,
-	dispatch,
-	type ListenerCallback,
-	type ListenerOptions,
-	removeEventListener,
-} from '../events/event-target.ts';
+import { DOMEventTarget, eventParent } from '../events/event-target.ts';
 import { queueMutationRecord, withoutMutationRecords } from './mutation-observer.ts';
 
 const NODE_TYPE_NAMES = [
@@ -56,7 +50,7 @@ function ancestry(node: Node): Node[] {
 	return path.toReversed();
 }
 
-export abstract class Node implements EventTarget {
+export abstract class Node extends DOMEventTarget {
 	static readonly ELEMENT_NODE = 1;
 	static readonly ATTRIBUTE_NODE = 2;
 	static readonly TEXT_NODE = 3;
@@ -100,6 +94,7 @@ export abstract class Node implements EventTarget {
 	#parentNode: Node | null = null;
 
 	constructor(owner: Document | null) {
+		super();
 		this.ownerDocument = owner;
 	}
 
@@ -112,34 +107,6 @@ export abstract class Node implements EventTarget {
 
 	protected notify(nodes: Iterable<Node>): void {
 		this.ownerDocument?.notify(nodes);
-	}
-
-	addEventListener(
-		this: EventTarget,
-		type: string,
-		listener: ListenerCallback | null,
-		options: ListenerOptions | boolean = false,
-	): void {
-		if (arguments.length < 2) {
-			throw new TypeError('addEventListener requires two arguments');
-		}
-		addEventListener(this, { type, listener, options });
-	}
-
-	removeEventListener(
-		this: EventTarget,
-		type: string,
-		listener: ListenerCallback | null,
-		options: EventListenerOptions | boolean = false,
-	): void {
-		if (arguments.length < 2) {
-			throw new TypeError('removeEventListener requires two arguments');
-		}
-		removeEventListener(this, { type, listener, options });
-	}
-
-	dispatchEvent(this: EventTarget, event: Event): boolean {
-		return dispatch(this, { event, isTrusted: false });
 	}
 
 	hasChildNodes(): boolean {
@@ -229,6 +196,10 @@ export abstract class Node implements EventTarget {
 		return siblings.indexOf(path1[depth]!) < siblings.indexOf(path2[depth]!)
 			? Node.DOCUMENT_POSITION_PRECEDING
 			: Node.DOCUMENT_POSITION_FOLLOWING;
+	}
+
+	override [eventParent](_event: Event): EventTarget | null {
+		return this.parentNode;
 	}
 
 	get parentNode(): Node | null {
@@ -447,16 +418,6 @@ export abstract class Node implements EventTarget {
 		}
 
 		return node;
-	}
-}
-
-Object.setPrototypeOf(Node, EventTarget);
-Object.setPrototypeOf(Node.prototype, EventTarget.prototype);
-
-/** Gives an event target that is not a node, such as a window, the listeners and dispatch nodes use. */
-export function inheritNodeEventTarget(prototype: EventTarget): void {
-	for (const name of ['addEventListener', 'removeEventListener', 'dispatchEvent'] as const) {
-		Object.defineProperty(prototype, name, Object.getOwnPropertyDescriptor(Node.prototype, name)!);
 	}
 }
 

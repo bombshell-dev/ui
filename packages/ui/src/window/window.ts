@@ -1,10 +1,11 @@
 /* oxlint-disable bombshell-dev/exported-function-async -- DOM apis are synchronous. */
 /* oxlint-disable bombshell-dev/no-generic-error -- Web IDL requires TypeError for missing arguments. */
 
-import { inheritNodeEventTarget, type Document } from '../dom.ts';
+import type { Document } from '../dom/document.ts';
 import type { Selection } from './selection.ts';
 import { CustomElementRegistry } from './custom-elements.ts';
 import { mediaEnvironment, type MediaQueryList } from './match-media.ts';
+import { DOMEventTarget } from '../events/event-target.ts';
 import type { RequestAnimationFrame } from '../terminal/render.ts';
 import {
 	defineEventHandlers,
@@ -22,7 +23,7 @@ export function createWindow(options: WindowOptions): Window {
 }
 
 // oxlint-disable-next-line typescript/no-unsafe-declaration-merging -- an interface below types its on* accessors.
-export class Window extends EventTarget implements RequestAnimationFrame {
+export class Window extends DOMEventTarget implements RequestAnimationFrame {
 	declare readonly document: Document;
 	declare requestAnimationFrame: RequestAnimationFrame['requestAnimationFrame'];
 	declare cancelAnimationFrame: RequestAnimationFrame['cancelAnimationFrame'];
@@ -50,8 +51,6 @@ export class Window extends EventTarget implements RequestAnimationFrame {
 		return window as Window;
 	}
 }
-
-inheritNodeEventTarget(Window.prototype);
 
 // Types the on* accessors defined below.
 export interface Window extends GlobalEventHandlers {}

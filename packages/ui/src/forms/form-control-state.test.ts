@@ -7,6 +7,7 @@ import {
 	type HTMLInputElement,
 	type HTMLOptionElement,
 	type HTMLSelectElement,
+	type HTMLTextAreaElement,
 	type Node,
 } from '../dom.ts';
 
@@ -30,6 +31,37 @@ describe('form control state', () => {
 		expect(
 			[...select.options].map((option) => (option as never as { selected: boolean }).selected),
 		).toEqual([false, true]);
+	});
+	it.each(['input', 'textarea'])('preserves the dirty value flag when cloning <%s>', (tag) => {
+		const document = createHTMLDocument(() => {});
+		const control = document.createElement(tag) as HTMLInputElement | HTMLTextAreaElement;
+		control.defaultValue = 'draft';
+		const clean = control.cloneNode(true) as typeof control;
+		expect(clean.value).toBe('draft');
+		clean.defaultValue = 'updated';
+		expect(clean.value).toBe('updated');
+
+		control.value = 'edited';
+		const dirty = control.cloneNode(true) as typeof control;
+		dirty.defaultValue = 'updated';
+		expect(dirty.value).toBe('edited');
+	});
+	it('preserves checkedness and its dirty flag when cloning a checkbox', () => {
+		const document = createHTMLDocument(() => {});
+		const box = document.createElement('input') as HTMLInputElement;
+		box.type = 'checkbox';
+		box.defaultChecked = true;
+		const clean = box.cloneNode() as HTMLInputElement;
+		expect([clean.checked, clean.matches(':checked')]).toEqual([true, true]);
+		clean.removeAttribute('checked');
+		expect([clean.checked, clean.matches(':checked')]).toEqual([false, false]);
+
+		box.checked = false;
+		const dirty = box.cloneNode() as HTMLInputElement;
+		expect([dirty.checked, dirty.matches(':checked')]).toEqual([false, false]);
+		dirty.removeAttribute('checked');
+		dirty.setAttribute('checked', '');
+		expect([dirty.checked, dirty.matches(':checked')]).toEqual([false, false]);
 	});
 	it('tracks checkedness apart from the checked attribute once it is set', () => {
 		const document = createHTMLDocument(() => {});
