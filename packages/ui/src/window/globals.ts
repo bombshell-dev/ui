@@ -60,7 +60,7 @@ for (const [name, value] of Object.entries(interfaces)) {
 
 /**
  * Point `target`'s browser globals at `window` until disposed: `window`, `document`,
- * `requestAnimationFrame`, `cancelAnimationFrame`, `getSelection`, `matchMedia`, `customElements`, and the DOM
+ * `requestAnimationFrame`, `cancelAnimationFrame`, `getSelection`, `matchMedia`, `getComputedStyle`, `customElements`, and the DOM
  * interface objects. Shims on one target can be disposed in any order: the newest one still applied
  * wins, and disposing the last restores whatever `target` held before. Modules that captured a
  * global keep it.
@@ -112,6 +112,7 @@ const methods = [
 	'cancelAnimationFrame',
 	'getSelection',
 	'matchMedia',
+	'getComputedStyle',
 ] as const;
 
 /** The globals `applyShims` defines. */

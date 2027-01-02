@@ -172,6 +172,18 @@ const config: WPTConfig<Document> = {
 			/^Constructed (?:KeyboardEvent|MouseEvent|WheelEvent) timestamp /,
 			// FocusEvent is not exposed by this fixture.
 		],
+		'css/cssom/getComputedStyle-basic.html': true,
+		'css/cssom/getComputedStyle-getter-v-properties.tentative.html': true,
+		'css/cssom/getComputedStyle-insets-absolute-roundtrip.html': true,
+		'css/cssom/getComputedStyle-live.html': true,
+		'css/cssom/getComputedStyle-logical-enumeration.html': true,
+		'css/cssom/getComputedStyle-margins-roundtrip.html': true,
+		'css/cssom/getComputedStyle-math-function-percentage.html': true,
+		'css/cssom/getComputedStyle-property-order.html': true,
+		'css/cssom/getComputedStyle-pseudo-shadow.html': true,
+		'css/cssom/getComputedStyle-resolved-min-max-clamping.html': true,
+		'css/cssom/getComputedStyle-width-scroll.tentative.html': true,
+		// Other getComputedStyle cases need style elements, layout's used sizes, iframes, shadow roots or the CSS namespace.
 		'css/selectors/child-indexed-pseudo-class.html': [
 			/^Expected (?:HTML|DIV) element (?!.*\(n\))/,
 			// Bare (n) selectors remain unsupported.
