@@ -247,8 +247,16 @@ export class HTMLInputElement
 	}
 
 	set checked(value: boolean) {
+		this.#check(Boolean(value));
+	}
+
+	/**
+	 * Sets the checkedness as `checked` does, without going through the property: a click changes it
+	 * internally, so code that wraps the accessor, as React does to see what changed, doesn't see it.
+	 */
+	#check(value: boolean): void {
 		this.#dirtyCheckedness = true;
-		this.#setCheckedness(Boolean(value));
+		this.#setCheckedness(value);
 	}
 
 	#setCheckedness(value: boolean): void {
@@ -324,17 +332,17 @@ export class HTMLInputElement
 			return {
 				preActivate: () => {
 					if (type === 'checkbox') {
-						this.checked = !checkedness;
+						this.#check(!checkedness);
 						this.indeterminate = false;
 					} else {
 						previous =
 							radioGroup(this).find((radio) => radio.#checkedness) ?? (checkedness ? this : null);
-						this.checked = true;
+						this.#check(true);
 					}
 				},
 				// A listener can change the type; the old checkedness comes back whatever the type is now.
 				cancel: () => {
-					this.checked = checkedness;
+					this.#check(checkedness);
 					if (type === 'checkbox') {
 						this.indeterminate = indeterminate;
 					} else if (
@@ -347,7 +355,7 @@ export class HTMLInputElement
 						previous.form === this.form &&
 						previous.getRootNode() === this.getRootNode()
 					) {
-						previous.checked = true;
+						previous.#check(true);
 					}
 				},
 				activate: () => {

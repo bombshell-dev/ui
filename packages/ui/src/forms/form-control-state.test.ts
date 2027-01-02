@@ -85,6 +85,51 @@ describe('form control state', () => {
 		b.toggleAttribute('checked', false);
 		expect(b.checked).toBe(true);
 	});
+	it("changes checkedness on click without calling an instance's own checked accessor", () => {
+		const document = createHTMLDocument(() => {});
+		const form = document.createElement('form');
+		document.body!.append(form);
+		const make = (type: string): { input: HTMLInputElement; sets: boolean[] } => {
+			const input = document.createElement('input') as HTMLInputElement;
+			input.type = type;
+			input.name = 'group';
+			form.append(input);
+			// Wrap the accessor on the instance, as React does to track what the page itself set.
+			const sets: boolean[] = [];
+			const inherited = Object.getOwnPropertyDescriptor(Object.getPrototypeOf(input), 'checked')!;
+			Object.defineProperty(input, 'checked', {
+				configurable: true,
+				get() {
+					return inherited.get!.call(this);
+				},
+				set(value: boolean) {
+					sets.push(value);
+					inherited.set!.call(this, value);
+				},
+			});
+			return { input, sets };
+		};
+
+		const checkbox = make('checkbox');
+		checkbox.input.click();
+		expect(checkbox.input.checked).toBe(true);
+		expect(checkbox.sets).toEqual([]);
+
+		const first = make('radio');
+		const second = make('radio');
+		first.input.click();
+		second.input.click();
+		expect([first.input.checked, second.input.checked]).toEqual([false, true]);
+		expect([...first.sets, ...second.sets]).toEqual([]);
+
+		// A canceled click puts the old checkedness back, also without the accessor.
+		second.input.addEventListener('click', (event) => event.preventDefault());
+		first.input.addEventListener('click', (event) => event.preventDefault());
+		first.input.click();
+		expect([first.input.checked, second.input.checked]).toEqual([false, true]);
+		expect([...first.sets, ...second.sets]).toEqual([]);
+	});
+
 	it('finds the form owner from an ancestor or the form attribute', () => {
 		const document = createHTMLDocument(() => {});
 		const body = document.documentElement!.appendChild(
