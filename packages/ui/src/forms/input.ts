@@ -18,10 +18,11 @@ import { keyboardDefault } from '../events/keyboard-default.ts';
 import { fireSyntheticClick } from '../events/synthetic-click.ts';
 import { isActuallyDisabled } from './disabled.ts';
 import { isFocusable } from '../focus/focusable.ts';
-import { computedStyle } from '../css/style-document.ts';
+import { computedStyle, controlValueChanged } from '../css/style-document.ts';
 import { registerSteps } from '../dom/steps.ts';
 import { dispatch } from '../events/event-target.ts';
 import { syncCheckedState } from './checked-state.ts';
+import { getBuiltInInternals } from './element-internals.ts';
 import { markRadioTree, radioGroup, radiosInserted } from './radio-group.ts';
 import { setBooleanAttribute } from '../dom/attributes/reflect.ts';
 import type { Direction, SelectionOffsets, TextUpdate } from '../editing/editor.ts';
@@ -99,7 +100,7 @@ export class HTMLInputElement
 	static {
 		// The reset algorithm: drop the dirty value and checkedness, so both follow their attributes.
 		resetInput = (input) => {
-			input.#value = null;
+			input.#storeValue(null);
 			input.#dirtyCheckedness = false;
 			const end = input.value.length;
 			input.#setSelectionRange(end, end, 'none', false);
@@ -120,8 +121,8 @@ export class HTMLInputElement
 		};
 		updateInputText = (input, { rangeStart, rangeEnd, text }) => {
 			const value = input.value;
-			input.#value = input.#sanitizeValue(
-				value.slice(0, rangeStart) + text + value.slice(rangeEnd),
+			input.#storeValue(
+				input.#sanitizeValue(value.slice(0, rangeStart) + text + value.slice(rangeEnd)),
 			);
 			input.notify([input]);
 		};
@@ -158,7 +159,7 @@ export class HTMLInputElement
 			cloned(node, { copy }) {
 				if (node instanceof HTMLInputElement) {
 					const input = copy as HTMLInputElement;
-					input.#value = node.#value;
+					input.#storeValue(node.#value);
 					input.#checkedness = node.#checkedness;
 					input.#dirtyCheckedness = node.#dirtyCheckedness;
 					input.#syncChecked();
@@ -167,6 +168,7 @@ export class HTMLInputElement
 		});
 	}
 
+	/** The value once the dirty value flag is set; until then the `value` attribute is. */
 	#value: string | null = null;
 	#selectionStart = 0;
 	#selectionEnd = 0;
@@ -209,11 +211,18 @@ export class HTMLInputElement
 			return;
 		}
 		const previous = this.value;
-		this.#value = this.#sanitizeValue(value === null ? '' : `${value}`);
-		if (this.#value !== previous) {
-			this.#setSelectionRange(this.#value.length, this.#value.length, 'none', false);
+		const next = this.#sanitizeValue(value === null ? '' : `${value}`);
+		this.#storeValue(next);
+		if (next !== previous) {
+			this.#setSelectionRange(next.length, next.length, 'none', false);
 			this.notify([this]);
 		}
+	}
+
+	/** Sets the dirty value, or clears it with null, and tells the stylesheet, which matches `:placeholder-shown` on it. */
+	#storeValue(value: string | null): void {
+		this.#value = value;
+		controlValueChanged(this, value);
 	}
 
 	#checkedness = false;
@@ -289,6 +298,13 @@ export class HTMLInputElement
 		value = Boolean(value);
 		if (value !== this.#indeterminate) {
 			this.#indeterminate = value;
+			// The user agent's `indeterminate` state, which `:indeterminate` matches on a checkbox.
+			const { states } = getBuiltInInternals(this);
+			if (value) {
+				states.add('indeterminate');
+			} else {
+				states.delete('indeterminate');
+			}
 			this.notify([this]);
 		}
 	}
@@ -504,7 +520,7 @@ export class HTMLInputElement
 		}
 		this.#requireTextSelection();
 		const value = this.value;
-		this.#value = value;
+		this.#storeValue(value);
 		if (start > end) {
 			throw new DOMException('The start must not be greater than the end', 'IndexSizeError');
 		}
@@ -512,7 +528,7 @@ export class HTMLInputElement
 		end = Math.min(end, value.length);
 		let selectionStart = this.selectionStart!;
 		let selectionEnd = this.selectionEnd!;
-		this.#value = this.#sanitizeValue(value.slice(0, start) + replacement + value.slice(end));
+		this.#storeValue(this.#sanitizeValue(value.slice(0, start) + replacement + value.slice(end)));
 		const newEnd = start + replacement.length;
 		switch (mode) {
 			case 'select':

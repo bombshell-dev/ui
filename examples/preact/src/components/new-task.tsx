@@ -19,8 +19,6 @@ export function NewTask({ list }: { list: TaskList }) {
 			<Field label="new" for={id}>
 				<input
 					id={id}
-					// Stands in for `:not(:placeholder-shown)`, which follows the `value` attribute.
-					class={draft === '' ? undefined : 'filled'}
 					name="draft"
 					data-hints="draft"
 					placeholder="what needs doing?"

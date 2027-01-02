@@ -56,11 +56,9 @@
 	border-width: 0 0 thin 0;
 }
 
-/* A field's rule is solid while it's hovered or holds a value, and takes the accent while focused.
-   `.filled` stands in for `:not(:placeholder-shown)`, which follows the `value` attribute rather
-   than what's typed. */
+/* A field's rule is solid while it's hovered or holds a value, and takes the accent while focused. */
 .field:hover input:not([type='radio']),
-.field input.filled {
+.field input:not([type='radio'], :placeholder-shown) {
 	border-color: light-dark(black, white);
 }
 

@@ -85,7 +85,13 @@ export class CustomStateSet {
 }
 
 /** States the user agent sets on an element: `active`, `checked`, `focus`, `focus-visible`, `hover`. */
-export type UserAgentState = 'active' | 'checked' | 'focus' | 'focus-visible' | 'hover';
+export type UserAgentState =
+	| 'active'
+	| 'checked'
+	| 'focus'
+	| 'focus-visible'
+	| 'hover'
+	| 'indeterminate';
 
 const userAgentStates = new WeakMap<Element, CustomStateSet>();
 

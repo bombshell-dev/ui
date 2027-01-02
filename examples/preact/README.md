@@ -57,7 +57,6 @@ shouldn't be copied.
 
 | Workaround in this example | Why | Tracked in |
 | --- | --- | --- |
-| A field's rule turns white once it has a value, through a `.filled` class set from JS | `:placeholder-shown` follows the `value` attribute, not the current value, so it keeps matching after you type | Untracked |
 | Log entries are removed from JS once their fade has run | There are no `animationend` events yet | [ui#289](https://github.com/bombshell-dev/ui/issues/289), which needs [css#38](https://github.com/bombshell-dev/css/issues/38) |
 | Spans the pointer or a width applies to are `display: flex` | Inline text paints into its parent's box, so an inline span can't be a pointer target, takes no width and draws no outline | Untracked; related to [tty#154](https://github.com/bombshell-dev/tty/issues/154) (styled runs in one text op) |
 | Radio buttons drawn as tabs and swatches hide their mark with `width: 0px` and an empty `::checkmark` | `appearance: none` has no effect yet | [ui#285](https://github.com/bombshell-dev/ui/issues/285) |
